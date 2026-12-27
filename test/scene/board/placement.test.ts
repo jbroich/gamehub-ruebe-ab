@@ -7,7 +7,6 @@ import {
 } from "../../../src/client/scene/board/placement.ts";
 import { district } from "../../../src/shared/map.ts";
 
-/** Two of them look alike, as long as not everybody has a model. */
 const looks = findLooks([0, 1, 2, 3, 4, 5]);
 const numbers = looks.map((_, figure) => figure);
 /** Every group that could stand on the same pad, by the numbers in it. */
@@ -47,14 +46,14 @@ test.each(groups.map((group) => [group]))(
         const [first, second] = [at(offsets, one), at(offsets, other)];
         const across = Math.abs(first.x - second.x);
         const along = Math.abs(first.z - second.z);
-        // Whoever stands behind somebody else must not stand right behind them,
-        // unless there is a whole row in between.
-        expect(across > 0.25 || along > 1.5, `${one} and ${other}`).toBe(true);
-        if (along < 0.1) expect(across).toBeGreaterThan(0.75);
+        // Whoever stands behind somebody else must not stand right behind them.
+        const isApart = across > (along < 0.1 ? 0.75 : 0.35);
+        expect(isApart, `${one} and ${other}`).toBe(true);
       }
     }
-    // Nobody stands on the next pad, which is 1.65 meters away.
-    for (const { x, z } of places) expect(Math.hypot(x, z)).toBeLessThan(2.1);
+    // The next pad is 1.65 meters away. Only all six together need more room.
+    const farthest = group.length < 6 ? 1.65 : 2.3;
+    for (const { x } of places) expect(Math.abs(x)).toBeLessThan(farthest);
   },
 );
 

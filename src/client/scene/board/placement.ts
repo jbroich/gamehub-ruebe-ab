@@ -16,6 +16,8 @@ export const alone: Offset = { x: 0, y: 0, z: 0 };
 /** Elbows may overlap, faces may not. */
 const crowding = 0.85;
 const rowDistance = 1;
+/** By how much somebody has to be taller to look over the heads of others. */
+const leastView = 0.25;
 /** Further away from the middle, there is no plate below the feet anymore. */
 const plateReach = 0.55;
 /** On a bridge, the railing is in the way to both sides. */
@@ -27,10 +29,21 @@ interface Place {
   readonly z: number;
 }
 
+/** The widest of them stands in the middle, or on the left of two. */
+function sortFrontRow(
+  figures: readonly number[],
+  reachOf: (figure: number) => number,
+): number[] {
+  const [wide, ...others] = figures.toSorted(
+    (one, other) => reachOf(other) - reachOf(one),
+  );
+  if (wide === undefined) return [];
+  return others.length < 2 ? [wide, ...others] : others.toSpliced(1, 0, wide);
+}
+
 /**
- * Two stand side by side. Behind them, the tall ones look through the gaps: in
- * the middle, on the left and on the right. The last one of six looks over the
- * head of the widest.
+ * Two stand side by side, and three in front of six. Behind them, the tall ones
+ * look through the gaps, or stand next to them if nobody could see them there.
  */
 function standTogether(
   figures: readonly number[],
@@ -42,32 +55,31 @@ function standTogether(
   const smallFirst = figures.toSorted(
     (one, other) => heightOf(one) - heightOf(other) || one - other,
   );
-  const front = smallFirst.slice(0, 2);
-  const [wide = 0, lean = 0] = front.toSorted(
-    (one, other) => reachOf(other) - reachOf(one),
-  );
-  const gap = reachOf(wide) - reachOf(lean);
-  const windows = [
-    { x: gap, row: 1 },
-    { x: gap - 2 * reachOf(wide), row: 1 },
-    { x: gap + 2 * reachOf(lean), row: 1 },
-    { x: gap - reachOf(wide), row: 2 },
-  ];
-  const behind = smallFirst.slice(2).flatMap((figure, position) => {
-    const window = windows[position];
-    return window ? { figure, ...window } : [];
-  });
-  const places = [
-    { figure: wide, x: gap - reachOf(wide), row: 0 },
-    { figure: lean, x: gap + reachOf(lean), row: 0 },
-    ...behind,
-  ];
-  const lastRow = Math.max(...places.map(({ row }) => row));
-  return places.map(({ figure, x, row }) => ({
-    figure,
-    x,
-    z: (lastRow / 2 - row) * rowDistance,
-  }));
+  const frontCount = figures.length < 6 ? 2 : 3;
+  const front = sortFrontRow(smallFirst.slice(0, frontCount), reachOf);
+  const behind = smallFirst.slice(frontCount).reverse();
+
+  const z = behind.length > 0 ? rowDistance / 2 : 0;
+  const width = front.reduce((sum, figure) => sum + 2 * reachOf(figure), 0);
+  let edge = -width / 2;
+  const places: Place[] = [];
+  const gaps: number[] = [];
+  for (const figure of front) {
+    places.push({ figure, x: edge + reachOf(figure), z });
+    edge += 2 * reachOf(figure);
+    gaps.push(edge);
+  }
+  // Behind the last one, there is no gap, but the end of the row.
+  const right = gaps.pop() ?? 0;
+  const [tallest = 0] = behind;
+  const hasView =
+    heightOf(tallest) - Math.max(...front.map(heightOf)) > leastView;
+  const sides = [right, -width / 2];
+  const windows = hasView ? [...gaps, ...sides] : [...sides, ...gaps];
+  for (const [position, figure] of behind.entries()) {
+    places.push({ figure, x: windows[position] ?? 0, z: z - rowDistance });
+  }
+  return places;
 }
 
 /**

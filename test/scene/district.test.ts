@@ -8,6 +8,13 @@ import {
   buildDistrict,
   type District,
 } from "../../src/client/scene/district/district.ts";
+import {
+  buildBundle,
+  buildDie,
+  buildFlag,
+  buildHole,
+  buildRing,
+} from "../../src/client/scene/board/props.ts";
 import { padSymbols } from "../../src/client/scene/district/pad-symbols.ts";
 import { buildFigure } from "../../src/client/scene/figures/build-figure.ts";
 import { figureDesigns } from "../../src/client/scene/figures/cast.ts";
@@ -87,12 +94,18 @@ test("every point has a place", () => {
 });
 
 // Otherwise two things that touch could lose the thick line between them.
-test("the numbers are enough for every thing including the gang", () => {
+test("the numbers are enough for every thing on the board", () => {
   for (const design of Object.values(figureDesigns)) {
     baker.bake(buildFigure(design));
   }
   baker.bake(district.flames);
   baker.bake(district.forklift);
+  // As much as six players need at most, see `BoardShow`.
+  for (let player = 0; player < 6; player++) {
+    for (const prop of [buildDie(), buildFlag("#ffffff")]) baker.bake(prop);
+  }
+  for (let bundle = 0; bundle < 10; bundle++) baker.bake(buildBundle());
+  for (const prop of [buildRing(), buildHole()]) baker.bake(prop);
   expect(baker.thingCount).toBeLessThanOrEqual(mostThings);
 });
 

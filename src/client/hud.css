@@ -13,10 +13,10 @@
   --figure: #7da33c;
 }
 [data-figure="LOCKE"] {
-  --figure: #8fc7d6;
+  --figure: #5fd0c5;
 }
 [data-figure="KOLBEN"] {
-  --figure: #f2c230;
+  --figure: #f2b61a;
 }
 h2,
 legend {
@@ -233,6 +233,9 @@ legend {
 .standings .own {
   background: var(--bone);
   color: var(--ink);
+  /* Bright colors need an edge of ink next to the bone. */
+  box-shadow: inset 3px 0 var(--ink);
+  padding-left: 12px;
 }
 .standings b,
 .standings small {
@@ -275,6 +278,8 @@ legend {
 }
 .count .cloth {
   fill: var(--figure);
+  stroke: var(--ink);
+  stroke-width: 1.5;
 }
 .news {
   grid-area: news;
