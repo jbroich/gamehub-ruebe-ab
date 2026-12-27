@@ -1,10 +1,11 @@
 /**
  * Renders pictures of the gang in motion into a folder, to look at them:
  *
- *     node e2e/scene/render-figures.ts <folder> [what]
+ *     node e2e/scene/render-figures.ts <folder> [what] [who]
  *
- * `what` is the name of a figure in capital letters, `faces`, `run`, `fight`,
- * `hop` or `work`. Without it, everything is rendered, which takes two minutes.
+ * `what` is the name of a figure in capital letters, `faces`, `lineup`, `run`,
+ * `fight`, `hop` or `work`. Without it, everything is rendered, which takes three
+ * minutes. `who` limits the faces to some figures, as in `LOCKE,KOLBEN`.
  * PLAYWRIGHT_CHROMIUM can name another browser than the one Playwright installs.
  */
 import { mkdir, writeFile } from "node:fs/promises";
@@ -14,8 +15,11 @@ import { createServer } from "vite";
 import { figureNames } from "../../src/client/scene/figures/cast.ts";
 import { softwareRendering } from "./browser.ts";
 
-const [folder, only] = process.argv.slice(2);
+const [folder, only, who] = process.argv.slice(2);
 if (!folder) throw new Error("Say where the pictures belong");
+const names = figureNames.filter(
+  (name) => !who || who.split(",").includes(name),
+);
 
 /** Frames per second of the sequences */
 const pace = 20;
@@ -55,8 +59,15 @@ for (const name of figureNames) {
   await save(`${folder}/${name.toLowerCase()}.png`, picture);
 }
 if (!only || only === "faces") {
-  const picture = await page.evaluate(() => window.gang.drawFaces());
+  const picture = await page.evaluate(
+    (figures) => window.gang.drawFaces(figures),
+    names,
+  );
   await save(`${folder}/faces.png`, picture);
+}
+if (!only || only === "lineup") {
+  const picture = await page.evaluate(() => window.gang.drawLineup());
+  await save(`${folder}/lineup.png`, picture);
 }
 for (const [name, { method, seconds }] of Object.entries(sequences)) {
   if (only && only !== name) continue;

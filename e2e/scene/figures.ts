@@ -44,12 +44,14 @@ declare global {
       /** One row per action, with moments from its beginning to its end. */
       drawSheet: (name: FigureName) => string;
       /** One row per figure with everything a face can tell. */
-      drawFaces: () => string;
-      /** One frame of all four running past the camera. */
+      drawFaces: (names: readonly FigureName[]) => string;
+      /** Everybody next to each other, as in the approved picture. */
+      drawLineup: () => string;
+      /** One frame of everybody running past the camera. */
       drawRun: (seconds: number) => string;
       /** One frame of two pawns that run, jump and shove, as in a minigame. */
       drawFight: (seconds: number) => string;
-      /** One frame of all four hopping over pads. */
+      /** One frame of everybody hopping over pads. */
       drawHop: (seconds: number) => string;
       countWork: () => FrameStatistics & { withoutFigures: FrameStatistics };
     };
@@ -244,7 +246,7 @@ window.gang = {
     return sheet.toDataURL();
   },
 
-  drawFaces() {
+  drawFaces(names) {
     const size = 400;
     // A moment at which nothing is in front of the face
     const occasions: readonly [Action, seconds: number][] = [
@@ -256,10 +258,10 @@ window.gang = {
     ];
     const { sheet, picture } = createSheet(
       size * occasions.length,
-      size * figureNames.length,
+      size * names.length,
     );
     resize(size, size, 800);
-    figureNames.forEach((name, row) => {
+    names.forEach((name, row) => {
       showOnly([name]);
       occasions.forEach(([action, seconds], column) => {
         const figure = showMoment(name, action, seconds);
@@ -280,6 +282,30 @@ window.gang = {
     return sheet.toDataURL();
   },
 
+  drawLineup() {
+    showOnly(figureNames);
+    resize(1920, 1080, 1080);
+    moveFloor(0, 0);
+    // Places and camera of `mockups/images/bande-zu-sechst.jpg`
+    const places: Record<FigureName, readonly [x: number, heading: number]> = {
+      KNARZ: [-5.1, 0.3],
+      ZUNDER: [-3, 0.2],
+      LOCKE: [-1.05, 0.14],
+      BARON: [0.85, -0.05],
+      KOLBEN: [2.8, -0.12],
+      SPLITTER: [4.75, -0.3],
+    };
+    for (const name of figureNames) {
+      const [x, heading] = places[name];
+      gang[name].perform("STAND");
+      gang[name].place(new Vector3(x, 0, 0), heading);
+      gang[name].advance(100, true);
+    }
+    lookAt(new Vector3(-0.2, 1.55, 0), new Vector3(-0.2, 1.9, 17.9), 9);
+    renderer.render(camera);
+    return canvas.toDataURL();
+  },
+
   drawRun(seconds) {
     showOnly(figureNames);
     resize(960, 540, 720);
@@ -288,10 +314,12 @@ window.gang = {
     const [across, forward] = [Math.sin(heading), Math.cos(heading)];
     moveFloor(heading, 0);
     const lanes: Record<FigureName, readonly [ahead: number, lane: number]> = {
-      SPLITTER: [3.4, -0.9],
-      ZUNDER: [1.4, 0.6],
-      BARON: [-0.9, -0.8],
-      KNARZ: [-3.1, 0.6],
+      SPLITTER: [5.2, -0.9],
+      ZUNDER: [3.2, 0.7],
+      LOCKE: [1.3, -0.6],
+      KOLBEN: [-0.8, 0.9],
+      BARON: [-2.9, -0.9],
+      KNARZ: [-5, 0.6],
     };
     for (const name of figureNames) {
       const figure = gang[name];
@@ -358,7 +386,7 @@ window.gang = {
     figureNames.forEach((name, lane) => {
       const figure = gang[name];
       const pads = [2.5, 0.85, -0.8, -2.45].map(
-        (x) => new Vector3(x + (lane - 1.8) * 2.4, 0, (lane - 1.5) * 1.6),
+        (x) => new Vector3(x + (lane - 2.8) * 1.7, 0, (lane - 2.5) * 1.5),
       );
       figure.place(pads[0] ?? new Vector3(), 0);
       figure.perform("STAND");
@@ -389,7 +417,7 @@ window.gang = {
   },
 };
 
-/** The part for people: all four next to each other, as chosen in the form. */
+/** The part for people: everybody next to each other, as chosen in the form. */
 function play(form: HTMLFormElement): void {
   const fieldOf = (name: string) =>
     form.elements.namedItem(name) as HTMLInputElement;
@@ -409,7 +437,7 @@ function play(form: HTMLFormElement): void {
     figureNames.forEach((name, index) => {
       const figure = gang[name];
       figure.object.visible = true;
-      figure.position.set((index - 1.5) * 2.6, 0, 0);
+      figure.position.set((index - 2.5) * 2.3, 0, 0);
       figure.heading = Number(fieldOf("heading").value);
       figure.speed = isStepping || action === "SHOVE" ? speed : shoveSpeed / 2;
       figure.course = action === "STAGGER" ? Math.PI : 0;
@@ -419,7 +447,7 @@ function play(form: HTMLFormElement): void {
     if (isStepping) travelled += speed * seconds;
     moveFloor(Number(fieldOf("heading").value), travelled);
     resize(1280, 640, 900);
-    lookAt(new Vector3(0, 1.4, 0), new Vector3(0, 3.6, 17), 9);
+    lookAt(new Vector3(0, 1.4, 0), new Vector3(0, 3.8, 20), 9);
     renderer.render(camera);
   }
   requestAnimationFrame(draw);

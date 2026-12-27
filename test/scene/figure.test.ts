@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import { measureAnatomy } from "../../src/client/scene/figures/anatomy.ts";
 import {
@@ -14,6 +14,7 @@ import { Figure } from "../../src/client/scene/figures/figure.ts";
 import {
   type JointName,
   jointNames,
+  jointNumbers,
 } from "../../src/client/scene/figures/joints.ts";
 import {
   bootBack,
@@ -21,6 +22,7 @@ import {
   bootHeight,
 } from "../../src/client/scene/figures/limbs.ts";
 import { Baker } from "../../src/client/scene/ink/baker.ts";
+import { type Grip, Jointed } from "../../src/client/scene/ink/joints.ts";
 import { walkSpeed } from "../../src/shared/movement.ts";
 
 const everyone = Object.entries(figureDesigns);
@@ -34,12 +36,15 @@ function placesOf(figure: Figure): Map<JointName, Vector3> {
   );
 }
 
+/** Whatever bursts off a head is there all at once. Everything else is not. */
+const steadyJoints = jointNames.filter((name) => name !== "burst");
+
 function largestDistance(
   first: Map<JointName, Vector3>,
   second: Map<JointName, Vector3>,
 ): number {
   return Math.max(
-    ...jointNames.map((name) => {
+    ...steadyJoints.map((name) => {
       const [here, there] = [first.get(name), second.get(name)];
       return here && there ? here.distanceTo(there) : Infinity;
     }),
@@ -75,6 +80,11 @@ describe.each(everyone)("%s", (_, design) => {
   test("needs few draw calls, and every point follows its joints", () => {
     const batches = new Baker().bake(buildFigure(design));
     expect(batches.length).toBeLessThanOrEqual(3);
+    const corners = batches.map(({ geometry }) => geometry.index?.count ?? 0);
+    // As many as Baron, who needs the most.
+    expect(corners.reduce((sum, count) => sum + count, 0) / 3).toBeLessThan(
+      32_000,
+    );
     for (const { geometry, isJointed } of batches) {
       expect(isJointed).toBe(true);
       const shares = geometry.getAttribute("skinWeight");
@@ -382,4 +392,112 @@ test("after a jump, the knees give way", () => {
     return placesOf(figure).get("hips")?.y ?? 0;
   });
   expect(heights[1]).toBeLessThan((heights[0] ?? 0) - 0.02);
+});
+
+/** Lets a figure do everything and looks at every single frame. */
+function watchEverything(
+  design: FigureDesign,
+  look: (figure: Figure, action: Action) => void,
+): void {
+  const figure = new Figure(design);
+  for (const action of actions) {
+    start(figure, design, action);
+    // Long enough for all habits and one round of every movement
+    for (let frame = 0; frame < 420; frame++) {
+      figure.advance(1 / 30, false);
+      figure.object.updateMatrixWorld(true);
+      look(figure, action);
+    }
+  }
+}
+
+/** Where a point of the surface ends up, just like the graphics card does it. */
+function placeOfPoint(
+  { rig: { skeleton } }: Figure,
+  gripAt: Grip,
+  point: Vector3,
+): Vector3 {
+  const place = new Vector3();
+  for (const [joint, share] of gripAt(point)) {
+    const [bone, rest] = [skeleton.bones[joint], skeleton.boneInverses[joint]];
+    if (!bone || !rest) throw new Error("A joint is missing");
+    const moved = point.clone().applyMatrix4(rest);
+    place.addScaledVector(moved.applyMatrix4(bone.matrixWorld), share);
+  }
+  return place;
+}
+
+test("the handbag stays in the hand and above the ground", () => {
+  const { pendulum, size } = figureDesigns.LOCKE;
+  if (!pendulum) throw new Error("There is no handbag");
+  const at = new Vector3(...pendulum.at);
+  const { arm } = measureAnatomy(figureDesigns.LOCKE).left;
+  const toHandle = at.distanceTo(arm.end);
+  const down = new Vector3(0, -pendulum.length, 0);
+  watchEverything(figureDesigns.LOCKE, (figure, action) => {
+    const [bag, hand] = (["pendulum", "leftHand"] as const).map((joint) =>
+      figure.placeOf(joint, new Vector3()),
+    );
+    if (!bag || !hand) throw new Error("A joint is missing");
+    // The hand may slide along the handle, but never out of it.
+    const distance = bag.distanceTo(hand) / size;
+    expect(distance, action).toBeLessThan(toHandle + 0.17);
+    const bottom = figure.rig.jointOf("pendulum").localToWorld(down.clone());
+    expect(bottom.y, action).toBeGreaterThan(-0.02);
+  });
+});
+
+test("a handbag that went all the way around does not go back", () => {
+  const design = figureDesigns.LOCKE;
+  const figure = new Figure(design);
+  start(figure, design, "CHEER");
+  figure.advance(1.65, false);
+  start(figure, design, "STAND");
+  const down = new Vector3(0, -1, 0);
+  for (let frame = 0; frame < 30; frame++) {
+    figure.advance(0.01, false);
+    figure.object.updateMatrixWorld(true);
+    const bag = figure.rig.jointOf("pendulum");
+    const hangs = down.clone().transformDirection(bag.matrixWorld);
+    expect(hangs.y).toBeLessThan(-0.9);
+  }
+});
+
+test("the chain neither breaks nor sinks into the belly", () => {
+  const design = figureDesigns.KOLBEN;
+  // The chain is the only part of him that hangs on the pendulum.
+  const chain = buildFigure(design).children.find(
+    (child): child is Jointed =>
+      child instanceof Jointed &&
+      child.gripAt(new Vector3(0, 1.33, 0.4)).at(-1)?.[0] ===
+        jointNumbers.pendulum,
+  );
+  if (!chain) throw new Error("There is no chain");
+  const links = chain.children.slice(0, 17).map(({ position }) => position);
+  const pendant = chain.children[17]?.position ?? new Vector3();
+  const longest = 0.12 * design.size;
+  const toHips = new Matrix4();
+  const hipsRest = new Figure(design).rig.skeleton.boneInverses[0];
+  watchEverything(design, (figure, action) => {
+    const places = links.map((link) =>
+      placeOfPoint(figure, chain.gripAt, link),
+    );
+    places.reduce((before, link) => {
+      expect(link.distanceTo(before), action).toBeLessThan(longest);
+      return link;
+    });
+    toHips.copy(figure.rig.jointOf("hips").matrixWorld).invert();
+    const place = placeOfPoint(figure, chain.gripAt, pendant);
+    const forward = place.applyMatrix4(toHips).z;
+    const rest = pendant.clone().applyMatrix4(hipsRest ?? toHips).z;
+    expect(forward, action).toBeGreaterThan(rest - 0.02);
+  });
+});
+
+test("kernels only pop when Kolben is hit or furious", () => {
+  const popping = new Set<Action>();
+  watchEverything(figureDesigns.KOLBEN, (figure, action) => {
+    if (figure.rig.jointOf("burst").scale.x > 0) popping.add(action);
+  });
+  expect([...popping]).toEqual(["STAGGER", "SHOVE", "SULK"]);
 });

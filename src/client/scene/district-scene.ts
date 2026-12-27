@@ -25,13 +25,17 @@ export function standingPlaceOn(pad: number): Vector3 {
   return new Vector3(place.x, place.y + padHeight, place.z);
 }
 
-/** Where the gang hangs around until a game places them. */
-const hangouts: Record<FigureName, number> = {
+/**
+ * Where the gang hangs around until a game places them. Whoever is not listed
+ * only comes along for a game, because the approved views show these four.
+ */
+const hangouts = {
   KNARZ: 2,
   ZUNDER: 5,
   BARON: 58,
   SPLITTER: 42,
-};
+} satisfies Partial<Record<FigureName, number>>;
+type Regular = keyof typeof hangouts;
 
 /**
  * The whole district with the gang. It has no clock and never renders by
@@ -40,7 +44,7 @@ const hangouts: Record<FigureName, number> = {
  */
 export class DistrictScene {
   readonly view = new View();
-  readonly figures: Readonly<Record<FigureName, Figure>>;
+  readonly figures: Readonly<Record<Regular, Figure>>;
   /** Stops everything that only moves for the atmosphere. */
   isCalm = false;
 
@@ -63,7 +67,7 @@ export class DistrictScene {
     this.#flames = this.#materials.createGroup(baker.bake(district.flames));
     district.flames.getWorldPosition(this.#flames.position);
 
-    const placeFigure = (name: FigureName): Figure => {
+    const placeFigure = (name: Regular): Figure => {
       const figure = createFigure(name, baker, this.#materials);
       figure.place(standingPlaceOn(hangouts[name]), 0.1125);
       this.#renderer.add(figure.object);

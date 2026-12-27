@@ -7,16 +7,21 @@ import type { FigureDesign } from "./design.ts";
 import { type Expression, expressions } from "./face-brush.ts";
 import { Figure } from "./figure.ts";
 import { knarz } from "./knarz.ts";
+import { kolben } from "./kolben.ts";
+import { locke } from "./locke.ts";
 import { splitter } from "./splitter.ts";
 import { zunder } from "./zunder.ts";
 
-export type FigureName = "KNARZ" | "ZUNDER" | "BARON" | "SPLITTER";
+export type FigureName =
+  "KNARZ" | "ZUNDER" | "BARON" | "SPLITTER" | "LOCKE" | "KOLBEN";
 
 export const figureNames = [
   "KNARZ",
   "ZUNDER",
   "BARON",
   "SPLITTER",
+  "LOCKE",
+  "KOLBEN",
 ] as const satisfies readonly FigureName[];
 
 export const figureDesigns: Record<FigureName, FigureDesign> = {
@@ -24,6 +29,8 @@ export const figureDesigns: Record<FigureName, FigureDesign> = {
   ZUNDER: zunder,
   BARON: baron,
   SPLITTER: splitter,
+  LOCKE: locke,
+  KOLBEN: kolben,
 };
 
 /** Large enough for every pose, with stretched arms and flying leaves. */
