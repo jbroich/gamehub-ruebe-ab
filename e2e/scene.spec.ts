@@ -142,8 +142,11 @@ test("the stage only draws while somebody can see it", async ({
 
   await page.goto(`${address}stage.html`);
   await expect(page.locator(".stage.live")).toBeAttached({ timeout: 20_000 });
+  // The faked graphics card asks for a high resolution. In the pipeline, a single
+  // frame can then take longer than the usual five seconds.
+  const slowFrame = { timeout: 30_000 };
   const before = await countDrawCalls();
-  await expect.poll(countDrawCalls).toBeGreaterThan(before);
+  await expect.poll(countDrawCalls, slowFrame).toBeGreaterThan(before);
 
   await setHidden(true);
   const whenHidden = await countDrawCalls();
@@ -155,7 +158,7 @@ test("the stage only draws while somebody can see it", async ({
   expect(await countDrawCalls()).toBe(whenHidden);
 
   await setHidden(false);
-  await expect.poll(countDrawCalls).toBeGreaterThan(whenHidden);
+  await expect.poll(countDrawCalls, slowFrame).toBeGreaterThan(whenHidden);
 });
 
 test("the frame rate only appears after pressing F2", async ({
