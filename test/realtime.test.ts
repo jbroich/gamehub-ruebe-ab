@@ -21,6 +21,7 @@ const four = [
   { x: 3, z: -1.5 },
   { x: -3, z: 1.5 },
 ];
+const six = [...four, { x: 0, z: -3 }, { x: 0, z: 3 }];
 const steadyConnection: Conditions = {
   delayMs: 100,
   jitterMs: 0,
@@ -63,12 +64,17 @@ function watchCorrections(world: World): number[] {
 }
 
 describe("with 100 ms delay, jitter and late messages", () => {
-  test.each([1, 2, 3])(
-    "every page ends up with the same picture as the server (%i)",
-    (seed) => {
+  test.each([
+    { seed: 1, starts: four },
+    { seed: 2, starts: four },
+    { seed: 3, starts: six },
+    { seed: 4, starts: six },
+  ])(
+    "every page ends up with the same picture as the server ($seed)",
+    ({ seed, starts }) => {
       const readInput = createWanderers(seed, { shoveShare: 0.3 });
       const world = new World({
-        starts: four,
+        starts,
         arena: court,
         conditions: badConnection,
         seed,

@@ -1,5 +1,5 @@
-// Measures what the server process needs while four players play. Not part of the
-// tests, and only for Linux: node test/measure.ts
+// Measures what the server process needs while six players play, or as many as
+// asked for. Not part of the tests, and only for Linux: node test/measure.ts 4
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,15 +10,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocket } from "ws";
 import { RoomMirror } from "../src/client/mirror.ts";
 import type { ClientMessage, ServerMessage } from "../src/shared/messages.ts";
-import { moveOnPlayground } from "./playground.ts";
+import { waitForStart } from "../src/shared/minigames/countdown.ts";
+import {
+  Belt,
+  type ShredderDetails,
+} from "../src/shared/minigames/shredder.ts";
 import { createWanderers } from "./network.ts";
 
 const port = 18_080;
 const origin = `http://localhost:${port}`;
-const playerCount = 4;
+const playerCount = Number(process.argv[2] ?? 6);
+/** Of the waiting room. */
 const idleSeconds = 5;
-/** Long enough for walking on the board and for a minigame. */
-const playingSeconds = 45;
 
 const participants = Array.from({ length: playerCount }, (_, position) => ({
   playerId: `player-${position}`,
@@ -73,19 +76,60 @@ async function readUsage() {
   };
 }
 
-async function measure(name: string, seconds: number): Promise<void> {
+/** Tells what happens until the promise is fulfilled. */
+async function measure(name: string, isOver: Promise<unknown>): Promise<void> {
+  const startedAt = performance.now();
   const before = await readUsage();
-  await sleep(seconds * 1000);
+  sent.reset();
+  received.reset();
+  await isOver;
   const after = await readUsage();
+  const seconds = (performance.now() - startedAt) / 1000;
   const share = (100 * (after.cpuSeconds - before.cpuSeconds)) / seconds;
   console.log(
-    `${name}: ${share.toFixed(1)} % of one core,`,
-    `${after.memory.toFixed(0)} MiB, at most ${after.largestMemory.toFixed(0)} MiB`,
+    `${name}, ${seconds.toFixed(0)} s: ${share.toFixed(1)} % of one core,`,
+    `${after.memory.toFixed(0)} MiB, at most ${after.largestMemory.toFixed(0)} MiB.`,
+    `Each page received ${received.describe(seconds)}`,
+    `and sent ${sent.describe(seconds)}`,
   );
 }
 
+/** Counts messages of all pages, without the headers of the network. */
+class Traffic {
+  #messages = 0;
+  #bytes = 0;
+  #largest = 0;
+
+  add(text: string): void {
+    const size = Buffer.byteLength(text);
+    this.#messages++;
+    this.#bytes += size;
+    this.#largest = Math.max(this.#largest, size);
+  }
+
+  reset(): void {
+    this.#messages = this.#bytes = this.#largest = 0;
+  }
+
+  describe(seconds: number): string {
+    const perPage = (count: number) =>
+      Math.round(count / seconds / playerCount);
+    return (
+      `${perPage(this.#messages)} messages with ${perPage(this.#bytes)} bytes` +
+      ` per second, the largest with ${this.#largest} bytes`
+    );
+  }
+}
+
 const readInput = createWanderers(1, { shoveShare: 0.3 });
-const bytes = { sent: 0, received: 0 };
+const sent = new Traffic();
+const received = new Traffic();
+/** What the first page shows, such as WAITING, ROLL or COUNTDOWN. */
+let shownPhase = "";
+
+async function reach(phase: string): Promise<void> {
+  while (shownPhase !== phase) await sleep(50);
+}
 
 async function openPage(player: number) {
   const response = await fetch(`${origin}/join`, {
@@ -100,7 +144,7 @@ async function openPage(player: number) {
   await once(socket, "open");
   const send = (message: ClientMessage) => {
     const text = JSON.stringify(message);
-    bytes.sent += text.length;
+    sent.add(text);
     socket.send(text);
   };
   /** The pawns, as long as this player has one of them. */
@@ -108,17 +152,23 @@ async function openPage(player: number) {
   function show({ view }: Extract<ServerMessage, { type: "VIEW" }>) {
     if (view.phase.name !== "PLAYING") return;
     const { board, contest } = view.phase;
+    if (player === 0) shownPhase = contest?.phase ?? board.phase;
     if (board.decision) {
       const { kind, fallback } = board.decision;
       send({ type: "DECIDE", kind, choice: fallback });
     }
     const own = contest?.figures.indexOf(board.you) ?? -1;
-    if (own < 0 || contest?.phase !== "PLAYING") mirror = undefined;
-    else mirror ??= new RoomMirror({ own, move: moveOnPlayground, send });
+    if (own < 0 || !contest || contest.phase === "EXPLAINING") {
+      mirror = undefined;
+    } else if (!mirror) {
+      const { seed, figureCount } = contest.details as ShredderDetails;
+      const { move } = new Belt(seed, figureCount);
+      mirror = new RoomMirror({ own, move: waitForStart(move), send });
+    }
   }
   socket.on("message", (data) => {
     const text = String(data);
-    bytes.received += text.length;
+    received.add(text);
     const message = JSON.parse(text) as ServerMessage;
     if (message.type === "VIEW") show(message);
     if (message.type === "SNAPSHOT") {
@@ -127,7 +177,8 @@ async function openPage(player: number) {
   });
   const frames = setInterval(() => {
     const now = performance.now();
-    mirror?.advance(now, () => readInput(player, now));
+    // Whoever does not run against the belt would be out at once.
+    mirror?.advance(now, () => ({ ...readInput(player, now), z: 1 }));
   }, 16);
   socket.on("close", () => clearInterval(frames));
   return { socket, send };
@@ -140,16 +191,11 @@ try {
   const pages = await Promise.all(
     participants.map((_, position) => openPage(position)),
   );
-  await measure("In the waiting room", idleSeconds);
+  console.log(`${playerCount} players`);
+  await measure("In the waiting room", sleep(idleSeconds * 1000));
   pages[0]?.send({ type: "START" });
-  bytes.sent = bytes.received = 0;
-  await measure("During the game", playingSeconds);
-  const perPage = (count: number) =>
-    Math.round(count / playingSeconds / playerCount);
-  console.log(
-    `Per page: ${perPage(bytes.received)} bytes per second received,`,
-    `${perPage(bytes.sent)} sent, without the headers of the network`,
-  );
+  await measure("On the board", reach("COUNTDOWN"));
+  await measure("In Häcksler", reach("RANKING"));
   for (const { socket } of pages) socket.terminate();
 } finally {
   server.kill();
