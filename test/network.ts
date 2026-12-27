@@ -109,7 +109,8 @@ interface Page {
 interface WorldOptions {
   /** One player for each of them. */
   starts: { x: number; z: number }[];
-  arena: Arena;
+  /** A plane, or the rules of a game, separately for the server and each page. */
+  arena: Arena | { server: MovePawns; page: (player: number) => MovePawns };
   conditions: Conditions;
   seed?: number;
   /** How fast the clocks of the pages run compared to the server. */
@@ -131,17 +132,15 @@ export class World {
   now = 0;
   readonly #options: WorldOptions;
   readonly #random: () => number;
-  readonly #move: MovePawns;
 
   constructor(options: WorldOptions) {
     this.#options = options;
     this.#random = createRandom(options.seed ?? 1);
-    this.#move = (pawns, inputs) => movePawns(pawns, inputs, options.arena);
     this.readInput = options.readInput ?? (() => idle);
     this.room = new Room({
       playerIds: options.starts.map((_, player) => String(player)),
       pawns: options.starts.map(({ x, z }) => createPawn(x, z)),
-      move: this.#move,
+      move: this.#findMove(),
       now: 0,
     });
     this.pages = options.starts.map((_, player) => this.#openPage(player));
@@ -191,7 +190,7 @@ export class World {
     const controls = this.room.open(String(player));
     const mirror = new RoomMirror({
       own: player,
-      move: this.#move,
+      move: this.#findMove(player),
       send: (message) => toServer.send(message, this.now),
     });
     const toServer = new Wire(conditions, this.#random, (text) => {
@@ -206,6 +205,15 @@ export class World {
     });
     const nextFrameAt = this.now + this.#random() * frameMs;
     return { mirror, controls, toServer, toPage, nextFrameAt };
+  }
+
+  /** Without a player for the server. */
+  #findMove(player?: number): MovePawns {
+    const { arena } = this.#options;
+    if (!("server" in arena)) {
+      return (pawns, inputs) => movePawns(pawns, inputs, arena);
+    }
+    return player === undefined ? arena.server : arena.page(player);
   }
 
   /** No device shows the same time as the server. */

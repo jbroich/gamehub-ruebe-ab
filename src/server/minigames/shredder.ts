@@ -1,0 +1,16 @@
+import { createShredderRules } from "../../shared/minigames/shredder.ts";
+import type { Minigame } from "./minigame.ts";
+import { createShredderBot } from "./shredder-bot.ts";
+
+export const shredder: Minigame = {
+  id: "shredder",
+  kind: "EVERYONE",
+  figureCounts: [2, 3, 4],
+  create(start) {
+    const rules = createShredderRules(start);
+    return {
+      rules,
+      createBot: (options) => createShredderBot(rules.belt, options),
+    };
+  },
+};

@@ -42,7 +42,7 @@ export class RoomMirror {
   #now = 0;
 
   constructor(options: {
-    /** The position of the own pawn. */
+    /** The position of the own pawn, or -1 for whoever only watches. */
     own: number;
     /** The same function as in the room of the server. */
     move: MovePawns;
@@ -90,6 +90,16 @@ export class RoomMirror {
     return pawns.map((pawn, index) =>
       index === this.#own ? own : makeWay(pawn, own),
     );
+  }
+
+  /**
+   * To which steps the visible pawns belong, with fractions. Whatever follows
+   * from the number of the step has to be drawn for the same one.
+   */
+  get visibleSteps(): { own: number; others: number } {
+    const others = this.#playback.step;
+    const own = Math.max(0, this.#prediction.step - 1 + this.#progress);
+    return { own: this.#own < 0 ? others : own, others };
   }
 
   #run(step: number, input: Input): void {

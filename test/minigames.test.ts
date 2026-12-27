@@ -1,0 +1,341 @@
+import { describe, expect, test } from "vitest";
+import type { Contestant } from "../src/server/contest.ts";
+import {
+  explanationMs,
+  longestGameSteps,
+  rankingSteps,
+} from "../src/server/minigames/frame.ts";
+import { minigames } from "../src/server/minigames/list.ts";
+import type {
+  Minigame,
+  MinigameKind,
+} from "../src/server/minigames/minigame.ts";
+import { createContestStarter } from "../src/server/minigames/starter.ts";
+import type { GameRequest } from "../src/shared/board.ts";
+import { countdownSteps } from "../src/shared/minigames/countdown.ts";
+import {
+  createPawn,
+  hasFallen,
+  idle,
+  movePawns,
+  stepMs,
+  type Arena,
+  type Input,
+} from "../src/shared/movement.ts";
+import { createRandom } from "../src/shared/random.ts";
+
+const plane: Arena = { halfWidth: 9, halfDepth: 9, edge: "WALL" };
+
+/**
+ * A second game, made up for these tests: whoever jumps first loses, and the
+ * others share the victory. The frame has never heard of it.
+ */
+function createStaringContest(
+  id = "staring",
+  kind: MinigameKind = "EVERYONE",
+  figureCounts = [2, 3, 4],
+): Minigame {
+  return {
+    id,
+    kind,
+    figureCounts,
+    create({ figureCount, random }) {
+      const everybody = Array.from({ length: figureCount }, (_, i) => i);
+      const mood = random();
+      let losers: number[] = [];
+      return {
+        rules: {
+          pawns: everybody.map((position) => createPawn(2 * position, 0)),
+          get details() {
+            return { mood, isTense: losers.length === 0 };
+          },
+          step: (pawns, inputs) => {
+            const moved = movePawns(pawns, inputs, plane);
+            if (losers.length === 0) {
+              losers = everybody.filter((index) => (moved[index]?.y ?? 0) > 0);
+            }
+            return moved;
+          },
+          get isOver() {
+            return losers.length > 0;
+          },
+          rank: () =>
+            [
+              everybody.filter((position) => !losers.includes(position)),
+              losers,
+            ].filter(({ length }) => length > 0),
+        },
+        createBot: ({ position }) => {
+          return (_, step) => ({ ...idle, jump: step === 40 + position });
+        },
+      };
+    },
+  };
+}
+
+const ids = ["mia", "jonas", "lena", "tom"];
+
+function startContest({
+  games = [createStaringContest()] as readonly Minigame[],
+  figures = [0, 1, 2, 3],
+  kind = "MINIGAME" as GameRequest["kind"],
+  seed = 1,
+  bots = [] as number[],
+} = {}) {
+  const contestants = figures.map((figure): Contestant => ({
+    figure,
+    playerId: bots.includes(figure) ? undefined : ids[figure],
+  }));
+  const contest = createContestStarter({ games })({
+    request: { kind, figures },
+    contestants,
+    random: createRandom(seed),
+    now: 5000,
+  });
+  let now = 5000;
+  return {
+    contest,
+    pass(ms: number) {
+      now += ms;
+      contest.advance(now);
+    },
+    passSteps(count: number) {
+      for (; count > 0; count--) contest.advance((now += stepMs));
+    },
+  };
+}
+
+const countdownMs = countdownSteps * stepMs;
+/** So that rounding does not decide which step was the last one. */
+const spareMs = stepMs / 2;
+
+describe("the frame", () => {
+  test("leads from the explanation to the ranking", () => {
+    const { contest, pass, passSteps } = startContest({ bots: [0, 1, 2, 3] });
+    expect(contest.room).toBeUndefined();
+    expect(contest.view).toEqual({
+      game: "staring",
+      phase: "EXPLAINING",
+      remainingMs: explanationMs,
+      figures: [0, 1, 2, 3],
+      details: { mood: expect.any(Number) as number, isTense: true },
+    });
+    pass(explanationMs - 1);
+    expect(contest.view).toMatchObject({ phase: "EXPLAINING", remainingMs: 1 });
+
+    pass(1 + spareMs);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+    expect(contest.view.remainingMs).toBeCloseTo(countdownMs);
+    const waiting = contest.room?.pawns;
+    passSteps(countdownSteps - 1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+    passSteps(1);
+    expect(contest.room?.pawns).toEqual(waiting);
+    expect(contest.view.phase).toBe("PLAYING");
+    expect(contest.view.remainingMs).toBeCloseTo(longestGameSteps * stepMs);
+
+    // The first bot jumps in step 40.
+    passSteps(39);
+    expect(contest.view.phase).toBe("PLAYING");
+    expect(contest.view.ranking).toBeUndefined();
+    passSteps(1);
+    expect(contest.view).toMatchObject({
+      phase: "RANKING",
+      ranking: [[1, 2, 3], [0]],
+      details: { isTense: false },
+    });
+    expect(contest.view.remainingMs).toBeCloseTo(rankingSteps * stepMs);
+
+    passSteps(rankingSteps - 1);
+    expect(contest.ranking).toBeUndefined();
+    passSteps(1);
+    // Others jumped in the meantime, but that was too late.
+    expect(contest.ranking).toEqual([[1, 2, 3], [0]]);
+    expect(contest.view.remainingMs).toBe(0);
+  });
+
+  test("ends a game that does not end by itself", () => {
+    const { contest, pass, passSteps } = startContest();
+    pass(explanationMs + spareMs);
+    passSteps(countdownSteps + longestGameSteps - 1);
+    expect(contest.view.phase).toBe("PLAYING");
+    passSteps(1);
+    expect(contest.view.phase).toBe("RANKING");
+    expect(contest.view.ranking).toEqual([[0, 1, 2, 3]]);
+  });
+
+  test("lets nobody move before the start", () => {
+    const { contest, pass, passSteps } = startContest();
+    pass(explanationMs + spareMs);
+    const page = contest.room?.open("jonas");
+    const run = (count: number, input: Partial<Input>) => {
+      for (; count > 0; count--) {
+        const step = (contest.room?.step ?? 0) + 1;
+        page?.receive({ ...idle, ...input, step, seenStep: step });
+        passSteps(1);
+      }
+    };
+    run(countdownSteps, { x: 1, jump: true });
+    expect(contest.room?.pawns[1]).toEqual(createPawn(2, 0));
+    run(10, { x: 1 });
+    expect(contest.room?.pawns[1]?.x).toBeGreaterThan(2);
+  });
+
+  test("nobody misses the countdown while the process is stopped", () => {
+    const { contest, pass } = startContest();
+    pass(explanationMs + 60_000);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+  });
+
+  test("speaks of figures, no matter which ones take part", () => {
+    const { contest, pass, passSteps } = startContest({
+      figures: [3, 1],
+      bots: [1],
+    });
+    pass(explanationMs + spareMs);
+    passSteps(countdownSteps + 50);
+    // The only bot has the second pawn.
+    expect(contest.view.figures).toEqual([3, 1]);
+    expect(contest.view.ranking).toEqual([[3], [1]]);
+  });
+});
+
+describe("a bot", () => {
+  const [shredder] = minigames;
+  if (!shredder) throw new Error("There is no minigame");
+
+  test("takes over at any time and gives back, without a jump", () => {
+    const { contest, pass, passSteps } = startContest({ games: [shredder] });
+    // Away from the beginning, before there even is a room.
+    contest.assign({ figure: 2, playerId: undefined });
+    pass(explanationMs + spareMs);
+    const { room } = contest;
+    if (!room) throw new Error("There is no room");
+    let page = room.open("mia");
+    let previous = room.pawns;
+    let widest = 0;
+    const run = (count: number, x = 0) => {
+      for (; count > 0; count--) {
+        const step = room.step + 1;
+        page.receive({ ...idle, x, z: 1, step, seenStep: step });
+        passSteps(1);
+        room.pawns.forEach((pawn, position) => {
+          const before = previous[position] ?? pawn;
+          const moved = Math.hypot(pawn.x - before.x, pawn.z - before.z);
+          if (!hasFallen(pawn)) widest = Math.max(widest, moved);
+        });
+        previous = room.pawns;
+      }
+    };
+    run(countdownSteps + 40);
+    // Nobody steers the other two, so only the bot still runs.
+    expect(room.pawns[2]?.z).toBeGreaterThan((room.pawns[1]?.z ?? 0) + 3);
+
+    page.close();
+    contest.assign({ figure: 0, playerId: undefined });
+    contest.assign({ figure: 0, playerId: undefined });
+    run(60);
+    expect(hasFallen(room.pawns[0] as (typeof previous)[number])).toBe(false);
+
+    page = room.open("mia");
+    contest.assign({ figure: 0, playerId: "mia" });
+    run(20, -1);
+    expect(room.pawns[0]?.facingX).toBeLessThan(0);
+    // Whoever was away from the beginning can still come back.
+    contest.assign({ figure: 2, playerId: "lena" });
+    expect(() => room.open("lena")).not.toThrow();
+    // No step is longer than a shove against the belt.
+    expect(widest).toBeLessThan(0.5);
+  });
+
+  test("changes nothing if its figure does not take part", () => {
+    const { contest } = startContest({ figures: [0, 1], kind: "DUEL" });
+    contest.assign({ figure: 3, playerId: undefined });
+    expect(contest.view.figures).toEqual([0, 1]);
+  });
+});
+
+test("the same seed leads to the same contest, however time passes", () => {
+  const play = (intervalMs: number) => {
+    const { contest, pass } = startContest({
+      games: minigames,
+      bots: [0, 1, 2, 3],
+      seed: 4,
+    });
+    while (!contest.ranking) pass(intervalMs);
+    return { details: contest.view.details, ranking: contest.ranking };
+  };
+  expect(play(10)).toEqual(play(700));
+});
+
+describe("drawing a game", () => {
+  const everyone = ["a", "b", "c", "d"].map((id) => createStaringContest(id));
+  const duels = ["x", "y"].map((id) => createStaringContest(id, "DUEL", [2]));
+
+  function draw(games: readonly Minigame[], requests: GameRequest[]) {
+    const start = createContestStarter({ games });
+    const random = createRandom(6);
+    return requests.map(
+      (request) =>
+        start({
+          request,
+          contestants: request.figures.map((figure) => ({
+            figure,
+            playerId: undefined,
+          })),
+          random,
+          now: 0,
+        }).view.game,
+    );
+  }
+  const forAll: GameRequest = { kind: "MINIGAME", figures: [0, 1, 2, 3] };
+  const duel: GameRequest = { kind: "DUEL", figures: [2, 0] };
+
+  test("no game returns before all others had their turn", () => {
+    const drawn = draw(
+      [...everyone, ...duels],
+      Array.from({ length: 80 }, () => forAll),
+    );
+    const orders = new Set<string>();
+    for (let from = 0; from < drawn.length; from += 4) {
+      const order = drawn.slice(from, from + 4);
+      expect(order.toSorted()).toEqual(["a", "b", "c", "d"]);
+      orders.add(order.join());
+    }
+    expect(orders.size).toBeGreaterThan(5);
+    drawn.forEach((id, index) => expect(id).not.toBe(drawn[index - 1]));
+  });
+
+  test("duels are drawn from the duels, and do not mix with the others", () => {
+    const drawn = draw(
+      [...everyone, ...duels],
+      Array.from({ length: 20 }, (_, index) => (index % 2 ? duel : forAll)),
+    );
+    const drawnDuels = drawn.filter((_, index) => index % 2);
+    for (let from = 0; from < drawnDuels.length; from += 2) {
+      const pair = drawnDuels.slice(from, from + 2);
+      expect(pair.toSorted()).toEqual(["x", "y"]);
+    }
+    expect(drawn.filter((_, index) => index % 2 === 0)).not.toContain("x");
+  });
+
+  test("without duels, two figures play a game for everyone", () => {
+    expect(draw(minigames, [duel, forAll])).toEqual(["shredder", "shredder"]);
+  });
+
+  test("only games for that many figures come into question", () => {
+    const games = [createStaringContest("crowd", "EVERYONE", [4]), ...everyone];
+    const forTwo: GameRequest = { kind: "MINIGAME", figures: [0, 1] };
+    const drawn = draw(
+      games,
+      Array.from({ length: 20 }, () => forTwo),
+    );
+    expect(drawn).not.toContain("crowd");
+    expect(() => draw([games[0] as Minigame], [forTwo])).toThrow();
+  });
+
+  test("the list names every game only once", () => {
+    const listed = minigames.map(({ id }) => id);
+    expect(new Set(listed).size).toBe(listed.length);
+  });
+});
