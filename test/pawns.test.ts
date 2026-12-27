@@ -13,9 +13,6 @@ async function startPlaying() {
   const game = await startGame({ startContest });
   const mia = await game.join(1);
   const jonas = await game.join(2);
-  mia.send({ type: "PICK_FIGURE", figure: 0 });
-  jonas.send({ type: "PICK_FIGURE", figure: 1 });
-  await jonas.seesPlayers([{ figure: 0 }, { figure: 1 }]);
   mia.send({ type: "START" });
   await jonas.sees({ name: "PLAYING" });
   await game.playUntil(

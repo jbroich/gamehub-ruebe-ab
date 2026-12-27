@@ -1,7 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Result } from "../src/server/hub.ts";
+import { turfScore } from "../src/server/session.ts";
+import { rules } from "../src/shared/board.ts";
 import type { RoundCount } from "../src/shared/messages.ts";
 import { startLocalSession } from "./local.ts";
+
+/** Hundreds of whole games take a while on a busy computer. */
+vi.setConfig({ testTimeout: 30_000 });
 
 type Options = Parameters<typeof startLocalSession>[0];
 
@@ -31,8 +36,8 @@ describe("the result for the hub", () => {
     let tieCount = 0;
     let bestBotCount = 0;
     for (let seed = 0; seed < 600; seed++) {
-      // Mostly four, because ties are rare.
-      const players = [4, 4, 4, 3, 2][seed % 5] ?? 4;
+      // Mostly many, because ties are rare.
+      const players = [6, 6, 5, 4, 4, 3, 2][seed % 7] ?? 6;
       const game = startGame({ players, seed });
       game.playToTheEnd();
       const ranked = playersIn(game.results[0]);
@@ -49,7 +54,7 @@ describe("the result for the hub", () => {
         expect(player).toEqual({
           playerId: player.playerId,
           placement: 1 + better.length,
-          score: 1000 * own.turfCount + own.cash,
+          score: turfScore * own.turfCount + own.cash,
           finished: true,
         });
       });
@@ -63,25 +68,45 @@ describe("the result for the hub", () => {
     expect(bestBotCount).toBeGreaterThan(0);
   });
 
-  test("puts those who never came last, whatever their bots won", () => {
+  test("a turf is worth more than all the cash a game can hold", () => {
+    const { mostFigures, startCash, payouts, cashPadGain, roundChoices } =
+      rules;
+    // If everybody shares the first place, everybody gets the most.
+    const perRound = Math.max(...payouts.flat()) + cashPadGain;
+    const perFigure = startCash + Math.max(...roundChoices) * perRound;
+    expect(mostFigures * perFigure).toBeLessThan(turfScore);
+  });
+
+  test.each([
+    { players: 4, joined: ["Mia", "Tom"], missing: ["Jonas", "Lena"] },
+    {
+      players: 6,
+      joined: ["Mia", "Tom", "Paul"],
+      missing: ["Ida", "Jonas", "Lena"],
+    },
+  ])("puts those who never came last, of $players", (options) => {
+    const { joined, missing } = options;
     let successfulBots = 0;
     for (let seed = 0; seed < 20; seed++) {
-      const joined = ["Mia", "Tom"];
-      const game = startGame({ players: 4, joined, seed });
+      const game = startGame({ ...options, seed });
       game.playToTheEnd();
       const ranked = playersIn(game.results[0]);
-      const missing = { placement: 3, score: 0, finished: false };
-      expect(ranked[1]).toEqual({ playerId: "Jonas", ...missing });
-      expect(ranked[2]).toEqual({ playerId: "Lena", ...missing });
-      const others = [ranked[0]?.placement, ranked[3]?.placement];
-      expect(others.toSorted()).toEqual([1, others.includes(2) ? 2 : 1]);
+      const absent = ranked.filter(({ playerId }) =>
+        missing.includes(playerId),
+      );
+      const placement = joined.length + 1;
+      for (const player of absent) {
+        const { playerId } = player;
+        const expected = { playerId, placement, score: 0, finished: false };
+        expect(player).toEqual(expected);
+      }
+      expect(absent).toHaveLength(missing.length);
+      const others = ranked.filter((player) => !absent.includes(player));
+      expect(others.every((other) => other.placement < placement)).toBe(true);
+      expect(others.every(({ finished }) => finished)).toBe(true);
       const { ranking } = game.phaseFor("Mia", "FINISHED");
-      expect(
-        ranking
-          .slice(2)
-          .map(({ name }) => name)
-          .toSorted(),
-      ).toEqual(["Jonas", "Lena"]);
+      const last = ranking.slice(-missing.length).map(({ name }) => name);
+      expect(last.toSorted()).toEqual(missing);
       const best = Math.max(...ranking.map(({ turfCount }) => turfCount));
       if ((ranking[0]?.turfCount ?? 0) < best) successfulBots++;
     }
@@ -89,16 +114,23 @@ describe("the result for the hub", () => {
   });
 
   test("keeps the place of someone who left, but says so", () => {
-    const game = startGame({ players: 3, seed: 3 });
+    const game = startGame({ players: 6, seed: 3 });
     game.pass(30);
     game.session.disconnect("Jonas");
     game.playToTheEnd();
     const ranked = playersIn(game.results[0]);
-    expect(ranked.map(({ finished }) => finished)).toEqual([true, false, true]);
+    expect(ranked.map(({ finished }) => finished)).toEqual([
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
     const { turfCount, cash } = readBoard(game, "Jonas");
-    expect(ranked[1]?.score).toBe(1000 * turfCount + cash);
+    expect(ranked[1]?.score).toBe(turfScore * turfCount + cash);
     expect(ranked.map(({ placement }) => placement).toSorted()).toEqual([
-      1, 2, 3,
+      1, 2, 3, 4, 5, 6,
     ]);
     const { ranking } = game.phaseFor("Mia", "FINISHED");
     expect(ranking.find(({ name }) => name === "Jonas")).toMatchObject({
@@ -109,7 +141,8 @@ describe("the result for the hub", () => {
   });
 
   test("counts whoever came back in time or reloads right at the end", () => {
-    const game = startGame({ players: 3, joined: ["Mia", "Jonas"] });
+    const joined = ["Mia", "Jonas", "Tom", "Ida", "Paul"];
+    const game = startGame({ players: 6, joined });
     game.pass(20);
     game.session.disconnect("Jonas");
     game.pass(20);
@@ -127,7 +160,8 @@ describe("the result for the hub", () => {
       return false;
     });
     const ranked = playersIn(game.results[0]);
-    expect(ranked.map(({ finished }) => finished)).toEqual([true, true, true]);
+    expect(ranked).toHaveLength(6);
+    expect(ranked.every(({ finished }) => finished)).toBe(true);
   });
 
   test("also counts if everyone leaves shortly before the end", () => {
@@ -162,7 +196,7 @@ describe("the ranking on the screen", () => {
     const { ranking } = game.phaseFor("Jonas", "FINISHED");
     expect(ranking).toHaveLength(4);
     const scores = ranking.map(
-      ({ turfCount, cash }) => 1000 * turfCount + cash,
+      ({ turfCount, cash }) => turfScore * turfCount + cash,
     );
     expect(scores).toEqual(scores.toSorted((a, b) => b - a));
     for (const { bot, placement } of ranking) {
@@ -171,6 +205,10 @@ describe("the ranking on the screen", () => {
     const people = ranking.filter(({ bot }) => !bot);
     expect(people.map(({ placement }) => placement)).toEqual([1, 2]);
     expect(ranking.filter(({ you }) => you)).toMatchObject([{ name: "Jonas" }]);
+    const { players } = game.session.viewFor("Jonas");
+    for (const { figure, character, name } of ranking) {
+      expect(players[figure]).toMatchObject({ figure, character, name });
+    }
   });
 });
 

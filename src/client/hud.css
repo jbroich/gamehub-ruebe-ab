@@ -12,6 +12,12 @@
 [data-figure="SPLITTER"] {
   --figure: #7da33c;
 }
+[data-figure="LOCKE"] {
+  --figure: #8fc7d6;
+}
+[data-figure="KOLBEN"] {
+  --figure: #f2c230;
+}
 h2,
 legend {
   font: 900 28px/1.1 var(--headline);
@@ -41,13 +47,52 @@ legend {
 }
 /* The waiting room has to fit on a laptop, with the button to start in sight. */
 @media (min-width: 60rem) {
-  main:has(.gang.pairs) {
+  main:has(.gang.pairs, .gang.final) {
     width: 56rem;
   }
-  .gang.pairs,
-  .choices:not(.three) {
+  .gang.pairs {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  .gang.pairs:has(:nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .choices:not(.three) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .choices:not(.three) .choice {
+    padding: 8px 10px;
+  }
+  /* A long name must not make the row higher, it is in the list above, too. */
+  .choices:not(.three) span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .choices:not(.three) b::after {
+    position: absolute;
+    right: 8px;
+  }
+  .charge {
+    grid-template-columns: 2fr 1fr;
+    align-items: end;
+  }
+  .gang.final li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .gang.final span {
+    margin-left: auto;
+  }
+}
+.charge {
+  display: grid;
+  gap: 18px;
+}
+.charge > :last-child {
+  display: grid;
+  gap: 8px;
 }
 .choice {
   position: relative;

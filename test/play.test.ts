@@ -61,7 +61,8 @@ function checkSecrecy(page: Player): void {
     const board = boardIn(view);
     if (board?.phase !== "ROLL") continue;
     // The rolls of this round are not among them.
-    expect(rolledCount).toBeLessThanOrEqual(4 * (board.round - 1));
+    const earlierRolls = board.figures.length * (board.round - 1);
+    expect(rolledCount).toBeLessThanOrEqual(earlierRolls);
     const others = board.figures.filter((_, figure) => figure !== board.you);
     for (const other of others) expect(other).not.toHaveProperty("picked");
     if (board.figures[board.you]?.deciding) continue;
@@ -72,7 +73,13 @@ function checkSecrecy(page: Player): void {
 }
 
 describe("a complete session", () => {
-  test.each([2, 3, 4])("with %i players", async (players) => {
+  test.each([
+    { players: 2, bots: 2 },
+    { players: 3, bots: 1 },
+    { players: 4, bots: 0 },
+    { players: 5, bots: 1 },
+    { players: 6, bots: 0 },
+  ])("with $players players and $bots bots", async ({ players, bots }) => {
     const { pages, mia, hub, playUntil } = await startPlaying({ players });
     await playUntil(pages, isFinished(mia));
 
@@ -88,8 +95,8 @@ describe("a complete session", () => {
       checkSecrecy(page);
       const { phase, players: gang } = page.view() ?? {};
       if (phase?.name !== "FINISHED") throw new Error("Not everyone is done");
-      expect(phase.ranking).toHaveLength(4);
-      expect(gang?.filter(({ bot }) => bot)).toHaveLength(4 - players);
+      expect(phase.ranking).toHaveLength(players + bots);
+      expect(gang?.filter(({ bot }) => bot)).toHaveLength(bots);
     }
     await vi.waitFor(() => expect(hub.results).toHaveLength(1));
     const [result] = hub.results as { players: object[] }[];
@@ -219,7 +226,7 @@ describe("a contest", () => {
 
   test("shows a duel to those who only watch", async () => {
     const { contests, startContest } = createContests("DUEL");
-    const game = await startPlaying({ players: 4, startContest });
+    const game = await startPlaying({ players: 6, startContest });
     const { mia, pages, playUntil, pass } = game;
     const isAtDuel = () => mia.playing()?.contest !== undefined;
     // Whoever may challenge someone does.

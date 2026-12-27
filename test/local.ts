@@ -5,7 +5,7 @@ import type { View } from "../src/shared/messages.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { createContests } from "./contests.ts";
 
-const names = ["Mia", "Jonas", "Lena", "Tom"];
+const names = ["Mia", "Jonas", "Lena", "Tom", "Ida", "Paul"];
 
 /** A session without any network. Its clock only moves when told to. */
 export function startLocalSession({

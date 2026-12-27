@@ -14,8 +14,8 @@ const input = {
 test("accepts what pages send", () => {
   for (const message of [
     { type: "START" },
-    { type: "PICK_FIGURE", figure: 0 },
-    { type: "PICK_FIGURE", figure: 3 },
+    { type: "PICK_CHARACTER", character: 0 },
+    { type: "PICK_CHARACTER", character: 5 },
     { type: "SET_ROUNDS", rounds: 12 },
     { type: "DECIDE", kind: "WAY", choice: 97 },
     { type: "DECIDE", kind: "DUEL", choice: "PASS" },
@@ -32,10 +32,13 @@ test.each([
   ["an unknown type", { type: "WIN" }],
   ["no type", { ...input, type: undefined }],
   ["additional fields", { type: "START", now: true }],
-  ["a figure that does not exist", { type: "PICK_FIGURE", figure: 4 }],
-  ["half a figure", { type: "PICK_FIGURE", figure: 0.5 }],
-  ["a figure as text", { type: "PICK_FIGURE", figure: "1" }],
-  ["a figure for someone else", { type: "PICK_FIGURE", figure: 1, player: 2 }],
+  ["an unknown character", { type: "PICK_CHARACTER", character: 6 }],
+  ["half a character", { type: "PICK_CHARACTER", character: 0.5 }],
+  ["a character as text", { type: "PICK_CHARACTER", character: "1" }],
+  [
+    "a character for someone else",
+    { type: "PICK_CHARACTER", character: 1, player: 2 },
+  ],
   ["endless rounds", { type: "SET_ROUNDS", rounds: 100 }],
   ["rounds as text", { type: "SET_ROUNDS", rounds: "5" }],
   ["an unknown decision", { type: "DECIDE", kind: "WIN", choice: 1 }],

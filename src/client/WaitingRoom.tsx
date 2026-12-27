@@ -26,27 +26,29 @@ export function WaitingRoom({
   return (
     <Sheet title="Halt die Kresse!">
       <Gang players={players} />
-      <FigureChoice
+      <CharacterChoice
         players={players}
-        pick={(figure) => send({ type: "PICK_FIGURE", figure })}
+        pick={(character) => send({ type: "PICK_CHARACTER", character })}
       />
       {phase.inCharge ? (
-        <>
+        <div className="charge">
           <RoundChoice
             rounds={phase.rounds}
             choose={(rounds) => send({ type: "SET_ROUNDS", rounds })}
           />
-          <button
-            type="button"
-            disabled={!phase.canStart}
-            onClick={() => send({ type: "START" })}
-          >
-            Spiel starten
-          </button>
-          {!phase.canStart && (
-            <p role="status">Es muss noch jemand dazukommen.</p>
-          )}
-        </>
+          <div>
+            {!phase.canStart && (
+              <p role="status">Es muss noch jemand dazukommen.</p>
+            )}
+            <button
+              type="button"
+              disabled={!phase.canStart}
+              onClick={() => send({ type: "START" })}
+            >
+              Spiel starten
+            </button>
+          </div>
+        </div>
       ) : (
         <p role="status">
           {players.find((player) => player.host)?.name} startet gleich das
@@ -77,28 +79,30 @@ function describePresence({ bot, joined, present }: PlayerView): string {
   return joined ? "Ist weg" : "Fehlt";
 }
 
-function FigureChoice({
+function CharacterChoice({
   players,
   pick,
 }: {
   players: PlayerView[];
-  pick: (figure: number) => void;
+  pick: (character: number) => void;
 }) {
   return (
     <fieldset>
       <legend>Welche Visage?</legend>
       <div className="choices">
-        {gang.map(({ id, name, vegetable }, figure) => {
-          const owner = players.find((player) => player.figure === figure);
+        {gang.map(({ id, name, vegetable }, character) => {
+          const owner = players.find(
+            (player) => player.character === character,
+          );
           const isTaken = owner !== undefined && !owner.you;
           return (
             <label key={id} className="choice" data-figure={id}>
               <input
                 type="radio"
-                name="figure"
+                name="character"
                 checked={owner?.you ?? false}
                 disabled={isTaken}
-                onChange={() => pick(figure)}
+                onChange={() => pick(character)}
               />
               <b>{name}</b>
               <span>{isTaken ? `Gehört ${owner.name}` : vegetable}</span>

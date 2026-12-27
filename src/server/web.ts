@@ -226,8 +226,8 @@ export function createWebServer(options: {
       const message = parseClientMessage(String(data));
       // Whatever the session refuses does not change anything.
       switch (message?.type) {
-        case "PICK_FIGURE":
-          session.pickFigure(playerId, message.figure);
+        case "PICK_CHARACTER":
+          session.pickCharacter(playerId, message.character);
           return update();
         case "SET_ROUNDS":
           session.setRounds(playerId, message.rounds);

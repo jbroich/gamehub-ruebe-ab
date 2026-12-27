@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { gang } from "../src/shared/gang.ts";
 import type { View } from "../src/shared/messages.ts";
 import { startGame } from "./game.ts";
 import { startLocalSession } from "./local.ts";
@@ -41,55 +42,88 @@ describe("the waiting room", () => {
   });
 });
 
-describe("the figures", () => {
-  const figuresIn = ({ players }: View) => players.map(({ figure }) => figure);
+describe("the characters", () => {
+  const charactersIn = ({ players }: View) =>
+    players.map(({ character }) => character);
 
   test("can only be picked once, and changed until the start", async () => {
     const { join } = await startGame();
     const mia = await join(1);
     const jonas = await join(2);
-    mia.send({ type: "PICK_FIGURE", figure: 2 });
-    await jonas.seesPlayers([{ figure: 2 }, {}]);
-    jonas.send({ type: "PICK_FIGURE", figure: 2 });
-    jonas.send({ type: "PICK_FIGURE", figure: 0 });
-    await mia.seesPlayers([{ figure: 2 }, { figure: 0 }]);
-    mia.send({ type: "PICK_FIGURE", figure: 3 });
-    jonas.send({ type: "PICK_FIGURE", figure: 2 });
-    await mia.seesPlayers([{ figure: 3 }, { figure: 2 }]);
+    mia.send({ type: "PICK_CHARACTER", character: 2 });
+    await jonas.seesPlayers([{ character: 2 }, {}]);
+    jonas.send({ type: "PICK_CHARACTER", character: 2 });
+    jonas.send({ type: "PICK_CHARACTER", character: 0 });
+    await mia.seesPlayers([{ character: 2 }, { character: 0 }]);
+    mia.send({ type: "PICK_CHARACTER", character: 5 });
+    jonas.send({ type: "PICK_CHARACTER", character: 2 });
+    await mia.seesPlayers([{ character: 5 }, { character: 2 }]);
+    // Who sits where is only known once the game runs.
+    for (const player of mia.view()?.players ?? []) {
+      expect(player).not.toHaveProperty("figure");
+    }
 
     mia.send({ type: "START" });
-    await jonas.sees({ name: "PLAYING", board: { you: 2 } });
-    jonas.send({ type: "PICK_FIGURE", figure: 0 });
+    await jonas.sees({ name: "PLAYING", board: { you: 1 } });
+    jonas.send({ type: "PICK_CHARACTER", character: 0 });
     await jonas.sync();
     await jonas.seesPlayers([
-      { name: "Mia", figure: 3, bot: false },
-      { name: "Jonas", figure: 2, bot: false },
-      { name: "Knarz", figure: 0, bot: true },
-      { name: "Zunder", figure: 1, bot: true },
+      { name: "Mia", figure: 0, character: 5, bot: false },
+      { name: "Jonas", figure: 1, character: 2, bot: false },
     ]);
   });
 
   test("that are left go to those who did not pick and to bots", () => {
     const firstChoices = new Set<number | undefined>();
-    for (let seed = 0; seed < 20; seed++) {
+    const botChoices = new Set<number | undefined>();
+    for (let seed = 0; seed < 40; seed++) {
       const { session } = startLocalSession({ players: 3, seed });
-      session.pickFigure("Lena", 1);
+      session.pickCharacter("Lena", 4);
       const waiting = session.viewFor("Mia");
-      expect(figuresIn(waiting)).toEqual([undefined, undefined, 1, undefined]);
-      expect(waiting.players.map(({ bot }) => bot)).toEqual([
-        false,
-        false,
-        false,
-        true,
+      expect(charactersIn(waiting)).toEqual([
+        undefined,
+        undefined,
+        4,
+        undefined,
       ]);
       session.start("Mia");
-      const figures = figuresIn(session.viewFor("Mia"));
-      expect(figures[2]).toBe(1);
-      expect(figures.toSorted()).toEqual([0, 1, 2, 3]);
-      firstChoices.add(figures[0]);
+      const characters = charactersIn(session.viewFor("Mia"));
+      expect(characters[2]).toBe(4);
+      expect(new Set(characters).size).toBe(4);
+      firstChoices.add(characters[0]);
+      botChoices.add(characters[3]);
     }
-    expect(firstChoices.size).toBe(3);
+    expect(firstChoices).toEqual(new Set([0, 1, 2, 3, 5]));
+    expect(botChoices).toEqual(new Set([0, 1, 2, 3, 5]));
   });
+});
+
+test("bots fill up to four figures, or to six", () => {
+  for (const { players, bots } of [
+    { players: 2, bots: 2 },
+    { players: 3, bots: 1 },
+    { players: 4, bots: 0 },
+    { players: 5, bots: 1 },
+    { players: 6, bots: 0 },
+  ]) {
+    const { session, phaseFor } = startLocalSession({ players });
+    const everybody = [
+      ...Array.from({ length: players }, () => false),
+      ...Array.from({ length: bots }, () => true),
+    ];
+    const isBot = () => session.viewFor("Jonas").players.map(({ bot }) => bot);
+    expect(isBot()).toEqual(everybody);
+    session.start("Mia");
+    expect(isBot()).toEqual(everybody);
+    const seated = session.viewFor("Jonas").players;
+    expect(seated.map(({ figure }) => figure)).toEqual([...seated.keys()]);
+    for (const { bot, name, character = NaN } of seated) {
+      if (bot) expect(name).toBe(gang[character]?.name);
+    }
+    const { board } = phaseFor("Jonas", "PLAYING");
+    expect(board.figures).toHaveLength(everybody.length);
+    expect(board.you).toBe(1);
+  }
 });
 
 describe("the number of rounds", () => {

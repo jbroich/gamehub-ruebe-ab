@@ -16,6 +16,8 @@ const startPoints = [
   { x: 3, z: 1.5 },
   { x: 3, z: -1.5 },
   { x: -3, z: 1.5 },
+  { x: 0, z: -3 },
+  { x: 0, z: 3 },
 ];
 
 export function createPlaygroundPawns(count: number): Pawn[] {

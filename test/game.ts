@@ -15,7 +15,7 @@ import type {
 export const origin = "https://gs-1.play.example.com";
 export const foreignOrigin = "https://gs-2.play.example.com";
 
-const names = ["Mia", "Jonas", "Lena", "Tom"];
+const names = ["Mia", "Jonas", "Lena", "Tom", "Ida", "Paul"];
 
 /** An open page of a player. */
 export interface Player {

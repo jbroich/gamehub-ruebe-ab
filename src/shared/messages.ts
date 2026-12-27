@@ -22,11 +22,12 @@ export interface PlayerView {
   joined: boolean;
   /** While a player is not, a bot plays the figure. */
   present: boolean;
-  /** Everyone has one once the game runs, before that whoever picked one. */
+  /** The seat in the game. Everyone has one, but only once the game runs. */
   figure?: number;
   /**
    * Which of the gang the figure is, by the position in `gang`. There are more
    * characters than figures in most games, so the two numbers are not the same.
+   * Everyone has one once the game runs, before that whoever picked one.
    */
   character?: number;
 }
@@ -36,6 +37,8 @@ export interface RankedPlayer {
   bot: boolean;
   you: boolean;
   figure: number;
+  /** See `PlayerView.character`. */
+  character: number;
   turfCount: number;
   cash: number;
   /** The same as in the lobby. Missing for bots, who do not count there. */
@@ -68,7 +71,7 @@ export type PhaseView =
   | { name: "ABORTED"; reason: string };
 
 export interface View {
-  /** Everyone the hub named, and the bots that fill up to four. */
+  /** Everyone the hub named, and the bots that fill up to four or six. */
   players: PlayerView[];
   phase: PhaseView;
 }
@@ -104,8 +107,8 @@ export type ServerMessage =
 
 export type ClientMessage =
   | { type: "START" }
-  /** The number of a figure nobody else picked. */
-  | { type: "PICK_FIGURE"; figure: number }
+  /** The position in `gang`, of a character nobody else picked. */
+  | { type: "PICK_CHARACTER"; character: number }
   | { type: "SET_ROUNDS"; rounds: RoundCount }
   /** Answers `BoardView.decision` with one of its options. */
   | { type: "DECIDE"; kind: DecisionKind; choice: Choice }
@@ -194,10 +197,11 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
   switch (fields["type"]) {
     case "START":
       return fieldCount === 1 ? { type: "START" } : undefined;
-    case "PICK_FIGURE": {
-      const { figure } = fields;
-      const isValid = fieldCount === 2 && isCount(figure) && figure in gang;
-      return isValid ? { type: "PICK_FIGURE", figure } : undefined;
+    case "PICK_CHARACTER": {
+      const { character } = fields;
+      const isValid =
+        fieldCount === 2 && isCount(character) && character in gang;
+      return isValid ? { type: "PICK_CHARACTER", character } : undefined;
     }
     case "SET_ROUNDS": {
       const rounds = rules.roundChoices.find((one) => one === fields["rounds"]);

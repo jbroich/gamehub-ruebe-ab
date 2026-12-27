@@ -14,6 +14,8 @@ import { Match, type Standing } from "./match.ts";
 import type { Room } from "./room.ts";
 
 export const fewestPlayers = 2;
+/** Even, so that teams are fair. Bots fill up to the next one. */
+const figureCounts = [4, 6];
 /** Reloading the page must not look like leaving. */
 const graceMs = 5000;
 const hostMissingMs = 60_000;
@@ -21,11 +23,12 @@ const aloneMs = 120_000;
 const emptyMs = 60_000;
 const defaultRounds: RoundCount = 8;
 /**
- * More than all the cash a game can ever hold: 4 × 10 at the beginning and at
- * most 20 + 4 × 3 in each of 12 rounds. So whoever has the higher score has the
- * better placement, because there, cash only counts between equal turfs.
+ * More than all the cash a game can ever hold: 6 × 10 at the beginning and at
+ * most 6 × (10 + 3) in each of 12 rounds, if everybody shares the first place of
+ * every minigame. So whoever has the higher score has the better placement,
+ * because there, cash only counts between equal turfs.
  */
-const turfScore = 1000;
+export const turfScore = 1000;
 
 interface Player extends Participant {
   joined: boolean;
@@ -33,7 +36,15 @@ interface Player extends Participant {
   /** When the last connection was lost, or the session began. */
   goneSince: number;
   /** Missing until the player picks one, or the game starts. */
-  figure: number | undefined;
+  character: number | undefined;
+}
+
+/** A figure of the running game, and who it is. */
+interface Seat {
+  readonly figure: number;
+  readonly character: number;
+  /** Missing if the figure belongs to a bot. */
+  readonly player: Player | undefined;
 }
 
 type FinalRanking = Omit<RankedPlayer, "you">[];
@@ -47,6 +58,9 @@ type Phase =
 /** From the waiting room to the result, without knowing any network. */
 export class Session {
   readonly #players: readonly Player[];
+  readonly #figureCount: number;
+  /** By the number of the figure. Empty until the game starts. */
+  #seats: readonly Seat[] = [];
   readonly #now: () => number;
   readonly #random: Random;
   readonly #startContest: StartContest;
@@ -72,6 +86,10 @@ export class Session {
     this.#startContest = options.startContest;
     this.#pace = options.pace ?? 1;
     this.#onResult = options.onResult;
+    const { length } = options.participants;
+    const figureCount = figureCounts.find((count) => count >= length);
+    if (!figureCount) throw new RangeError(`${length} players are too many`);
+    this.#figureCount = figureCount;
     const startedAt = this.#now();
     this.#tooFewSince = startedAt;
     this.#emptySince = startedAt;
@@ -80,7 +98,7 @@ export class Session {
       joined: false,
       connections: 0,
       goneSince: startedAt,
-      figure: undefined,
+      character: undefined,
     }));
   }
 
@@ -92,7 +110,7 @@ export class Session {
   /** Whether the player has a pawn in the room. The others only watch. */
   isInRoom(playerId: string): boolean {
     if (this.#phase.name !== "PLAYING") return false;
-    return this.#phase.match.isContestant(figureOf(this.#find(playerId)));
+    return this.#phase.match.isContestant(this.#figureOf(playerId));
   }
 
   join(playerId: string): void {
@@ -110,11 +128,11 @@ export class Session {
     if (player.connections === 0) player.goneSince = this.#now();
   }
 
-  /** Returns whether the figure was still free. */
-  pickFigure(playerId: string, figure: number): boolean {
+  /** Returns whether the character was still free. */
+  pickCharacter(playerId: string, character: number): boolean {
     if (this.#phase.name !== "WAITING") return false;
-    if (!this.#listFreeFigures().includes(figure)) return false;
-    this.#find(playerId).figure = figure;
+    if (!this.#listFreeCharacters().includes(character)) return false;
+    this.#find(playerId).character = character;
     return true;
   }
 
@@ -130,12 +148,9 @@ export class Session {
   start(playerId: string): boolean {
     if (this.#phase.name !== "WAITING") return false;
     if (!this.#canStart(this.#find(playerId))) return false;
-    // Also those who never joined get a figure, because they still may.
-    for (const player of this.#players) {
-      player.figure ??= drawFrom(this.#random, this.#listFreeFigures());
-    }
+    this.#seats = this.#assignSeats();
     const match = new Match({
-      playerIds: gang.map((_, figure) => this.#ownerOf(figure)?.playerId),
+      playerIds: this.#seats.map(({ player }) => player?.playerId),
       rounds: this.#rounds,
       random: this.#random,
       startContest: this.#startContest,
@@ -152,8 +167,7 @@ export class Session {
     // The time may be up without anyone having noticed yet.
     this.advance();
     if (this.#phase.name !== "PLAYING") return false;
-    const figure = figureOf(this.#find(playerId));
-    return this.#phase.match.decide(figure, kind, choice);
+    return this.#phase.match.decide(this.#figureOf(playerId), kind, choice);
   }
 
   /** Lets time pass. Has to be called regularly. */
@@ -200,11 +214,21 @@ export class Session {
           you: player === viewer,
           joined: player.joined,
           present: this.#isPresent(player),
-          ...(player.figure !== undefined && { figure: player.figure }),
+          ...this.#describeFigure(player),
         })),
         ...this.#describeBots(),
       ],
       phase: this.#phaseFor(viewer),
+    };
+  }
+
+  /** Whatever is already known about it. */
+  #describeFigure(player: Player): Pick<PlayerView, "figure" | "character"> {
+    const { character } = player;
+    const seat = this.#seats.find((other) => other.player === player);
+    return {
+      ...(seat && { figure: seat.figure }),
+      ...(character !== undefined && { character }),
     };
   }
 
@@ -216,16 +240,19 @@ export class Session {
       joined: true,
       present: true,
     };
-    if (this.#phase.name === "WAITING") {
+    if (this.#seats.length === 0) {
       // They take what is left, and that is still open.
-      const count = gang.length - this.#players.length;
+      const count = this.#figureCount - this.#players.length;
       return Array.from({ length: count }, () => ({ ...bot, name: "Bot" }));
     }
-    return this.#listFreeFigures().map((figure) => ({
-      ...bot,
-      name: this.#nameOf(figure),
-      figure,
-    }));
+    return this.#seats
+      .filter(({ player }) => !player)
+      .map((seat) => ({
+        ...bot,
+        name: nameOf(seat),
+        figure: seat.figure,
+        character: seat.character,
+      }));
   }
 
   #phaseFor(viewer: Player): PhaseView {
@@ -239,24 +266,29 @@ export class Session {
           inCharge: this.#isInCharge(viewer),
         };
       case "PLAYING":
-        return { name: "PLAYING", ...phase.match.viewFor(figureOf(viewer)) };
-      case "FINISHED":
+        return {
+          name: "PLAYING",
+          ...phase.match.viewFor(this.#figureOf(viewer.playerId)),
+        };
+      case "FINISHED": {
+        const own = this.#figureOf(viewer.playerId);
         return {
           name: "FINISHED",
           ranking: phase.ranking.map((ranked) => ({
             ...ranked,
-            you: ranked.figure === viewer.figure,
+            you: ranked.figure === own,
           })),
-          board: phase.match.viewFor(figureOf(viewer)).board,
+          board: phase.match.viewFor(own).board,
         };
+      }
       case "ABORTED":
         return phase;
     }
   }
 
   #play(match: Match, now: number): void {
-    for (const player of this.#players) {
-      match.setAway(figureOf(player), !this.#isPresent(player));
+    for (const { figure, player } of this.#seats) {
+      if (player) match.setAway(figure, !this.#isPresent(player));
     }
     match.advance(now);
     if (match.standings) this.#finish(match, match.standings);
@@ -267,13 +299,14 @@ export class Session {
     this.#phase = { name: "FINISHED", match, ranking };
     this.#onResult({
       outcome: "COMPLETED",
-      players: this.#players.map((player) => {
-        const own = ranking.find(({ figure }) => figure === player.figure);
-        if (!own) throw new Error(`${player.playerId} was not ranked`);
+      players: this.#players.map(({ playerId }) => {
+        const figure = this.#figureOf(playerId);
+        const own = ranking.find((ranked) => ranked.figure === figure);
+        if (!own) throw new Error(`${playerId} was not ranked`);
         const { placement = 1, turfCount, cash, joined, finished } = own;
         // The turfs of someone who never came were all won by a bot.
         const score = joined ? turfCount * turfScore + cash : 0;
-        return { playerId: player.playerId, placement, score, finished };
+        return { playerId, placement, score, finished };
       }),
     });
   }
@@ -283,24 +316,27 @@ export class Session {
    * from anyone. Whoever never came shares the last one.
    */
   #rank(standings: readonly Standing[]): FinalRanking {
-    const figures = standings.map((standing, figure) => {
-      const player = this.#ownerOf(figure);
-      return { ...standing, figure, player, joined: player?.joined ?? true };
+    const figures = this.#seats.map((seat) => {
+      const standing = standings[seat.figure];
+      if (!standing) throw new Error(`Figure ${seat.figure} has no standing`);
+      return { ...standing, seat, joined: seat.player?.joined ?? true };
     });
-    const people = figures.filter(({ player }) => player?.joined);
+    const people = figures.filter(({ seat }) => seat.player?.joined);
     return figures
       .sort(
         (a, b) =>
           Number(b.joined) - Number(a.joined) || a.placement - b.placement,
       )
-      .map(({ figure, player, joined, placement, turfCount, cash }) => {
+      .map(({ seat, joined, placement, turfCount, cash }) => {
+        const { figure, character, player } = seat;
         const better = people.filter(
           (other) => !joined || other.placement < placement,
         );
         return {
-          name: this.#nameOf(figure),
+          name: nameOf(seat),
           bot: !player,
           figure,
+          character,
           turfCount,
           cash,
           joined,
@@ -336,17 +372,36 @@ export class Session {
     return player.connections > 0 || this.#now() - player.goneSince < graceMs;
   }
 
-  /** The figures no person has. */
-  #listFreeFigures(): number[] {
-    return [...gang.keys()].filter((figure) => !this.#ownerOf(figure));
+  #assignSeats(): Seat[] {
+    const seats: Seat[] = this.#players.map((player, figure) => {
+      // Also those who never joined get a character, because they still may.
+      player.character ??= drawFrom(this.#random, this.#listFreeCharacters());
+      return { figure, character: player.character, player };
+    });
+    let free = this.#listFreeCharacters();
+    for (let figure = seats.length; figure < this.#figureCount; figure++) {
+      const character = drawFrom(this.#random, free);
+      free = free.filter((other) => other !== character);
+      seats.push({ figure, character, player: undefined });
+    }
+    return seats;
   }
 
-  #ownerOf(figure: number): Player | undefined {
-    return this.#players.find((player) => player.figure === figure);
+  /** The characters no person has. */
+  #listFreeCharacters(): number[] {
+    return [...gang.keys()].filter(
+      (character) =>
+        !this.#players.some((player) => player.character === character),
+    );
   }
 
-  #nameOf(figure: number): string {
-    return this.#ownerOf(figure)?.displayName ?? gang[figure]?.name ?? "Bot";
+  /** Only for a running game, because that gives everyone a figure. */
+  #figureOf(playerId: string): number {
+    const seat = this.#seats.find(
+      ({ player }) => player?.playerId === playerId,
+    );
+    if (!seat) throw new Error(`${playerId} has no figure`);
+    return seat.figure;
   }
 
   #find(playerId: string): Player {
@@ -356,8 +411,6 @@ export class Session {
   }
 }
 
-/** Only for a running game, because that gives everyone a figure. */
-function figureOf({ playerId, figure }: Player): number {
-  if (figure === undefined) throw new Error(`${playerId} has no figure`);
-  return figure;
+function nameOf({ player, character }: Seat): string {
+  return player?.displayName ?? gang[character]?.name ?? "Bot";
 }
