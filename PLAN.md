@@ -90,7 +90,7 @@ prototype      the district in real time, starting point for src/client
 | Risk | Answer |
 |---|---|
 | **The look must stay exactly as in the mockups.** This is a requirement of the owner. The way the still images were rendered is far too slow for a game | The way of rendering changes, the picture does not. A real-time version exists in `prototype`: one pass instead of four, same outlines, hatching and light. Compared with the still image, 0.3 % of the pixels differ noticeably. If a computer is too slow, only the resolution goes down, never the outlines, hatching or light |
-| **The figures cannot move yet.** They are built in one fixed pose | Rebuild as a hierarchy of joints (1.1). The limbs are already rigid parts, so no skinning is needed |
+| **The figures cannot move yet.** They are built in one fixed pose | Rebuilt with joints (1.1). Every point follows its joints on the graphics card, which needs four draw calls per figure and lets coat and leaves bend without gaps |
 | **Shoving feels unfair with delay** | 0.3 tests with 100 ms of artificial delay before a minigame is built on it |
 | **Waiting is boring** | Rolling and walking at the same time, short walks, a skip key |
 | **40 games become 40 half-finished games** | Built in waves by block. A game only counts once it passes the list in 2.x. Whatever is not fun on a test evening is replaced, not patched |
@@ -138,9 +138,9 @@ Measured with four players: about 3 % of one core, less than 100 MiB, 3.6 kB per
 ## Phase 1: First Playable Version
 
 ### 1.1 Figures in motion (L), after 0.2
-- [ ] All four can stand, walk, run, jump, stagger, shove, fall, cheer and sulk
-- [ ] Each has a gait of its own
-- [ ] The animations come from code and are independent of the frame rate
+- [x] All four can stand, walk, run, jump, stagger, shove, fall, cheer and sulk
+- [x] Each has a gait of its own
+- [x] The animations come from code and are independent of the frame rate
 
 ### 1.2 Board rules (M), after 0.1
 Map data, dice, walking, forks, cash and turfs, on the server without graphics.
