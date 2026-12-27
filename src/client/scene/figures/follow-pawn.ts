@@ -1,0 +1,78 @@
+import {
+  hasFallen,
+  type Pawn,
+  shoveCoolDown,
+  stepsPerSecond,
+} from "../../../shared/movement.ts";
+import { type Action, jumpSeconds, staggerSeconds } from "./animation.ts";
+import type { Figure } from "./figure.ts";
+
+// The jump of `movement.ts`. The tests jump there and compare.
+const gravity = 30;
+const jumpSpeed = 9;
+/** After that, the arms are free again, long before the next shove. */
+const shoveSeconds = 0.45;
+
+/** Slower than this, a pawn only comes to rest. */
+const walkFrom = 0.4;
+/** In meters per second. The keyboard only knows running at full speed. */
+const runFrom = 3;
+
+function speedOf({ velocityX, velocityZ }: Pawn): number {
+  return Math.hypot(velocityX, velocityZ);
+}
+
+function secondsSinceShove({ shoveCoolDownSteps }: Pawn): number {
+  return (shoveCoolDown - shoveCoolDownSteps) / stepsPerSecond;
+}
+
+/** What somebody has to see who looks at this pawn. */
+export function actionOf(pawn: Pawn): Action {
+  if (hasFallen(pawn)) return "FALL";
+  if (pawn.staggerSteps > 0) return "STAGGER";
+  if (secondsSinceShove(pawn) < shoveSeconds) return "SHOVE";
+  if (pawn.y > 0) return "JUMP";
+  const speed = speedOf(pawn);
+  if (speed < walkFrom) return "STAND";
+  return speed < runFrom ? "WALK" : "RUN";
+}
+
+/**
+ * How long it has been doing that. Follows from the pawn alone, so that a page
+ * that was just loaded joins in at the right moment. Undefined if the pawn does
+ * not tell.
+ */
+export function secondsOf(pawn: Pawn, action: Action): number | undefined {
+  switch (action) {
+    case "JUMP":
+      return (jumpSpeed - pawn.velocityY) / gravity;
+    case "STAGGER":
+      return staggerSeconds - pawn.staggerSteps / stepsPerSecond;
+    case "SHOVE":
+      return secondsSinceShove(pawn);
+    default:
+      return undefined;
+  }
+}
+
+/** The angle a pawn looks at, as a figure understands it. */
+export function headingOf({ facingX, facingZ }: Pawn): number {
+  return Math.atan2(facingX, facingZ);
+}
+
+/**
+ * Lets a figure do what its pawn does. Call it before every frame, with the pawn
+ * as it is shown. Minigames need nothing else to move the gang.
+ */
+export function followPawn(figure: Figure, pawn: Pawn): void {
+  const action = actionOf(pawn);
+  figure.position.set(pawn.x, pawn.y, pawn.z);
+  figure.heading = headingOf(pawn);
+  figure.speed = speedOf(pawn);
+  figure.course =
+    figure.speed > 0
+      ? Math.atan2(pawn.velocityX, pawn.velocityZ) - figure.heading
+      : 0;
+  figure.airSeconds = jumpSeconds;
+  figure.perform(action, secondsOf(pawn, action));
+}
