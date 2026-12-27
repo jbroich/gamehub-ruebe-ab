@@ -58,7 +58,7 @@ describe("the result", () => {
     await mia.sees({ canStart: true });
     mia.send({ type: "START" });
     await mia.sees({ name: "PLAYING" });
-    pass(5);
+    pass(20);
     await mia.sees({ name: "FINISHED" });
     await vi.waitFor(() =>
       expect(hub.results).toEqual([
@@ -82,7 +82,7 @@ describe("the result", () => {
     mia.send({ type: "START" });
     await mia.sees({ name: "PLAYING" });
     hub.available = false;
-    pass(5);
+    pass(20);
     await mia.sees({ name: "FINISHED" });
     expect(hub.results).toEqual([]);
     hub.available = true;

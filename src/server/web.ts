@@ -13,17 +13,23 @@ import { WebSocketServer, type WebSocket } from "ws";
 import {
   aliveIntervalMs,
   parseClientMessage,
+  silenceLimitMs,
   type ServerMessage,
   type View,
 } from "../shared/messages.ts";
 import type { Config } from "./config.ts";
 import type { Hub, Participant } from "./hub.ts";
+import type { Controls } from "./room.ts";
 import type { Session } from "./session.ts";
 
 const cookieName = "__Host-player";
 const clientFolder = fileURLToPath(new URL("../../dist/", import.meta.url));
 const largestBodyBytes = 10_000;
 const largestMessageBytes = 1000;
+/** Twice as many as a page with an accurate clock sends. */
+const messagesPerSecond = 60;
+/** After an interruption, all messages since then arrive at once. */
+const largestBurst = (silenceLimitMs / 1000) * messagesPerSecond;
 
 const contentTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -41,6 +47,10 @@ interface Page {
   /** What the page already knows, to send only news. */
   sent: string;
   lastHeard: number;
+  /** How many more messages it may send right now, and since when. */
+  allowance: { messages: number; since: number };
+  /** Its part in the current room, if there is one. */
+  controls?: Controls | undefined;
 }
 
 export function createWebServer(options: {
@@ -80,6 +90,21 @@ export function createWebServer(options: {
       if (content === page.sent) continue;
       page.sent = content;
       send(page.socket, { type: "VIEW", view });
+    }
+    sendSnapshots();
+  }
+
+  /** Tells every open page where the pawns are, if there are any. */
+  function sendSnapshots(): void {
+    const room = options.session()?.room;
+    for (const page of pages) {
+      if (page.controls?.room !== room) {
+        page.controls = room?.open(page.playerId);
+      }
+      // A page that cannot keep up gets a newer snapshot later, not all of them.
+      if (page.socket.bufferedAmount > 0) continue;
+      const snapshot = page.controls?.takeSnapshot();
+      if (snapshot) send(page.socket, snapshot);
     }
   }
 
@@ -170,20 +195,35 @@ export function createWebServer(options: {
     session: Session,
     playerId: string,
   ): void {
-    const page: Page = { playerId, socket, sent: "", lastHeard: Date.now() };
+    const page: Page = {
+      playerId,
+      socket,
+      sent: "",
+      lastHeard: Date.now(),
+      allowance: { messages: largestBurst, since: performance.now() },
+    };
     pages.add(page);
     session.connect(playerId);
     socket.on("pong", () => (page.lastHeard = Date.now()));
     socket.on("message", (data) => {
       page.lastHeard = Date.now();
+      if (!mayContinue(page)) return socket.close(1008, "Too many messages");
       const message = parseClientMessage(String(data));
-      if (!message) return socket.close(1008, "Unknown message");
-      session.start(playerId);
-      update();
+      switch (message?.type) {
+        case "START":
+          session.start(playerId);
+          return update();
+        case "INPUT":
+          // The last ones still arrive after the room is closed.
+          return page.controls?.receive(message);
+        default:
+          return socket.close(1008, "Unknown message");
+      }
     });
     socket.on("error", () => socket.terminate());
     socket.on("close", () => {
       pages.delete(page);
+      page.controls?.close();
       session.disconnect(playerId);
       update();
     });
@@ -252,6 +292,7 @@ export function createWebServer(options: {
 
   return {
     update,
+    sendSnapshots,
     listen: (port: number) =>
       new Promise<number>((resolve, reject) => {
         server.once("error", reject);
@@ -267,6 +308,15 @@ export function createWebServer(options: {
         server.closeAllConnections();
       }),
   };
+}
+
+/** Counts one more message of a page. */
+function mayContinue({ allowance }: Page): boolean {
+  const now = performance.now();
+  const earned = ((now - allowance.since) / 1000) * messagesPerSecond;
+  allowance.messages = Math.min(largestBurst, allowance.messages + earned) - 1;
+  allowance.since = now;
+  return allowance.messages >= 0;
 }
 
 function send(socket: WebSocket, message: ServerMessage): void {

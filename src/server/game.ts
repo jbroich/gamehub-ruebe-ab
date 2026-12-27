@@ -11,11 +11,15 @@ export interface GameOptions {
   silenceMs?: number;
 }
 
+/** How soon pages learn that time changed something. */
+const updateIntervalMs = 100;
+
 /** One game for exactly one session of the hub. */
 export function createGame(options: GameOptions) {
   const {
     config,
-    now = Date.now,
+    // Only durations matter, and nobody corrects this clock during a game.
+    now = () => performance.now(),
     heartbeatMs = 15_000,
     silenceMs = silenceLimitMs,
   } = options;
@@ -23,6 +27,7 @@ export function createGame(options: GameOptions) {
   const closed = new AbortController();
   const { signal } = closed;
   let session: Session | undefined;
+  let updatedAt = -Infinity;
   const web = createWebServer({
     config,
     hub,
@@ -30,8 +35,13 @@ export function createGame(options: GameOptions) {
     session: () => session,
   });
 
+  /** Has to be called more often than pawns take steps. */
   function advance(): void {
     session?.advance();
+    web.sendSnapshots();
+    // Comparing all views takes longer than moving the pawns.
+    if (now() - updatedAt < updateIntervalMs) return;
+    updatedAt = now();
     web.update();
   }
 

@@ -6,6 +6,7 @@ import type {
   RankedPlayer,
 } from "../shared/messages.ts";
 import { lobbyUrl, type Screen } from "./connection.ts";
+import { Playground } from "./Playground.tsx";
 
 export function App({
   screen,
@@ -73,8 +74,8 @@ function Phase({
     case "PLAYING":
       return (
         <Sheet title="Die Bande wärmt sich auf">
+          <Playground players={players} />
           <Countdown remainingMs={phase.remainingMs} receivedAt={receivedAt} />
-          <p>Der Markt macht bald auf. Das Brett ist noch im Bau.</p>
         </Sheet>
       );
     case "FINISHED":

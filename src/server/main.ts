@@ -5,7 +5,8 @@ const config = readConfig(process.env);
 const game = createGame({ config });
 await game.listen();
 console.log(`Halt die Kresse! listens on port ${config.port}`);
-setInterval(() => game.advance(), 100);
+// Pawns move every 33 ms. Asking more often keeps their steps even.
+setInterval(() => game.advance(), 10);
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   // The state only lives in memory, so there is nothing to save.

@@ -2,6 +2,7 @@ import {
   silenceLimitMs,
   type ClientMessage,
   type ServerMessage,
+  type Snapshot,
   type View,
 } from "../shared/messages.ts";
 
@@ -57,6 +58,8 @@ export class Connection {
   #socket: WebSocket | undefined;
   #lastGame: Extract<Screen, { name: "GAME" }> | undefined;
   #over = false;
+  /** Whoever currently shows a room. */
+  #showSnapshot: ((snapshot: Snapshot) => void) | undefined;
 
   constructor(ticket: string | null, show: (screen: Screen) => void) {
     this.#ticket = ticket;
@@ -66,6 +69,17 @@ export class Connection {
   send(message: ClientMessage): void {
     if (this.#socket?.readyState !== WebSocket.OPEN) return;
     this.#socket.send(JSON.stringify(message));
+  }
+
+  /**
+   * Passes on where the pawns are. They change too often for `show`. Returns a
+   * function that stops it.
+   */
+  onSnapshot(showSnapshot: (snapshot: Snapshot) => void): () => void {
+    this.#showSnapshot = showSnapshot;
+    return () => {
+      if (this.#showSnapshot === showSnapshot) this.#showSnapshot = undefined;
+    };
   }
 
   /** Keeps the screen up to date until the game is over. */
@@ -127,6 +141,7 @@ export class Connection {
       socket.onmessage = ({ data }: MessageEvent<string>) => {
         expectNews();
         const message = JSON.parse(data) as ServerMessage;
+        if (message.type === "SNAPSHOT") this.#showSnapshot?.(message);
         if (message.type !== "VIEW") return;
         const { view } = message;
         this.#lastGame = {

@@ -1,5 +1,10 @@
 import type { PhaseView, RankedPlayer, View } from "../shared/messages.ts";
+import {
+  createPlaygroundPawns,
+  moveOnPlayground,
+} from "../shared/playground.ts";
 import type { Participant, Result } from "./hub.ts";
+import { Room } from "./room.ts";
 
 export const fewestPlayers = 2;
 /** Reloading the page must not look like leaving. */
@@ -8,7 +13,7 @@ const hostMissingMs = 60_000;
 const aloneMs = 120_000;
 const emptyMs = 60_000;
 /** Stands in for the board until it exists, see PLAN.md 1.6. */
-const warmUpMs = 5000;
+const warmUpMs = 20_000;
 
 interface Player extends Participant {
   joined: boolean;
@@ -19,7 +24,7 @@ interface Player extends Participant {
 
 type Phase =
   | { name: "WAITING" }
-  | { name: "PLAYING"; endsAt: number }
+  | { name: "PLAYING"; endsAt: number; room: Room }
   | { name: "FINISHED"; placements: Map<string, number>; finished: Set<string> }
   | { name: "ABORTED"; reason: string };
 
@@ -51,6 +56,11 @@ export class Session {
     }));
   }
 
+  /** Where the pawns are, as long as there is something to play. */
+  get room(): Room | undefined {
+    return this.#phase.name === "PLAYING" ? this.#phase.room : undefined;
+  }
+
   join(playerId: string): void {
     this.#find(playerId).joined = true;
   }
@@ -70,13 +80,21 @@ export class Session {
   start(playerId: string): boolean {
     if (this.#phase.name !== "WAITING") return false;
     if (!this.#canStart(this.#find(playerId))) return false;
-    this.#phase = { name: "PLAYING", endsAt: this.#now() + warmUpMs };
+    const now = this.#now();
+    const room = new Room({
+      playerIds: this.#players.map((other) => other.playerId),
+      pawns: createPlaygroundPawns(this.#players.length),
+      move: moveOnPlayground,
+      now,
+    });
+    this.#phase = { name: "PLAYING", endsAt: now + warmUpMs, room };
     return true;
   }
 
   /** Lets time pass. Has to be called regularly. */
   advance(): void {
     const now = this.#now();
+    this.room?.advance(now);
     const presentCount = this.#players.filter((p) => this.#isPresent(p)).length;
     if (presentCount > 0) this.#emptySince = now;
     if (presentCount === 0 || presentCount >= fewestPlayers) {

@@ -1,4 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Where on the plane which color is as long as nobody moved. */
+const starts = {
+  mia: { x: 236, y: 256, color: "201,138,58" },
+  jonas: { x: 620, y: 448, color: "229,52,28" },
+};
+
+async function isAtStart(page: Page, player: keyof typeof starts) {
+  const { x, y, color } = starts[player];
+  const plane = page.getByRole("img", { name: "Spielfläche" });
+  const pixel = await plane.evaluate(
+    (canvas: HTMLCanvasElement, { x, y }) =>
+      canvas.getContext("2d")?.getImageData(x, y, 1, 1).data.slice(0, 3).join(),
+    { x, y },
+  );
+  return pixel === color;
+}
 
 test("two players go from the waiting room to the result", async ({
   browser,
@@ -34,8 +51,20 @@ test("two players go from the waiting room to the result", async ({
   await mia.keyboard.press("Enter");
   await expect(jonas.getByRole("heading")).toHaveText(/wärmt sich auf/);
   for (const page of [mia, jonas]) {
+    await expect.poll(() => isAtStart(page, "mia")).toBe(true);
+  }
+  await mia.keyboard.down("d");
+  for (const page of [mia, jonas]) {
+    await expect.poll(() => isAtStart(page, "mia")).toBe(false);
+  }
+  await mia.keyboard.up("d");
+  // A reload leads back into the running game, where nobody starts over.
+  await mia.reload();
+  await expect.poll(() => isAtStart(mia, "jonas")).toBe(true);
+  expect(await isAtStart(mia, "mia")).toBe(false);
+  for (const page of [mia, jonas]) {
     await expect(page.getByRole("heading")).toHaveText("Feierabend!", {
-      timeout: 15_000,
+      timeout: 30_000,
     });
     await expect(page.getByRole("listitem")).toHaveCount(2);
   }

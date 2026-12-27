@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { Connection, takeTicket, type Screen } from "./connection.ts";
+import { ConnectionContext } from "./connectionContext.ts";
 import "./style.css";
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
@@ -13,7 +14,9 @@ const connection = new Connection(takeTicket(), show);
 function show(screen: Screen): void {
   root.render(
     <StrictMode>
-      <App screen={screen} send={(message) => connection.send(message)} />
+      <ConnectionContext value={connection}>
+        <App screen={screen} send={(message) => connection.send(message)} />
+      </ConnectionContext>
     </StrictMode>,
   );
 }
