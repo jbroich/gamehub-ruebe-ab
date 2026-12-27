@@ -118,6 +118,22 @@ describe("with 100 ms delay, jitter and late messages", () => {
     expect(Math.max(...frames.others)).toBeLessThan(0.3);
   });
 
+  test("whoever is corrected in the air does not land below the ground", () => {
+    const world = new World({
+      starts: four,
+      arena: court,
+      conditions: badConnection,
+      readInput: createWanderers(1, { shoveShare: 0.3, jumpShare: 0.5 }),
+    });
+    let lowest = 0;
+    world.onFrame = (player) => {
+      const own = world.shownBy(player)[player];
+      lowest = Math.min(lowest, own?.y ?? 0);
+    };
+    world.run(30_000);
+    expect(lowest).toBe(0);
+  });
+
   test("shoves do not make pawns jump either", () => {
     const world = new World({
       starts: four,

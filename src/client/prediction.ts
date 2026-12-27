@@ -1,4 +1,5 @@
 import {
+  hasFallen,
   walkSpeed,
   type Input,
   type MovePawns,
@@ -103,10 +104,12 @@ export class Prediction {
     const after = this.#after[this.#own];
     if (!before || !after) return undefined;
     const pawn = blendPawns(before, after, progress);
+    const y = pawn.y + this.#error.y;
     return {
       ...pawn,
       x: pawn.x + this.#error.x,
-      y: pawn.y + this.#error.y,
+      // A correction must not look as if the pawn fell off.
+      y: hasFallen(pawn) ? y : Math.max(0, y),
       z: pawn.z + this.#error.z,
     };
   }
