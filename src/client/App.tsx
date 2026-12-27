@@ -7,6 +7,7 @@ import type {
 } from "../shared/messages.ts";
 import { lobbyUrl, type Screen } from "./connection.ts";
 import { Playground } from "./Playground.tsx";
+import { DistrictStage } from "./scene/DistrictStage.tsx";
 
 export function App({
   screen,
@@ -37,6 +38,7 @@ export function App({
   const { view, receivedAt, connected } = screen;
   return (
     <>
+      <DistrictStage />
       {!connected && (
         <p role="alert" className="lost">
           Verbindung verloren. Neuer Versuch …
