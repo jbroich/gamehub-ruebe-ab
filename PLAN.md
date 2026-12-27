@@ -124,7 +124,7 @@ Take over the prototype of the market. The mockup is the reference.
 - [ ] Outlines and hatching stay calm while the camera moves
 - [x] Slow computers get a lower resolution, never simpler graphics. A browser without WebGL 2 gets a clear message
 
-The scene differs from the prototype in less than 0.1 % of the pixels. The open criteria need a real graphics card and the eyes of the owner: F2 shows the frame rate in the game.
+The scene differs from the prototype in less than 0.1 % of the pixels. On 2026-12-27, the owner reported that the prototype of the whole district runs smoothly on their computer. It uses the same way of rendering. The criteria stay open until the game itself was measured there with F2, with moving figures and Häcksler.
 
 ### 0.3 Real-time connection (M), after 0.1
 Four pawns run around on an empty plane.
