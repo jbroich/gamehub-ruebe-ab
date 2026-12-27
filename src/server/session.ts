@@ -59,6 +59,7 @@ type Phase =
 export class Session {
   readonly #players: readonly Player[];
   readonly #figureCount: number;
+  readonly #fewestPlayers: number;
   /** By the number of the figure. Empty until the game starts. */
   #seats: readonly Seat[] = [];
   readonly #now: () => number;
@@ -79,6 +80,10 @@ export class Session {
     startContest: StartContest;
     /** See `Match`. */
     pace?: number;
+    /** Without a hub, a single person may play against bots. */
+    fewestPlayers?: number;
+    /** At least so many figures, even if fewer would do. */
+    fewestFigures?: number;
     onResult: (result: Result) => void;
   }) {
     this.#now = options.now;
@@ -87,7 +92,9 @@ export class Session {
     this.#pace = options.pace ?? 1;
     this.#onResult = options.onResult;
     const { length } = options.participants;
-    const figureCount = figureCounts.find((count) => count >= length);
+    this.#fewestPlayers = options.fewestPlayers ?? fewestPlayers;
+    const least = Math.max(length, options.fewestFigures ?? 0);
+    const figureCount = figureCounts.find((count) => count >= least);
     if (!figureCount) throw new RangeError(`${length} players are too many`);
     this.#figureCount = figureCount;
     const startedAt = this.#now();
@@ -175,7 +182,7 @@ export class Session {
     const now = this.#now();
     const presentCount = this.#players.filter((p) => this.#isPresent(p)).length;
     if (presentCount > 0) this.#emptySince = now;
-    if (presentCount === 0 || presentCount >= fewestPlayers) {
+    if (presentCount === 0 || presentCount >= this.#fewestPlayers) {
       this.#tooFewSince = now;
     }
     if (this.#phase.name === "PLAYING") this.#play(this.#phase.match, now);
@@ -353,7 +360,7 @@ export class Session {
 
   #canStart(player: Player): boolean {
     const presentCount = this.#players.filter((p) => this.#isPresent(p)).length;
-    return this.#isInCharge(player) && presentCount >= fewestPlayers;
+    return this.#isInCharge(player) && presentCount >= this.#fewestPlayers;
   }
 
   /** The host decides, but a missing host must not block the others. */

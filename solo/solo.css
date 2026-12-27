@@ -1,0 +1,25 @@
+.solo {
+  display: contents;
+}
+.solo-choice {
+  position: fixed;
+  z-index: 2;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--ink);
+  white-space: nowrap;
+}
+.solo-choice button {
+  min-height: 44px;
+  padding: 4px 14px 6px;
+  font-size: 20px;
+  background: var(--bone);
+}
+.solo-choice button[aria-pressed="true"] {
+  background: var(--acid);
+}

@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
+    "build:solo": "vite build --config vite.solo.config.ts",
     "check": "npm run format:check && npm run typecheck && npm run test && npm run build",
     "dev:server": "node --env-file=local.env --watch src/server/main.ts",
     "dev:client": "vite",

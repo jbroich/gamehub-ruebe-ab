@@ -7,3 +7,4 @@ mockups
 prototype
 # Tables stay compact.
 *.md
+dist-solo

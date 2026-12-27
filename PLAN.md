@@ -159,9 +159,9 @@ The district has 18 turfs. With the 8 of the prototype, a third of the simulated
 
 ### 1.3 Board in the browser (L), after 1.1 and 1.2
 The whole district from the prototype.
-- [ ] Rolling, walking, choosing a way and claiming a turf work with keyboard and mouse
-- [ ] The camera follows the action, an overview of the map is always one key away
-- [ ] Pads differ in symbol and color, not in color alone
+- [x] Rolling, walking, choosing a way and claiming a turf work with keyboard and mouse
+- [x] The camera follows the action, an overview of the map is always one key away
+- [x] Pads differ in symbol and color, not in color alone
 
 ### 1.4 Minigame frame and Häcksler (L), after 0.3 and 1.1
 Kresse announces the game and explains the keys.
@@ -176,11 +176,11 @@ Kresse announces the game and explains the keys.
 
 ### 1.6 The whole session (M), after 1.3, 1.4 and 1.5
 Waiting room, choice of figure and rounds, final ranking, result.
-- [ ] Two to four players play a session from the waiting room to the result, also in CI
+- [x] Two to six players play a session from the waiting room to the result, also in CI
 - [x] Players who leave, return or never join are handled as described above
-- [ ] The strict check of the mock hub is green, and the manifest contains measured limits
+- [x] The strict check of the mock hub is green, and the manifest contains measured limits
 
-A whole session runs in CI, with Häcksler as minigame and duel, in its own scene for two to six figures. Compared with the mockup, the figures are smaller while running, because crates have to be visible early enough. Still missing: the board in the scene (1.3). How to add a minigame is described in `docs/minigames.md`.
+Milestone M2 is reached with version 0.2.0. In CI, two people play five rounds and six people one round. Compared with the mockup, the figures in Häcksler are smaller while running, because crates have to be visible early enough. How to add a minigame is described in `docs/minigames.md`. What only people can judge is open: speed on real computers, how it feels, and six real people over the internet.
 
 ## Phase 2: The Whole Party
 

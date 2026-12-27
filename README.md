@@ -15,6 +15,7 @@ Under construction. What is built when is in the [plan](PLAN.md).
 | `src/shared` | What server and browser both know, such as their messages |
 | `test` | Rules and access, tested through HTTP and WebSocket with a controlled clock |
 | `e2e` | A whole session with two players in the browser, and a round with six |
+| `solo` | The whole game in one page, for one person against bots |
 | `mockups` | The approved look, binding for everything that follows |
 | `prototype` | The whole district in real time. Serve the folder and open it in a browser |
 
@@ -41,6 +42,10 @@ The last three commands each need their own terminal. Then open http://localhost
 `e2e/scene.spec.ts` compares the scene with reference images rendered by the approved prototype and fails if it drifts. If the prototype itself changes with the owner's consent, `node e2e/scene/render-references.ts` renders new ones.
 
 In the game, F2 shows the frame rate and the resolution. A slow computer gets a lower resolution, never a simpler look.
+
+## Solo Version
+
+`npm run build:solo` builds the whole game into `dist-solo`: rules, bots and scenes in one page, without a hub, a server or other people. Any web server can serve the folder. It is meant for trying things out, the hub gets the image.
 
 ## Check Against the Game Contract
 

@@ -5,3 +5,5 @@ playwright-report
 .git
 mockups
 prototype
+dist-solo
+solo
