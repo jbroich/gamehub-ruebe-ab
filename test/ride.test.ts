@@ -4,7 +4,7 @@ import { Belt } from "../src/shared/minigames/shredder.ts";
 import { bodyRadius, createPawn } from "../src/shared/movement.ts";
 
 describe("others, who are shown in the past,", () => {
-  const belt = new Belt(1);
+  const belt = new Belt(1, 4);
   const seenStep = 90;
   const shownStep = 97;
   const [item] = belt.itemsAt(seenStep);

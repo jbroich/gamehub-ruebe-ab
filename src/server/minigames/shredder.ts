@@ -5,7 +5,7 @@ import { createShredderBot } from "./shredder-bot.ts";
 export const shredder: Minigame = {
   id: "shredder",
   kind: "EVERYONE",
-  figureCounts: [2, 3, 4],
+  figureCounts: [2, 3, 4, 5, 6],
   create(start) {
     const rules = createShredderRules(start);
     return {

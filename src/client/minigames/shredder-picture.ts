@@ -30,10 +30,13 @@ const railWidth = 0.4 * pixelsPerMeter;
 /** Room for the blades. */
 const top = 1.8 * pixelsPerMeter;
 
-export const pictureSize = {
-  width: 2 * (shredder.halfWidth * pixelsPerMeter + railWidth),
-  height: toY(shredder.entryZ),
-};
+/** The belt gets wider with more figures, see `Belt.halfWidth`. */
+export function measurePicture(halfWidth: number) {
+  return {
+    width: 2 * (halfWidth * pixelsPerMeter + railWidth),
+    height: toY(shredder.entryZ),
+  };
+}
 
 /** In the order of the figures: Knarz, Zunder, Baron and Splitter. */
 const colors = ["#c98a3a", "#e5341c", "#8d5ab5", "#7da33c"];
@@ -47,8 +50,8 @@ const slat = 0.75;
 const visibleShove = 6;
 const chips = 14;
 
-function toX(x: number): number {
-  return railWidth + (x + shredder.halfWidth) * pixelsPerMeter;
+function toX({ canvas }: CanvasRenderingContext2D, x: number): number {
+  return canvas.width / 2 + x * pixelsPerMeter;
 }
 
 function toY(z: number, height = 0): number {
@@ -80,7 +83,7 @@ export function drawShredder(
 }
 
 function drawBelt(paper: CanvasRenderingContext2D, distance: number): void {
-  const { width, height } = pictureSize;
+  const { width, height } = paper.canvas;
   paper.fillStyle = "#4a3f55";
   paper.fillRect(0, 0, width, height);
   // Nobody gets further than here, only crates come from behind it.
@@ -90,7 +93,7 @@ function drawBelt(paper: CanvasRenderingContext2D, distance: number): void {
   paper.lineWidth = 3;
   const first = -shredder.halfDepth - (distance % slat);
   for (let z = first; z < shredder.entryZ; z += slat) {
-    drawLine(paper, toX(-shredder.halfWidth), toY(z), width, toY(z));
+    drawLine(paper, railWidth, toY(z), width, toY(z));
   }
   paper.strokeStyle = acid;
   paper.lineWidth = 6;
@@ -110,13 +113,13 @@ function drawBelt(paper: CanvasRenderingContext2D, distance: number): void {
 function drawBlades(paper: CanvasRenderingContext2D, distance: number): void {
   const bottom = toY(-shredder.halfDepth);
   paper.fillStyle = "#8c1a10";
-  paper.fillRect(0, 0, pictureSize.width, bottom);
+  paper.fillRect(0, 0, paper.canvas.width, bottom);
   // They turn as fast as the belt.
   const reach = 0.5 + 0.5 * Math.abs(Math.sin(distance * 4));
   paper.lineWidth = 4;
   paper.strokeStyle = ink;
   const count = 8;
-  const width = (2 * shredder.halfWidth * pixelsPerMeter) / count;
+  const width = (paper.canvas.width - 2 * railWidth) / count;
   for (let blade = 0; blade < count; blade++) {
     const left = railWidth + blade * width;
     const share = blade % 2 === 0 ? reach : 1.5 - reach;
@@ -137,7 +140,7 @@ function drawItem(
   distance: number,
 ): void {
   const isBarrel = item.kind === "BARREL";
-  const left = toX(item.x - item.halfWidth);
+  const left = toX(paper, item.x - item.halfWidth);
   const width = 2 * item.halfWidth * pixelsPerMeter;
   const back = toY(item.z - item.halfDepth, item.height);
   const front = toY(item.z + item.halfDepth, item.height);
@@ -169,7 +172,7 @@ function drawPawn(
 ): void {
   const color = colors[figures[position] ?? 0] ?? bone;
   if (hasFallen(pawn)) return drawChips(paper, pawn, color);
-  const x = toX(pawn.x);
+  const x = toX(paper, pawn.x);
   const y = toY(pawn.z, pawn.y);
   const radius = bodyRadius * pixelsPerMeter;
   // The shadow shows where a jump ends.
@@ -209,7 +212,7 @@ function drawChips(
     const reach = Math.sqrt(age) * (1 + (chip % 3)) * pixelsPerMeter;
     paper.save();
     paper.translate(
-      toX(pawn.x) + Math.cos(angle) * reach,
+      toX(paper, pawn.x) + Math.cos(angle) * reach,
       toY(pawn.z) + Math.sin(angle) * reach,
     );
     paper.rotate(angle + age * 8);
@@ -222,7 +225,7 @@ function drawTexts(
   paper: CanvasRenderingContext2D,
   { speed, announcement }: Picture,
 ): void {
-  const { width, height } = pictureSize;
+  const { width, height } = paper.canvas;
   const kilometersPerHour = (speed * 3.6).toFixed(0);
   write(paper, `Band: ${kilometersPerHour} km/h`, width / 2, 30, 24);
   if (announcement) write(paper, announcement, width / 2, height / 2, 140);

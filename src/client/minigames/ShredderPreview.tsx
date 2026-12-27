@@ -13,7 +13,7 @@ import type { MinigameProps } from "../ContestScreen.tsx";
 import { Keys, listenToKeys } from "../keyboard.ts";
 import { RoomMirror } from "../mirror.ts";
 import { rideAlong } from "./ride.ts";
-import { drawShredder, pictureSize } from "./shredder-picture.ts";
+import { drawShredder, measurePicture } from "./shredder-picture.ts";
 
 /** Longer than that, nobody has to be told that it started. */
 const startSignalSteps = 25;
@@ -31,9 +31,12 @@ export function ShredderPreview({
 }: MinigameProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ contest, receivedAt, names });
-  const { seed, stopsAt = Infinity } = contest.details as ShredderDetails;
-  const belt = useMemo(() => new Belt(seed), [seed]);
-  const figureCount = contest.figures.length;
+  const {
+    seed,
+    figureCount,
+    stopsAt = Infinity,
+  } = contest.details as ShredderDetails;
+  const belt = useMemo(() => new Belt(seed, figureCount), [seed, figureCount]);
   const own = contest.figures.indexOf(you);
   const isWatching = own < 0;
 
@@ -92,8 +95,7 @@ export function ShredderPreview({
       )}
       <canvas
         ref={canvas}
-        width={pictureSize.width}
-        height={pictureSize.height}
+        {...measurePicture(belt.halfWidth)}
         role="img"
         aria-label="Förderband"
         className="belt"

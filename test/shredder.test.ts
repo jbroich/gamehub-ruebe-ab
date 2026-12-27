@@ -1,9 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { createHash } from "node:crypto";
+import { describe, expect, test, vi } from "vitest";
 import {
   Belt,
   bladesZ,
   createShredderPawns,
   createShredderRules,
+  findHalfWidth,
   frontZ,
   shredder,
   type ShredderDetails,
@@ -21,6 +23,9 @@ import {
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { badConnection, createWanderers, World } from "./network.ts";
+
+/** Hundreds of whole games take a while on a busy computer. */
+vi.setConfig({ testTimeout: 30_000 });
 
 const forward: Input = { ...idle, z: 1 };
 const longestGame = 60 * stepsPerSecond;
@@ -47,17 +52,47 @@ function runWell(belt: Belt, pawn: Pawn, step: number): Input {
 }
 
 describe("the belt", () => {
-  test("follows from its seed alone", () => {
-    const stepsOf = (seed: number) => {
-      const belt = new Belt(seed);
+  test("follows from its seed and the number of figures alone", () => {
+    const stepsOf = (seed: number, figureCount: number) => {
+      const belt = new Belt(seed, figureCount);
       return [0, 100, 1000, 1799].map((step) => belt.itemsAt(step));
     };
-    expect(stepsOf(7)).toEqual(stepsOf(7));
-    expect(stepsOf(7)).not.toEqual(stepsOf(8));
+    for (const figureCount of [4, 5, 6]) {
+      const steps = stepsOf(7, figureCount);
+      expect(stepsOf(7, figureCount)).toEqual(steps);
+      expect(stepsOf(8, figureCount)).not.toEqual(steps);
+    }
+    expect(stepsOf(7, 6)).not.toEqual(stepsOf(7, 4));
+  });
+
+  test("gives everybody the same room, from four figures on", () => {
+    expect([2, 3, 4, 5, 6].map(findHalfWidth)).toEqual([3, 3, 3, 3.75, 4.5]);
+    expect(new Belt(1, 6).halfWidth).toBe(4.5);
+    expect(() => new Belt(1, 7)).toThrow(RangeError);
+  });
+
+  /**
+   * What this belt is like was balanced with thousands of simulated games. If it
+   * changes on purpose, they have to be simulated again.
+   */
+  test.each([
+    [2, "37c840b43710ea480d7c2be9fc6adcfb785238a1e374294283b8b2e717fd32a1"],
+    [3, "d27dadc164758092d4286b97f65f2d033815ce7ba0995c2522c7a4ff4c8ff4bf"],
+    [4, "3c0a989a9038350f6cd91cda789c073420af8100954a228871ff0227e9c3739d"],
+  ])("for %i figures is the one from before it could grow", (count, digest) => {
+    const hash = createHash("sha256");
+    for (const seed of seeds) {
+      const belt = new Belt(seed, count);
+      for (let step = 0; step <= longestGame; step += 10) {
+        hash.update(JSON.stringify(belt.itemsAt(step)));
+      }
+      hash.update(JSON.stringify(createShredderPawns(seed, count)));
+    }
+    expect(hash.digest("hex")).toBe(digest);
   });
 
   test("gets faster until nobody can keep up", () => {
-    const belt = new Belt(1);
+    const belt = new Belt(1, 4);
     let previous = 0;
     for (let second = 1; second <= 60; second++) {
       const moved =
@@ -70,9 +105,10 @@ describe("the belt", () => {
     expect(belt.speedAt(longestGame)).toBeGreaterThan(walkSpeed);
   });
 
-  test("always leaves a lane free, and nothing rolls into anything", () => {
+  test.each([4, 5, 6])("always leaves one of %i lanes free", (laneCount) => {
+    let mostBesides = 0;
     for (const seed of seeds) {
-      const belt = new Belt(seed);
+      const belt = new Belt(seed, laneCount);
       for (let step = 0; step < longestGame; step += 10) {
         const items = belt.itemsAt(step);
         for (const item of items) {
@@ -80,7 +116,8 @@ describe("the belt", () => {
           const besides = others.filter(
             ({ z }) => Math.abs(z - item.z) < 2 * bodyRadius,
           );
-          expect(besides.length).toBeLessThan(shredder.laneLoads.length - 1);
+          mostBesides = Math.max(mostBesides, besides.length);
+          // Nothing rolls into anything, either.
           const isHit = others.some(
             (other) =>
               other.x === item.x &&
@@ -90,6 +127,7 @@ describe("the belt", () => {
         }
       }
     }
+    expect(mostBesides).toBe(laneCount - 2);
   });
 });
 
@@ -146,7 +184,11 @@ describe("a figure", () => {
   test("starts somewhere else than the last time", () => {
     const places = seeds.map((seed) => createShredderPawns(seed, 4)[0]?.x);
     expect(new Set(places)).toEqual(new Set([-2.25, -0.75, 0.75, 2.25]));
-    for (const figureCount of [2, 3, 4]) {
+    const widePlaces = seeds.map((seed) => createShredderPawns(seed, 6)[0]?.x);
+    expect(new Set(widePlaces)).toEqual(
+      new Set([-3.75, -2.25, -0.75, 0.75, 2.25, 3.75]),
+    );
+    for (const figureCount of [2, 3, 4, 5, 6]) {
       const pawns = createShredderPawns(1, figureCount);
       expect(new Set(pawns.map(({ x }) => x)).size).toBe(figureCount);
     }
@@ -154,7 +196,7 @@ describe("a figure", () => {
 
   test("is carried off by a crate, but may stand on it", () => {
     // The first crate or barrel that comes along alone in its row.
-    const belt = new Belt(1);
+    const belt = new Belt(1, 4);
     const [item] = belt.itemsAt(0);
     if (!item) throw new Error("The belt is empty");
     const waiting = createPawn(item.x, 0);
@@ -219,7 +261,10 @@ describe("the ranking", () => {
       { ...createPawn(1, bladesZ + 0.5) },
       createPawn(-1, bladesZ + 0.02),
     ];
-    expect(rules.details).toEqual({ seed: expect.any(Number) as number });
+    expect(rules.details).toEqual({
+      seed: expect.any(Number) as number,
+      figureCount: 2,
+    });
     current = step(current, [], 1);
     expect(rules.isOver).toBe(true);
     const { stopsAt } = rules.details as ShredderDetails;
@@ -234,9 +279,16 @@ describe("the ranking", () => {
 });
 
 describe("a good player", () => {
+  /** The lanes of one half, for every width of the belt. */
+  const lanes = [
+    { figureCount: 4, places: [0.75, 2.25] },
+    { figureCount: 5, places: [1.5, 3] },
+    { figureCount: 6, places: [0.75, 2.25, 3.75] },
+  ];
+
   /** Returns when the first of two good players goes out. */
-  function lastWell(seed: number, x: number): number {
-    const belt = new Belt(seed);
+  function lastWell(seed: number, figureCount: number, x: number): number {
+    const belt = new Belt(seed, figureCount);
     let pawns = [
       createPawn(x, shredder.startZ),
       createPawn(-x, shredder.startZ),
@@ -250,31 +302,35 @@ describe("a good player", () => {
     return step;
   }
 
-  test("survives in every lane until the belt is faster", () => {
-    const belt = new Belt(1);
-    let keepsUp = 0;
-    while (belt.speedAt(keepsUp + 1) < walkSpeed) keepsUp++;
-    for (const seed of seeds) {
-      for (const x of [0.75, 2.25]) {
-        expect(lastWell(seed, x)).toBeGreaterThan(keepsUp);
+  test.each(lanes)(
+    "survives in every lane until the belt is faster ($figureCount)",
+    ({ figureCount, places }) => {
+      const belt = new Belt(1, figureCount);
+      let keepsUp = 0;
+      while (belt.speedAt(keepsUp + 1) < walkSpeed) keepsUp++;
+      for (const seed of seeds) {
+        for (const x of places) {
+          expect(lastWell(seed, figureCount, x)).toBeGreaterThan(keepsUp);
+        }
       }
-    }
-  });
+    },
+  );
 
   test("goes out in time nevertheless", () => {
     for (const seed of seeds) {
-      expect(lastWell(seed, 0.75)).toBeLessThan(longestGame);
+      expect(lastWell(seed, 4, 0.75)).toBeLessThan(longestGame);
+      expect(lastWell(seed, 6, 0.75)).toBeLessThan(longestGame);
     }
   });
 });
 
-test("both sides come to the same result through messages", () => {
-  const rules = start(4, 3);
-  const { seed } = rules.details as ShredderDetails;
+test.each([4, 6])("both sides come to the same result (%i)", (count) => {
+  const rules = start(count, 3);
+  const { seed, figureCount } = rules.details as ShredderDetails;
   const readInput = createWanderers(3, { shoveShare: 0.3, jumpShare: 0.3 });
-  const belt = new Belt(seed);
+  const belt = new Belt(seed, figureCount);
   let here = rules.pawns;
-  let there = createShredderPawns(seed, 4);
+  let there = createShredderPawns(seed, figureCount);
   for (let step = 1; step <= 1000; step++) {
     const inputs = here.map((_, player) => ({
       ...readInput(player, step * 33),
@@ -293,8 +349,8 @@ describe("with 100 ms delay, jitter and late messages", () => {
   /** Every page only knows what the view tells it, about 200 ms later. */
   function play(starts: { x: number; z: number }[]) {
     const rules = start(starts.length, 5);
-    const { seed } = rules.details as ShredderDetails;
-    const belts = starts.map(() => new Belt(seed));
+    const { seed, figureCount } = rules.details as ShredderDetails;
+    const belts = starts.map(() => new Belt(seed, figureCount));
     const world = new World({
       starts,
       arena: {

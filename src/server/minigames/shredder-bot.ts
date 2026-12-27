@@ -46,8 +46,6 @@ const chaseShare = 0.35;
 /** Close enough to where it wants to be. */
 const tolerance = 0.2;
 const touching = 0.1;
-/** From here on, there is only the rail. */
-const widestX = shredder.halfWidth - bodyRadius;
 
 /** Plays Häcksler with nothing but the keys a player has. */
 export function createShredderBot(
@@ -55,6 +53,8 @@ export function createShredderBot(
   { position, strength, random }: BotOptions,
 ): Autopilot {
   const weakness = weaknesses[strength];
+  /** From here on, there is only the rail. */
+  const widestX = belt.halfWidth - bodyRadius;
   const memory: (readonly Pawn[])[] = [];
   /** When to jump over which item, before the impact. */
   const plans = new Map<number, number>();
@@ -76,7 +76,9 @@ export function createShredderBot(
     // The sum of two numbers is rarely close to the largest mistake.
     const mistake = weakness.jumpError * (random() + random() - 1);
     const isOverlooked = random() < weakness.overlooked;
-    if (!isOverlooked && random() < evadeShare) goalX = findWayAround(item, me);
+    if (!isOverlooked && random() < evadeShare) {
+      goalX = findWayAround(item, me, widestX);
+    }
     return isOverlooked ? -Infinity : bestJump + mistake;
   }
 
@@ -133,7 +135,7 @@ function findNextItem(
 }
 
 /** The closer side, unless there is no room between the item and the rail. */
-function findWayAround(item: BeltItem, me: Pawn): number {
+function findWayAround(item: BeltItem, me: Pawn, widestX: number): number {
   const distance = item.halfWidth + bodyRadius + tolerance;
   const side = me.x < item.x ? -1 : 1;
   const closer = item.x + side * distance;

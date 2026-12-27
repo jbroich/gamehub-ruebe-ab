@@ -33,7 +33,7 @@ const plane: Arena = { halfWidth: 9, halfDepth: 9, edge: "WALL" };
 function createStaringContest(
   id = "staring",
   kind: MinigameKind = "EVERYONE",
-  figureCounts = [2, 3, 4],
+  figureCounts = [2, 3, 4, 5, 6],
 ): Minigame {
   return {
     id,
@@ -73,7 +73,7 @@ function createStaringContest(
   };
 }
 
-const ids = ["mia", "jonas", "lena", "tom"];
+const ids = ["mia", "jonas", "lena", "tom", "ida", "paul"];
 
 function startContest({
   games = [createStaringContest()] as readonly Minigame[],
@@ -256,16 +256,19 @@ describe("a bot", () => {
 });
 
 test("the same seed leads to the same contest, however time passes", () => {
+  const figures = [0, 1, 2, 3, 4, 5];
   const play = (intervalMs: number) => {
     const { contest, pass } = startContest({
       games: minigames,
-      bots: [0, 1, 2, 3],
+      figures,
+      bots: figures,
       seed: 4,
     });
     while (!contest.ranking) pass(intervalMs);
     return { details: contest.view.details, ranking: contest.ranking };
   };
   expect(play(10)).toEqual(play(700));
+  expect(play(10).ranking.flat().toSorted()).toEqual(figures);
 });
 
 describe("drawing a game", () => {
@@ -332,6 +335,13 @@ describe("drawing a game", () => {
     );
     expect(drawn).not.toContain("crowd");
     expect(() => draw([games[0] as Minigame], [forTwo])).toThrow();
+  });
+
+  test("there is a game for every number of figures", () => {
+    for (const figureCount of [2, 3, 4, 5, 6]) {
+      const figures = Array.from({ length: figureCount }, (_, i) => i);
+      expect(() => draw(minigames, [{ ...forAll, figures }])).not.toThrow();
+    }
   });
 
   test("the list names every game only once", () => {
