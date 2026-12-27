@@ -1,0 +1,136 @@
+import {
+  walkSpeed,
+  type Input,
+  type MovePawns,
+  type Pawn,
+} from "../shared/movement.ts";
+import { blendPawns } from "./playback.ts";
+
+/** After this time, only a third of a correction is still visible. */
+const correctionMs = 100;
+/** In meters per second. A bit faster than a shove, the most common reason. */
+const fastestCorrection = 12;
+/** Nobody gets this far by accident, so the pawn was put somewhere else. */
+const largestCorrection = 6;
+/** Below a millimeter, nothing is left to correct. */
+const smallestCorrection = 0.001;
+
+/**
+ * Shows the own pawn where the server will have it once the inputs arrive. That
+ * way it reacts at once, no matter how slow the connection is.
+ */
+export class Prediction {
+  readonly #own: number;
+  readonly #move: MovePawns;
+  /** Inputs the server did not confirm yet, by their steps. */
+  readonly #inputs = new Map<number, Input>();
+  /** The last two steps, to blend between them. */
+  #before: readonly Pawn[] = [];
+  #after: readonly Pawn[] = [];
+  #step = 0;
+  /** From where the pawn is to where it is still shown. */
+  #error = { x: 0, y: 0, z: 0 };
+
+  constructor(own: number, move: MovePawns) {
+    this.#own = own;
+    this.#move = move;
+  }
+
+  /** The last predicted step. */
+  get step(): number {
+    return this.#step;
+  }
+
+  predict(step: number, input: Input): void {
+    this.#inputs.set(step, input);
+    this.#run(step, input);
+  }
+
+  /**
+   * Starts over from what the server says and repeats everything it does not
+   * know yet. `progress` is how much of the last step is visible right now.
+   * Returns by how many meters the prediction was wrong.
+   */
+  correct(step: number, pawns: readonly Pawn[], progress: number): number {
+    const shown = this.show(progress);
+    const predicted = this.#after[this.#own];
+    const wasAhead = this.#step >= step;
+    const newest = Math.max(step, this.#step);
+    let input = this.#inputs.get(step);
+    for (const known of this.#inputs.keys()) {
+      if (known <= step) this.#inputs.delete(known);
+    }
+    this.#before = this.#after = pawns;
+    this.#step = step;
+    while (this.#step < newest) {
+      const next = this.#step + 1;
+      // The server repeats the last input as well if one is missing.
+      input = this.#inputs.get(next) ?? input;
+      this.#run(next, input);
+    }
+    this.#error = { x: 0, y: 0, z: 0 };
+    const corrected = this.show(progress);
+    if (
+      shown &&
+      corrected &&
+      distanceOf(shown, corrected) < largestCorrection
+    ) {
+      this.#error = {
+        x: shown.x - corrected.x,
+        y: shown.y - corrected.y,
+        z: shown.z - corrected.z,
+      };
+    }
+    const actual = this.#after[this.#own];
+    return wasAhead && predicted && actual ? distanceOf(predicted, actual) : 0;
+  }
+
+  /** Lets the pawn glide to where it really is. */
+  settle(elapsedMs: number): void {
+    const { x, y, z } = this.#error;
+    const distance = Math.hypot(x, y, z);
+    const reach = (fastestCorrection * elapsedMs) / 1000;
+    const share =
+      distance < smallestCorrection
+        ? 0
+        : Math.max(1 - reach / distance, Math.exp(-elapsedMs / correctionMs));
+    this.#error = { x: x * share, y: y * share, z: z * share };
+  }
+
+  /** The own pawn, as soon as the server said where it is. */
+  show(progress: number): Pawn | undefined {
+    const before = this.#before[this.#own];
+    const after = this.#after[this.#own];
+    if (!before || !after) return undefined;
+    const pawn = blendPawns(before, after, progress);
+    return {
+      ...pawn,
+      x: pawn.x + this.#error.x,
+      y: pawn.y + this.#error.y,
+      z: pawn.z + this.#error.z,
+    };
+  }
+
+  #run(step: number, input: Input | undefined): void {
+    const inputs = this.#after.map(guessInput);
+    if (input) inputs[this.#own] = input;
+    this.#before = this.#after;
+    this.#after = this.#move(this.#after, inputs, step);
+    this.#step = step;
+  }
+}
+
+/** Most likely, the others keep walking in the same direction. */
+function guessInput(pawn: Pawn): Input {
+  const isStaggering = pawn.staggerSteps > 0;
+  return {
+    x: isStaggering ? 0 : pawn.velocityX / walkSpeed,
+    z: isStaggering ? 0 : pawn.velocityZ / walkSpeed,
+    jump: false,
+    shove: false,
+  };
+}
+
+function distanceOf(one: Pawn, other: Pawn): number {
+  return Math.hypot(one.x - other.x, one.y - other.y, one.z - other.z);
+}

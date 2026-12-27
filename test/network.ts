@@ -1,0 +1,216 @@
+import { RoomMirror } from "../src/client/mirror.ts";
+import { Room, type Controls } from "../src/server/room.ts";
+import { parseClientMessage, type Snapshot } from "../src/shared/messages.ts";
+import {
+  createPawn,
+  idle,
+  movePawns,
+  type Arena,
+  type Input,
+  type MovePawns,
+} from "../src/shared/movement.ts";
+
+export interface Conditions {
+  delayMs: number;
+  /** Every message takes up to this much more or less time. */
+  jitterMs: number;
+  /** The share of messages that got lost on the way and were sent again. */
+  slowShare: number;
+  slowMs: number;
+}
+
+export const badConnection: Conditions = {
+  delayMs: 100,
+  jitterMs: 50,
+  slowShare: 0.02,
+  slowMs: 200,
+};
+
+/** Returns the same numbers for the same seed. */
+export function createRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+/** Everybody changes their mind two times per second, on average. */
+export function createWanderers(
+  seed: number,
+  { shoveShare = 0, jumpShare = 0.1 } = {},
+): (player: number, now: number) => Input {
+  const random = createRandom(seed);
+  const minds = new Map<number, { until: number; input: Input }>();
+  const pickDirection = () => Math.floor(random() * 3) - 1;
+  return (player, now) => {
+    const mind = minds.get(player);
+    if (mind && now < mind.until) return mind.input;
+    const input = {
+      x: pickDirection(),
+      z: pickDirection(),
+      jump: random() < jumpShare,
+      shove: random() < shoveShare,
+    };
+    minds.set(player, { until: now + 200 + random() * 600, input });
+    return input;
+  };
+}
+
+/** One direction of a WebSocket. It loses nothing and keeps the order. */
+class Wire {
+  readonly #deliver: (text: string) => void;
+  readonly #conditions: Conditions;
+  readonly #random: () => number;
+  readonly #underway: { text: string; arrivesAt: number }[] = [];
+
+  constructor(
+    conditions: Conditions,
+    random: () => number,
+    deliver: (text: string) => void,
+  ) {
+    this.#conditions = conditions;
+    this.#random = random;
+    this.#deliver = deliver;
+  }
+
+  send(message: object, now: number): void {
+    const { delayMs, jitterMs, slowShare, slowMs } = this.#conditions;
+    const isSlow = this.#random() < slowShare;
+    const delay =
+      delayMs + jitterMs * (2 * this.#random() - 1) + (isSlow ? slowMs : 0);
+    // What was sent later has to wait for what is still missing.
+    const previous = this.#underway.at(-1)?.arrivesAt ?? 0;
+    this.#underway.push({
+      text: JSON.stringify(message),
+      arrivesAt: Math.max(previous, now + delay),
+    });
+  }
+
+  advance(now: number): void {
+    while (this.#underway[0] && this.#underway[0].arrivesAt <= now) {
+      const { text } = this.#underway[0];
+      this.#underway.shift();
+      this.#deliver(text);
+    }
+  }
+}
+
+interface Page {
+  mirror: RoomMirror;
+  controls: Controls;
+  toServer: Wire;
+  toPage: Wire;
+  nextFrameAt: number;
+}
+
+interface WorldOptions {
+  /** One player for each of them. */
+  starts: { x: number; z: number }[];
+  arena: Arena;
+  conditions: Conditions;
+  seed?: number;
+  /** How fast the clocks of the pages run compared to the server. */
+  clockSpeeds?: number[];
+  readInput?: (player: number, now: number) => Input;
+}
+
+const frameMs = 1000 / 60;
+/** How often the server asks for the time, as in main.ts. */
+const serverIntervalMs = 10;
+
+/** A server and its pages. Time only passes when the test says so. */
+export class World {
+  readonly room: Room;
+  readonly pages: Page[];
+  readInput: (player: number, now: number) => Input;
+  onFrame: (player: number) => void = () => {};
+  onCorrection: (player: number, meters: number) => void = () => {};
+  now = 0;
+  readonly #options: WorldOptions;
+  readonly #random: () => number;
+  readonly #move: MovePawns;
+
+  constructor(options: WorldOptions) {
+    this.#options = options;
+    this.#random = createRandom(options.seed ?? 1);
+    this.#move = (pawns, inputs) => movePawns(pawns, inputs, options.arena);
+    this.readInput = options.readInput ?? (() => idle);
+    this.room = new Room({
+      playerIds: options.starts.map((_, player) => String(player)),
+      pawns: options.starts.map(({ x, z }) => createPawn(x, z)),
+      move: this.#move,
+      now: 0,
+    });
+    this.pages = options.starts.map((_, player) => this.#openPage(player));
+  }
+
+  run(ms: number): void {
+    for (const end = this.now + ms; this.now < end; this.now++) {
+      if (this.now % serverIntervalMs === 0) this.#advanceServer();
+      this.pages.forEach((page, player) => {
+        page.toServer.advance(this.now);
+        page.toPage.advance(this.now);
+        if (this.now < page.nextFrameAt) return;
+        page.nextFrameAt += frameMs;
+        page.mirror.advance(this.#clockOf(player), () =>
+          this.readInput(player, this.now),
+        );
+        this.onFrame(player);
+      });
+    }
+  }
+
+  reload(player: number): void {
+    this.pages[player]?.controls.close();
+    this.pages[player] = this.#openPage(player);
+  }
+
+  /** As if the page was in the background, where browsers draw no frames. */
+  pause(player: number, ms: number): void {
+    const page = this.pages[player];
+    if (page) page.nextFrameAt += ms;
+  }
+
+  shownBy(player: number) {
+    return this.pages[player]?.mirror.show() ?? [];
+  }
+
+  #advanceServer(): void {
+    this.room.advance(this.now);
+    for (const { controls, toPage } of this.pages) {
+      const snapshot = controls.takeSnapshot();
+      if (snapshot) toPage.send(snapshot, this.now);
+    }
+  }
+
+  #openPage(player: number): Page {
+    const { conditions } = this.#options;
+    const controls = this.room.open(String(player));
+    const mirror = new RoomMirror({
+      own: player,
+      move: this.#move,
+      send: (message) => toServer.send(message, this.now),
+    });
+    const toServer = new Wire(conditions, this.#random, (text) => {
+      const message = parseClientMessage(text);
+      if (message?.type !== "INPUT") throw new Error(`Refused: ${text}`);
+      controls.receive(message);
+    });
+    const toPage = new Wire(conditions, this.#random, (text) => {
+      const snapshot = JSON.parse(text) as Snapshot;
+      const meters = mirror.receive(snapshot, this.#clockOf(player));
+      this.onCorrection(player, meters);
+    });
+    const nextFrameAt = this.now + this.#random() * frameMs;
+    return { mirror, controls, toServer, toPage, nextFrameAt };
+  }
+
+  /** No device shows the same time as the server. */
+  #clockOf(player: number): number {
+    const speed = this.#options.clockSpeeds?.[player] ?? 1;
+    return 5000 * (player + 1) + this.now * speed;
+  }
+}
