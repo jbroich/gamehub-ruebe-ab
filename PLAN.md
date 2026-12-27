@@ -158,13 +158,13 @@ The whole district from the prototype.
 
 ### 1.4 Minigame frame and Häcksler (L), after 0.3 and 1.1
 Kresse announces the game and explains the keys.
-- [ ] Explanation with keys, countdown, game, ranking, payout
-- [ ] Häcksler follows its rules for two, three and four players
-- [ ] A test proves that a second minigame can be added without a change to the board
+- [x] Explanation with keys, countdown, game, ranking, payout
+- [x] Häcksler follows its rules for two, three and four players
+- [x] A test proves that a second minigame can be added without a change to the board
 
 ### 1.5 Bots (M), after 1.2 and 1.4
-- [ ] They fill up to four figures and take over for absent players
-- [ ] They play the board and Häcksler without standing still
+- [x] They fill up to four figures and take over for absent players
+- [x] They play the board and Häcksler without standing still
 - [ ] 1000 games with bots only run through without an error
 
 ### 1.6 The whole session (M), after 1.3, 1.4 and 1.5
@@ -173,7 +173,7 @@ Waiting room, choice of figure and rounds, final ranking, result.
 - [x] Players who leave, return or never join are handled as described above
 - [ ] The strict check of the mock hub is green, and the manifest contains measured limits
 
-The flow of the session is finished and runs in CI over five rounds, with a stand-in instead of Häcksler and without the board in the scene. The other criteria follow once 1.3 and 1.4 are merged.
+A whole session runs in CI, with Häcksler as minigame and duel. Still missing: the board in the scene (1.3), and Häcksler in the approved look instead of its view from above.
 
 ## Phase 2: The Whole Party
 
