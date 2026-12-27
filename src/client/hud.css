@@ -225,3 +225,17 @@ legend {
     margin: 4px 0 0;
   }
 }
+/* The whole belt has to be visible, or nobody sees the crates coming. */
+.belt {
+  max-width: 100%;
+  max-height: calc(100dvh - 13rem);
+  justify-self: center;
+}
+@media (min-width: 60rem) {
+  main:has(.belt) {
+    width: 56rem;
+  }
+  .gang.keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

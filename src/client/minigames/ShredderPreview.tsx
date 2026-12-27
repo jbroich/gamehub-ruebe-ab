@@ -9,7 +9,7 @@ import {
   createShredderPawns,
   type ShredderDetails,
 } from "../../shared/minigames/shredder.ts";
-import type { Connection } from "../connection.ts";
+import type { MinigameProps } from "../ContestScreen.tsx";
 import { Keys, listenToKeys } from "../keyboard.ts";
 import { RoomMirror } from "../mirror.ts";
 import { rideAlong } from "./ride.ts";
@@ -28,16 +28,7 @@ export function ShredderPreview({
   names,
   you,
   connection,
-}: {
-  contest: ContestView;
-  /** When the view arrived, to count down from there. */
-  receivedAt: number;
-  /** By the number of the figure. */
-  names: readonly string[];
-  /** The figure of this player. If it does not take part, the player watches. */
-  you: number;
-  connection: Pick<Connection, "send" | "onSnapshot">;
-}) {
+}: MinigameProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ contest, receivedAt, names });
   const { seed, stopsAt = Infinity } = contest.details as ShredderDetails;
@@ -105,7 +96,8 @@ export function ShredderPreview({
         height={pictureSize.height}
         role="img"
         aria-label="Förderband"
-        style={{ maxWidth: "100%", maxHeight: "70vh", justifySelf: "center" }}
+        className="belt"
+        hidden={contest.phase === "EXPLAINING"}
       />
       {isWatching && (
         <p>Du schaust zu. Heute gibt es Salat, nur nicht aus dir.</p>
@@ -121,7 +113,7 @@ function Explanation() {
         <b>Renn gegen das Band, sonst gibt’s Salat.</b> Die Messer nehmen jeden,
         und das Band wird schneller. Wer als Letztes am Stück ist, gewinnt.
       </p>
-      <ul className="gang">
+      <ul className="gang keys">
         <li>
           <b>S oder ↓</b>
           <span>Rennen. Nur in diese Richtung lohnt es sich.</span>

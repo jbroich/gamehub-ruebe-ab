@@ -1,9 +1,9 @@
 import { readConfig } from "./config.ts";
 import { createGame } from "./game.ts";
-import { startStandIn } from "./stand-in.ts";
+import { createContestStarter } from "./minigames/starter.ts";
 
 const config = readConfig(process.env);
-const game = createGame({ config, startContest: startStandIn });
+const game = createGame({ config, startContest: createContestStarter() });
 await game.listen();
 console.log(`Halt die Kresse! listens on port ${config.port}`);
 if (config.pace !== 1) {

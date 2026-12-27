@@ -7,10 +7,7 @@ import type {
 import { Room } from "../src/server/room.ts";
 import type { GameRequest } from "../src/shared/board.ts";
 import type { ContestView } from "../src/shared/contest.ts";
-import {
-  createPlaygroundPawns,
-  moveOnPlayground,
-} from "../src/shared/playground.ts";
+import { createPlaygroundPawns, moveOnPlayground } from "./playground.ts";
 
 /** Everyone runs around until the test ends it. */
 class TestContest implements Contest {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { StartContest } from "../src/server/contest.ts";
 import { Match } from "../src/server/match.ts";
-import { startStandIn } from "../src/server/stand-in.ts";
+import { startStandIn } from "./stand-in.ts";
 import { rules, type BoardEvent } from "../src/shared/board.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { createContests } from "./contests.ts";

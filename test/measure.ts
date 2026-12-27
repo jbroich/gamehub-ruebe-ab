@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocket } from "ws";
 import { RoomMirror } from "../src/client/mirror.ts";
 import type { ClientMessage, ServerMessage } from "../src/shared/messages.ts";
-import { moveOnPlayground } from "../src/shared/playground.ts";
+import { moveOnPlayground } from "./playground.ts";
 import { createWanderers } from "./network.ts";
 
 const port = 18_080;

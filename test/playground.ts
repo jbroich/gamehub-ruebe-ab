@@ -7,7 +7,7 @@ import {
   type Arena,
   type MovePawns,
   type Pawn,
-} from "./movement.ts";
+} from "../src/shared/movement.ts";
 
 export const playground: Arena = { halfWidth: 7, halfDepth: 4, edge: "WALL" };
 

@@ -1,12 +1,9 @@
-import type { ContestPhase } from "../shared/contest.ts";
-import {
-  createPlaygroundPawns,
-  moveOnPlayground,
-} from "../shared/playground.ts";
-import type { Random } from "../shared/random.ts";
-import type { Ranking } from "./board.ts";
-import type { StartContest } from "./contest.ts";
-import { Room } from "./room.ts";
+import type { ContestPhase } from "../src/shared/contest.ts";
+import { createPlaygroundPawns, moveOnPlayground } from "./playground.ts";
+import type { Random } from "../src/shared/random.ts";
+import type { Ranking } from "../src/server/board.ts";
+import type { StartContest } from "../src/server/contest.ts";
+import { Room } from "../src/server/room.ts";
 
 const durations: { phase: ContestPhase; ms: number }[] = [
   { phase: "EXPLAINING", ms: 1500 },
@@ -16,8 +13,8 @@ const durations: { phase: ContestPhase; ms: number }[] = [
 ];
 
 /**
- * TEMPORARY, until the first real minigame exists, see PLAN.md 1.4: everyone
- * runs around on an empty plane, and the ranking is drawn by lot.
+ * A contest that is over soon, for tests of everything around it: everyone runs
+ * around on an empty plane, and the ranking is drawn by lot.
  */
 export const startStandIn: StartContest = (options) => {
   const { contestants, random, now: startedAt } = options;

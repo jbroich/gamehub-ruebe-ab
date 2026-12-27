@@ -4,7 +4,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import { WebSocket } from "ws";
 import type { StartContest } from "../src/server/contest.ts";
 import { createGame } from "../src/server/game.ts";
-import { startStandIn } from "../src/server/stand-in.ts";
+import { startStandIn } from "./stand-in.ts";
 import type { Choice, Decision } from "../src/shared/board.ts";
 import type {
   ClientMessage,
