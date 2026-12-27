@@ -120,9 +120,11 @@ Repository, tools, hub client, CI and publishing after the example of Quiz Battl
 Take over the prototype of the market. The mockup is the reference.
 - [ ] 60 frames per second at 1920 × 1080 on the owner's computer
 - [ ] The owner has compared it with the mockup and approved it
-- [ ] An automatic comparison with the reference image fails the build if the look drifts
+- [x] An automatic comparison with the reference image fails the build if the look drifts
 - [ ] Outlines and hatching stay calm while the camera moves
-- [ ] Slow computers get a lower resolution, never simpler graphics. A browser without WebGL 2 gets a clear message
+- [x] Slow computers get a lower resolution, never simpler graphics. A browser without WebGL 2 gets a clear message
+
+The scene differs from the prototype in less than 0.1 % of the pixels. The open criteria need a real graphics card and the eyes of the owner: F2 shows the frame rate in the game.
 
 ### 0.3 Real-time connection (M), after 0.1
 Four pawns run around on an empty plane.
@@ -146,7 +148,7 @@ Map data, dice, walking, forks, cash and turfs, on the server without graphics.
 - [x] The same seed and the same input lead to the same game
 - [x] Nobody sees another player's choice of dice before everyone has chosen
 
-The district has only 8 turfs, so a third of all games for two over 8 rounds end without a single one. In a simulation, 18 turfs fix that: four players own about 4.4 of them after 8 rounds. The map gets them as soon as 0.2 is merged, because its picture comparison relies on the old pads.
+The district has 18 turfs. With the 8 of the prototype, a third of the simulated games for two over 8 rounds ended without a single owner.
 
 ### 1.3 Board in the browser (L), after 1.1 and 1.2
 The whole district from the prototype.
