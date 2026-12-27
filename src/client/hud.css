@@ -39,6 +39,16 @@ legend {
 .choices.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* The waiting room has to fit on a laptop, with the button to start in sight. */
+@media (min-width: 60rem) {
+  main:has(.gang.pairs) {
+    width: 56rem;
+  }
+  .gang.pairs,
+  .choices:not(.three) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .choice {
   position: relative;
   padding: 8px 14px;
