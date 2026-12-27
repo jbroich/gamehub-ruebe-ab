@@ -1,5 +1,6 @@
 import type { BoardView } from "../shared/board.ts";
 import { gang } from "../shared/gang.ts";
+import { characterOf } from "./characters.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { areaOf } from "./news.ts";
 
@@ -29,7 +30,10 @@ export function Standings({
             const player = players.find((one) => one.figure === number);
             const turfs = board.turfs.filter(({ owner }) => owner === number);
             return (
-              <tr key={number} data-figure={gang[number]?.id}>
+              <tr
+                key={number}
+                data-figure={gang[characterOf(players, number)]?.id}
+              >
                 <th scope="row">
                   <b>{player?.name}</b>
                   {player?.you && " (du)"}
@@ -52,6 +56,6 @@ export function Standings({
 
 function describeRole(player: PlayerView, figure: number): string {
   if (player.bot) return "Bot · ";
-  const name = gang[figure]?.name;
+  const name = gang[player.character ?? figure]?.name;
   return player.present ? `${name} · ` : `${name}, Bot springt ein · `;
 }

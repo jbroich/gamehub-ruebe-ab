@@ -5,8 +5,7 @@ import type {
 } from "../../shared/minigames/rules.ts";
 import type { Autopilot } from "../room.ts";
 
-export type MinigameKind =
-  "EVERYONE" | "TWO_AGAINST_TWO" | "ONE_AGAINST_THREE" | "DUEL";
+export type MinigameKind = "EVERYONE" | "EVEN_TEAMS" | "UNEVEN_TEAMS" | "DUEL";
 
 export type BotStrength = "WEAK" | "AVERAGE" | "STRONG";
 
