@@ -1,0 +1,20 @@
+/** A minigame or duel goes through these phases, always in this order. */
+export type ContestPhase = "EXPLAINING" | "COUNTDOWN" | "PLAYING" | "RANKING";
+
+/** What every page sees of a running minigame or duel. */
+export interface ContestView {
+  /** Which scene and which explanation the browser shows, such as `shredder`. */
+  game: string;
+  phase: ContestPhase;
+  /** Until the next phase begins, at the latest. */
+  remainingMs: number;
+  /** The figures that take part, in the order of the pawns of the room. */
+  figures: readonly number[];
+  /**
+   * What the scene has to know besides the pawns, only what may be public.
+   * Everything that follows from the number of the step does not belong here.
+   */
+  details?: unknown;
+  /** Groups from best to worst, only in the last phase. A tie is one group. */
+  ranking?: readonly (readonly number[])[];
+}

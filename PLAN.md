@@ -126,10 +126,12 @@ Take over the prototype of the market. The mockup is the reference.
 
 ### 0.3 Real-time connection (M), after 0.1
 Four pawns run around on an empty plane.
-- [ ] The WebSocket refuses foreign origins and connections without a valid cookie
+- [x] The WebSocket refuses foreign origins and connections without a valid cookie
 - [ ] Playable with 100 ms delay and fluctuations, checked with an artificial delay
-- [ ] Reloading returns to the same pawn
-- [ ] CPU and memory with four players have been measured
+- [x] Reloading returns to the same pawn
+- [x] CPU and memory with four players have been measured
+
+Measured with four players: about 3 % of one core, less than 100 MiB, 3.6 kB per second to each page. With an artificial delay of 100 ms, the own pawn reacts at once and 95 % of the corrections stay below 10 cm, but about one in three shoves misses. Whether that is playable, only people can say, so this criterion stays open until the owner has tried it.
 
 ## Phase 1: First Playable Version
 
