@@ -1,4 +1,4 @@
-import { MathUtils, type Object3D, Vector3 } from "three";
+import { type Object3D, type Quaternion, Vector3 } from "three";
 import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addGroup, addPart, addRod } from "../ink/parts.ts";
@@ -8,7 +8,7 @@ import {
   createCapsule,
   createCylinder,
 } from "../shapes/geometries.ts";
-import type { Direction } from "./poses.ts";
+import type { Direction } from "./pose.ts";
 
 /** -1 for the left side in the eyes of the player, 1 for the right one. */
 export type Side = -1 | 1;
@@ -20,7 +20,8 @@ export function directionOn(side: Side, [x, y, z]: Direction): Vector3 {
   return direction;
 }
 
-const down = new Vector3(0, -1, 0);
+/** Hands are built hanging down. */
+export const down = new Vector3(0, -1, 0);
 
 export interface FistLook {
   readonly size: number;
@@ -29,22 +30,44 @@ export interface FistLook {
   readonly bandage?: string;
 }
 
-export function addFist(
+/** Adds a node in which a hand hangs down, with its palm to the front. */
+export function addHand(
   figure: Object3D,
-  wrist: Vector3,
-  direction: Vector3,
-  { size, color, bandage }: FistLook,
-  isOpen: boolean,
-): void {
-  const hand = addGroup(figure, wrist.toArray());
-  hand.quaternion.setFromUnitVectors(down, direction);
+  { end }: Limb,
+  turn: Quaternion,
+  size: number,
+): Object3D {
+  const hand = addGroup(figure, end.toArray());
+  hand.quaternion.copy(turn);
   hand.scale.setScalar(size);
-  const skin = cel(color);
+  return hand;
+}
+
+export function addPalm(hand: Object3D, { color, bandage }: FistLook): void {
   const palm = createBox(0.25, 0.22, 0.2, 0.06);
   addPart(hand, palm, cel(bandage ?? color), [0, -0.08, 0]);
+  if (!bandage) return;
+  for (let layer = 0; layer < 3; layer++) {
+    const strip = createCylinder(0.105, 0.1, 0.055, 20);
+    const part = addPart(hand, strip, cel(bandage), [
+      0,
+      0.07 + layer * 0.065,
+      0,
+    ]);
+    part.rotation.z = ((layer % 2) - 0.5) * 0.18;
+  }
+}
+
+/** A hand has both kinds of fingers and shows one of them, see `Rig`. */
+export function addFingers(
+  hand: Object3D,
+  { color }: FistLook,
+  isOpen: boolean,
+): void {
+  const skin = cel(color);
   for (let finger = 0; finger < 4; finger++) {
     if (isOpen) {
-      const part = addPart(hand, createCapsule(0.034, 0.17), skin, [
+      const part = addPart(hand, createCapsule(0.034, 0.17, 10), skin, [
         -0.1 + finger * 0.066,
         -0.27,
         0.02,
@@ -65,16 +88,6 @@ export function addFist(
     [0.13, -0.12, 0.08],
   );
   thumb.rotation.z = isOpen ? 0.9 : 0.35;
-  if (!bandage) return;
-  for (let layer = 0; layer < 3; layer++) {
-    const strip = createCylinder(0.105, 0.1, 0.055, 20);
-    const part = addPart(hand, strip, cel(bandage), [
-      0,
-      0.07 + layer * 0.065,
-      0,
-    ]);
-    part.rotation.z = ((layer % 2) - 0.5) * 0.18;
-  }
 }
 
 export interface BootLook {
@@ -83,20 +96,20 @@ export interface BootLook {
   readonly sole: string;
 }
 
-/** How far the sole is below the ankle. */
+/** How far the sole is below the ankle, for a boot of size 1. */
 export const bootHeight = 0.24;
+/** Where the sole ends in front of the ankle and behind it. */
+export const bootFront = 0.345;
+export const bootBack = 0.15;
 
 export function addBoot(
   figure: Object3D,
-  ankle: Vector3,
-  shin: Vector3,
+  { end }: Limb,
+  turn: Quaternion,
   { size, color, sole }: BootLook,
-  turn: number,
 ): void {
-  const boot = addGroup(figure, ankle.toArray());
-  boot.rotation.order = "YXZ";
-  boot.rotation.y = turn;
-  boot.rotation.x = MathUtils.clamp(-shin.z * 1.1, -1.1, 1.2);
+  const boot = addGroup(figure, end.toArray());
+  boot.quaternion.copy(turn);
   boot.scale.setScalar(size);
   const leather = cel(color);
   const rubber = cel(sole);
@@ -130,31 +143,53 @@ export function bendLimb(
   return { start, middle, end };
 }
 
-export function addArm(
-  figure: Object3D,
-  { start, middle, end }: Limb,
-  [shoulder, elbow, wrist]: LimbRadii,
+export function addUpperArm(
+  upperArm: Object3D,
+  { start, middle }: Limb,
+  [shoulder, elbow]: LimbRadii,
   color: string,
 ): void {
   const paint = cel(color);
-  addPart(figure, createBall(shoulder * 1.25, 24, 16), paint, start.toArray());
-  addRod(figure, start, middle, [shoulder, elbow * 0.85], paint);
-  addPart(figure, createBall(elbow * 0.92, 24, 16), paint, middle.toArray());
-  addRod(figure, middle, end, [elbow, wrist], paint);
+  addPart(
+    upperArm,
+    createBall(shoulder * 1.25, 24, 16),
+    paint,
+    start.toArray(),
+  );
+  addRod(upperArm, start, middle, [shoulder, elbow * 0.85], paint);
 }
 
-export function addLeg(
-  figure: Object3D,
-  { start, middle, end }: Limb,
-  [hip, knee, ankle]: LimbRadii,
+export function addForearm(
+  forearm: Object3D,
+  { middle, end }: Limb,
+  [, elbow, wrist]: LimbRadii,
+  color: string,
+): void {
+  const paint = cel(color);
+  // The ball fills the gap between both parts however far the elbow bends.
+  addPart(forearm, createBall(elbow * 0.92, 24, 16), paint, middle.toArray());
+  addRod(forearm, middle, end, [elbow, wrist], paint);
+}
+
+export function addThigh(
+  thigh: Object3D,
+  { start, middle }: Limb,
+  [hip, knee]: LimbRadii,
+  color: string,
+): void {
+  addRod(thigh, start, middle, [hip, knee], cel(color));
+}
+
+export function addShin(
+  shin: Object3D,
+  { middle, end }: Limb,
+  [, knee, ankle]: LimbRadii,
   color: string,
   kneeColor: string,
 ): void {
-  const paint = cel(color);
-  addRod(figure, start, middle, [hip, knee], paint);
   const cap = createBall(knee * 1.08, 24, 16);
-  addPart(figure, cap, cel(kneeColor), middle.toArray());
-  addRod(figure, middle, end, [knee, ankle], paint);
+  addPart(shin, cap, cel(kneeColor), middle.toArray());
+  addRod(shin, middle, end, [knee, ankle], cel(color));
 }
 
 /** A cuff or band around the forearm, measured from the wrist upwards. */

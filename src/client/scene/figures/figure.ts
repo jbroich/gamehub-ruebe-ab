@@ -1,48 +1,159 @@
-import { Group, Matrix4, type Vector3 } from "three";
+import { Group, MathUtils, Matrix4, type Vector3 } from "three";
+import {
+  type Action,
+  Animation,
+  jumpSeconds,
+  type Moment,
+} from "./animation.ts";
 import type { FigureDesign } from "./design.ts";
-import { baron } from "./baron.ts";
-import { knarz } from "./knarz.ts";
-import { splitter } from "./splitter.ts";
-import { zunder } from "./zunder.ts";
+import type { Expression } from "./face-brush.ts";
+import type { JointName } from "./joints.ts";
+import {
+  arePosesEqual,
+  copyPose,
+  createPose,
+  type LegPose,
+  mixLeg,
+  mixPose,
+  type Pose,
+} from "./pose.ts";
+import { Rig } from "./rig.ts";
 
-export type FigureName = "KNARZ" | "ZUNDER" | "BARON" | "SPLITTER";
-
-export const figureDesigns: Record<FigureName, FigureDesign> = {
-  KNARZ: knarz,
-  ZUNDER: zunder,
-  BARON: baron,
-  SPLITTER: splitter,
+/** How long it takes until an action has replaced the one before, in seconds. */
+const transitionSeconds: Record<Action, number> = {
+  STAND: 0.28,
+  WALK: 0.16,
+  RUN: 0.13,
+  JUMP: 0.07,
+  STAGGER: 0.06,
+  SHOVE: 0.06,
+  FALL: 0.14,
+  CHEER: 0.25,
+  SULK: 0.4,
 };
 
-/** What a figure can show so far. Movement of its joints follows in 1.1. */
-export type Posture = "STANDING" | "LEAPING";
+/** Whoever comes to rest puts down one foot after the other. */
+const secondFootWaits = 0.35;
+/** Compared to the distance that a foot has to go to its new place */
+const stepHeight = 0.3;
+
+/** From walking to running and back, in seconds */
+const hasteSeconds = 0.22;
+/**
+ * How quickly the feet follow a new speed, in meters per second squared. Pawns
+ * change theirs a little slower, but only 30 times per second.
+ */
+const acceleration = 48;
+const longestSlice = 1 / 240;
+/** How quickly a figure turns to its heading, as a rate. */
+const turnRate = 16;
+/** Closer than this, it looks where it should. */
+const restAngle = 0.001;
+/**
+ * A figure counts the time of its action itself, because pawns only change 30
+ * times per second. If both differ by more than this, the pawn is right.
+ */
+const largestDrift = 0.09;
+const longAgo = 1000;
+
+function isResting(action: Action): boolean {
+  return action === "STAND" || action === "CHEER" || action === "SULK";
+}
+
+/** A small step, because a foot that only slid into its place would look dead. */
+function stepOver(
+  target: LegPose,
+  from: LegPose,
+  to: LegPose,
+  progress: number,
+  wait: number,
+): void {
+  const end = wait + 1 - secondFootWaits;
+  const share = MathUtils.smoothstep(progress, wait, end);
+  const distance = Math.hypot(
+    to.forward - from.forward,
+    to.outward - from.outward,
+  );
+  mixLeg(target, from, to, share);
+  target.height += distance * stepHeight * 4 * share * (1 - share);
+}
+
+/** Goes towards a goal by a distance, but never beyond. */
+function approach(value: number, goal: number, distance: number): number {
+  const missing = goal - value;
+  return Math.abs(missing) <= distance
+    ? goal
+    : value + Math.sign(missing) * distance;
+}
+
+function isGait(action: Action): boolean {
+  return action === "WALK" || action === "RUN";
+}
+
+function isInAir(action: Action): boolean {
+  return action === "JUMP" || action === "FALL";
+}
 
 /**
- * A member of the gang on the stage. Whoever moves it only sets where it is and
- * what it does, how that looks is decided in here.
+ * A member of the gang on the stage. Whoever moves it only sets where it is, how
+ * fast it moves and what it does. How that looks is decided in here.
  */
 export class Figure {
   /** Belongs into the scene. */
   readonly object = new Group();
-  posture: Posture = "STANDING";
+  readonly rig: Rig;
   /** Angle around the vertical axis, at 0 the figure looks south. */
   heading = 0;
-  /** Leans to the side, as an angle. */
-  tilt = 0;
-  /** Presses the figure together, for example when it lands. */
-  squash = 0;
+  /**
+   * In meters per second over the ground. The feet move as fast as this says, so
+   * it has to fit how fast the position changes.
+   */
+  speed = 0;
+  /**
+   * Where the figure moves, compared to where it looks. Only matters if both
+   * differ: whoever is shoved from the front flies backwards.
+   */
+  course = 0;
+  /** How long a jump lasts from the ground to the ground, in seconds. */
+  airSeconds = jumpSeconds;
 
-  readonly #size: number;
-  readonly #postures: Record<Posture, Group>;
-  readonly #shown = new Matrix4();
-  #shownPosture: Posture | undefined;
-  #time = 0;
+  readonly #animation: Animation;
+  readonly #showExpression?: (expression: Expression) => void;
+  readonly #moment: Moment = {
+    action: "STAND",
+    seconds: 0,
+    speed: 0,
+    course: 0,
+    turns: 0,
+    haste: 0,
+    airSeconds: jumpSeconds,
+    secondsSinceLanding: longAgo,
+    isCalm: false,
+  };
+  /** What it did before is replaced by what it does now, bit by bit. */
+  readonly #before = createPose();
+  #secondsSinceChange = longAgo;
+  readonly #steps = [createPose().leftLeg, createPose().rightLeg] as const;
+  /** What the player sees at the moment, and what comes next. */
+  readonly #shown = createPose();
+  readonly #next = createPose();
+  readonly #shownPlace = new Matrix4();
+  #shownHeading: number | undefined;
 
-  constructor(size: number, postures: Record<Posture, Group>) {
-    this.#size = size;
-    this.#postures = postures;
-    this.object.add(postures.STANDING, postures.LEAPING);
-    this.object.rotation.order = "YXZ";
+  /**
+   * @param showExpression Is called whenever the face changes. Without it, the
+   * figure moves just as well, which is all that tests need.
+   */
+  constructor(
+    design: FigureDesign,
+    showExpression?: (expression: Expression) => void,
+  ) {
+    this.rig = new Rig(design);
+    this.#animation = new Animation(design, this.rig.stance);
+    this.#showExpression = showExpression;
+    this.object.add(this.rig.root);
+    this.object.scale.setScalar(design.size);
+    this.#show(this.rig.stance);
   }
 
   /** Where the feet are. */
@@ -50,30 +161,160 @@ export class Figure {
     return this.object.position;
   }
 
-  /** Returns whether the figure looks different than before. */
-  advance(seconds: number, isCalm: boolean): boolean {
-    this.#time += seconds;
-    const isStanding = this.posture === "STANDING";
-    const breath = isCalm || !isStanding ? 0 : this.#breathe();
-    const squash = this.squash + breath;
-    this.object.rotation.set(0, this.heading, this.tilt);
-    this.object.scale
-      .set(1 + squash, 1 - squash * 1.4, 1 + squash)
-      .multiplyScalar(this.#size);
-    this.#postures.STANDING.visible = isStanding;
-    this.#postures.LEAPING.visible = !isStanding;
+  get action(): Action {
+    return this.#moment.action;
+  }
 
+  /** For how long the figure has been doing this, in seconds. */
+  get actionSeconds(): number {
+    return this.#moment.seconds;
+  }
+
+  /**
+   * Tells what to do from now on. May be called for every frame: whoever already
+   * does it just goes on.
+   * @param seconds How long the action lasts already, if the game knows. A jump
+   * starts below 0, as long as the figure still ducks.
+   */
+  perform(action: Action, seconds?: number): void {
+    const moment = this.#moment;
+    if (action === moment.action) {
+      const drift = (seconds ?? moment.seconds) - moment.seconds;
+      // On a slow computer, time jumps ahead. Only whoever goes back in time
+      // begins once more.
+      if (drift > largestDrift) moment.seconds += drift;
+      if (drift >= -largestDrift) return;
+    }
+
+    const isStepping = isGait(action);
+    if (isInAir(moment.action) && !isInAir(action)) {
+      moment.secondsSinceLanding = 0;
+    }
+    // Between walking and running, the feet never lose their rhythm.
+    if (!isStepping || !isGait(moment.action)) {
+      copyPose(this.#before, this.#shown);
+      this.#secondsSinceChange = 0;
+      moment.haste = action === "WALK" ? 0 : 1;
+    }
+    if (isStepping && moment.action === "STAND") {
+      // One foot is already below the body, so the other one goes ahead.
+      moment.turns = 0.15;
+    }
+    moment.action = action;
+    moment.seconds = seconds ?? 0;
+  }
+
+  /** Puts the figure somewhere else, without letting it turn on the way. */
+  place(position: Vector3, heading: number): void {
+    this.position.copy(position);
+    this.heading = heading;
+    this.#shownHeading = heading;
+  }
+
+  /**
+   * Lets time pass.
+   * @param isCalm Leaves out what only moves for the atmosphere.
+   * @returns whether the figure looks different than before.
+   */
+  advance(seconds: number, isCalm: boolean): boolean {
+    this.#pass(seconds);
+    const moment = this.#moment;
+    moment.isCalm = isCalm;
+    const next = this.#next;
+    this.#animation.pose(next, moment);
+    const progress = this.#secondsSinceChange / transitionSeconds[this.action];
+    if (progress < 1) this.#mixWithBefore(next, progress);
+
+    this.object.rotation.y = this.#shownHeading ?? this.heading;
     this.object.updateMatrix();
+    const isSamePose = arePosesEqual(next, this.#shown);
     const hasChanged =
-      this.posture !== this.#shownPosture ||
-      !this.object.matrix.equals(this.#shown);
-    this.#shown.copy(this.object.matrix);
-    this.#shownPosture = this.posture;
+      !isSamePose || !this.object.matrix.equals(this.#shownPlace);
+    this.#shownPlace.copy(this.object.matrix);
+    if (!isSamePose) this.#show(next);
     return hasChanged;
   }
 
-  #breathe(): number {
-    // The size shifts the rhythm, so that the gang does not breathe in step.
-    return -0.012 * Math.sin(this.#time * 2.4 + this.#size * 40);
+  /** At first, `next` still looks like before. Then it changes bit by bit. */
+  #mixWithBefore(next: Pose, progress: number): void {
+    const before = this.#before;
+    const isComingToRest = isResting(this.action);
+    if (isComingToRest) {
+      // The foot that is in the air anyway goes first.
+      const isLeftFirst = before.leftLeg.height > before.rightLeg.height;
+      const [left, right] = this.#steps;
+      const [leftWait, rightWait] = isLeftFirst
+        ? [0, secondFootWaits]
+        : [secondFootWaits, 0];
+      stepOver(left, before.leftLeg, next.leftLeg, progress, leftWait);
+      stepOver(right, before.rightLeg, next.rightLeg, progress, rightWait);
+    }
+    mixPose(next, before, next, MathUtils.smoothstep(progress, 0, 1));
+    if (!isComingToRest) return;
+    Object.assign(next.leftLeg, this.#steps[0]);
+    Object.assign(next.rightLeg, this.#steps[1]);
+  }
+
+  #pass(seconds: number): void {
+    const moment = this.#moment;
+    moment.seconds += seconds;
+    moment.secondsSinceLanding += seconds;
+    this.#secondsSinceChange += seconds;
+    moment.course = this.course;
+    moment.airSeconds = this.airSeconds;
+    this.#takeSteps(seconds);
+    this.#turn(seconds);
+  }
+
+  /**
+   * Adds up the steps. Speed and haste change at a steady rate, because the feet
+   * would jump otherwise. As long as they do, time passes in small slices, so
+   * that the number of frames makes no difference.
+   */
+  #takeSteps(seconds: number): void {
+    const moment = this.#moment;
+    const { gait } = this.#animation;
+    const hasteGoal = moment.action === "WALK" ? 0 : 1;
+    let left = seconds;
+    while (left > 0) {
+      const isSteady =
+        moment.speed === this.speed && moment.haste === hasteGoal;
+      const slice = isSteady ? left : Math.min(left, longestSlice);
+      const before = gait.turnsPerSecond(moment.speed, moment.haste);
+      moment.speed = approach(moment.speed, this.speed, acceleration * slice);
+      moment.haste = approach(moment.haste, hasteGoal, slice / hasteSeconds);
+      const after = gait.turnsPerSecond(moment.speed, moment.haste);
+      moment.turns += ((before + after) / 2) * slice;
+      left -= slice;
+    }
+    // Large numbers would lose their last digits during a long evening.
+    moment.turns %= 1000;
+  }
+
+  #turn(seconds: number): void {
+    // The first time, there is nothing to turn away from.
+    this.#shownHeading ??= this.heading;
+    const difference = this.heading - this.#shownHeading;
+    // The shorter way around
+    const missing = Math.atan2(Math.sin(difference), Math.cos(difference));
+    const left = missing * Math.exp(-turnRate * seconds);
+    this.#shownHeading =
+      Math.abs(left) < restAngle ? this.heading : this.heading - left;
+  }
+
+  #show(pose: Pose): void {
+    if (pose.expression !== this.#shown.expression) {
+      this.#showExpression?.(pose.expression);
+    }
+    copyPose(this.#shown, pose);
+    this.rig.apply(pose);
+  }
+
+  /**
+   * Where a joint is, in the scene. For things that a figure carries, or for
+   * dust below its feet.
+   */
+  placeOf(joint: JointName, target: Vector3): Vector3 {
+    return this.rig.jointOf(joint).getWorldPosition(target);
   }
 }

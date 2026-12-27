@@ -10,8 +10,7 @@ import {
 } from "../../src/client/scene/district/district.ts";
 import { padSymbols } from "../../src/client/scene/district/pad-symbols.ts";
 import { buildFigure } from "../../src/client/scene/figures/build-figure.ts";
-import { figureDesigns } from "../../src/client/scene/figures/figure.ts";
-import { leap, standIn } from "../../src/client/scene/figures/poses.ts";
+import { figureDesigns } from "../../src/client/scene/figures/cast.ts";
 import {
   Baker,
   type Batch,
@@ -89,9 +88,7 @@ test("every point has a place", () => {
 // Otherwise two things that touch could lose the thick line between them.
 test("the numbers are enough for every thing including the gang", () => {
   for (const design of Object.values(figureDesigns)) {
-    for (const pose of [standIn(design.stance), leap]) {
-      baker.bake(buildFigure(design, pose));
-    }
+    baker.bake(buildFigure(design));
   }
   baker.bake(district.flames);
   expect(baker.thingCount).toBeLessThanOrEqual(mostThings);

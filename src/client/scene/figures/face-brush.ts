@@ -3,12 +3,21 @@ import type { Drawing } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import type { FlatPoint } from "../shapes/geometries.ts";
 
-const size = 1024;
 const strokeSteps = 40;
 
 export const eyeColor = "#f6e9a6";
 export const goldTooth = "#ffc21c";
 export const throatColor = "#4a0d14";
+
+/** What a face can tell. Every member of the gang does it in their own way. */
+export const expressions = [
+  "CALM",
+  "STRAINED",
+  "HIT",
+  "TRIUMPHANT",
+  "SULKING",
+] as const;
+export type Expression = (typeof expressions)[number];
 
 /**
  * Paints a face. The middle is at 0, the edges are at -1 and 1, and y points
@@ -17,7 +26,8 @@ export const throatColor = "#4a0d14";
 export class FaceBrush {
   readonly #context: CanvasRenderingContext2D;
 
-  constructor(context: CanvasRenderingContext2D) {
+  /** `size` is the width and height of the picture in pixels. */
+  constructor(context: CanvasRenderingContext2D, size: number) {
     this.#context = context;
     context.translate(size / 2, size / 2);
     context.scale(size / 2, size / 2);
@@ -119,11 +129,23 @@ export class FaceBrush {
   }
 }
 
-export function paintFace(paint: (brush: FaceBrush) => void): Drawing {
+/**
+ * Most of the time, everyone looks calm. The other faces only appear for
+ * moments, so they get along with a quarter of the memory.
+ */
+function sizeOf(expression: Expression): number {
+  return expression === "CALM" ? 1024 : 512;
+}
+
+export function paintFace(
+  expression: Expression,
+  paint: (brush: FaceBrush) => void,
+): Drawing {
+  const size = sizeOf(expression);
   return {
     width: size,
     height: size,
-    draw: (context) => paint(new FaceBrush(context)),
+    draw: (context) => paint(new FaceBrush(context, size)),
   };
 }
 

@@ -1,11 +1,10 @@
-import { Group, Vector3 } from "three";
+import { type Group, Vector3 } from "three";
 import { district as pads } from "../../shared/map.ts";
 import { buildDistrict } from "./district/district.ts";
 import { padHeight } from "./district/pads.ts";
 import { sky } from "./district/sky.ts";
-import { buildFigure } from "./figures/build-figure.ts";
-import { Figure, figureDesigns, type FigureName } from "./figures/figure.ts";
-import { leap, standIn } from "./figures/poses.ts";
+import { createFigure, type FigureName } from "./figures/cast.ts";
+import type { Figure } from "./figures/figure.ts";
 import { Backdrop } from "./ink/backdrop.ts";
 import { Baker } from "./ink/baker.ts";
 import { InkMaterials } from "./ink/ink-materials.ts";
@@ -64,25 +63,17 @@ export class DistrictScene {
     this.#flames = this.#materials.createGroup(baker.bake(district.flames));
     district.flames.getWorldPosition(this.#flames.position);
 
-    const createFigure = (name: FigureName): Figure => {
-      const design = figureDesigns[name];
-      const [standing, leaping] = [standIn(design.stance), leap].map((pose) =>
-        this.#materials.createGroup(baker.bake(buildFigure(design, pose))),
-      ) as [Group, Group];
-      const figure = new Figure(design.size, {
-        STANDING: standing,
-        LEAPING: leaping,
-      });
-      figure.position.copy(standingPlaceOn(hangouts[name]));
-      figure.heading = 0.1125;
+    const placeFigure = (name: FigureName): Figure => {
+      const figure = createFigure(name, baker, this.#materials);
+      figure.place(standingPlaceOn(hangouts[name]), 0.1125);
       this.#renderer.add(figure.object);
       return figure;
     };
     this.figures = {
-      KNARZ: createFigure("KNARZ"),
-      ZUNDER: createFigure("ZUNDER"),
-      BARON: createFigure("BARON"),
-      SPLITTER: createFigure("SPLITTER"),
+      KNARZ: placeFigure("KNARZ"),
+      ZUNDER: placeFigure("ZUNDER"),
+      BARON: placeFigure("BARON"),
+      SPLITTER: placeFigure("SPLITTER"),
     };
     this.#renderer.add(
       this.#materials.createGroup(streets),

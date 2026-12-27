@@ -6,6 +6,8 @@ import {
   ConeGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
+  Float32BufferAttribute,
+  LatheGeometry,
   PlaneGeometry,
   Shape,
   ShapeGeometry,
@@ -43,8 +45,67 @@ export function createCylinder(
   bottomRadius: number,
   height: number,
   sides = 40,
+  /** More than one row lets it bend. */
+  rows = 1,
 ): BufferGeometry {
-  return new CylinderGeometry(topRadius, bottomRadius, height, sides);
+  return new CylinderGeometry(topRadius, bottomRadius, height, sides, rows);
+}
+
+const clothColumns = 60;
+/** Cloth has to bend between the points of its profile. */
+const clothRowsPerPoint = 6;
+
+/**
+ * Cloth around a body that is open in front, with radius and height from bottom
+ * to top. Half of the opening is given as an angle.
+ */
+export function createCloth(
+  profile: readonly FlatPoint[],
+  halfOpening: number,
+): BufferGeometry {
+  const coarse = new LatheGeometry(
+    profile.map(([radius, height]) => new Vector2(radius, height)),
+    clothColumns,
+    halfOpening,
+    Math.PI * 2 - halfOpening * 2,
+  );
+  // More points in the profile would change the light on the cloth, so the
+  // finished surface is divided instead.
+  const rowCount = (profile.length - 1) * clothRowsPerPoint;
+  const geometry = new BufferGeometry();
+  for (const name of ["position", "normal"]) {
+    const attribute = coarse.getAttribute(name);
+    const values: number[] = [];
+    const [from, to] = [new Vector3(), new Vector3()];
+    for (let column = 0; column <= clothColumns; column++) {
+      for (let row = 0; row <= rowCount; row++) {
+        const point = Math.min(
+          Math.floor(row / clothRowsPerPoint),
+          profile.length - 2,
+        );
+        const first = column * profile.length + point;
+        from.fromBufferAttribute(attribute, first);
+        to.fromBufferAttribute(attribute, first + 1);
+        if (name === "normal") {
+          from.normalize();
+          to.normalize();
+        }
+        values.push(...from.lerp(to, row / clothRowsPerPoint - point));
+      }
+    }
+    geometry.setAttribute(name, new Float32BufferAttribute(values, 3));
+  }
+  const corners: number[] = [];
+  for (let column = 0; column < clothColumns; column++) {
+    for (let row = 0; row < rowCount; row++) {
+      const left = column * (rowCount + 1) + row;
+      const right = left + rowCount + 1;
+      // In the same order as LatheGeometry, or the light would come from behind.
+      corners.push(left, right, left + 1, right + 1, left + 1, right);
+    }
+  }
+  geometry.setIndex(corners);
+  return geometry;
 }
 
 export function createCone(
@@ -55,8 +116,12 @@ export function createCone(
   return new ConeGeometry(radius, height, sides);
 }
 
-export function createCapsule(radius: number, length: number): BufferGeometry {
-  return new CapsuleGeometry(radius, length, 8, 18);
+export function createCapsule(
+  radius: number,
+  length: number,
+  sides = 18,
+): BufferGeometry {
+  return new CapsuleGeometry(radius, length, Math.round(sides / 2.25), sides);
 }
 
 export function createRing(

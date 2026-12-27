@@ -1,0 +1,35 @@
+import type { ClipPlan } from "./clip.ts";
+import type { GaitPlan } from "./gait.ts";
+
+/** How a figure moves. Its design says how it looks. */
+export interface Temperament {
+  readonly walk: GaitPlan;
+  readonly run: GaitPlan;
+  readonly breath: { readonly depth: number; readonly seconds: number };
+  /** Some cannot even stand still. */
+  readonly bounce?: {
+    readonly height: number;
+    readonly perSecond: number;
+    readonly sway: number;
+  };
+  readonly landing: {
+    readonly depth: number;
+    /** Until the lowest point. Getting up again takes several times as long. */
+    readonly seconds: number;
+    readonly squash: number;
+  };
+  /** Small habits while standing. Starts and ends in the stance. */
+  readonly habits: ClipPlan;
+  /**
+   * At 0 the feet leave the ground, before that the figure ducks. The last key
+   * is the moment before the feet touch the ground again.
+   */
+  readonly jump: ClipPlan;
+  /** Whoever is shoved leans to where the push leads, that comes on top. */
+  readonly stagger: ClipPlan;
+  /** Hits at once, because the shoved one flies off at the same moment. */
+  readonly shove: ClipPlan;
+  readonly fall: ClipPlan;
+  readonly cheer: ClipPlan;
+  readonly sulk: ClipPlan;
+}

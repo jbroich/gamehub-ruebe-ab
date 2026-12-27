@@ -1,0 +1,205 @@
+import { MathUtils } from "three";
+import { Clip, type ClipPlan } from "./clip.ts";
+import type { FigureDesign } from "./design.ts";
+import { Gait } from "./gait.ts";
+import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
+
+const { clamp, lerp, smoothstep } = MathUtils;
+
+export const actions = [
+  "STAND",
+  "WALK",
+  "RUN",
+  "JUMP",
+  "STAGGER",
+  "SHOVE",
+  "FALL",
+  "CHEER",
+  "SULK",
+] as const;
+export type Action = (typeof actions)[number];
+
+/** How long the feet are off the ground in the jump as it was written down. */
+export const jumpSeconds = 17 / 30;
+export const staggerSeconds = 12 / 30;
+
+/** Everything that decides how a figure looks at one moment. */
+export interface Moment {
+  action: Action;
+  /** Since the action began. Below 0, a figure ducks before it jumps. */
+  seconds: number;
+  /** In meters per second */
+  speed: number;
+  /** Where it moves, compared to where it looks. At 0, both are the same. */
+  course: number;
+  /** How many times both feet took their turn. */
+  turns: number;
+  /** From 0, walking, to 1, running */
+  haste: number;
+  /** How long this jump lasts. */
+  airSeconds: number;
+  /** Since the feet touched the ground after a jump or a fall. */
+  secondsSinceLanding: number;
+  /** Leaves out what only moves for the atmosphere. */
+  isCalm: boolean;
+}
+
+/** From this speed on, a shove does not stop the legs anymore. */
+const shoveWhileWalking = { from: 0.5, to: 2.5 };
+const staggerLean = 0.42;
+/** How much larger a breath makes the whole figure. */
+const stretch = 0.012;
+
+/** Everything one figure can do. The same moment always leads to the same pose. */
+export class Animation {
+  readonly stance: Pose;
+  readonly gait: Gait;
+  readonly #design: FigureDesign;
+  readonly #clips: Record<
+    "habits" | "jump" | "stagger" | "shove" | "fall" | "cheer" | "sulk",
+    Clip
+  >;
+  /** Legs that go on walking while the arms do something else. */
+  readonly #walking = createPose();
+
+  constructor(design: FigureDesign, stance: Pose) {
+    const { temperament, size } = design;
+    this.stance = stance;
+    this.#design = design;
+    this.gait = new Gait(temperament.walk, temperament.run, size);
+    const createClip = (plan: ClipPlan) => new Clip(stance, plan);
+    this.#clips = {
+      habits: createClip(temperament.habits),
+      jump: createClip(temperament.jump),
+      stagger: createClip(temperament.stagger),
+      shove: createClip(temperament.shove),
+      fall: createClip(temperament.fall),
+      cheer: createClip(temperament.cheer),
+      sulk: createClip(temperament.sulk),
+    };
+  }
+
+  /** Writes the pose of this moment into `target`. */
+  pose(target: Pose, moment: Moment): void {
+    switch (moment.action) {
+      case "STAND":
+        this.#stand(target, moment);
+        break;
+      case "WALK":
+      case "RUN":
+        copyPose(target, this.stance);
+        this.gait.apply(target, moment.turns, moment.speed, moment.haste);
+        break;
+      case "JUMP":
+        this.#jump(target, moment);
+        return;
+      case "STAGGER":
+        this.#stagger(target, moment);
+        return;
+      case "SHOVE":
+        this.#shove(target, moment);
+        break;
+      case "FALL":
+        this.#clips.fall.sample(target, moment.seconds);
+        return;
+      case "CHEER":
+        this.#repeat(target, this.#clips.cheer, moment);
+        break;
+      case "SULK":
+        this.#repeat(target, this.#clips.sulk, moment);
+        break;
+    }
+    this.#land(target, moment.secondsSinceLanding);
+  }
+
+  #stand(target: Pose, { seconds, isCalm }: Moment): void {
+    if (isCalm) return copyPose(target, this.stance);
+    this.#clips.habits.sample(target, seconds);
+    this.#breathe(target, seconds);
+    const { bounce } = this.#design.temperament;
+    if (!bounce) return;
+    // Begins softly, so that everyone starts from the same stance.
+    const strength = smoothstep(seconds, 0.1, 0.9);
+    const angle = seconds * bounce.perSecond * Math.PI;
+    const up = strength * Math.sin(angle) ** 2;
+    const side = strength * Math.sin(angle / 2);
+    target.trunk.up += bounce.height * (up - strength * 0.5);
+    target.trunk.sideways += bounce.sway * side;
+    target.trunk.roll += bounce.sway * 0.6 * side;
+    target.leftLeg.pitch += up * 0.3;
+    target.rightLeg.pitch += up * 0.3;
+  }
+
+  /** In calm times, a movement that never ends stops after one round. */
+  #repeat(target: Pose, clip: Clip, { seconds, isCalm }: Moment): void {
+    clip.sample(target, isCalm ? Math.min(seconds, clip.seconds) : seconds);
+    if (!isCalm) this.#breathe(target, seconds);
+  }
+
+  #breathe({ trunk, leftArm, rightArm }: Pose, seconds: number): void {
+    const { size, temperament } = this.#design;
+    const { depth, seconds: duration } = temperament.breath;
+    const angle = (seconds * Math.PI * 2) / duration;
+    // The size shifts the rhythm, so that the gang does not breathe in step.
+    trunk.breath -= stretch * Math.sin(angle + size * 40);
+    const heave = depth * Math.sin(angle);
+    trunk.chestPitch -= heave;
+    leftArm.upperX += heave * 1.5;
+    rightArm.upperX += heave * 1.5;
+  }
+
+  #jump(target: Pose, { seconds, airSeconds }: Moment): void {
+    const flight = (seconds / airSeconds) * jumpSeconds;
+    this.#clips.jump.sample(target, seconds < 0 ? seconds : flight);
+    // Nobody throws the arms up for a small hop from one pad to the next.
+    const effort = smoothstep(airSeconds, 0.2, jumpSeconds);
+    mixArm(target.leftArm, this.stance.leftArm, target.leftArm, effort);
+    mixArm(target.rightArm, this.stance.rightArm, target.rightArm, effort);
+    if (effort < 0.9) target.expression = "CALM";
+  }
+
+  #stagger(target: Pose, { seconds, course }: Moment): void {
+    this.#clips.stagger.sample(target, seconds);
+    // The push hits the body, the feet are left behind and have to catch up.
+    const tilt =
+      staggerLean *
+      smoothstep(seconds, -0.02, 0.09) *
+      (1 - 0.8 * smoothstep(seconds, 0.14, staggerSeconds));
+    const [forward, sideways] = [Math.cos(course), Math.sin(course)];
+    target.trunk.pitch += tilt * forward;
+    target.trunk.roll += tilt * sideways;
+    target.trunk.forward += tilt * 0.35 * forward;
+    target.trunk.sideways += tilt * 0.35 * sideways;
+  }
+
+  #shove(target: Pose, moment: Moment): void {
+    this.#clips.shove.sample(target, moment.seconds);
+    const { speed, turns, haste } = moment;
+    const { from, to } = shoveWhileWalking;
+    const share = smoothstep(speed, from, to);
+    if (share === 0) return;
+    const walking = this.#walking;
+    this.gait.apply(walking, turns, speed, haste);
+    mixLeg(target.leftLeg, target.leftLeg, walking.leftLeg, share);
+    mixLeg(target.rightLeg, target.rightLeg, walking.rightLeg, share);
+    for (const key of ["up", "sideways", "forward"] as const) {
+      target.trunk[key] = lerp(target.trunk[key], walking.trunk[key], share);
+    }
+  }
+
+  /** The knees give way for a moment, whatever comes after the jump. */
+  #land({ trunk, leftArm, rightArm }: Pose, seconds: number): void {
+    const { landing } = this.#design.temperament;
+    const share = seconds / landing.seconds;
+    if (share > 12) return;
+    const dip = share * Math.exp(1 - share);
+    // The rest of what the curve never quite finishes
+    const strength = dip * clamp((12 - share) / 4, 0, 1);
+    trunk.up -= landing.depth * strength;
+    trunk.swell += landing.squash * strength;
+    trunk.chestPitch += landing.depth * 0.9 * strength;
+    leftArm.upperX += strength * 0.35;
+    rightArm.upperX += strength * 0.35;
+    trunk.crownPitch += strength * 0.5 * Math.cos(share * 1.4);
+  }
+}

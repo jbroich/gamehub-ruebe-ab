@@ -21,8 +21,10 @@ export interface BodyShape {
   readonly ribs?: { readonly count: number; readonly strength: number };
 }
 
-const columnCount = 96;
-const rowCount = 120;
+const columnCount = 64;
+const rowCount = 64;
+/** Fine enough to follow the bends of the body without sinking into it. */
+const faceSteps = 40;
 
 /** The trunk of a vegetable, turned like on a lathe. */
 export class Body {
@@ -66,7 +68,12 @@ export class Body {
     size: { width: number; height: number },
     height: number,
   ): void {
-    const geometry = new PlaneGeometry(size.width, size.height, 60, 60);
+    const geometry = new PlaneGeometry(
+      size.width,
+      size.height,
+      faceSteps,
+      faceSteps,
+    );
     const position = geometry.getAttribute("position");
     for (let point = 0; point < position.count; point++) {
       const { x, y, z } = this.frontAt(

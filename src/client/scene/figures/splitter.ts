@@ -1,17 +1,17 @@
-import {
-  BufferGeometry,
-  Float32BufferAttribute,
-  LatheGeometry,
-  type Object3D,
-  Vector2,
-} from "three";
-import { cel, type Drawing } from "../ink/paint.ts";
+import { BufferGeometry, Float32BufferAttribute, type Object3D } from "three";
+import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart } from "../ink/parts.ts";
-import { createCone, createCylinder } from "../shapes/geometries.ts";
+import {
+  createCloth,
+  createCone,
+  createCylinder,
+} from "../shapes/geometries.ts";
 import type { FigureDesign } from "./design.ts";
-import { bothSides, eyeColor, goldTooth, paintFace } from "./face-brush.ts";
+import { bothSides } from "./face-brush.ts";
+import { paintSplitterFace } from "./faces/splitter.ts";
 import { addBand } from "./limbs.ts";
+import { splitterTemperament } from "./temperaments/splitter.ts";
 
 const skinColor = "#dfe0ac";
 
@@ -36,6 +36,10 @@ export const splitter: FigureDesign = {
       [0.25, -1, -0.1],
     ],
   },
+  temperament: splitterTemperament,
+  waist: { from: 1.2, to: 1.95 },
+  crown: { at: [0.02, 2.74, 0], length: 1.15 },
+  trousers: { from: 1.19, to: 1.02, gap: 0.08, spread: 0.02 },
   body: {
     profile: [
       [0, 0.98],
@@ -57,8 +61,7 @@ export const splitter: FigureDesign = {
       drawing: { width: 1024, height: 1024, draw: drawStem },
     }),
   },
-  // He looks equally mad in every mood.
-  face: { width: 0.62, height: 0.74, at: 2.44, paint: createFace },
+  face: { width: 0.62, height: 0.74, at: 2.44, paint: paintSplitterFace },
   shoulder: [0.29, 2.1],
   hip: [0.12, 1.12],
   armLengths: [0.58, 0.56],
@@ -70,14 +73,14 @@ export const splitter: FigureDesign = {
   bareKneeColor: skinColor,
   fist: { size: 0.817, color: skinColor },
   boot: { size: 1.08, color: "#7a1f1c", sole: "#15111b" },
-  dress(figure) {
-    addLeaves(figure);
-    addVest(figure);
-    const trousers = createCylinder(0.3, 0.27, 0.24);
-    addPart(figure, trousers, cel(palette.navy), [0, 1.08, 0]).scale.z = 0.92;
+  dress({ trunk, crown, trousers }) {
+    addLeaves(crown);
+    addVest(trunk);
+    const denim = createCylinder(0.3, 0.27, 0.24, 40, 6);
+    addPart(trousers, denim, cel(palette.navy), [0, 1.08, 0]).scale.z = 0.92;
   },
-  dressArm(figure, arm) {
-    addBand(figure, arm, [0.2, 0.04], [0.075, 0.075], palette.rubber);
+  dressArm(forearm, arm) {
+    addBand(forearm, arm, [0.2, 0.04], [0.075, 0.075], palette.rubber);
   },
 };
 
@@ -99,9 +102,9 @@ const leaves: Leaf[] = [
   { angle: 0, length: 1.15, color: palette.leaf, width: 0.15 },
 ];
 
-function addLeaves(figure: Object3D): void {
+function addLeaves(crown: Object3D): void {
   for (const leaf of leaves) {
-    addPart(figure, createLeaf(leaf), cel(leaf.color), [0.02, 2.74, 0]);
+    addPart(crown, createLeaf(leaf), cel(leaf.color), [0.02, 2.74, 0]);
   }
 }
 
@@ -150,22 +153,20 @@ function createLeaf({
   return geometry;
 }
 
-function addVest(figure: Object3D): void {
-  const cloth = new LatheGeometry(
+function addVest(trunk: Object3D): void {
+  const cloth = createCloth(
     [
-      new Vector2(0.32, 1.22),
-      new Vector2(0.315, 1.6),
-      new Vector2(0.33, 1.94),
-      new Vector2(0.36, 2.02),
+      [0.32, 1.22],
+      [0.315, 1.6],
+      [0.33, 1.94],
+      [0.36, 2.02],
     ],
-    60,
     0.5,
-    Math.PI * 2 - 1,
   );
-  addPart(figure, cloth, cel("#1f1a28"), [-0.04, 0, 0.03]).scale.z = 0.95;
+  addPart(trunk, cloth, cel("#1f1a28"), [-0.04, 0, 0.03]).scale.z = 0.95;
   for (const side of bothSides) {
     for (let row = 0; row < 4; row++) {
-      const stud = addPart(figure, createCone(0.028, 0.06, 8), cel("#cfd6dc"), [
+      const stud = addPart(trunk, createCone(0.028, 0.06, 8), cel("#cfd6dc"), [
         -0.04 + side * (0.2 + (row % 2) * 0.05),
         1.36 + row * 0.17,
         0.29,
@@ -209,116 +210,4 @@ function drawStem(context: CanvasRenderingContext2D): void {
     context.lineTo(x + 4, size);
     context.stroke();
   }
-}
-
-function createFace(): Drawing {
-  return paintFace((brush) => {
-    // One eye is wide open, the other one half closed.
-    brush.dot([-0.38, -0.18], 0.34, palette.ink, 0.36);
-    brush.dot([-0.38, -0.18], 0.29, eyeColor, 0.31);
-    brush.dot([-0.32, -0.14], 0.065);
-    brush.stroke([
-      [-0.72, -0.02],
-      [-0.5, 0.24],
-      [-0.14, 0.16],
-    ]);
-    brush.eye(
-      [
-        [0.12, -0.2],
-        [0.72, -0.3],
-        [0.66, -0.06],
-        [0.2, -0.02],
-      ],
-      0.04,
-      [0.38, -0.14],
-      0.06,
-    );
-    // Brows
-    brush.fill([
-      [0.06, -0.32],
-      [0.8, -0.52],
-      [0.78, -0.28],
-      [0.1, -0.17],
-    ]);
-    brush.fill([
-      [-0.8, -0.66],
-      [-0.3, -0.74],
-      [-0.06, -0.5],
-      [-0.3, -0.58],
-      [-0.74, -0.54],
-    ]);
-    brush.stroke(
-      [
-        [0.2, 0.06],
-        [0.44, 0.1],
-        [0.68, 0.02],
-      ],
-      0.045,
-    );
-    // Mouth
-    brush.fill(
-      [
-        [-0.74, 0.2],
-        [-0.3, 0.36],
-        [0.2, 0.36],
-        [0.78, 0.12],
-        [0.62, 0.56],
-        [0.16, 0.78],
-        [-0.34, 0.72],
-        [-0.62, 0.5],
-      ],
-      palette.ink,
-      0.04,
-    );
-    const bone = palette.bone;
-    const upperTeeth = [
-      { x: -0.62, y: 0.3, width: 0.16, height: 0.16, slope: 0.04, color: bone },
-      { x: -0.42, y: 0.38, width: 0.16, height: 0.2, slope: 0.04, color: bone },
-      { x: -0.2, y: 0.41, width: 0.17, height: 0.13, slope: 0.04, color: bone },
-      {
-        x: 0.2,
-        y: 0.41,
-        width: 0.16,
-        height: 0.22,
-        slope: -0.05,
-        color: goldTooth,
-      },
-      { x: 0.4, y: 0.34, width: 0.15, height: 0.16, slope: -0.05, color: bone },
-      {
-        x: 0.58,
-        y: 0.26,
-        width: 0.11,
-        height: 0.14,
-        slope: -0.05,
-        color: bone,
-      },
-    ];
-    for (const { x, y, width, height, slope, color } of upperTeeth) {
-      brush.fill(
-        [
-          [x, y],
-          [x + width * 0.92, y + slope],
-          [x + width * 0.8, y + height],
-          [x + width * 0.12, y + height * 0.9],
-        ],
-        color,
-      );
-    }
-    for (const [x, y] of [
-      [-0.4, 0.62],
-      [-0.16, 0.7],
-      [0.12, 0.7],
-      [0.34, 0.62],
-    ] as const) {
-      brush.fill(
-        [
-          [x, y],
-          [x + 0.15, y],
-          [x + 0.13, y - 0.1],
-          [x + 0.03, y - 0.12],
-        ],
-        bone,
-      );
-    }
-  });
 }
