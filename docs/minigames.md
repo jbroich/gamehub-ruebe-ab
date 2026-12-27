@@ -1,0 +1,44 @@
+# How to Add a Minigame
+
+A minigame brings its rules, its bot, its texts and its scene. Everything else is the same for all of them: explanation, countdown, sending keys, prediction, names, ranking, payout. The board and other minigames stay untouched.
+
+Two to six figures take part. Never assume a number: there are as many pawns as `figureCount` says, and lanes, places and cameras follow from it. The rules only know positions, from 0 to `figureCount - 1`. A **figure** is a seat at the board, a **character** is who of the gang sits there. Only looks may depend on the character.
+
+## Rules: `src/shared/minigames/<game>.ts`
+
+A function that takes `{ figureCount, random }` and returns `MinigameRules`: where the pawns wait, `step` to move them, `isOver` and `rank()`. Browsers run the same `step` ahead of the server. So whatever moves by itself follows from the number of the step and from `details`, which every page gets. Put a seed in there instead of positions, and nothing a player must not know. Whoever is out falls below 0, then every page knows without a message.
+
+**Teams:** put them into `details`, as lists of positions. Their sizes follow from `figureCount`: two against two or three against three for `EVEN_TEAMS`, one against three or two against four for `UNEVEN_TEAMS`. `rank()` returns one group per team. The larger team must not win just because of its size, so let the bots play a few hundred rounds.
+
+## Server: `src/server/minigames/<game>.ts`
+
+The `id`, the `kind` (`EVERYONE`, `EVEN_TEAMS`, `UNEVEN_TEAMS` or `DUEL`), the `figureCounts` it works with, and a bot that steers with nothing but the keys. Then one line in `list.ts`.
+
+## Texts: `src/client/minigames/<game>/<game>.ts`
+
+A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details` and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any, which puts the cards of both sides next to each other. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+
+It also needs a `flatPicture`, drawn from above on a simple canvas. Computers without a graphics card get it automatically. `drawFlatPawn` draws the figures.
+
+## Scene: `src/client/scene/<game>/`
+
+A function that gets a `Workshop` and returns the `Scenery`:
+
+| Part | What for |
+|---|---|
+| `objects` | Everything visible except the figures. Build it with `addThing` and `addPart`, then bake it once |
+| `shotFor` | Where the camera stands in each phase. The explanation and the ranking cover the left side |
+| `advance` | Moves everything for the current `Moment`. Use `moment.step`, never a clock of your own |
+| `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
+| `takeOut` | How somebody leaves who is out. Without it, they fall |
+
+- `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.
+- `minigameScale` makes everybody about as wide as their body in the rules, half a meter around the center. Never show a figure in another size, or hits look wrong.
+- Whatever comes from outside of the picture has to be announced a second before it matters. Write a test for that, as in `test/scene/shredder-view.test.ts`.
+- The scenery is freed with the scene. Every minigame has its own graphics context and leaves nothing behind.
+
+## Try It
+
+`npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `figures`, `seed`, `skip` and `teams` are explained in `e2e/scene/minigame.tsx`.
+
+It is finished once it has tests for its rules with two to six figures, a picture that `e2e/scene.spec.ts` compares (see `render-shredder.ts`), and the approval of the owner for its look.

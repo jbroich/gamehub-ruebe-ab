@@ -1,10 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { test as base, expect, type LaunchOptions } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type LaunchOptions,
+  type Page,
+} from "@playwright/test";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 import { softwareRendering } from "./scene/browser.ts";
 import type { LookName } from "./scene/look.ts";
+import { referenceStep } from "./scene/reference-moment.ts";
+import { watchGraphics } from "./scene/watch-graphics.ts";
 
 const folder = fileURLToPath(new URL("scene/", import.meta.url));
 
@@ -27,7 +34,8 @@ const test = base.extend<
         configFile: false,
         root: folder,
         plugins: [react()],
-        server: { port: 0, fs: { allow: ["../.."] } },
+        // Whoever changes a file during the tests must not reload their pages.
+        server: { port: 0, fs: { allow: ["../.."] }, watch: null },
         logLevel: "error",
       });
       await server.listen();
@@ -72,39 +80,58 @@ for (const name of ["market", "overview"] satisfies LookName[]) {
   });
 }
 
+test("Häcksler looks like the moment that was chosen for it", async ({
+  page,
+  address,
+}, testInfo) => {
+  const file = await readFile(`${folder}shredder.webp`);
+  const reference = `data:image/webp;base64,${file.toString("base64")}`;
+  await page.goto(`${address}shredder.html`);
+  await page.waitForFunction(() => "shredder" in window);
+  const { difference, picture } = await page.evaluate(
+    ([step, image]) => window.shredder.check(step, image),
+    [referenceStep, reference] as const,
+  );
+  await testInfo.attach("shredder", {
+    body: Buffer.from(picture.split(",")[1] ?? "", "base64"),
+    contentType: "image/png",
+  });
+  testInfo.annotations.push({
+    type: "difference",
+    description: JSON.stringify(difference),
+  });
+  expect(difference.share).toBeLessThan(tolerance.share);
+  expect(difference.worstTileShare).toBeLessThan(tolerance.worstTileShare);
+  expect(difference.average).toBeLessThan(tolerance.average);
+});
+
+const countOpenContexts = (page: Page) =>
+  page.evaluate(() => window.graphics.countOpenContexts());
+const countDrawCalls = (page: Page, selector = "body") =>
+  page.evaluate((within) => window.graphics.countDrawCalls(within), selector);
+
+/** Lets the browser draw some frames, if it wants to. */
+const waitForFrames = (page: Page) =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 5; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  });
+
 test("the stage frees everything when it closes and can open again", async ({
   page,
   address,
 }) => {
-  // Browsers only allow a few graphics contexts, so none may be left behind.
-  await page.addInitScript(() => {
-    const contexts = new Set<WebGL2RenderingContext>();
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      ...request: Parameters<typeof original>
-    ) {
-      const context = original.apply(this, request);
-      if (context instanceof WebGL2RenderingContext) contexts.add(context);
-      return context;
-    } as typeof original;
-    Object.assign(window, {
-      countOpenContexts: () =>
-        [...contexts].filter((context) => !context.isContextLost()).length,
-    });
-  });
-  const countOpenContexts = () =>
-    page.evaluate<number>("window.countOpenContexts()");
-
+  await watchGraphics(page);
   await page.goto(`${address}stage.html`);
   for (let visit = 0; visit < 2; visit++) {
     await expect(page.locator(".stage.live canvas")).toHaveCount(1, {
       timeout: 20_000,
     });
-    expect(await countOpenContexts()).toBe(1);
+    expect(await countOpenContexts(page)).toBe(1);
     await page.getByRole("button", { name: "Close" }).click();
     await expect(page.locator("canvas")).toHaveCount(0);
-    await expect.poll(countOpenContexts).toBe(0);
+    await expect.poll(() => countOpenContexts(page)).toBe(0);
     await page.getByRole("button", { name: "Open" }).click();
   }
 });
@@ -114,23 +141,7 @@ test("the stage only draws while somebody can see it", async ({
   address,
 }) => {
   await page.setViewportSize({ width: 320, height: 180 });
-  await page.addInitScript(() => {
-    const original = WebGL2RenderingContext.prototype;
-    const { getParameter, drawElements } = original;
-    // Without a graphics card, the stage would stand still anyway.
-    const nameOfRenderer = 0x9246;
-    original.getParameter = function (name: number): unknown {
-      if (name === nameOfRenderer) return "Some graphics card";
-      return getParameter.call(this, name);
-    };
-    let drawCalls = 0;
-    original.drawElements = function (...parameters) {
-      drawCalls++;
-      drawElements.apply(this, parameters);
-    };
-    Object.assign(window, { countDrawCalls: () => drawCalls });
-  });
-  const countDrawCalls = () => page.evaluate<number>("window.countDrawCalls()");
+  await watchGraphics(page);
   const setHidden = (isHidden: boolean) =>
     page.evaluate((hidden) => {
       Object.defineProperty(document, "hidden", {
@@ -142,24 +153,212 @@ test("the stage only draws while somebody can see it", async ({
 
   await page.goto(`${address}stage.html`);
   await expect(page.locator(".stage.live")).toBeAttached({ timeout: 20_000 });
-  // The faked graphics card asks for a high resolution. In the pipeline, a single
-  // frame can then take longer than the usual five seconds.
-  const slowFrame = { timeout: 30_000 };
-  const before = await countDrawCalls();
-  await expect.poll(countDrawCalls, slowFrame).toBeGreaterThan(before);
+  const before = await countDrawCalls(page);
+  await expect.poll(() => countDrawCalls(page)).toBeGreaterThan(before);
 
   await setHidden(true);
-  const whenHidden = await countDrawCalls();
-  await page.evaluate(async () => {
-    for (let frame = 0; frame < 5; frame++) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-  });
-  expect(await countDrawCalls()).toBe(whenHidden);
+  const whenHidden = await countDrawCalls(page);
+  await waitForFrames(page);
+  expect(await countDrawCalls(page)).toBe(whenHidden);
 
   await setHidden(false);
-  await expect.poll(countDrawCalls, slowFrame).toBeGreaterThan(whenHidden);
+  await expect.poll(() => countDrawCalls(page)).toBeGreaterThan(whenHidden);
 });
+
+test("only the minigame draws until the board comes back, many times", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await watchGraphics(page);
+  const district = '.stage[data-layer="DISTRICT"]';
+  const minigame = '.stage[data-layer="MINIGAME"]';
+  const isLive = { timeout: 20_000 };
+
+  // Whoever reloads the page in the middle of a game must not wait for the
+  // district, which nobody sees yet.
+  await page.goto(`${address}minigame.html?district`);
+  await expect(page.locator(`${minigame}.live`)).toBeAttached(isLive);
+  expect(await page.locator(`${district} canvas`).count()).toBe(0);
+  await page.evaluate(() => window.minigame.close());
+  await expect(page.locator(`${district}.live`)).toBeAttached(isLive);
+
+  for (let visit = 0; visit < 8; visit++) {
+    await page.evaluate(() => window.minigame.open());
+    await expect(page.locator(`${minigame}.live`)).toBeAttached(isLive);
+    expect(await countOpenContexts(page)).toBe(2);
+    const paused = await countDrawCalls(page, district);
+    const running = await countDrawCalls(page, minigame);
+    await expect
+      .poll(() => countDrawCalls(page, minigame))
+      .toBeGreaterThan(running);
+    expect(await countDrawCalls(page, district)).toBe(paused);
+
+    await page.evaluate(() => window.minigame.close());
+    await expect(page.locator(minigame)).toHaveCount(0);
+    // Everything of the minigame is gone, and the district is still there: it
+    // goes on without being built again.
+    await expect(page.locator(`${district}.live canvas`)).toHaveCount(1);
+    await expect.poll(() => countOpenContexts(page)).toBe(1);
+    await expect
+      .poll(() => countDrawCalls(page, district))
+      .toBeGreaterThan(paused);
+  }
+});
+
+test("coming back to the board never shows an empty page", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await watchGraphics(page, { isVisible: true });
+  await page.goto(`${address}minigame.html?district&manual`);
+  const pass = (milliseconds: number) =>
+    page.evaluate((time) => window.minigame.pass(time, time), milliseconds);
+  // In the pipeline, a single frame may take longer than the usual five seconds.
+  const slowFrame = { timeout: 30_000 };
+  const passUntil = (selector: string) =>
+    expect
+      .poll(async () => {
+        await pass(1);
+        return page.locator(selector).count();
+      }, slowFrame)
+      .toBe(1);
+  await page.evaluate(() => window.minigame.close());
+  await passUntil('.stage.live[data-layer="DISTRICT"]');
+  await page.evaluate(() => window.minigame.open());
+  await passUntil('.stage.live[data-layer="MINIGAME"]');
+
+  // Nothing is drawn from here on, so this is what the player sees before the
+  // first new frame of the district.
+  await page.evaluate(() => window.minigame.close());
+  await expect(page.locator(".minigame")).toHaveCount(0);
+  // Without a picture on the stage, the image of the page would be visible.
+  await page.addStyleTag({ content: "body { background: white !important }" });
+  const picture = await page.screenshot();
+  const share = await page.evaluate(async (image) => {
+    const bitmap = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${image}`)).blob(),
+    );
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const paper = canvas.getContext("2d");
+    paper?.drawImage(bitmap, 0, 0);
+    const { data = [] } =
+      paper?.getImageData(0, 0, bitmap.width, bitmap.height) ?? {};
+    let white = 0;
+    for (let pixel = 0; pixel < data.length; pixel += 4) {
+      const [red = 0, green = 0, blue = 0] = data.slice(pixel, pixel + 3);
+      if (Math.min(red, green, blue) > 250) white++;
+    }
+    return white / (bitmap.width * bitmap.height);
+  }, picture.toString("base64"));
+  expect(share).toBeLessThan(0.01);
+});
+
+test("without a graphics card, a minigame shows its flat picture", async ({
+  page,
+  address,
+}) => {
+  // This browser says that it renders in software.
+  await page.goto(`${address}minigame.html?skip=11&figures=6`);
+  await expect(page.locator(".flat-view")).toBeVisible();
+  await expect(page.locator(".minigame .stage")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Häcksler");
+  // The game is the same as in the scene, with all six of them.
+  await expect(page.locator(".player-cards li")).toHaveCount(6);
+  await expect(page.getByRole("status").getByText("Los!")).toBeAttached({
+    timeout: 20_000,
+  });
+});
+
+test("a graphics card that is too slow for a game counts as none", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await watchGraphics(page, { isVisible: true });
+  await page.goto(`${address}minigame.html`);
+  await expect(page.locator(".minigame .stage.live")).toBeAttached({
+    timeout: 20_000,
+  });
+  // Without a real one, a frame takes much longer than it may.
+  await expect(page.locator(".flat-view")).toBeVisible({ timeout: 80_000 });
+  await expect.poll(() => countOpenContexts(page)).toBe(0);
+});
+
+test("if the graphics card gives up, the game goes on in the flat picture", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await watchGraphics(page);
+  await page.goto(`${address}minigame.html`);
+  await expect(page.locator(".minigame .stage.live")).toBeAttached({
+    timeout: 20_000,
+  });
+  await page.locator(".minigame .stage canvas").evaluate((canvas) => {
+    const context = (canvas as HTMLCanvasElement).getContext("webgl2");
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
+  });
+  await expect(page.locator(".flat-view")).toBeVisible();
+  await expect.poll(() => countOpenContexts(page)).toBe(0);
+});
+
+for (const figureCount of [2, 6]) {
+  test(`everything fits on the screen with ${figureCount} players`, async ({
+    page,
+    address,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`${address}minigame.html?figures=${figureCount}&manual`);
+    const pass = () => page.evaluate(() => window.minigame.pass(400));
+    await expect
+      .poll(async () => {
+        await pass();
+        return page.locator(".flat-view").isVisible();
+      })
+      .toBe(true);
+    // From the explanation to the ranking, whoever that is by then.
+    const phases = ["EXPLAINING", "COUNTDOWN", "PLAYING", "RANKING"];
+    for (const phase of phases) {
+      await expect
+        .poll(
+          async () => {
+            await pass();
+            return page.locator(`[data-phase="${phase}"]`).count();
+          },
+          { intervals: [0], timeout: 60_000 },
+        )
+        .toBe(1);
+      const outside = await page.evaluate(() => {
+        const texts = document.querySelectorAll<HTMLElement>(
+          ".minigame h1, .minigame h2, .minigame dd, .minigame b, .minigame li",
+        );
+        return [...texts]
+          .filter((text) => {
+            const { left, top, right, bottom } = text.getBoundingClientRect();
+            const isCut = text.scrollWidth > text.clientWidth + 1;
+            return (
+              left < 0 ||
+              top < 0 ||
+              right > innerWidth ||
+              bottom > innerHeight ||
+              (isCut && text.matches(".player-cards p, .placements b"))
+            );
+          })
+          .map(({ innerText }) => innerText);
+      });
+      expect(outside, phase).toEqual([]);
+      const { scrollWidth, scrollHeight } = await page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return { scrollWidth, scrollHeight };
+      });
+      expect(scrollWidth).toBeLessThanOrEqual(1280);
+      expect(scrollHeight).toBeLessThanOrEqual(720);
+    }
+    await expect(page.locator(".placements .winner")).toHaveCount(1);
+  });
+}
 
 test("the frame rate only appears after pressing F2", async ({
   page,
