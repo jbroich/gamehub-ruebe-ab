@@ -106,7 +106,7 @@ export class BoardShow implements Show {
     this.#thinkers = [...board.figures.keys()].filter(
       (figure) => board.figures[figure]?.deciding !== undefined,
     );
-    this.#pointedAt = undefined;
+    if (!board.decision) this.#pointedAt = undefined;
     if (board.phase !== "FINISHED") return;
     this.#gang.lineUp(board.figures.map(({ placement }) => placement ?? 1));
   }

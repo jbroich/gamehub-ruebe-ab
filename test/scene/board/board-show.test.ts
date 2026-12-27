@@ -219,6 +219,47 @@ describe("the camera", () => {
     expect(isInPicture(stage, 48)).toBe(true);
   });
 
+  test("keeps looking at an opponent while others do something", () => {
+    const decision = {
+      kind: "DUEL",
+      options: [1, "PASS"],
+      fallback: "PASS",
+      remainingMs: 10_000,
+    } as const;
+    const board = createBoard([5, 48], { decision });
+    const { stage, show, run } = open(board);
+    show.pointAt(1);
+    run(3000);
+    show.receive(board, []);
+    run(100);
+    expect(isInPicture(stage, 48)).toBe(true);
+    show.receive(createBoard([5, 48]), []);
+    run(100);
+    expect(isInPicture(stage, 5)).toBe(true);
+  });
+
+  test.each([
+    [6, false],
+    [6, true],
+    [71, false],
+    [71, true],
+  ])("follows into the trap on pad %i (calm: %s)", (from, isCalm) => {
+    const { stage, show, run, figureAt } = open(createBoard([from, 0]));
+    run(3000, isCalm);
+    const event = { type: "TRAPPED", figure: 0, from, to: 46 } as const;
+    show.receive(createBoard([46, 0]), [event]);
+    let wasLost = false;
+    for (let time = 0; time < 2500; time += frameMs) {
+      run(frameMs, isCalm);
+      wasLost ||= !isInPicture(stage, from) && !isInPicture(stage, 46);
+    }
+    expect(wasLost).toBe(false);
+    expect(isInPicture(stage, 46)).toBe(true);
+    expect(figureAt(0).distanceTo(standingPlaceOn(46))).toBeLessThan(0.01);
+    // The forklift is back where it parks.
+    expect(stage.forklift.position.x).toBeCloseTo(-5.7);
+  });
+
   test("shows the map until it is closed", () => {
     const { stage, show, run } = open(createBoard([5, 48]));
     run(3000);

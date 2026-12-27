@@ -120,13 +120,15 @@ export class Gang {
     let isTrapped = false;
     let hasChanged = false;
     for (const [figure, actor] of this.#actors.entries()) {
-      const cue = this.#placements ? undefined : findMove(director, figure);
+      // Without any movement, somebody simply is on the next pad.
+      const isStill = isCalm || this.#placements !== undefined;
+      const cue = isStill ? undefined : findMove(director, figure);
       const isNew = cue !== actor.cue;
       actor.cue = cue;
       let elapsed = seconds;
       if (this.#placements) {
         this.#standInLine(figure, actor, this.#placements);
-      } else if (cue && !isCalm) {
+      } else if (cue) {
         const { event } = cue;
         const progress = director.progressOf(cue);
         const [from, to] = waysOf(event, figure);
@@ -254,8 +256,9 @@ export class Gang {
     const before = actor.from.copy(actor.offset);
     const speed = this.#shuffle(figure, actor, seconds);
     position.copy(this.#standOn(director.pads[figure] ?? 0, actor));
-    if (speed > 0 && seconds < Infinity) {
-      actor.figure.heading = headingTowards(before, actor.offset);
+    if (speed > 0) {
+      const goal = actor.to.copy(this.#offsets[figure] ?? alone);
+      actor.figure.heading = headingTowards(before, goal);
       actor.figure.speed = speed;
       actor.figure.perform("WALK");
       return;
