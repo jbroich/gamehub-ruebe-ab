@@ -12,8 +12,9 @@ import { buildScrapyard } from "./scrapyard.ts";
 
 export interface District {
   readonly root: Group;
-  /** Part of the root, but it moves on its own. */
+  /** Part of the root, but they move on their own. */
   readonly flames: Group;
+  readonly forklift: Group;
 }
 
 const lamps = [
@@ -31,7 +32,7 @@ const lamps = [
 export function buildDistrict(): District {
   const root = new Group();
   buildGround(root);
-  const { flames } = buildMarket(root);
+  const { flames, forklift } = buildMarket(root);
   buildCanal(root);
   buildColdStore(root);
   buildPort(root);
@@ -40,5 +41,5 @@ export function buildDistrict(): District {
   buildGreenhouse(root);
   for (const { x, z } of lamps) addLamp(root, x, z);
   buildPads(root);
-  return { root, flames };
+  return { root, flames, forklift };
 }

@@ -27,7 +27,7 @@ const baker = new Baker();
 beforeAll(() => {
   district = buildDistrict();
   batches = baker.bake(district.root, {
-    without: district.flames,
+    without: [district.flames, district.forklift],
     cellOf: districtCellOf,
   });
 });
@@ -68,8 +68,9 @@ test("thousands of parts become few draw calls, and fewer close up", () => {
 test("baking neither loses nor invents a triangle", () => {
   const cornersOf = (geometry: Part["geometry"]) =>
     geometry.index?.count ?? geometry.getAttribute("position").count;
-  const flames = new Set(partsOf(district.flames));
-  const built = partsOf(district.root).filter((part) => !flames.has(part));
+  const { flames, forklift } = district;
+  const movable = new Set([flames, forklift].flatMap(partsOf));
+  const built = partsOf(district.root).filter((part) => !movable.has(part));
   const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
   expect(sum(batches.map(({ geometry }) => cornersOf(geometry)))).toBe(
     sum(built.map(({ geometry }) => cornersOf(geometry))),
@@ -91,6 +92,7 @@ test("the numbers are enough for every thing including the gang", () => {
     baker.bake(buildFigure(design));
   }
   baker.bake(district.flames);
+  baker.bake(district.forklift);
   expect(baker.thingCount).toBeLessThanOrEqual(mostThings);
 });
 

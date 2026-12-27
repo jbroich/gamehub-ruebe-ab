@@ -1,4 +1,4 @@
-import { type Group, Vector3 } from "three";
+import { type Group, type Object3D, Vector3 } from "three";
 import { district as pads } from "../../shared/map.ts";
 import { buildDistrict } from "./district/district.ts";
 import { padHeight } from "./district/pads.ts";
@@ -25,6 +25,24 @@ export function standingPlaceOn(pad: number): Vector3 {
   return new Vector3(place.x, place.y + padHeight, place.z);
 }
 
+/** Whoever moves the gang and the camera, as long as a game is running. */
+export interface Show {
+  /**
+   * Is called for every frame, before the camera moves. Also has to let time
+   * pass for every figure.
+   * @returns whether there is something new to draw.
+   */
+  advance(seconds: number, isCalm: boolean): boolean;
+  /** Is called once the camera is where the next picture is taken. */
+  followCamera(): void;
+}
+
+/** Everything a show needs. Tests bring one that draws nothing. */
+export type Stage = Pick<
+  DistrictScene,
+  "view" | "forklift" | "show" | "gather" | "addProp" | "addCopy"
+>;
+
 /**
  * Where the gang hangs around until a game places them. Whoever is not listed
  * only comes along for a game, because the approved views show these four.
@@ -45,32 +63,35 @@ type Regular = keyof typeof hangouts;
 export class DistrictScene {
   readonly view = new View();
   readonly figures: Readonly<Record<Regular, Figure>>;
+  /** Parks in the market until a show needs it. */
+  readonly forklift: Group;
   /** Stops everything that only moves for the atmosphere. */
   isCalm = false;
+  /** Without one, everybody just hangs around. */
+  show: Show | undefined;
 
   readonly #renderer: InkRenderer;
   readonly #materials = new InkMaterials();
   readonly #backdrop: Backdrop;
+  readonly #baker = new Baker();
   readonly #flames: Group;
   #time = 0;
 
   constructor(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.#renderer = new InkRenderer(canvas, context);
     this.#backdrop = new Backdrop(this.view.camera, sky, this.#materials);
-    const baker = new Baker();
 
     const district = buildDistrict();
-    const streets = baker.bake(district.root, {
-      without: district.flames,
+    const streets = this.#baker.bake(district.root, {
+      without: [district.flames, district.forklift],
       cellOf: districtCellOf,
     });
-    this.#flames = this.#materials.createGroup(baker.bake(district.flames));
-    district.flames.getWorldPosition(this.#flames.position);
+    this.#flames = this.addProp(district.flames);
+    this.forklift = this.addProp(district.forklift);
 
     const placeFigure = (name: Regular): Figure => {
-      const figure = createFigure(name, baker, this.#materials);
+      const figure = this.#createFigure(name);
       figure.place(standingPlaceOn(hangouts[name]), 0.1125);
-      this.#renderer.add(figure.object);
       return figure;
     };
     this.figures = {
@@ -81,10 +102,45 @@ export class DistrictScene {
     };
     this.#renderer.add(
       this.#materials.createGroup(streets),
-      this.#flames,
       this.#backdrop.mesh,
     );
     this.view.advance();
+  }
+
+  /**
+   * Brings those on the stage who play, by the number of the figure. The others
+   * disappear.
+   */
+  gather(names: readonly FigureName[]): Figure[] {
+    const waiting = new Map<string, Figure>(Object.entries(this.figures));
+    const gang = names.map((name) => {
+      const figure = waiting.get(name) ?? this.#createFigure(name);
+      waiting.delete(name);
+      return figure;
+    });
+    for (const { object } of waiting.values()) object.visible = false;
+    return gang;
+  }
+
+  #createFigure(name: FigureName): Figure {
+    const figure = createFigure(name, this.#baker, this.#materials);
+    this.#renderer.add(figure.object);
+    return figure;
+  }
+
+  /** Adds something that moves on its own. It appears where it was built. */
+  addProp(built: Object3D): Group {
+    const prop = this.#materials.createGroup(this.#baker.bake(built));
+    built.matrixWorld.decompose(prop.position, prop.quaternion, prop.scale);
+    this.#renderer.add(prop);
+    return prop;
+  }
+
+  /** Adds the same thing once more, which costs next to no memory. */
+  addCopy(prop: Group): Group {
+    const copy = prop.clone();
+    this.#renderer.add(copy);
+    return copy;
   }
 
   /** Loads the shaders, so that the first frame does not block the page. */
@@ -101,14 +157,23 @@ export class DistrictScene {
   /** Lets time pass. Returns whether there is something new to draw. */
   advance(seconds: number): boolean {
     this.#time += seconds;
+    let hasChanged = this.show
+      ? this.show.advance(seconds, this.isCalm)
+      : this.#letGangWait(seconds);
     // A calm view jumps to its goal instead of gliding there.
-    let hasChanged = this.view.advance(this.isCalm ? undefined : seconds);
-    for (const figure of Object.values(this.figures)) {
-      hasChanged = figure.advance(seconds, this.isCalm) || hasChanged;
-    }
+    if (this.view.advance(this.isCalm ? undefined : seconds)) hasChanged = true;
+    this.show?.followCamera();
     if (this.isCalm) return hasChanged;
     this.#flicker();
     return true;
+  }
+
+  #letGangWait(seconds: number): boolean {
+    let hasChanged = false;
+    for (const figure of Object.values(this.figures)) {
+      if (figure.advance(seconds, this.isCalm)) hasChanged = true;
+    }
+    return hasChanged;
   }
 
   #flicker(): void {

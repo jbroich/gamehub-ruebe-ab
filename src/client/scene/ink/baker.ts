@@ -51,14 +51,14 @@ export class Baker {
 
   /**
    * Bakes everything below `root`, in coordinates relative to it.
-   * @param options.without Is left out, because it moves on its own.
+   * @param options.without Is left out, because it all moves on its own.
    * @param options.cellOf Splits the batches by place, so that only the visible
    * part of a large scene has to be drawn.
    */
   bake(
     root: Object3D,
     options: {
-      without?: Object3D;
+      without?: readonly Object3D[];
       cellOf?: (position: Vector3) => string;
     } = {},
   ): Batch[] {
@@ -66,7 +66,7 @@ export class Baker {
     const batches = new Map<string, NumberedPart[]>();
     const place = new Vector3();
     const visit = (object: Object3D, outerGrip?: Grip): void => {
-      if (object === options.without) return;
+      if (options.without?.includes(object)) return;
       const gripAt = object instanceof Jointed ? object.gripAt : outerGrip;
       if (object instanceof Part) {
         const cell = options.cellOf?.(object.getWorldPosition(place)) ?? "";

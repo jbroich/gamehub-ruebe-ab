@@ -35,8 +35,11 @@ export const containerColors = {
   purple: [palette.purple, "#5f3b78"],
 } as const;
 
-/** The wholesale market. Returns the flames, because they move. */
-export function buildMarket(district: Object3D): { flames: Group } {
+/** The wholesale market. Returns everything that can move. */
+export function buildMarket(district: Object3D): {
+  flames: Group;
+  forklift: Group;
+} {
   buildHall(district);
   buildNeonSign(district);
   buildLoadingRamp(district);
@@ -45,13 +48,13 @@ export function buildMarket(district: Object3D): { flames: Group } {
   addPlankway(district, [1.95, 1.48, -2.55], [0.2, 0.95, -2.55], 1.3, 6);
   addPlankway(district, [9.15, 0.02, 1.05], [8.75, 1.5, -1.6], 1.25, 9);
   addCrates(district);
-  buildForklift(district);
+  const forklift = buildForklift(district);
   const flames = buildFireBarrel(district);
   buildTruck(district);
   buildTrafficCone(district);
   addPennant(district, [-6.3, 0.9, -4.3], "#9a62b8");
   addPennant(district, [5.6, 1.5, -3.2], "#8fb63f");
-  return { flames };
+  return { flames, forklift };
 }
 
 function buildHall(district: Object3D): void {
@@ -254,7 +257,8 @@ function addCrates(district: Object3D): void {
   addCrate(district, [-1, 0.9, -4.55], 0.75, -0.1);
 }
 
-function buildForklift(district: Object3D): void {
+/** At its origin it touches the ground, the forks point to the left. */
+function buildForklift(district: Object3D): Group {
   const forklift = addThing(district, [-5.7, 0, 1.15], -0.55);
   forklift.scale.setScalar(0.95);
   const yellow = cel(palette.acid);
@@ -289,6 +293,7 @@ function buildForklift(district: Object3D): void {
   for (const y of [0.5, 1.2, 2.05]) {
     addPart(forklift, createBox(0.1, 0.1, 0.75, 0.02), iron, [-0.86, y, 0]);
   }
+  return forklift;
 }
 
 /** Returns the flames, whose origin is at the edge of the barrel. */

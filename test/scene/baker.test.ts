@@ -77,7 +77,7 @@ test("batches are relative to their root and leave out what moves", () => {
   addPart(flames, cube, red, [100, 0, 0]);
   root.add(flames);
 
-  const [batch] = new Baker().bake(root, { without: flames });
+  const [batch] = new Baker().bake(root, { without: [flames] });
   batch?.geometry.computeBoundingBox();
   expect(batch?.geometry.boundingBox?.min.x).toBeCloseTo(1.5);
   expect(batch?.geometry.boundingBox?.max.x).toBeCloseTo(2.5);
