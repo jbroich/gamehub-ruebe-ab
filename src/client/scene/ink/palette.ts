@@ -1,0 +1,43 @@
+/** Colors that several places share. Everything else is mixed where it is used. */
+export const palette = {
+  ink: "#120d18",
+  bone: "#efe4c8",
+  acid: "#f4d01c",
+  red: "#e5341c",
+
+  rubber: "#1c1722",
+  iron: "#3a3340",
+  slate: "#5a6a70",
+  steel: "#8fa3a8",
+  concrete: "#a9b7b0",
+  sand: "#d9cfae",
+  signboard: "#1c1420",
+
+  plank: "#c48a4a",
+  darkPlank: "#a86f36",
+  palePlank: "#d59a56",
+  oldWood: "#7d5226",
+
+  orange: "#ef7d1a",
+  darkOrange: "#d9641a",
+  rust: "#c9402a",
+  darkRust: "#9a2a1c",
+  teal: "#2f7f92",
+  darkTeal: "#1f5a6c",
+  blue: "#2c93b8",
+  navy: "#27506a",
+  water: "#1f5068",
+  purple: "#8a5aa8",
+  leaf: "#6b9a35",
+  darkLeaf: "#4c7a28",
+
+  sunset: "#ef8a24",
+  windowLight: "#f7c62c",
+  lampLight: "#ffe96a",
+  lampCore: "#fff0a8",
+  fire: "#ff9a1f",
+  neonOrange: "#ff7a3a",
+  neonGreen: "#a8e04a",
+  neonBlue: "#7de8ff",
+  neonYellow: "#ffd23a",
+} as const;

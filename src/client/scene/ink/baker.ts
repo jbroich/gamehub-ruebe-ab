@@ -1,0 +1,209 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Matrix3,
+  Matrix4,
+  type Object3D,
+  Vector3,
+} from "three";
+import type { Drawing, Paint } from "./paint.ts";
+import { Part, Thing } from "./parts.ts";
+
+/** Parts with the same kind of paint, merged into one geometry. */
+export interface Batch {
+  readonly geometry: BufferGeometry;
+  /** The color of each part is in the geometry, everything else applies to all. */
+  readonly paint: Paint;
+  readonly isDecal: boolean;
+  readonly castsShadow: boolean;
+}
+
+/** One byte in the picture holds the number of a thing. */
+export const mostThings = 255;
+/** Two bytes hold the number of a part. This is the largest prime below them. */
+const mostParts = 65521;
+
+interface NumberedPart {
+  part: Part;
+  partNumber: number;
+  thingNumber: number;
+}
+
+/**
+ * Merges parts into few batches, because every draw call costs time and the
+ * district has thousands of parts. Each part and each thing gets a number that
+ * the renderer writes into the picture: lines appear where the numbers differ.
+ */
+export class Baker {
+  #parts = 0;
+  readonly #things = new Map<Object3D, number>();
+  readonly #drawings = new Map<Drawing, number>();
+
+  /** How many things got a number so far. */
+  get thingCount(): number {
+    return this.#things.size;
+  }
+
+  /**
+   * Bakes everything below `root`, in coordinates relative to it.
+   * @param options.without Is left out, because it moves on its own.
+   * @param options.cellOf Splits the batches by place, so that only the visible
+   * part of a large scene has to be drawn.
+   */
+  bake(
+    root: Object3D,
+    options: {
+      without?: Object3D;
+      cellOf?: (position: Vector3) => string;
+    } = {},
+  ): Batch[] {
+    root.updateWorldMatrix(true, true);
+    const batches = new Map<string, NumberedPart[]>();
+    const place = new Vector3();
+    const visit = (object: Object3D): void => {
+      if (object === options.without) return;
+      if (object instanceof Part) {
+        const cell = options.cellOf?.(object.getWorldPosition(place)) ?? "";
+        const numbered = this.#number(object);
+        const key = this.#batchKeyOf(numbered, cell);
+        const batch = batches.get(key);
+        if (batch) batch.push(numbered);
+        else batches.set(key, [numbered]);
+      }
+      object.children.forEach(visit);
+    };
+    visit(root);
+    const toRoot = root.matrixWorld.clone().invert();
+    return [...batches.values()].map((parts) => mergeParts(parts, toRoot));
+  }
+
+  #number(part: Part): NumberedPart {
+    this.#parts++;
+    return {
+      part,
+      partNumber: this.#parts,
+      // Decals leave the numbers of what is below them untouched.
+      thingNumber: part.isDecal ? 0 : this.#thingNumberOf(part),
+    };
+  }
+
+  #thingNumberOf(part: Part): number {
+    let thing: Object3D | null = part;
+    while (thing && !(thing instanceof Thing)) thing = thing.parent;
+    const key = thing ?? part;
+    const known = this.#things.get(key);
+    if (known !== undefined) return known;
+    // Zero belongs to the sky. After the last number it starts again: two
+    // things with the same number only lose the thick line where they touch.
+    const next = (this.#things.size % mostThings) + 1;
+    this.#things.set(key, next);
+    return next;
+  }
+
+  #batchKeyOf({ part, partNumber }: NumberedPart, cell: string): string {
+    const { paint, isDecal, castShadow } = part;
+    // Transparent parts are drawn from back to front, so each needs its own.
+    if (paint.opacity < 1) return `transparent ${partNumber}`;
+    return [
+      cell,
+      paint.finish,
+      this.#drawingNumberOf(paint.drawing),
+      paint.isPulledForward,
+      isDecal,
+      castShadow,
+    ].join();
+  }
+
+  #drawingNumberOf(drawing: Drawing | undefined): number {
+    if (!drawing) return 0;
+    const number = this.#drawings.get(drawing) ?? this.#drawings.size + 1;
+    this.#drawings.set(drawing, number);
+    return number;
+  }
+}
+
+function cornerCountOf(geometry: BufferGeometry): number {
+  return geometry.index?.count ?? geometry.getAttribute("position").count;
+}
+
+function mergeParts(numbered: NumberedPart[], toRoot: Matrix4): Batch {
+  const [first] = numbered;
+  if (!first) throw new Error("There is nothing to merge");
+  let pointCount = 0;
+  let cornerCount = 0;
+  for (const { part } of numbered) {
+    pointCount += part.geometry.getAttribute("position").count;
+    cornerCount += cornerCountOf(part.geometry);
+  }
+  const positions = new Float32Array(pointCount * 3);
+  const normals = new Float32Array(pointCount * 3);
+  const drawingPoints = new Float32Array(pointCount * 2);
+  const colors = new Float32Array(pointCount * 3);
+  const numbers = new Uint8Array(pointCount * 4);
+  const corners = new Uint32Array(cornerCount);
+
+  const vector = new Vector3();
+  const color = new Color();
+  const placement = new Matrix4();
+  const normalPlacement = new Matrix3();
+  let firstPoint = 0;
+  let firstCorner = 0;
+  for (const { part, partNumber, thingNumber } of numbered) {
+    const { geometry, paint } = part;
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    const uv = geometry.getAttribute("uv");
+    placement.multiplyMatrices(toRoot, part.matrixWorld);
+    normalPlacement.getNormalMatrix(placement);
+    color.set(paint.color);
+    // Neighbors have similar numbers. The prime spreads them, so that the
+    // difference is large enough to be found in every one of the two bytes.
+    const spreadNumber = (partNumber * 7919) % mostParts;
+    const inkNumbers = [
+      spreadNumber >> 8,
+      spreadNumber & 255,
+      thingNumber,
+      255,
+    ];
+    for (let point = 0; point < position.count; point++) {
+      const target = firstPoint + point;
+      vector
+        .fromBufferAttribute(position, point)
+        .applyMatrix4(placement)
+        .toArray(positions, target * 3);
+      vector
+        .fromBufferAttribute(normal, point)
+        .applyMatrix3(normalPlacement)
+        .normalize()
+        .toArray(normals, target * 3);
+      if (uv) {
+        drawingPoints[target * 2] = uv.getX(point);
+        drawingPoints[target * 2 + 1] = uv.getY(point);
+      }
+      color.toArray(colors, target * 3);
+      numbers.set(inkNumbers, target * 4);
+    }
+    const partCorners = cornerCountOf(geometry);
+    for (let corner = 0; corner < partCorners; corner++) {
+      corners[firstCorner + corner] =
+        firstPoint + (geometry.index?.getX(corner) ?? corner);
+    }
+    firstPoint += position.count;
+    firstCorner += partCorners;
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new BufferAttribute(drawingPoints, 2));
+  geometry.setAttribute("color", new BufferAttribute(colors, 3));
+  geometry.setAttribute("inkNumbers", new BufferAttribute(numbers, 4, true));
+  geometry.setIndex(new BufferAttribute(corners, 1));
+  return {
+    geometry,
+    paint: first.part.paint,
+    isDecal: first.part.isDecal,
+    castsShadow: first.part.castShadow,
+  };
+}

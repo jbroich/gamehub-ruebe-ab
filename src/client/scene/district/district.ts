@@ -1,0 +1,44 @@
+import { Group } from "three";
+import { buildCanal } from "./canal.ts";
+import { buildColdStore } from "./cold-store.ts";
+import { buildFoodAlley } from "./food-alley.ts";
+import { buildGreenhouse } from "./greenhouse.ts";
+import { buildGround } from "./ground.ts";
+import { buildMarket } from "./market.ts";
+import { buildPads } from "./pads.ts";
+import { buildPort } from "./port.ts";
+import { addLamp } from "./props.ts";
+import { buildScrapyard } from "./scrapyard.ts";
+
+export interface District {
+  readonly root: Group;
+  /** Part of the root, but it moves on its own. */
+  readonly flames: Group;
+}
+
+const lamps = [
+  { x: -10.6, z: 0.2 },
+  { x: 10.6, z: 0.4 },
+  { x: -25.6, z: 1.2 },
+  { x: 27.6, z: 5.6 },
+  { x: -26.2, z: 16.8 },
+  { x: 10.7, z: 14.6 },
+  { x: 27.2, z: 16.2 },
+  { x: -10.8, z: 14.6 },
+];
+
+/** The whole map with its six areas. The street is at y = 0, z points south. */
+export function buildDistrict(): District {
+  const root = new Group();
+  buildGround(root);
+  const { flames } = buildMarket(root);
+  buildCanal(root);
+  buildColdStore(root);
+  buildPort(root);
+  buildScrapyard(root);
+  buildFoodAlley(root);
+  buildGreenhouse(root);
+  for (const { x, z } of lamps) addLamp(root, x, z);
+  buildPads(root);
+  return { root, flames };
+}

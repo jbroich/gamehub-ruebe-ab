@@ -1,0 +1,179 @@
+import {
+  CanvasTexture,
+  DataTexture,
+  DoubleSide,
+  Group,
+  type Material,
+  Mesh,
+  MeshBasicMaterial,
+  MeshToonMaterial,
+  NearestFilter,
+  ShaderChunk,
+  SRGBColorSpace,
+  type WebGLProgramParametersWithUniforms,
+} from "three";
+import type { Batch } from "./baker.ts";
+import type { Drawing } from "./paint.ts";
+
+/** Fails loudly if a new version of three.js no longer contains the place. */
+function replaceIn(code: string, place: string, replacement: string): string {
+  if (!code.includes(place)) {
+    throw new Error(`The shader of three.js does not contain "${place}"`);
+  }
+  return code.replace(place, () => replacement);
+}
+
+const litToonLighting = replaceIn(
+  ShaderChunk.lights_toon_pars_fragment,
+  "* directLight.color;",
+  `* directLight.color;
+  inkLight = max(inkLight, irradiance.g / directionalLights[0].color.g);`,
+);
+
+type Writer = "CEL" | "FLAT" | "DECAL";
+
+/** What each material writes next to its color: see `ink-renderer.ts`. */
+const inkOutputs: Record<Writer, string> = {
+  CEL: `
+    inkNumbersOut = vec4(inkNumbersIn.rgb, inkLight);
+    inkNormalOut = vec4(normal * 0.5 + 0.5, 1.0);`,
+  FLAT: `
+    inkNumbersOut = vec4(inkNumbersIn.rgb, 1.0);
+    inkNormalOut = vec4(0.5, 0.5, 1.0, 1.0);`,
+  // Decals are blended. With alpha 0, the surface below keeps its numbers, its
+  // light and its normal, so that a decal gets no outline.
+  DECAL: `
+    inkNumbersOut = vec4(0.0);
+    inkNormalOut = vec4(0.0);`,
+};
+
+/** Lets a material of three.js write everything the ink lines need in one go. */
+export function writeInk<Kind extends Material>(
+  material: Kind,
+  options: { isDecal: boolean },
+): Kind {
+  const isCel = material instanceof MeshToonMaterial;
+  const writer = options.isDecal ? "DECAL" : isCel ? "CEL" : "FLAT";
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.vertexShader = `
+attribute vec4 inkNumbers;
+flat varying vec4 inkNumbersIn;
+${replaceIn(
+  shader.vertexShader,
+  "#include <begin_vertex>",
+  "#include <begin_vertex>\ninkNumbersIn = inkNumbers;",
+)}`;
+    let fragmentShader = replaceIn(
+      shader.fragmentShader,
+      "#include <dithering_fragment>",
+      `#include <dithering_fragment>\n${inkOutputs[writer]}`,
+    );
+    if (isCel) {
+      fragmentShader = replaceIn(
+        fragmentShader,
+        "#include <lights_toon_pars_fragment>",
+        litToonLighting,
+      );
+    }
+    shader.fragmentShader = `
+layout(location = 1) out highp vec4 inkNumbersOut;
+layout(location = 2) out highp vec4 inkNormalOut;
+flat varying vec4 inkNumbersIn;
+float inkLight = 0.0;
+${fragmentShader}`;
+  };
+  // Materials with the same key share their shader.
+  material.customProgramCacheKey = () => `ink ${writer} ${isCel}`;
+  return material;
+}
+
+/** Turns baked batches into meshes and remembers what has to be freed later. */
+export class InkMaterials {
+  readonly #materials = new Map<string, Material>();
+  readonly #textures = new Map<Drawing, CanvasTexture>();
+  readonly #meshes: Mesh[] = [];
+  /** Shadow, shadow, half light, light: this makes the hard steps. */
+  readonly #steps = new DataTexture(
+    new Uint8Array(
+      [0, 0, 120, 255].flatMap((level) => [level, level, level, 255]),
+    ),
+    4,
+    1,
+  );
+
+  constructor() {
+    this.#steps.minFilter = this.#steps.magFilter = NearestFilter;
+    this.#steps.needsUpdate = true;
+  }
+
+  createGroup(batches: readonly Batch[]): Group {
+    const group = new Group();
+    for (const batch of batches) group.add(this.#createMesh(batch));
+    return group;
+  }
+
+  textureOf(drawing: Drawing): CanvasTexture {
+    const known = this.#textures.get(drawing);
+    if (known) return known;
+    const canvas = document.createElement("canvas");
+    canvas.width = drawing.width;
+    canvas.height = drawing.height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("The browser cannot draw on a canvas");
+    drawing.draw(context);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    // The pads are seen from a low angle, without this their symbols blur.
+    texture.anisotropy = 8;
+    this.#textures.set(drawing, texture);
+    return texture;
+  }
+
+  #createMesh(batch: Batch): Mesh {
+    const mesh = new Mesh(batch.geometry, this.#materialFor(batch));
+    mesh.castShadow = batch.castsShadow;
+    mesh.receiveShadow = true;
+    // Light cones and glass belong in front of everything painted on a surface.
+    mesh.renderOrder = batch.paint.opacity < 1 ? 1 : batch.isDecal ? -5 : 0;
+    this.#meshes.push(mesh);
+    return mesh;
+  }
+
+  #materialFor({ paint, isDecal }: Batch): Material {
+    const texture = paint.drawing ? this.textureOf(paint.drawing) : null;
+    const key = [
+      paint.finish,
+      texture?.id,
+      paint.opacity,
+      paint.isPulledForward,
+      isDecal,
+    ].join();
+    const known = this.#materials.get(key);
+    if (known) return known;
+    const options = {
+      map: texture,
+      vertexColors: true,
+      side: DoubleSide,
+      transparent: isDecal,
+      opacity: paint.opacity,
+      depthWrite: paint.opacity === 1,
+      polygonOffset: paint.isPulledForward,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    };
+    const material =
+      paint.finish === "CEL"
+        ? new MeshToonMaterial({ ...options, gradientMap: this.#steps })
+        : new MeshBasicMaterial(options);
+    writeInk(material, { isDecal });
+    this.#materials.set(key, material);
+    return material;
+  }
+
+  dispose(): void {
+    for (const mesh of this.#meshes) mesh.geometry.dispose();
+    for (const material of this.#materials.values()) material.dispose();
+    for (const texture of this.#textures.values()) texture.dispose();
+    this.#steps.dispose();
+  }
+}

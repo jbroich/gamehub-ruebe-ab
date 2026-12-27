@@ -1,0 +1,83 @@
+import { Group } from "three";
+import { expect, test } from "vitest";
+import { Baker, type Batch } from "../../src/client/scene/ink/baker.ts";
+import { cel, flat } from "../../src/client/scene/ink/paint.ts";
+import {
+  addDecal,
+  addPart,
+  addThing,
+} from "../../src/client/scene/ink/parts.ts";
+import {
+  createBox,
+  createPanel,
+} from "../../src/client/scene/shapes/geometries.ts";
+
+const red = cel("#ff0000");
+const cube = createBox(1, 1, 1, 0.01);
+
+/** The different values that the points of a batch have at this place. */
+function numbersIn({ geometry }: Batch, place: number): number[] {
+  const { array } = geometry.getAttribute("inkNumbers");
+  return [...new Set([...array].filter((_, index) => index % 4 === place))];
+}
+
+const thingNumbersIn = (batch: Batch) => numbersIn(batch, 2);
+
+test("the parts of one thing share its number, other things have their own", () => {
+  const root = new Group();
+  const crate = addThing(root);
+  addPart(crate, cube, red);
+  addPart(crate, cube, cel("#00ff00"), [1, 0, 0]);
+  addPart(addThing(root), cube, red);
+  addPart(root, cube, red);
+
+  const [batch, ...others] = new Baker().bake(root);
+  expect(others).toEqual([]);
+  expect(thingNumbersIn(batch as Batch)).toEqual([1, 2, 3]);
+  // Each of the four parts is recognizable, for the thin lines.
+  expect(numbersIn(batch as Batch, 1)).toHaveLength(4);
+});
+
+test("a baker never gives a number twice", () => {
+  const baker = new Baker();
+  const numbers = [new Group(), new Group()].map((root) => {
+    addPart(root, cube, red);
+    return baker.bake(root).flatMap(thingNumbersIn);
+  });
+  expect(numbers).toEqual([[1], [2]]);
+});
+
+test("decals do not count as things and cast no shadow", () => {
+  const root = new Group();
+  addDecal(addThing(root), createPanel(1, 1), flat("#ffffff"));
+  const baker = new Baker();
+  const [batch] = baker.bake(root);
+  expect(batch).toMatchObject({ isDecal: true, castsShadow: false });
+  expect(baker.thingCount).toBe(0);
+});
+
+test("only the same kind of paint ends up in one batch", () => {
+  const root = new Group();
+  const glass = flat("#ffffff", { opacity: 0.5 });
+  addPart(root, cube, red);
+  addPart(root, cube, cel("#0000ff"));
+  addPart(root, cube, flat("#ff0000"));
+  // Transparent parts have to be sorted, even if they look the same.
+  addDecal(root, createPanel(1, 1), glass);
+  addDecal(root, createPanel(1, 1), glass);
+  expect(new Baker().bake(root)).toHaveLength(4);
+});
+
+test("batches are relative to their root and leave out what moves", () => {
+  const root = new Group();
+  root.position.set(5, 0, 0);
+  addPart(root, cube, red, [2, 0, 0]);
+  const flames = new Group();
+  addPart(flames, cube, red, [100, 0, 0]);
+  root.add(flames);
+
+  const [batch] = new Baker().bake(root, { without: flames });
+  batch?.geometry.computeBoundingBox();
+  expect(batch?.geometry.boundingBox?.min.x).toBeCloseTo(1.5);
+  expect(batch?.geometry.boundingBox?.max.x).toBeCloseTo(2.5);
+});
