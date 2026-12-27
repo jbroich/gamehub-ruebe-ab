@@ -55,20 +55,36 @@ async function expectSceneToMatch(
   await expect.poll(compare, { timeout: 60_000 }).toBe(true);
 }
 
+/**
+ * From the next load on, the page shows the game with nothing but HTML, like a
+ * browser without WebGL 2. The pipeline has no graphics card, and drawing the
+ * board for a whole session would take it ten minutes.
+ */
+async function takeGraphicsAway(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    Object.assign(HTMLCanvasElement.prototype, {
+      getContext(this: HTMLCanvasElement, type: string, settings: unknown) {
+        if (type === "webgl2") return null;
+        return getContext.call(this, type, settings);
+      },
+    });
+  });
+}
+
 const widthOf = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
 
 test("two players go from the waiting room to the result", async ({
   browser,
 }) => {
-  // About two minutes with the faster pace of the pipeline, because two pages
-  // draw the whole board without a graphics card.
   test.setTimeout(420_000);
   // Separate cookies, like two people on their own devices.
   const mia = await (await browser.newContext()).newPage();
   const jonas = await (await browser.newContext(phone)).newPage();
-  const [findMiasPads, findJonasPads] = [mia, jonas].map(listenForPads);
-  if (!findMiasPads || !findJonasPads) throw new Error("Nobody listens");
+  const findPads = listenForPads(mia);
+  // The phone plays the whole game without the scene.
+  await takeGraphicsAway(jonas);
   const errors: string[] = [];
   for (const page of [mia, jonas]) {
     page.on("pageerror", (error) => errors.push(error.message));
@@ -128,11 +144,13 @@ test("two players go from the waiting room to the result", async ({
 
   await answerUntil([mia, jonas], /^Runde [2-5] von 5$/);
   // Now everybody thinks about the dice.
-  await expectSceneToMatch(mia, findMiasPads);
-  await expectSceneToMatch(jonas, findJonasPads);
-  expect(findMiasPads()).not.toBe("0 0 0 0");
+  await expectSceneToMatch(mia, findPads);
+  expect(findPads()).not.toBe("0 0 0 0");
   expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
 
+  // The first round proved the scene, the other ones are about the game.
+  await takeGraphicsAway(mia);
+  await mia.reload();
   await answerUntil([mia, jonas], /^Feierabend!$/);
   for (const page of [mia, jonas]) {
     await expect(page.getByRole("listitem")).toHaveCount(4);
