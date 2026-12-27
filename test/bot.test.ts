@@ -1,0 +1,182 @@
+import { describe, expect, test } from "vitest";
+import { Board } from "../src/server/board.ts";
+import { chooseForBot } from "../src/server/bot.ts";
+import type {
+  BoardMap,
+  BoardView,
+  Choice,
+  Decision,
+} from "../src/shared/board.ts";
+import type { PadKind } from "../src/shared/map.ts";
+import { createRandom, drawFrom } from "../src/shared/random.ts";
+
+/** Pads in a circle, unless there are other ways. */
+function createMap(
+  kinds: readonly PadKind[],
+  ways: Record<number, number[]> = {},
+): BoardMap {
+  return {
+    pads: kinds.map((kind, pad) => ({
+      x: pad,
+      y: 0,
+      z: 0,
+      kind,
+      area: "MARKET",
+      next: (ways[pad] ?? [(pad + 1) % kinds.length]).map((to) => ({ to })),
+    })),
+    startPad: 0,
+    trapTargets: [0],
+  };
+}
+
+const fill = (count: number, kind: PadKind) =>
+  Array.from({ length: count }, () => kind);
+
+/** From pad 0, a detour leads over pad 6 back to pad 2. */
+const map = createMap(
+  ["CASH", "TRAP", "TURF", "CASH", "TURF", "DUEL", "CASH"],
+  { 0: [1, 6], 5: [0], 6: [2] },
+);
+
+function choose(
+  decision: Decision,
+  {
+    cash = [10, 10, 10, 10],
+    pads = [0, 0, 0, 0],
+    turfs = [],
+    stepsLeft = 0,
+    round = 1,
+    on = map,
+  }: {
+    cash?: number[];
+    pads?: number[];
+    turfs?: BoardView["turfs"];
+    stepsLeft?: number;
+    round?: number;
+    on?: BoardMap;
+  } = {},
+) {
+  const view: BoardView = {
+    you: 0,
+    round,
+    rounds: 5,
+    phase: "PADS",
+    figures: cash.map((amount, figure) => ({
+      cash: amount,
+      pad: pads[figure] ?? 0,
+      stepsLeft: figure === 0 ? stepsLeft : 0,
+    })),
+    turfs,
+    decision: { ...decision, remainingMs: 1000 },
+  };
+  // The choice must not depend on luck in any of these cases.
+  const choices = new Set(
+    Array.from({ length: 20 }, (_, seed) =>
+      chooseForBot(view, createRandom(seed), on),
+    ),
+  );
+  return [...choices];
+}
+
+const die = (...options: number[]): Decision => ({
+  kind: "DIE",
+  options,
+  fallback: Math.max(...options),
+});
+const turf = (pad: number, price: number): Decision => ({
+  kind: "TURF",
+  options: [pad, "PASS"],
+  fallback: "PASS",
+  price,
+});
+
+describe("a bot", () => {
+  test("picks the die that leads to a turf it can pay", () => {
+    expect(choose(die(2, 3))).toEqual([2]);
+    expect(choose(die(2, 3), { cash: [7, 0, 0, 0] })).toEqual([3]);
+    expect(choose(die(4, 1))).toEqual([4]);
+  });
+
+  test("does not walk to its own turf or through foreign ones", () => {
+    const own = [{ pad: 2, owner: 0, takeoverPrice: 12 }];
+    expect(choose(die(2, 3), { turfs: own })).toEqual([3]);
+    const foreign = [{ pad: 2, owner: 1, takeoverPrice: 40 }];
+    expect(choose(die(1, 3), { cash: [2, 0, 0, 0], turfs: foreign })).toEqual([
+      1,
+    ]);
+    expect(choose(die(2, 6), { cash: [2, 0, 0, 0], turfs: foreign })).toEqual([
+      6,
+    ]);
+  });
+
+  test("takes the better way at a fork", () => {
+    const way: Decision = { kind: "WAY", options: [1, 6], fallback: 1 };
+    expect(choose(way, { stepsLeft: 1 })).toEqual([6]);
+  });
+
+  test("buys every free turf, but no expensive one that ruins it", () => {
+    expect(choose(turf(2, 8), { cash: [8, 0, 0, 0] })).toEqual([2]);
+    expect(choose(turf(2, 12), { cash: [14, 0, 0, 0] })).toEqual(["PASS"]);
+    expect(choose(turf(2, 12), { cash: [20, 0, 0, 0] })).toEqual([2]);
+  });
+
+  test("spends everything in the last round", () => {
+    expect(choose(turf(2, 12), { cash: [12, 0, 0, 0], round: 5 })).toEqual([2]);
+  });
+
+  test("only swaps with someone who has a better place", () => {
+    const swap: Decision = {
+      kind: "SWAP",
+      options: [1, 2, 3, "PASS"],
+      fallback: "PASS",
+    };
+    // Only the first half of the way has turfs.
+    const on = createMap([...fill(6, "TURF"), ...fill(8, "TRAP")]);
+    expect(choose(swap, { on, pads: [7, 8, 1, 7] })).toEqual([2]);
+    expect(choose(swap, { on, pads: [1, 8, 7, 7] })).toEqual(["PASS"]);
+    expect(choose(swap, { on, pads: [1, 1, 1, 1] })).toEqual(["PASS"]);
+  });
+
+  test("takes on the leader, unless there is nothing to win or too much to lose", () => {
+    const duel: Decision = {
+      kind: "DUEL",
+      options: [1, 2, 3, "PASS"],
+      fallback: "PASS",
+    };
+    const turfs = [{ pad: 2, owner: 2, takeoverPrice: 12 }];
+    expect(choose(duel, { turfs })).toEqual([2]);
+    expect(choose(duel, { turfs, cash: [3, 9, 9, 9] })).toEqual(["PASS"]);
+    expect(choose(duel, { turfs, cash: [9, 0, 1, 3] })).toEqual(["PASS"]);
+    expect(choose(duel, { turfs, cash: [9, 9, 1, 3] })).toEqual([1]);
+  });
+});
+
+test("a bot wins most games against players without a plan", () => {
+  let winCount = 0;
+  for (let seed = 0; seed < 100; seed++) {
+    const random = createRandom(seed);
+    const board = new Board({ figureCount: 4, rounds: 8, random, now: 0 });
+    const bot = seed % 4;
+    for (let now = 0; !board.placements; now += 200) {
+      board.advance(now);
+      for (let figure = 0; figure < 4; figure++) {
+        const decision = board.decisionOf(figure);
+        if (!decision) continue;
+        const choice: Choice =
+          figure === bot
+            ? chooseForBot(board.viewFor(figure), random)
+            : drawFrom(random, decision.options);
+        expect(board.decide(figure, decision.kind, choice)).toBe(true);
+      }
+      const figures = board.requestedGame?.figures ?? [];
+      const lots = new Map(figures.map((figure) => [figure, random()]));
+      const order = figures.toSorted(
+        (a, b) => (lots.get(a) ?? 0) - (lots.get(b) ?? 0),
+      );
+      board.finishGame(order.map((figure) => [figure]));
+    }
+    if (board.placements[bot] === 1) winCount++;
+  }
+  // Luck alone would be a quarter.
+  expect(winCount).toBeGreaterThan(65);
+});
