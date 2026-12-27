@@ -145,9 +145,9 @@ Measured with four players: about 3 % of one core, less than 100 MiB, 3.6 kB per
 - [x] The animations come from code and are independent of the frame rate
 
 ### 1.1b Locke and Kolben (M), after 1.1
-- [ ] Both look like the approved picture, next to the other four
-- [ ] Both have all nine actions, five faces and a gait of their own
-- [ ] Handbag, brass knuckles, chain and leaf jacket move along without gaps
+- [x] Both look like the approved picture, next to the other four
+- [x] Both have all nine actions, five faces and a gait of their own
+- [x] Handbag, brass knuckles, chain and leaf jacket move along without gaps
 
 ### 1.2 Board rules (M), after 0.1
 Map data, dice, walking, forks, cash and turfs, on the server without graphics.
