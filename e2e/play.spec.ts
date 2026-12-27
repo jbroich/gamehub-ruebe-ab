@@ -28,7 +28,11 @@ test("two players go from the waiting room to the result", async ({
   for (const page of [mia, jonas]) {
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      // The mock hub has no icon, which its own page reports as an error.
+      const isOurs = !message
+        .location()
+        .url.startsWith("http://localhost:8081");
+      if (message.type() === "error" && isOurs) errors.push(message.text());
     });
   }
 
