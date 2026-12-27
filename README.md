@@ -14,7 +14,7 @@ Under construction. What is built when is in the [plan](PLAN.md).
 | `src/client` | User interface with React, built by Vite |
 | `src/shared` | What server and browser both know, such as their messages |
 | `test` | Rules and access, tested through HTTP and WebSocket with a controlled clock |
-| `e2e` | A whole session with two players in the browser |
+| `e2e` | A whole session with two players in the browser, and a round with six |
 | `mockups` | The approved look, binding for everything that follows |
 | `prototype` | The whole district in real time. Serve the folder and open it in a browser |
 

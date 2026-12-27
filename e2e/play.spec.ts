@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ServerMessage } from "../src/shared/messages.ts";
+import { startPrivateGame } from "./private-game.ts";
+
+const phone = { viewport: { width: 360, height: 740 } };
+const question = "Welcher Würfel darf es sein?";
 
 /** Presses the first option of every question until all pages show a heading. */
 async function answerUntil(pages: Page[], heading: RegExp): Promise<void> {
@@ -14,7 +18,7 @@ async function answerUntil(pages: Page[], heading: RegExp): Promise<void> {
   await expect
     .poll(() => Promise.all(pages.map(reachHeading)), {
       intervals: [100],
-      timeout: 240_000,
+      timeout: 360_000,
     })
     .toEqual(pages.map(() => true));
 }
@@ -33,9 +37,23 @@ function listenForPads(page: Page): () => string | undefined {
   return () => pads;
 }
 
-/** Where the figures in the scene stand, once all of them have arrived. */
-const findStandings = (page: Page) =>
-  page.locator(".signs").getAttribute("data-standings");
+/**
+ * The scene has to show the same as the server knows, however slowly this
+ * computer draws it. Works as long as nobody decides anything.
+ */
+async function expectSceneToMatch(
+  page: Page,
+  findPads: () => string | undefined,
+): Promise<void> {
+  const compare = async () => {
+    // Empty until all figures have arrived.
+    const standings = await page
+      .locator(".signs")
+      .getAttribute("data-standings");
+    return standings !== "" && standings === findPads();
+  };
+  await expect.poll(compare, { timeout: 60_000 }).toBe(true);
+}
 
 const widthOf = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
@@ -43,15 +61,14 @@ const widthOf = (page: Page) =>
 test("two players go from the waiting room to the result", async ({
   browser,
 }) => {
-  // Half a minute with the faster pace of the pipeline, minutes without it.
-  test.setTimeout(300_000);
+  // About two minutes with the faster pace of the pipeline, because two pages
+  // draw the whole board without a graphics card.
+  test.setTimeout(420_000);
   // Separate cookies, like two people on their own devices.
-  const phone = { viewport: { width: 360, height: 740 } };
   const mia = await (await browser.newContext()).newPage();
   const jonas = await (await browser.newContext(phone)).newPage();
-  const padsOf = new Map(
-    [mia, jonas].map((page) => [page, listenForPads(page)]),
-  );
+  const [findMiasPads, findJonasPads] = [mia, jonas].map(listenForPads);
+  if (!findMiasPads || !findJonasPads) throw new Error("Nobody listens");
   const errors: string[] = [];
   for (const page of [mia, jonas]) {
     page.on("pageerror", (error) => errors.push(error.message));
@@ -90,7 +107,6 @@ test("two players go from the waiting room to the result", async ({
 
   await start.focus();
   await mia.keyboard.press("Enter");
-  const question = "Welcher Würfel darf es sein?";
   for (const page of [mia, jonas]) {
     await expect(page.getByRole("heading", { name: question })).toBeVisible();
   }
@@ -111,20 +127,10 @@ test("two players go from the waiting room to the result", async ({
   );
 
   await answerUntil([mia, jonas], /^Runde [2-5] von 5$/);
-  // Now everybody thinks about the dice. The scene has to show the same as the
-  // server knows, however slowly this computer draws it.
-  for (const page of [mia, jonas]) {
-    await expect
-      .poll(
-        async () => {
-          const standings = await findStandings(page);
-          return standings !== "" && standings === padsOf.get(page)?.();
-        },
-        { timeout: 60_000 },
-      )
-      .toBe(true);
-  }
-  expect(padsOf.get(mia)?.()).not.toBe("0 0 0 0");
+  // Now everybody thinks about the dice.
+  await expectSceneToMatch(mia, findMiasPads);
+  await expectSceneToMatch(jonas, findJonasPads);
+  expect(findMiasPads()).not.toBe("0 0 0 0");
   expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
 
   await answerUntil([mia, jonas], /^Feierabend!$/);
@@ -143,4 +149,43 @@ test("two players go from the waiting room to the result", async ({
   await lobby.click();
   await expect(jonas).toHaveTitle("Mock hub");
   expect(errors).toEqual([]);
+});
+
+test("six people play a round", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const names = ["Mia", "Jonas", "Lena", "Tom", "Ida", "Paul"];
+  const game = await startPrivateGame(names);
+  try {
+    const mia = await (await browser.newContext()).newPage();
+    const jonas = await (await browser.newContext(phone)).newPage();
+    const findPads = listenForPads(mia);
+    const errors: string[] = [];
+    for (const [player, page] of [mia, jonas].entries()) {
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(game.addressFor(player));
+    }
+    // Without a graphics card, six pages would draw for minutes.
+    await Promise.all([2, 3, 4, 5].map(game.joinWithoutPage));
+    await mia.getByRole("radio", { name: "Kolben" }).click();
+    await jonas.getByRole("radio", { name: "Locke" }).click();
+    await expect(mia.getByRole("listitem")).toHaveCount(6);
+    await mia.getByRole("button", { name: "Spiel starten" }).click();
+
+    for (const page of [mia, jonas]) {
+      await expect(page.getByRole("heading", { name: question })).toBeVisible();
+      const cards = page.getByRole("list", { name: "Wer was hat" });
+      await expect(cards.getByRole("listitem")).toHaveCount(6);
+      for (const name of names) await expect(cards).toContainText(name);
+      await expect(page.locator(".name")).toHaveCount(6, { timeout: 60_000 });
+    }
+    expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
+
+    await answerUntil([mia, jonas], /^Runde 2 von/);
+    await expectSceneToMatch(mia, findPads);
+    expect(findPads()?.split(" ")).toHaveLength(6);
+    expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
+    expect(errors).toEqual([]);
+  } finally {
+    await game.close();
+  }
 });
