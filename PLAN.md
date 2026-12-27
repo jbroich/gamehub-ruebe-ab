@@ -170,8 +170,10 @@ Kresse announces the game and explains the keys.
 ### 1.6 The whole session (M), after 1.3, 1.4 and 1.5
 Waiting room, choice of figure and rounds, final ranking, result.
 - [ ] Two to four players play a session from the waiting room to the result, also in CI
-- [ ] Players who leave, return or never join are handled as described above
+- [x] Players who leave, return or never join are handled as described above
 - [ ] The strict check of the mock hub is green, and the manifest contains measured limits
+
+The flow of the session is finished and runs in CI over five rounds, with a stand-in instead of Häcksler and without the board in the scene. The other criteria follow once 1.3 and 1.4 are merged.
 
 ## Phase 2: The Whole Party
 
