@@ -1,37 +1,69 @@
 // Everything that server and browser tell each other over the WebSocket.
 
+import {
+  decisionKinds,
+  rules,
+  type BoardEvent,
+  type BoardView,
+  type Choice,
+  type DecisionKind,
+} from "./board.ts";
+import type { ContestView } from "./contest.ts";
+import { gang } from "./gang.ts";
 import type { Input, Pawn } from "./movement.ts";
 
 export interface PlayerView {
   name: string;
+  /** Whether the server plays this figure, because too few people came. */
+  bot: boolean;
   host: boolean;
   you: boolean;
   /** Whether the player ever opened the game. */
   joined: boolean;
+  /** While a player is not, a bot plays the figure. */
   present: boolean;
+  /** Everyone has one once the game runs, before that whoever picked one. */
+  figure?: number;
 }
 
 export interface RankedPlayer {
   name: string;
+  bot: boolean;
   you: boolean;
-  placement: number;
+  figure: number;
+  turfCount: number;
+  cash: number;
+  /** The same as in the lobby. Missing for bots, who do not count there. */
+  placement?: number;
+  /** Whoever never opened the game comes last, no matter what a bot won. */
+  joined: boolean;
   /** False if the player left early or never joined. */
   finished: boolean;
 }
 
+export type RoundCount = (typeof rules.roundChoices)[number];
+
 export type PhaseView =
   | {
       name: "WAITING";
+      rounds: RoundCount;
       /** Whether this player may start right now. */
       canStart: boolean;
-      /** Whether this player is the one who decides when to start. */
+      /** Whether this player decides about the rounds and when to start. */
       inCharge: boolean;
     }
-  | { name: "PLAYING"; remainingMs: number }
-  | { name: "FINISHED"; ranking: RankedPlayer[] }
+  | {
+      name: "PLAYING";
+      board: BoardView;
+      /** The minigame or duel the board waits for. */
+      contest?: ContestView;
+    }
+  /** Best first. */
+  | { name: "FINISHED"; ranking: RankedPlayer[]; board: BoardView }
   | { name: "ABORTED"; reason: string };
 
 export interface View {
+  /** Everyone the hub named, and the bots that fill up to four. */
   players: PlayerView[];
   phase: PhaseView;
 }
@@ -44,7 +76,7 @@ export interface Snapshot {
    * number of the last input the server applied.
    */
   step: number;
-  /** In the order of `View.players`. */
+  /** In the order of `ContestView.figures`. */
   pawns: PackedPawn[];
   /**
    * Which input of this page came closest to being late since the previous
@@ -55,12 +87,24 @@ export interface Snapshot {
 }
 
 export type ServerMessage =
-  | { type: "VIEW"; view: View }
+  /**
+   * What the page has to show from now on, and what happened since the previous
+   * message to it. The view already contains the outcome of the events. The
+   * first view after a page was opened comes without any.
+   */
+  | { type: "VIEW"; view: View; events: BoardEvent[] }
   /** Browsers do not show the protocol's own pings to the page. */
   | { type: "ALIVE" }
   | Snapshot;
 
-export type ClientMessage = { type: "START" } | InputMessage;
+export type ClientMessage =
+  | { type: "START" }
+  /** The number of a figure nobody else picked. */
+  | { type: "PICK_FIGURE"; figure: number }
+  | { type: "SET_ROUNDS"; rounds: RoundCount }
+  /** Answers `BoardView.decision` with one of its options. */
+  | { type: "DECIDE"; kind: DecisionKind; choice: Choice }
+  | InputMessage;
 
 /** What the player does during one step. Pages send one for every step. */
 export interface InputMessage extends Omit<Input, "seenPawns"> {
@@ -145,12 +189,31 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
   switch (fields["type"]) {
     case "START":
       return fieldCount === 1 ? { type: "START" } : undefined;
+    case "PICK_FIGURE": {
+      const { figure } = fields;
+      const isValid = fieldCount === 2 && isCount(figure) && figure in gang;
+      return isValid ? { type: "PICK_FIGURE", figure } : undefined;
+    }
+    case "SET_ROUNDS": {
+      const rounds = rules.roundChoices.find((one) => one === fields["rounds"]);
+      const isValid = fieldCount === 2 && rounds !== undefined;
+      return isValid ? { type: "SET_ROUNDS", rounds } : undefined;
+    }
+    case "DECIDE": {
+      const { choice } = fields;
+      const kind = decisionKinds.find((one) => one === fields["kind"]);
+      const isValid =
+        fieldCount === 3 &&
+        kind !== undefined &&
+        (choice === "PASS" || isCount(choice));
+      return isValid ? { type: "DECIDE", kind, choice } : undefined;
+    }
     case "INPUT": {
       const { step, seenStep, x, z, jump, shove } = fields;
       const isValid =
         fieldCount === 7 &&
-        isStep(step) &&
-        isStep(seenStep) &&
+        isCount(step) &&
+        isCount(seenStep) &&
         isDirection(x) &&
         isDirection(z) &&
         typeof jump === "boolean" &&
@@ -164,7 +227,7 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
   }
 }
 
-function isStep(value: unknown): value is number {
+function isCount(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 

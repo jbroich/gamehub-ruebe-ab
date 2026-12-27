@@ -1,0 +1,53 @@
+import type { BoardEvent, BoardView } from "../src/shared/board.ts";
+
+/**
+ * Follows the board by its events alone. Whoever misses one, gets one twice or
+ * in the wrong order ends up with something else than the server.
+ */
+export class Ledger {
+  readonly pads: number[];
+  readonly cash: number[];
+  /** The owners by the number of the pad. */
+  readonly turfs: Map<number, number>;
+
+  constructor(board: BoardView) {
+    this.pads = board.figures.map(({ pad }) => pad);
+    this.cash = board.figures.map(({ cash }) => cash);
+    this.turfs = new Map(board.turfs.map(({ pad, owner }) => [pad, owner]));
+  }
+
+  add(event: BoardEvent): void {
+    switch (event.type) {
+      case "STEPPED":
+      case "TRAPPED":
+        return this.#move(event.figure, event.from, event.to);
+      case "SWAPPED":
+        this.#move(event.figure, event.from, event.to);
+        return this.#move(event.other, event.to, event.from);
+      case "TOLL_PAID":
+        this.#pay(event.figure, -event.amount);
+        return this.#pay(event.owner, event.amount);
+      case "DUEL_WON":
+        this.#pay(event.loser, -event.amount);
+        return this.#pay(event.winner, event.amount);
+      case "CASH_FOUND":
+      case "PAID_OUT":
+        return this.#pay(event.figure, event.amount);
+      case "TURF_CLAIMED":
+      case "TURF_TAKEN_OVER":
+        this.turfs.set(event.pad, event.figure);
+        return this.#pay(event.figure, -event.price);
+    }
+  }
+
+  #move(figure: number, from: number, to: number): void {
+    if (this.pads[figure] !== from) {
+      throw new Error(`Figure ${figure} is not on pad ${from}`);
+    }
+    this.pads[figure] = to;
+  }
+
+  #pay(figure: number, amount: number): void {
+    this.cash[figure] = (this.cash[figure] ?? 0) + amount;
+  }
+}

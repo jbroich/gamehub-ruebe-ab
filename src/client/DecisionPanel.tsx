@@ -1,0 +1,79 @@
+import { useEffect, useId, useRef } from "react";
+import type { BoardView, Choice, Decision } from "../shared/board.ts";
+import type { PlayerView } from "../shared/messages.ts";
+import { Countdown } from "./Countdown.tsx";
+import { askPlayer } from "./decisions.ts";
+
+/**
+ * Asks for a decision, by mouse or with the number in front of an option. Needs
+ * a new `key` for every decision.
+ */
+export function DecisionPanel({
+  decision,
+  board,
+  players,
+  receivedAt,
+  choose,
+}: {
+  decision: Decision & { remainingMs: number };
+  board: BoardView;
+  players: PlayerView[];
+  receivedAt: number;
+  choose: (choice: Choice) => void;
+}) {
+  const { title, options, warning } = askPlayer(decision, board, players);
+  const titleId = useId();
+  const panel = useRef<HTMLElement>(null);
+  // Not the first option, or a key that was meant for something else picks it.
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
+
+  const chooseByNumber = useRef<(number: number) => void>(undefined);
+  useEffect(() => {
+    chooseByNumber.current = (number) => {
+      const option = options[number - 1];
+      if (option) choose(option.choice);
+    };
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      // The position counts, because digits need the shift key in France.
+      const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
+      if (digit) chooseByNumber.current?.(Number(digit));
+    };
+    addEventListener("keydown", listen);
+    return () => removeEventListener("keydown", listen);
+  }, []);
+
+  return (
+    <section
+      ref={panel}
+      className="panel decision"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+    >
+      <header>
+        <h2 id={titleId}>{title}</h2>
+        <Countdown
+          remainingMs={decision.remainingMs}
+          receivedAt={receivedAt}
+          className="seconds"
+        />
+      </header>
+      <ol className="options">
+        {options.map(({ choice, label, detail }, position) => (
+          <li key={position}>
+            <button type="button" onClick={() => choose(choice)}>
+              <kbd>{position + 1}</kbd>
+              {label}
+              {detail && <small>{detail}</small>}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p>{warning}</p>
+    </section>
+  );
+}

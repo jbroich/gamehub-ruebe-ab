@@ -7,6 +7,7 @@ import { App } from "./App.tsx";
 import { Connection, takeTicket, type Screen } from "./connection.ts";
 import { ConnectionContext } from "./connectionContext.ts";
 import "./style.css";
+import "./hud.css";
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
 const connection = new Connection(takeTicket(), show);

@@ -1,5 +1,4 @@
 import { useContext, useEffect, useRef } from "react";
-import type { PlayerView } from "../shared/messages.ts";
 import { bodyRadius, shoveCoolDown, type Pawn } from "../shared/movement.ts";
 import { moveOnPlayground, playground } from "../shared/playground.ts";
 import { ConnectionContext } from "./connectionContext.ts";
@@ -11,24 +10,42 @@ const width = 2 * playground.halfWidth * pixelsPerMeter;
 /** Room for whoever jumps at the upper edge. */
 const top = 1.5 * pixelsPerMeter;
 const height = top + 2 * playground.halfDepth * pixelsPerMeter;
+/** By the number of the figure. */
 const colors = ["#c98a3a", "#e5341c", "#8d5ab5", "#7da33c"];
 const ink = "#120d18";
 const bone = "#efe4c8";
 /** For so many steps, the arm of whoever shoves is visible. */
 const visibleShove = 6;
 
+interface Label {
+  name: string;
+  color: string;
+}
+
 /**
- * Everybody runs around on an empty plane, to try out how the connection feels.
- * Stands in for the board until it exists, see PLAN.md 1.6.
+ * Everybody runs around on an empty plane. TEMPORARY, belongs to the stand-in
+ * for the minigames, see `ContestScreen`.
  */
-export function Playground({ players }: { players: PlayerView[] }) {
+export function Playground({
+  names,
+  figures,
+  own,
+}: {
+  /** In the order of the pawns, like the figures. */
+  names: readonly string[];
+  figures: readonly number[];
+  /** The position of the own pawn. */
+  own: number;
+}) {
   const connection = useContext(ConnectionContext);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const own = players.findIndex((player) => player.you);
-  const names = useRef<string[]>([]);
+  const labels = useRef<Label[]>([]);
   useEffect(() => {
-    names.current = players.map((player) => player.name);
-  }, [players]);
+    labels.current = names.map((name, position) => ({
+      name: position === own ? `${name} (du)` : name,
+      color: colors[figures[position] ?? 0] ?? bone,
+    }));
+  }, [names, figures, own]);
 
   useEffect(() => {
     const paper = canvas.current?.getContext("2d");
@@ -45,7 +62,7 @@ export function Playground({ players }: { players: PlayerView[] }) {
     );
     let frame = requestAnimationFrame(function drawFrame() {
       mirror.advance(performance.now(), () => keys.read());
-      draw(paper, mirror.show(), names.current, own);
+      draw(paper, mirror.show(), labels.current);
       frame = requestAnimationFrame(drawFrame);
     });
     return () => {
@@ -76,8 +93,7 @@ export function Playground({ players }: { players: PlayerView[] }) {
 function draw(
   paper: CanvasRenderingContext2D,
   pawns: Pawn[],
-  names: string[],
-  own: number,
+  labels: Label[],
 ): void {
   paper.clearRect(0, 0, width, height);
   paper.fillStyle = "#4a3f55";
@@ -103,7 +119,7 @@ function draw(
         bone,
       );
     }
-    drawCircle(paper, x, y, radius, colors[index % colors.length] ?? bone);
+    drawCircle(paper, x, y, radius, labels[index]?.color ?? bone);
     paper.lineWidth = 5;
     paper.strokeStyle = pawn.staggerSteps > 0 ? "#f4d01c" : ink;
     paper.stroke();
@@ -111,8 +127,7 @@ function draw(
     paper.fillStyle = bone;
     paper.font = "bold 24px sans-serif";
     paper.textAlign = "center";
-    const name = names[index] ?? "";
-    paper.fillText(index === own ? `${name} (du)` : name, x, y - radius - 10);
+    paper.fillText(labels[index]?.name ?? "", x, y - radius - 10);
   }
 }
 

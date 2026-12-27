@@ -19,7 +19,8 @@ import {
 } from "../shared/messages.ts";
 import type { Config } from "./config.ts";
 import type { Hub, Participant } from "./hub.ts";
-import type { Controls } from "./room.ts";
+import { Onlooker } from "./onlooker.ts";
+import type { Controls, Room } from "./room.ts";
 import type { Session } from "./session.ts";
 
 const cookieName = "__Host-player";
@@ -49,8 +50,8 @@ interface Page {
   lastHeard: number;
   /** How many more messages it may send right now, and since when. */
   allowance: { messages: number; since: number };
-  /** Its part in the current room, if there is one. */
-  controls?: Controls | undefined;
+  /** Its place in the current room, if there is one. */
+  place?: Controls | Onlooker | undefined;
 }
 
 export function createWebServer(options: {
@@ -64,6 +65,8 @@ export function createWebServer(options: {
   const { config, hub } = options;
   const playerIds = new Map<string, string>();
   const pages = new Set<Page>();
+  /** The room of the game that the pages already know. */
+  let shownRoom: Room | undefined;
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: largestMessageBytes,
@@ -80,30 +83,39 @@ export function createWebServer(options: {
     response.end();
   }
 
-  /** Tells every open page what changed for its player. */
+  /** Tells every open page what changed for its player, and what happened. */
   function update(): void {
     const session = options.session();
     if (!session) return;
+    const events = session.takeEvents();
     for (const page of pages) {
       const view = session.viewFor(page.playerId);
       const content = withoutTime(view);
-      if (content === page.sent) continue;
+      if (content === page.sent && events.length === 0) continue;
       page.sent = content;
-      send(page.socket, { type: "VIEW", view });
+      send(page.socket, { type: "VIEW", view, events });
     }
+    shownRoom = session.room;
     sendSnapshots();
   }
 
   /** Tells every open page where the pawns are, if there are any. */
   function sendSnapshots(): void {
-    const room = options.session()?.room;
+    const session = options.session();
+    const room = session?.room;
+    // Pages have to know which game it is before they see its pawns.
+    if (room !== shownRoom) return update();
     for (const page of pages) {
-      if (page.controls?.room !== room) {
-        page.controls = room?.open(page.playerId);
+      if (page.place?.room !== room) {
+        page.place =
+          room &&
+          (session?.isInRoom(page.playerId)
+            ? room.open(page.playerId)
+            : new Onlooker(room));
       }
       // A page that cannot keep up gets a newer snapshot later, not all of them.
       if (page.socket.bufferedAmount > 0) continue;
-      const snapshot = page.controls?.takeSnapshot();
+      const snapshot = page.place?.takeSnapshot();
       if (snapshot) send(page.socket, snapshot);
     }
   }
@@ -202,20 +214,33 @@ export function createWebServer(options: {
       lastHeard: Date.now(),
       allowance: { messages: largestBurst, since: performance.now() },
     };
-    pages.add(page);
     session.connect(playerId);
+    // The new page starts with how things are now. What led there is only news
+    // for the pages that are already open.
+    update();
+    pages.add(page);
     socket.on("pong", () => (page.lastHeard = Date.now()));
     socket.on("message", (data) => {
       page.lastHeard = Date.now();
       if (!mayContinue(page)) return socket.close(1008, "Too many messages");
       const message = parseClientMessage(String(data));
+      // Whatever the session refuses does not change anything.
       switch (message?.type) {
+        case "PICK_FIGURE":
+          session.pickFigure(playerId, message.figure);
+          return update();
+        case "SET_ROUNDS":
+          session.setRounds(playerId, message.rounds);
+          return update();
         case "START":
           session.start(playerId);
           return update();
+        case "DECIDE":
+          session.decide(playerId, message.kind, message.choice);
+          return update();
         case "INPUT":
           // The last ones still arrive after the room is closed.
-          return page.controls?.receive(message);
+          return page.place?.receive(message);
         default:
           return socket.close(1008, "Unknown message");
       }
@@ -223,7 +248,7 @@ export function createWebServer(options: {
     socket.on("error", () => socket.terminate());
     socket.on("close", () => {
       pages.delete(page);
-      page.controls?.close();
+      page.place?.close();
       session.disconnect(playerId);
       update();
     });

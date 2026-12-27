@@ -12,7 +12,15 @@ const input = {
 };
 
 test("accepts what pages send", () => {
-  for (const message of [{ type: "START" }, input]) {
+  for (const message of [
+    { type: "START" },
+    { type: "PICK_FIGURE", figure: 0 },
+    { type: "PICK_FIGURE", figure: 3 },
+    { type: "SET_ROUNDS", rounds: 12 },
+    { type: "DECIDE", kind: "WAY", choice: 97 },
+    { type: "DECIDE", kind: "DUEL", choice: "PASS" },
+    input,
+  ]) {
     expect(parseClientMessage(JSON.stringify(message))).toEqual(message);
   }
 });
@@ -24,6 +32,22 @@ test.each([
   ["an unknown type", { type: "WIN" }],
   ["no type", { ...input, type: undefined }],
   ["additional fields", { type: "START", now: true }],
+  ["a figure that does not exist", { type: "PICK_FIGURE", figure: 4 }],
+  ["half a figure", { type: "PICK_FIGURE", figure: 0.5 }],
+  ["a figure as text", { type: "PICK_FIGURE", figure: "1" }],
+  ["a figure for someone else", { type: "PICK_FIGURE", figure: 1, player: 2 }],
+  ["endless rounds", { type: "SET_ROUNDS", rounds: 100 }],
+  ["rounds as text", { type: "SET_ROUNDS", rounds: "5" }],
+  ["an unknown decision", { type: "DECIDE", kind: "WIN", choice: 1 }],
+  ["a decision without a kind", { type: "DECIDE", choice: 1 }],
+  ["an unknown choice", { type: "DECIDE", kind: "DIE", choice: "ALL" }],
+  ["no choice", { type: "DECIDE", kind: "DIE", choice: null }],
+  ["two choices", { type: "DECIDE", kind: "DIE", choice: [1, 2] }],
+  ["a negative choice", { type: "DECIDE", kind: "DIE", choice: -1 }],
+  [
+    "a decision for another figure",
+    { type: "DECIDE", kind: "DIE", choice: 1, figure: 2 },
+  ],
   ["an own position", { ...input, y: 3 }],
   ["a missing field", { ...input, seenStep: undefined }],
   ["half a step", { ...input, step: 1.5 }],

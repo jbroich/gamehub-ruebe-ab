@@ -2,7 +2,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, onTestFinished, vi } from "vitest";
 import { WebSocket } from "ws";
+import type { StartContest } from "../src/server/contest.ts";
 import { createGame } from "../src/server/game.ts";
+import { startStandIn } from "../src/server/stand-in.ts";
+import type { Choice, Decision } from "../src/shared/board.ts";
 import type {
   ClientMessage,
   ServerMessage,
@@ -13,6 +16,25 @@ export const origin = "https://gs-1.play.example.com";
 export const foreignOrigin = "https://gs-2.play.example.com";
 
 const names = ["Mia", "Jonas", "Lena", "Tom"];
+
+/** An open page of a player. */
+export interface Player {
+  cookie: string;
+  socket: WebSocket;
+  received: ServerMessage[];
+  view: () => View | undefined;
+  /** What the player sees of the running game. */
+  playing: () => Extract<View["phase"], { name: "PLAYING" }> | undefined;
+  sees: (phase: object) => Promise<void>;
+  /** Whoever comes after the expected ones may be anyone. */
+  seesPlayers: (expected: object[]) => Promise<void>;
+  send: (message: ClientMessage) => void;
+  /** Answers the open decision, if there is one. */
+  decide: (choose?: (decision: Decision) => Choice) => void;
+  /** Waits until both sides know everything the other one has sent. */
+  sync: () => Promise<void>;
+  disconnect: () => void;
+}
 
 /** Behaves as GAME_CONTRACT.md describes. The code `ticket-2` belongs to Jonas. */
 async function startHub(playerCount: number) {
@@ -78,6 +100,8 @@ export async function startGame({
   players = 2,
   hubAvailable = true,
   silenceMs = 10_000,
+  startContest = startStandIn as StartContest,
+  seed = 1,
 } = {}) {
   const hub = await startHub(players);
   hub.available = hubAvailable;
@@ -89,7 +113,10 @@ export async function startGame({
       instanceToken: "instance-token",
       publicOrigin: origin,
       returnUrl: "https://hub.example.com/lobby/1",
+      pace: 1,
     },
+    startContest,
+    seed,
     now: () => now,
     heartbeatMs: 100,
     silenceMs,
@@ -148,7 +175,7 @@ export async function startGame({
       cookie: existingCookie,
       autoPong,
     }: { cookie?: string; autoPong?: boolean } = {},
-  ) {
+  ): Promise<Player> {
     let cookie = existingCookie;
     if (!cookie) {
       const response = await redeem(`ticket-${player}-${++tickets}`);
@@ -165,6 +192,9 @@ export async function startGame({
     });
     await vi.waitFor(() => expect(latest).toBeDefined());
 
+    const send = (message: ClientMessage) =>
+      socket.send(JSON.stringify(message));
+
     return {
       cookie,
       socket,
@@ -173,11 +203,48 @@ export async function startGame({
       sees: (phase: object) =>
         vi.waitFor(() => expect(latest?.phase).toMatchObject(phase)),
       seesPlayers: (expected: object[]) =>
-        vi.waitFor(() => expect(latest?.players).toMatchObject(expected)),
-      send: (message: ClientMessage) => socket.send(JSON.stringify(message)),
+        vi.waitFor(() =>
+          expect(latest?.players.slice(0, expected.length)).toMatchObject(
+            expected,
+          ),
+        ),
+      playing: () =>
+        latest?.phase.name === "PLAYING" ? latest.phase : undefined,
+      send,
+      decide: (choose = chooseFallback) => {
+        const { phase } = latest ?? {};
+        if (phase?.name !== "PLAYING" || !phase.board.decision) return;
+        const { decision } = phase.board;
+        send({ type: "DECIDE", kind: decision.kind, choice: choose(decision) });
+      },
+      sync: async () => {
+        const answered = new Promise((resolve) => socket.once("pong", resolve));
+        socket.ping();
+        await answered;
+      },
       disconnect: () => socket.terminate(),
     };
   }
 
-  return { address, hub, game, pass, redeem, refusalOf, join };
+  /** Lets time pass in small steps, while these players answer right away. */
+  async function playUntil(
+    pages: Player[],
+    isReached: () => boolean,
+    choose?: (decision: Decision) => Choice,
+  ) {
+    for (let steps = 0; steps < 10_000; steps++) {
+      await Promise.all(pages.map((page) => page.sync()));
+      if (isReached()) return;
+      for (const page of pages) page.decide(choose);
+      await Promise.all(pages.map((page) => page.sync()));
+      pass(0.1);
+    }
+    throw new Error("This never happens");
+  }
+
+  return { address, hub, game, pass, redeem, refusalOf, join, playUntil };
+}
+
+function chooseFallback(decision: Decision): Choice {
+  return decision.fallback;
 }

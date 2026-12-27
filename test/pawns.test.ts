@@ -2,22 +2,29 @@ import { describe, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
 import { unpackPawn, type InputMessage } from "../src/shared/messages.ts";
 import { idle } from "../src/shared/movement.ts";
-import { startGame } from "./game.ts";
+import { createContests } from "./contests.ts";
+import { startGame, type Player } from "./game.ts";
 
 const right = { ...idle, x: 1 };
 
-/** Two players who already see their pawns. */
+/** Two players and two bots in a minigame that never ends. */
 async function startPlaying() {
-  const game = await startGame();
+  const { contests, startContest } = createContests("MINIGAME");
+  const game = await startGame({ startContest });
   const mia = await game.join(1);
   const jonas = await game.join(2);
-  await mia.sees({ canStart: true });
+  mia.send({ type: "PICK_FIGURE", figure: 0 });
+  jonas.send({ type: "PICK_FIGURE", figure: 1 });
+  await jonas.seesPlayers([{ figure: 0 }, { figure: 1 }]);
   mia.send({ type: "START" });
   await jonas.sees({ name: "PLAYING" });
+  await game.playUntil(
+    [mia, jonas],
+    () => jonas.playing()?.board.phase === "MINIGAME",
+  );
+  expect(contests.at(-1)?.room.step).toBe(0);
   return { ...game, mia, jonas };
 }
-
-type Player = Awaited<ReturnType<typeof startPlaying>>["mia"];
 
 const inputFor = (step: number, input = right): InputMessage => ({
   type: "INPUT",
@@ -34,17 +41,10 @@ function pawnsSeenBy(player: Player) {
   return snapshotsOf(player).at(-1)?.pawns.map(unpackPawn);
 }
 
-/** Waits until the server has read everything the player sent. */
-async function waitForServer({ socket }: Player) {
-  const answered = new Promise((resolve) => socket.once("pong", resolve));
-  socket.ping();
-  await answered;
-}
-
 test("everybody sees who moves, and a reload changes nothing", async () => {
   const { mia, jonas, join, pass } = await startPlaying();
   for (let step = 1; step <= 15; step++) mia.send(inputFor(step));
-  await waitForServer(mia);
+  await mia.sync();
   pass(1);
   await vi.waitFor(() => expect(snapshotsOf(jonas).at(-1)?.step).toBe(30));
   const pawns = pawnsSeenBy(jonas);
@@ -56,7 +56,7 @@ test("everybody sees who moves, and a reload changes nothing", async () => {
   const reloaded = await join(1, { cookie: mia.cookie });
   await vi.waitFor(() => expect(pawnsSeenBy(reloaded)).toEqual(pawns));
   reloaded.send(inputFor(31));
-  await waitForServer(reloaded);
+  await reloaded.sync();
   pass(0.1);
   await vi.waitFor(() =>
     expect(pawnsSeenBy(jonas)?.[0]?.velocityX).toBeGreaterThan(0),
@@ -82,7 +82,7 @@ describe("many inputs at once", () => {
     const { mia } = await startPlaying();
     // As many as a page sends until both sides give up the connection.
     for (let step = 1; step <= 300; step++) mia.send(inputFor(step));
-    await waitForServer(mia);
+    await mia.sync();
     expect(mia.socket.readyState).toBe(mia.socket.OPEN);
   });
 
@@ -98,7 +98,7 @@ test("inputs without a game do no harm", async () => {
   const { join, pass } = await startGame();
   const mia = await join(1);
   mia.send(inputFor(1));
-  await waitForServer(mia);
+  await mia.sync();
   pass(1);
   expect(mia.socket.readyState).toBe(mia.socket.OPEN);
   expect(snapshotsOf(mia)).toEqual([]);

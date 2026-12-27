@@ -1,5 +1,5 @@
-// Measures what the server process needs while four players run and shove. Not
-// part of the tests, and only for Linux: node test/measure.ts
+// Measures what the server process needs while four players play. Not part of the
+// tests, and only for Linux: node test/measure.ts
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -17,8 +17,8 @@ const port = 18_080;
 const origin = `http://localhost:${port}`;
 const playerCount = 4;
 const idleSeconds = 5;
-/** A little less than the pawns are on the plane. */
-const playingSeconds = 18;
+/** Long enough for walking on the board and for a minigame. */
+const playingSeconds = 45;
 
 const participants = Array.from({ length: playerCount }, (_, position) => ({
   playerId: `player-${position}`,
@@ -103,16 +103,31 @@ async function openPage(player: number) {
     bytes.sent += text.length;
     socket.send(text);
   };
-  const mirror = new RoomMirror({ own: player, move: moveOnPlayground, send });
+  /** The pawns, as long as this player has one of them. */
+  let mirror: RoomMirror | undefined;
+  function show({ view }: Extract<ServerMessage, { type: "VIEW" }>) {
+    if (view.phase.name !== "PLAYING") return;
+    const { board, contest } = view.phase;
+    if (board.decision) {
+      const { kind, fallback } = board.decision;
+      send({ type: "DECIDE", kind, choice: fallback });
+    }
+    const own = contest?.figures.indexOf(board.you) ?? -1;
+    if (own < 0 || contest?.phase !== "PLAYING") mirror = undefined;
+    else mirror ??= new RoomMirror({ own, move: moveOnPlayground, send });
+  }
   socket.on("message", (data) => {
     const text = String(data);
     bytes.received += text.length;
     const message = JSON.parse(text) as ServerMessage;
-    if (message.type === "SNAPSHOT") mirror.receive(message, performance.now());
+    if (message.type === "VIEW") show(message);
+    if (message.type === "SNAPSHOT") {
+      mirror?.receive(message, performance.now());
+    }
   });
   const frames = setInterval(() => {
     const now = performance.now();
-    mirror.advance(now, () => readInput(player, now));
+    mirror?.advance(now, () => readInput(player, now));
   }, 16);
   socket.on("close", () => clearInterval(frames));
   return { socket, send };
@@ -127,9 +142,8 @@ try {
   );
   await measure("In the waiting room", idleSeconds);
   pages[0]?.send({ type: "START" });
-  await sleep(1000);
   bytes.sent = bytes.received = 0;
-  await measure("With four pawns", playingSeconds);
+  await measure("During the game", playingSeconds);
   const perPage = (count: number) =>
     Math.round(count / playingSeconds / playerCount);
   console.log(

@@ -1,0 +1,208 @@
+import type {
+  BoardEvent,
+  BoardView,
+  Choice,
+  Decision,
+  DecisionKind,
+  GameRequest,
+} from "../shared/board.ts";
+import type { ContestView } from "../shared/contest.ts";
+import type { RoundCount } from "../shared/messages.ts";
+import type { Random } from "../shared/random.ts";
+import { Board } from "./board.ts";
+import { chooseForBot } from "./bot.ts";
+import type { Contest, StartContest } from "./contest.ts";
+import type { Room } from "./room.ts";
+
+/**
+ * How long a bot seems to think. Always short enough to still answer after it
+ * had to wait whether the player comes back.
+ */
+const shortestThoughtMs = 700;
+const longestThoughtMs = 2200;
+
+interface Seat {
+  readonly figure: number;
+  /** Missing if the figure belongs to a bot from the beginning to the end. */
+  readonly playerId: string | undefined;
+  isPlayedByBot: boolean;
+  /** What the bot thinks about, and until when. */
+  thought: { decision: Decision; until: number } | undefined;
+}
+
+/** How a figure did in the end. */
+export interface Standing {
+  turfCount: number;
+  cash: number;
+  /** Among all four figures. Equal ones share the better placement. */
+  placement: number;
+}
+
+/**
+ * The running game from the first roll to the last payout: the board, the games
+ * it asks for, and bots for every figure nobody plays. Knows no connections, it
+ * is told who is away.
+ */
+export class Match {
+  readonly #board: Board;
+  readonly #seats: readonly Seat[];
+  readonly #random: Random;
+  readonly #startContest: StartContest;
+  readonly #pace: number;
+  #contest: { request: GameRequest; game: Contest } | undefined;
+  /** The time in the game. Runs differently from the clock with another pace. */
+  #now: number;
+  #advancedAt: number;
+
+  constructor(options: {
+    /** Who plays which figure, by its number. Bots get the others. */
+    playerIds: readonly (string | undefined)[];
+    rounds: RoundCount;
+    random: Random;
+    startContest: StartContest;
+    /** How much faster everything runs that nobody has to think about. */
+    pace: number;
+    now: number;
+  }) {
+    const { playerIds, rounds, random, now } = options;
+    this.#board = new Board({
+      figureCount: playerIds.length,
+      rounds,
+      random,
+      now,
+    });
+    this.#seats = playerIds.map((playerId, figure) => ({
+      figure,
+      playerId,
+      isPlayedByBot: playerId === undefined,
+      thought: undefined,
+    }));
+    this.#random = random;
+    this.#startContest = options.startContest;
+    this.#pace = options.pace;
+    this.#now = this.#advancedAt = now;
+  }
+
+  /** Where the pawns of the current contest are, if it has any. */
+  get room(): Room | undefined {
+    return this.#contest?.game.room;
+  }
+
+  /** Missing until the last round is over. By the number of the figure. */
+  get standings(): Standing[] | undefined {
+    const { placements } = this.#board;
+    if (!placements) return undefined;
+    const { figures, turfs } = this.#board.viewFor(0);
+    return placements.map((placement, figure) => ({
+      placement,
+      turfCount: turfs.filter(({ owner }) => owner === figure).length,
+      cash: figures[figure]?.cash ?? 0,
+    }));
+  }
+
+  /** Whether the figure takes part in the current contest. */
+  isContestant(figure: number): boolean {
+    return this.#contest?.request.figures.includes(figure) ?? false;
+  }
+
+  /** Lets time pass. Has to be called regularly, and before every input. */
+  advance(now: number): void {
+    const elapsed = now - this.#advancedAt;
+    this.#advancedAt = now;
+    // However fast a test runs, people keep the time they have for a decision.
+    this.#now += this.#isWaitingForPerson() ? elapsed : elapsed * this.#pace;
+    this.#board.advance(this.#now);
+    for (const seat of this.#seats) this.#thinkFor(seat);
+    this.#advanceContest();
+  }
+
+  /** Lets a bot play for a person, or gives the figure back at once. */
+  setAway(figure: number, isAway: boolean): void {
+    const seat = this.#seatOf(figure);
+    if (seat.isPlayedByBot === isAway) return;
+    seat.isPlayedByBot = isAway;
+    seat.thought = undefined;
+    if (!this.isContestant(figure)) return;
+    const playerId = isAway ? undefined : seat.playerId;
+    this.#contest?.game.assign({ figure, playerId });
+  }
+
+  /** Returns whether the choice was accepted. Otherwise, nothing changes. */
+  decide(figure: number, kind: DecisionKind, choice: Choice): boolean {
+    return this.#board.decide(figure, kind, choice);
+  }
+
+  viewFor(figure: number): { board: BoardView; contest?: ContestView } {
+    const board = this.#board.viewFor(figure);
+    if (!this.#contest) return { board };
+    const { view } = this.#contest.game;
+    const remainingMs = view.remainingMs / this.#pace;
+    return { board, contest: { ...view, remainingMs } };
+  }
+
+  /** What happened since the last call. Contains nothing secret. */
+  takeEvents(): BoardEvent[] {
+    return this.#board.takeEvents();
+  }
+
+  #isWaitingForPerson(): boolean {
+    return this.#seats.some(
+      ({ figure, isPlayedByBot }) =>
+        !isPlayedByBot && this.#board.decisionOf(figure),
+    );
+  }
+
+  #thinkFor(seat: Seat): void {
+    const { figure, isPlayedByBot } = seat;
+    const decision = this.#board.decisionOf(figure);
+    if (!isPlayedByBot || !decision) {
+      seat.thought = undefined;
+      return;
+    }
+    if (seat.thought?.decision !== decision) {
+      const range = longestThoughtMs - shortestThoughtMs;
+      const until = this.#now + shortestThoughtMs + range * this.#random();
+      seat.thought = { decision, until };
+    }
+    if (this.#now < seat.thought.until) return;
+    const choice = chooseForBot(this.#board.viewFor(figure), this.#random);
+    this.#board.decide(figure, decision.kind, choice);
+  }
+
+  #advanceContest(): void {
+    const request = this.#board.requestedGame;
+    if (!request) return;
+    this.#contest ??= { request, game: this.#start(request) };
+    const { game } = this.#contest;
+    game.advance(this.#now);
+    if (!game.ranking) return;
+    this.#contest = undefined;
+    if (!this.#board.finishGame(game.ranking)) {
+      throw new Error(`The ranking of ${game.view.game} names other figures`);
+    }
+  }
+
+  #start(request: GameRequest): Contest {
+    const seats = request.figures.map((figure) => this.#seatOf(figure));
+    const game = this.#startContest({
+      request,
+      // Also names those who are away. They may come back during the contest,
+      // and a room has to know from the start who may ever control a pawn.
+      contestants: seats.map(({ figure, playerId }) => ({ figure, playerId })),
+      random: this.#random,
+      now: this.#now,
+    });
+    for (const { figure, playerId, isPlayedByBot } of seats) {
+      if (playerId && isPlayedByBot) {
+        game.assign({ figure, playerId: undefined });
+      }
+    }
+    return game;
+  }
+
+  #seatOf(figure: number): Seat {
+    const seat = this.#seats[figure];
+    if (!seat) throw new Error(`There is no figure ${figure}`);
+    return seat;
+  }
+}

@@ -1,3 +1,4 @@
+import type { BoardEvent } from "../shared/board.ts";
 import {
   silenceLimitMs,
   type ClientMessage,
@@ -13,6 +14,12 @@ export type Screen =
   | {
       name: "GAME";
       view: View;
+      /**
+       * Everything that happened while the page was open. Only grows, so whoever
+       * remembers how many they know finds the news behind them. The view already
+       * contains their outcome.
+       */
+      events: readonly BoardEvent[];
       /** When the view arrived, to count down from there. */
       receivedAt: number;
       connected: boolean;
@@ -147,6 +154,7 @@ export class Connection {
         this.#lastGame = {
           name: "GAME",
           view,
+          events: [...(this.#lastGame?.events ?? []), ...message.events],
           receivedAt: performance.now(),
           connected: true,
         };

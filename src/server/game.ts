@@ -1,12 +1,18 @@
+import { randomInt } from "node:crypto";
 import { silenceLimitMs } from "../shared/messages.ts";
+import { createRandom } from "../shared/random.ts";
 import type { Config } from "./config.ts";
+import type { StartContest } from "./contest.ts";
 import { Hub, type Result } from "./hub.ts";
 import { Session } from "./session.ts";
 import { createWebServer } from "./web.ts";
 
 export interface GameOptions {
   config: Config;
+  startContest: StartContest;
   now?: () => number;
+  /** The same seed and the same inputs lead to the same game. */
+  seed?: number;
   heartbeatMs?: number;
   silenceMs?: number;
 }
@@ -18,8 +24,10 @@ const updateIntervalMs = 100;
 export function createGame(options: GameOptions) {
   const {
     config,
+    startContest,
     // Only durations matter, and nobody corrects this clock during a game.
     now = () => performance.now(),
+    seed = randomInt(2 ** 32),
     heartbeatMs = 15_000,
     silenceMs = silenceLimitMs,
   } = options;
@@ -62,7 +70,14 @@ export function createGame(options: GameOptions) {
 
   hub.participants(signal).then(
     (participants) => {
-      session = new Session({ participants, now, onResult: submit });
+      session = new Session({
+        participants,
+        now,
+        random: createRandom(seed),
+        startContest,
+        pace: config.pace,
+        onResult: submit,
+      });
     },
     (error: unknown) => {
       if (!signal.aborted) console.error(`Session: ${String(error)}`);

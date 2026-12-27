@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
-import { Session } from "../src/server/session.ts";
+import type { View } from "../src/shared/messages.ts";
 import { startGame } from "./game.ts";
+import { startLocalSession } from "./local.ts";
 
 describe("the waiting room", () => {
   test("only the host may start, once two players are there", async () => {
@@ -11,6 +12,8 @@ describe("the waiting room", () => {
     await mia.sees({ canStart: true });
     await jonas.sees({ inCharge: false, canStart: false });
     jonas.send({ type: "START" });
+    await jonas.sync();
+    await jonas.sees({ name: "WAITING" });
     mia.send({ type: "START" });
     await jonas.sees({ name: "PLAYING" });
   });
@@ -26,69 +29,84 @@ describe("the waiting room", () => {
   });
 
   test("a reload does not look like leaving", () => {
-    // Without a network, because only the time in between matters here.
-    let now = 0;
-    const session = new Session({
-      participants: ["Mia", "Jonas"].map((displayName, position) => ({
-        playerId: displayName,
-        displayName,
-        host: position === 0,
-      })),
-      now: () => now,
-      onResult: () => {},
-    });
+    const { session, pass } = startLocalSession();
     const isJonasPresent = () => session.viewFor("Mia").players[1]?.present;
-    session.join("Jonas");
-    session.connect("Jonas");
     session.disconnect("Jonas");
-    now = 4999;
+    pass(4.9);
     expect(isJonasPresent()).toBe(true);
-    now = 5000;
+    pass(0.1);
     expect(isJonasPresent()).toBe(false);
     session.connect("Jonas");
     expect(isJonasPresent()).toBe(true);
   });
 });
 
-describe("the result", () => {
-  test("names every participant, also those who never came", async () => {
-    const { join, pass, hub } = await startGame({ players: 3 });
+describe("the figures", () => {
+  const figuresIn = ({ players }: View) => players.map(({ figure }) => figure);
+
+  test("can only be picked once, and changed until the start", async () => {
+    const { join } = await startGame();
     const mia = await join(1);
-    await join(2);
-    await mia.sees({ canStart: true });
+    const jonas = await join(2);
+    mia.send({ type: "PICK_FIGURE", figure: 2 });
+    await jonas.seesPlayers([{ figure: 2 }, {}]);
+    jonas.send({ type: "PICK_FIGURE", figure: 2 });
+    jonas.send({ type: "PICK_FIGURE", figure: 0 });
+    await mia.seesPlayers([{ figure: 2 }, { figure: 0 }]);
+    mia.send({ type: "PICK_FIGURE", figure: 3 });
+    jonas.send({ type: "PICK_FIGURE", figure: 2 });
+    await mia.seesPlayers([{ figure: 3 }, { figure: 2 }]);
+
     mia.send({ type: "START" });
-    await mia.sees({ name: "PLAYING" });
-    pass(20);
-    await mia.sees({ name: "FINISHED" });
-    await vi.waitFor(() =>
-      expect(hub.results).toEqual([
-        {
-          outcome: "COMPLETED",
-          players: [
-            { playerId: "p_Mia", placement: 1, score: 0, finished: true },
-            { playerId: "p_Jonas", placement: 1, score: 0, finished: true },
-            { playerId: "p_Lena", placement: 3, score: 0, finished: false },
-          ],
-        },
-      ]),
-    );
+    await jonas.sees({ name: "PLAYING", board: { you: 2 } });
+    jonas.send({ type: "PICK_FIGURE", figure: 0 });
+    await jonas.sync();
+    await jonas.seesPlayers([
+      { name: "Mia", figure: 3, bot: false },
+      { name: "Jonas", figure: 2, bot: false },
+      { name: "Knarz", figure: 0, bot: true },
+      { name: "Zunder", figure: 1, bot: true },
+    ]);
   });
 
-  test("is delivered after an outage of the hub", async () => {
-    const { join, pass, hub } = await startGame();
+  test("that are left go to those who did not pick and to bots", () => {
+    const firstChoices = new Set<number | undefined>();
+    for (let seed = 0; seed < 20; seed++) {
+      const { session } = startLocalSession({ players: 3, seed });
+      session.pickFigure("Lena", 1);
+      const waiting = session.viewFor("Mia");
+      expect(figuresIn(waiting)).toEqual([undefined, undefined, 1, undefined]);
+      expect(waiting.players.map(({ bot }) => bot)).toEqual([
+        false,
+        false,
+        false,
+        true,
+      ]);
+      session.start("Mia");
+      const figures = figuresIn(session.viewFor("Mia"));
+      expect(figures[2]).toBe(1);
+      expect(figures.toSorted()).toEqual([0, 1, 2, 3]);
+      firstChoices.add(figures[0]);
+    }
+    expect(firstChoices.size).toBe(3);
+  });
+});
+
+describe("the number of rounds", () => {
+  test("is 8, unless the host decides otherwise", async () => {
+    const { join } = await startGame();
     const mia = await join(1);
-    await join(2);
-    await mia.sees({ canStart: true });
+    const jonas = await join(2);
+    await jonas.sees({ rounds: 8 });
+    jonas.send({ type: "SET_ROUNDS", rounds: 12 });
+    await jonas.sync();
+    mia.send({ type: "SET_ROUNDS", rounds: 5 });
+    await jonas.sees({ rounds: 5 });
     mia.send({ type: "START" });
-    await mia.sees({ name: "PLAYING" });
-    hub.available = false;
-    pass(20);
-    await mia.sees({ name: "FINISHED" });
-    expect(hub.results).toEqual([]);
-    hub.available = true;
-    await vi.waitFor(() => expect(hub.results).toHaveLength(1), {
-      timeout: 4000,
-    });
+    await jonas.sees({ name: "PLAYING", board: { round: 1, rounds: 5 } });
+    mia.send({ type: "SET_ROUNDS", rounds: 12 });
+    await mia.sync();
+    await mia.sees({ board: { rounds: 5 } });
   });
 });
 

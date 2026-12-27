@@ -39,7 +39,9 @@ export const districtMap: BoardMap = {
 
 export type BoardPhase = "ROLL" | "WALK" | "PADS" | "MINIGAME" | "FINISHED";
 
-export type DecisionKind = "DIE" | "WAY" | "TURF" | "SWAP" | "DUEL";
+export const decisionKinds = ["DIE", "WAY", "TURF", "SWAP", "DUEL"] as const;
+
+export type DecisionKind = (typeof decisionKinds)[number];
 
 /**
  * One of the options of a decision. The number is the value of a die (`DIE`),

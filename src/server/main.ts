@@ -1,10 +1,14 @@
 import { readConfig } from "./config.ts";
 import { createGame } from "./game.ts";
+import { startStandIn } from "./stand-in.ts";
 
 const config = readConfig(process.env);
-const game = createGame({ config });
+const game = createGame({ config, startContest: startStandIn });
 await game.listen();
 console.log(`Halt die Kresse! listens on port ${config.port}`);
+if (config.pace !== 1) {
+  console.warn(`Runs ${config.pace} times as fast, which is only for tests`);
+}
 // Pawns move every 33 ms. Asking more often keeps their steps even.
 setInterval(() => game.advance(), 10);
 
