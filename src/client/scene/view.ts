@@ -2,6 +2,7 @@ import {
   MathUtils,
   Matrix4,
   PerspectiveCamera,
+  Quaternion,
   Spherical,
   Vector3,
 } from "three";
@@ -16,6 +17,10 @@ const narrowestAspect = 4 / 3;
 const drawnPosition = new Vector3(0, 11.6, 23.6);
 const drawnTarget = new Vector3(0, 1.3, 0.15);
 const overviewTarget = new Vector3(0.3, 0, 4.4);
+/** The pads reach this far from the middle of the map to both sides. */
+const mapReach = 27;
+/** How much further than close up the camera is away to show the whole map. */
+const overviewDistance = 1.68;
 
 /** How far a player may turn the camera, as angles. */
 export const turnLimits = {
@@ -25,6 +30,17 @@ export const turnLimits = {
 
 /** Closer than this to its goal, the camera stands still. */
 const restDistance = 0.0002;
+
+/** What stays visible of the ground in front of the feet, as a share. */
+const leastGround = 0.05;
+/** The picture moves up at most this much, or nothing would be above it. */
+const highestLift = 0.4;
+
+/** How much of the picture something else covers, as shares of its size. */
+export interface Cover {
+  readonly left: number;
+  readonly bottom: number;
+}
 
 /** Goes a part of the way that does not depend on the frame rate. */
 function approach(
@@ -38,10 +54,10 @@ function approach(
 }
 
 /** Where the camera looks when `position` is important. */
-function targetNear(position: Vector3): Vector3 {
+function lookNear(target: Vector3, position: Vector3): Vector3 {
   // Close to the edge of the map, the camera stops, so that nobody sees that
   // the world ends there.
-  return new Vector3(
+  return target.set(
     MathUtils.clamp(position.x + 0.35, -20, 21),
     1.3 + Math.max(0, position.y - 0.2) * 0.4,
     MathUtils.clamp(position.z - 4.4, 0.15, 13.4),
@@ -65,6 +81,7 @@ export class View {
   readonly #target = overviewTarget.clone();
   readonly #goal = {
     focus: new Vector3(),
+    foreground: 0,
     overview: 1,
     sideways: 0,
     upwards: 0,
@@ -73,7 +90,22 @@ export class View {
   #overview = 1;
   #sideways = 0;
   #upwards = 0;
+  /** How far the picture is moved up, as a share of its height. */
+  #lift = 0;
+  /** The same to the right, as a share of its width. */
+  #shift = 0;
+  #cover: Cover = { left: 0, bottom: 0 };
+  #isCut = false;
   readonly #shown = new Matrix4();
+  readonly #shownOffset = { lift: 0, shift: 0 };
+  /** Reused, because the camera moves with every frame. */
+  readonly #arm = new Spherical();
+  readonly #offset = new Vector3();
+  readonly #wanted = new Vector3();
+  readonly #center = new Vector3();
+  readonly #turnBack = new Quaternion();
+  readonly #inFront = new Vector3();
+  readonly #projected = new Vector3();
 
   constructor() {
     // The sky is drawn for exactly this view, see `Backdrop`.
@@ -82,9 +114,13 @@ export class View {
     this.camera.updateMatrixWorld();
   }
 
-  /** Shows what happens at this position. Call it again when that moves. */
-  focusOn(position: Vector3): void {
+  /**
+   * Shows what happens at this position. Call it again when that moves.
+   * @param foreground How many meters in front of it also have to be visible.
+   */
+  focusOn(position: Vector3, foreground = 0): void {
     this.#goal.focus.copy(position);
+    this.#goal.foreground = foreground;
     this.#goal.overview = 0;
   }
 
@@ -92,6 +128,26 @@ export class View {
   showOverview(): void {
     this.#goal.overview = 1;
     this.turn(0, 0);
+  }
+
+  /** Is at its goal with the next step, instead of gliding there. */
+  cut(): void {
+    this.#isCut = true;
+  }
+
+  /** From 0, close to the figures, to 1, the whole map. */
+  get overview(): number {
+    return this.#overview;
+  }
+
+  /** Moves whatever is important out from behind something that covers it. */
+  keepClear(cover: Cover): void {
+    this.#cover = cover;
+  }
+
+  /** Turns the camera further, compared to where it is going. */
+  turnBy(sideways: number, upwards: number): void {
+    this.turn(this.#goal.sideways + sideways, this.#goal.upwards + upwards);
   }
 
   /** Looks around from the usual angle, within the limits. */
@@ -115,42 +171,101 @@ export class View {
    */
   advance(seconds = Infinity): boolean {
     const goal = this.#goal;
-    this.#overview = approach(this.#overview, goal.overview, 3.2, seconds);
-    this.#sideways = approach(this.#sideways, goal.sideways, 9, seconds);
-    this.#upwards = approach(this.#upwards, goal.upwards, 9, seconds);
-    const target = targetNear(goal.focus).lerp(overviewTarget, this.#overview);
+    const passed = this.#isCut ? Infinity : seconds;
+    this.#isCut = false;
+    this.#overview = approach(this.#overview, goal.overview, 3.2, passed);
+    this.#sideways = approach(this.#sideways, goal.sideways, 9, passed);
+    this.#upwards = approach(this.#upwards, goal.upwards, 9, passed);
+    const wanted = lookNear(this.#wanted, goal.focus);
+    this.#center.copy(overviewTarget);
+    this.#center.x += this.#overviewShift;
+    wanted.lerp(this.#center, this.#overview);
     for (const axis of ["x", "y", "z"] as const) {
       this.#target[axis] = approach(
         this.#target[axis],
-        target[axis],
+        wanted[axis],
         5,
-        seconds,
+        passed,
       );
     }
-    const arm = this.#drawnArm.clone();
+    const arm = this.#arm.copy(this.#drawnArm);
     arm.radius *= this.#distance;
     arm.phi = MathUtils.clamp(
       arm.phi - 0.27 * this.#overview + this.#upwards,
       0.45,
       1.42,
     );
-    arm.theta += this.#sideways;
-    this.camera.position.setFromSpherical(arm).add(this.#target);
+    // Whoever cannot see the whole map at once moves along it instead.
+    const turn = this.#hiddenReach > 0 ? 1 - this.#overview : 1;
+    arm.theta += this.#sideways * turn;
+    const offset = this.#offset.setFromSpherical(arm);
+    this.camera.position.copy(offset).add(this.#target);
     this.camera.lookAt(this.#target);
     this.camera.updateMatrixWorld();
+    const isMovedAside = this.#movePicture(passed);
 
     const hasMoved = !this.camera.matrixWorld.equals(this.#shown);
     this.#shown.copy(this.camera.matrixWorld);
-    return hasMoved;
+    return hasMoved || isMovedAside;
+  }
+
+  /** How much of the map is outside of the picture, to each side. */
+  get #hiddenReach(): number {
+    const { fov, aspect } = this.camera;
+    const slope = Math.tan(MathUtils.degToRad(fov / 2)) * aspect;
+    const distance = this.#drawnArm.radius * (1 + overviewDistance);
+    return Math.max(0, mapReach - slope * distance);
+  }
+
+  /** On a narrow screen, the overview starts at what is important. */
+  get #overviewShift(): number {
+    const reach = this.#hiddenReach;
+    const { focus, sideways } = this.#goal;
+    const moved = (sideways / turnLimits.sideways.most) * reach * 2;
+    return MathUtils.clamp(focus.x + moved, -reach, reach);
+  }
+
+  /**
+   * Moves the picture like the lens of a camera, which does not change how the
+   * things look. Depends on where the camera is going, not on where it is, or
+   * the picture would sway on the way.
+   * @returns whether the picture is somewhere else than before.
+   */
+  #movePicture(seconds: number): boolean {
+    const { camera } = this;
+    const place = lookNear(this.#wanted, this.#goal.focus)
+      .negate()
+      .add(this.#goal.focus)
+      .add(this.#inFront.set(0, 0, this.#goal.foreground))
+      .sub(this.#offset)
+      .applyQuaternion(this.#turnBack.copy(camera.quaternion).invert());
+    const slope = Math.tan(MathUtils.degToRad(camera.fov / 2));
+    const feet = (1 + place.y / place.z / slope) / 2;
+    const missing = feet + leastGround + this.#cover.bottom - 1;
+    const lift =
+      MathUtils.clamp(missing, 0, highestLift) * (1 - this.#goal.overview);
+    this.#lift = approach(this.#lift, lift, 5, seconds);
+    this.#shift = approach(this.#shift, this.#cover.left / 2, 5, seconds);
+    const shown = this.#shownOffset;
+    if (this.#lift === shown.lift && this.#shift === shown.shift) return false;
+    shown.lift = this.#lift;
+    shown.shift = this.#shift;
+    // Three.js takes the aspect of the camera from the first two numbers.
+    const { aspect } = camera;
+    const left = -this.#shift * aspect;
+    camera.setViewOffset(aspect, 1, left, this.#lift, aspect, 1);
+    return true;
   }
 
   /** How far away the camera is, compared to the drawn view. */
   get #distance(): number {
-    return 1 + 1.68 * this.#overview;
+    return 1 + overviewDistance * this.#overview;
   }
 
   /** Adjusts to the format of the picture, given as width / height. */
   setAspect(aspect: number): void {
+    this.camera.clearViewOffset();
+    this.#shownOffset.lift = this.#shownOffset.shift = 0;
     this.camera.aspect = aspect;
     const drawnSlope = Math.tan(MathUtils.degToRad(drawnFieldOfView / 2));
     this.camera.fov =
@@ -195,7 +310,7 @@ export class View {
    * to 1 at the right and bottom. Something behind the camera has no place.
    */
   project(position: Vector3): { x: number; y: number } | undefined {
-    const place = position.clone().project(this.camera);
+    const place = this.#projected.copy(position).project(this.camera);
     if (place.z > 1) return undefined;
     return { x: (place.x + 1) / 2, y: (1 - place.y) / 2 };
   }
