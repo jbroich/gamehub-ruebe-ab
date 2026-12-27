@@ -1,11 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { ServerMessage } from "../src/shared/messages.ts";
 
 /** Presses the first option of every question until all pages show a heading. */
 async function answerUntil(pages: Page[], heading: RegExp): Promise<void> {
   const reachHeading = async (page: Page) => {
+    if (await page.getByRole("heading", { name: heading }).isVisible()) {
+      return true;
+    }
     // Without a question, the key does nothing.
     await page.keyboard.press("1");
-    return page.getByRole("heading", { name: heading }).isVisible();
+    return false;
   };
   await expect
     .poll(() => Promise.all(pages.map(reachHeading)), {
@@ -14,6 +18,24 @@ async function answerUntil(pages: Page[], heading: RegExp): Promise<void> {
     })
     .toEqual(pages.map(() => true));
 }
+
+/** Listens to the server. Returns on which pads it last saw the figures. */
+function listenForPads(page: Page): () => string | undefined {
+  let pads: string | undefined;
+  page.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      const message = JSON.parse(String(payload)) as ServerMessage;
+      if (message.type !== "VIEW" || !("board" in message.view.phase)) return;
+      const { figures } = message.view.phase.board;
+      pads = figures.map(({ pad }) => pad).join(" ");
+    });
+  });
+  return () => pads;
+}
+
+/** Where the figures in the scene stand, once all of them have arrived. */
+const findStandings = (page: Page) =>
+  page.locator(".signs").getAttribute("data-standings");
 
 const widthOf = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
@@ -27,6 +49,9 @@ test("two players go from the waiting room to the result", async ({
   const phone = { viewport: { width: 360, height: 740 } };
   const mia = await (await browser.newContext()).newPage();
   const jonas = await (await browser.newContext(phone)).newPage();
+  const padsOf = new Map(
+    [mia, jonas].map((page) => [page, listenForPads(page)]),
+  );
   const errors: string[] = [];
   for (const page of [mia, jonas]) {
     page.on("pageerror", (error) => errors.push(error.message));
@@ -86,6 +111,22 @@ test("two players go from the waiting room to the result", async ({
   );
 
   await answerUntil([mia, jonas], /^Runde [2-5] von 5$/);
+  // Now everybody thinks about the dice. The scene has to show the same as the
+  // server knows, however slowly this computer draws it.
+  for (const page of [mia, jonas]) {
+    await expect
+      .poll(
+        async () => {
+          const standings = await findStandings(page);
+          return standings !== "" && standings === padsOf.get(page)?.();
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+  }
+  expect(padsOf.get(mia)?.()).not.toBe("0 0 0 0");
+  expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
+
   await answerUntil([mia, jonas], /^Feierabend!$/);
   for (const page of [mia, jonas]) {
     await expect(page.getByRole("listitem")).toHaveCount(4);
