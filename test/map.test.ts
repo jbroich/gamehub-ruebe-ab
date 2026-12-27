@@ -34,3 +34,11 @@ test("neighbors are close enough for a jump", () => {
     }
   }
 });
+
+test("there are enough turfs, spread over all areas", () => {
+  const turfs = district.filter(({ kind }) => kind === "TURF");
+  // With eight of them, a third of the games for two ended without any owner.
+  expect(turfs).toHaveLength(18);
+  const areas = new Set(district.map(({ area }) => area));
+  expect(new Set(turfs.map(({ area }) => area))).toEqual(areas);
+});

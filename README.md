@@ -36,6 +36,12 @@ The last three commands each need their own terminal. Then open http://localhost
 
 `npm run check` runs the format check, type check, tests and build.
 
+## The Look
+
+`e2e/scene.spec.ts` compares the scene with reference images rendered by the approved prototype and fails if it drifts. If the prototype itself changes with the owner's consent, `node e2e/scene/render-references.ts` renders new ones.
+
+In the game, F2 shows the frame rate and the resolution. A slow computer gets a lower resolution, never a simpler look.
+
 ## Check Against the Game Contract
 
 ```sh
