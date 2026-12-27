@@ -2,7 +2,7 @@ import type { BoardEvent } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { describeNews } from "./news.ts";
 
-const visibleLines = 3;
+const visibleLines = 2;
 
 /** What Kresse has to say about the latest events. */
 export function News({

@@ -3,6 +3,7 @@ import type { BoardView, Choice, Decision } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { Countdown } from "./Countdown.tsx";
 import { askPlayer } from "./decisions.ts";
+import type { BoardShow } from "./scene/board/board-show.ts";
 
 /**
  * Asks for a decision, by mouse or with the number in front of an option. Needs
@@ -13,12 +14,14 @@ export function DecisionPanel({
   board,
   players,
   receivedAt,
+  show,
   choose,
 }: {
   decision: Decision & { remainingMs: number };
   board: BoardView;
   players: PlayerView[];
   receivedAt: number;
+  show: BoardShow | undefined;
   choose: (choice: Choice) => void;
 }) {
   const { title, options, warning } = askPlayer(decision, board, players);
@@ -26,6 +29,12 @@ export function DecisionPanel({
   const panel = useRef<HTMLElement>(null);
   // Not the first option, or a key that was meant for something else picks it.
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
+  const isAboutSomeone = decision.kind === "SWAP" || decision.kind === "DUEL";
+  /** Lets the player see whom an option is about. */
+  const pointAt = (choice?: Choice) => {
+    if (!isAboutSomeone) return;
+    show?.pointAt(typeof choice === "number" ? choice : undefined);
+  };
 
   const chooseByNumber = useRef<(number: number) => void>(undefined);
   useEffect(() => {
@@ -65,7 +74,14 @@ export function DecisionPanel({
       <ol className="options">
         {options.map(({ choice, label, detail }, position) => (
           <li key={position}>
-            <button type="button" onClick={() => choose(choice)}>
+            <button
+              type="button"
+              onClick={() => choose(choice)}
+              onPointerEnter={() => pointAt(choice)}
+              onPointerLeave={() => pointAt()}
+              onFocus={() => pointAt(choice)}
+              onBlur={() => pointAt()}
+            >
               <kbd>{position + 1}</kbd>
               {label}
               {detail && <small>{detail}</small>}

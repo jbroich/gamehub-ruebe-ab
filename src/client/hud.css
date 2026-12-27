@@ -1,5 +1,5 @@
 /* The controls on top of the scene. They bring their own background, so it does
-   not matter what is behind them. */
+   not matter what is behind them. The colors are also in `looks.ts`. */
 [data-figure="KNARZ"] {
   --figure: #c98a3a;
 }
@@ -133,101 +133,77 @@ legend {
   outline: 4px solid white;
   outline-offset: 3px;
 }
+/* Read out, but not to be seen: a drawing or a color says the same. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Small screens have everything below each other, with the scene in between. */
 .hud {
+  position: relative;
+  z-index: 1;
   width: 100%;
   min-height: calc(100dvh - 32px);
   padding: 0;
+  gap: 8px;
   background: none;
   clip-path: none;
-  grid-template-rows: auto auto;
-  align-content: space-between;
+  grid-template:
+    "round map" auto
+    "standings standings" auto
+    "news news" auto
+    ". ." 1fr
+    "question question" auto / 1fr auto;
   /* The scene stays within reach of the mouse, except behind the panels. */
   pointer-events: none;
 }
-.panel {
+.hud > * {
   pointer-events: auto;
+}
+/* Without a scene there is no reason to leave room for it, and the question has
+   to stay in sight. */
+.notice ~ .hud {
+  min-height: 0;
+}
+.panel {
   background: var(--ink);
   padding: 14px 18px;
   clip-path: polygon(0 1.5%, 99% 0, 100% 98%, 1% 100%);
 }
-.standings {
-  width: min(100%, 24rem);
-}
-.standings h1 {
-  font-size: 30px;
-}
-.standings table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.standings th,
-.standings td {
-  padding: 4px 0 4px 8px;
-  text-align: right;
-  font-weight: 400;
-}
-.standings thead th {
-  font-size: 14px;
-}
-.standings th:first-child {
-  width: 100%;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.standings tbody th {
-  border-left: 6px solid var(--figure);
-  line-height: 1.2;
-}
-.standings td,
-.standings b {
-  font: 900 22px/1.1 var(--headline);
-}
-.standings span {
-  display: block;
-  font-size: 14px;
-}
-.foot {
-  display: grid;
-  gap: 8px;
-  width: min(100%, 40rem);
-  justify-self: center;
-}
-.news {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-}
-.news p {
-  padding: 2px 10px;
+.round {
+  grid-area: round;
+  justify-self: start;
+  padding: 8px 22px 9px 14px;
   background: var(--ink);
-  font-size: 16px;
+  clip-path: polygon(0 0, 100% 5%, 96% 100%, 1% 94%);
 }
-.news p:last-child {
+.round h1 {
+  font-size: 26px;
+  color: var(--bone);
+}
+.round p {
+  font: 400 18px/1.1 var(--headline);
+  color: var(--acid);
+}
+.map {
+  grid-area: map;
+  align-self: start;
+  min-height: 44px;
+  padding: 6px 14px 8px;
+  font-size: 22px;
+  clip-path: polygon(3% 6%, 100% 0, 97% 100%, 0 95%);
+}
+.map[aria-pressed="true"] {
   background: var(--bone);
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 700;
 }
-.decision {
-  display: grid;
-  gap: 12px;
-}
-.decision:focus {
-  outline: none;
-}
-.options {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.options button {
-  padding: 8px 14px 10px;
-}
-.options kbd {
+.hud kbd,
+.signs kbd {
   display: inline-block;
-  margin-right: 10px;
+  margin-right: 8px;
   padding: 2px 7px;
   background: var(--ink);
   color: var(--acid);
@@ -236,40 +212,336 @@ legend {
     system-ui,
     sans-serif;
 }
-.options small {
-  margin-left: 10px;
-  font:
-    400 16px/1 "Outfit Variable",
-    system-ui,
-    sans-serif;
+.standings {
+  grid-area: standings;
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.standings li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 3px 14px 4px 9px;
+  background: var(--ink);
+  border-left: 8px solid var(--figure);
+  clip-path: polygon(0 3%, 98% 0, 100% 96%, 1.5% 100%);
+}
+.standings .own {
+  background: var(--bone);
+  color: var(--ink);
+}
+.standings b,
+.standings small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.standings b {
+  font: 900 20px/1.2 var(--headline);
+}
+.standings small {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 900 20px/1 var(--headline);
+  font-variant-numeric: tabular-nums;
+}
+.count svg {
+  width: 18px;
+  fill: none;
+  stroke-linejoin: round;
+}
+.count .notes {
+  fill: #8fae5d;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.count .band {
+  stroke: var(--bone);
+  stroke-width: 3;
+}
+.count .pole {
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.count .cloth {
+  fill: var(--figure);
+}
+.news {
+  grid-area: news;
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  justify-items: start;
+}
+.news p {
+  padding: 2px 10px;
+  background: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.news p:last-child {
+  background: var(--bone);
+  color: var(--ink);
+  font-weight: 700;
+}
+.waiting,
+.decision {
+  grid-area: question;
+}
+.waiting {
+  justify-self: center;
+  padding: 6px 16px;
+  font-size: 16px;
+}
+.decision {
+  display: grid;
+  gap: 10px;
+}
+.decision:focus {
+  outline: none;
+}
+.decision h2 {
+  font-size: 24px;
 }
 .decision header {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
+.decision > p {
+  font-size: 15px;
+}
+.options {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.options li {
+  flex: 1 0 40%;
+  max-width: 100%;
+}
+.options button {
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 12px 8px;
+  font-size: 22px;
+  text-align: left;
+}
+.options small {
+  display: block;
+  margin: 3px 0 0;
+  font:
+    400 15px/1.1 "Outfit Variable",
+    system-ui,
+    sans-serif;
+}
 .seconds {
-  font: 900 34px/1 var(--headline);
+  font: 900 30px/1 var(--headline);
   color: var(--red);
   font-variant-numeric: tabular-nums;
 }
-/* On a phone, the question with all its options has to fit below the table. */
 @media (max-width: 30rem) {
   .news p:not(:last-child) {
     display: none;
   }
-  .standings h1,
-  .decision h2 {
-    font-size: 24px;
+  /* With six of them, only what decides the game fits next to each other. */
+  .standings:has(li:nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .options button {
-    font-size: 22px;
+  .standings:has(li:nth-child(5)) li {
+    grid-template-columns: auto auto;
+    justify-content: start;
   }
-  .options small {
-    display: block;
-    margin: 4px 0 0;
+  .standings:has(li:nth-child(5)) b {
+    grid-column: 1 / -1;
+  }
+  .standings:has(li:nth-child(5)) small {
+    display: none;
   }
 }
+@media (min-width: 48rem) {
+  .standings {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .standings:has(li:nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Large screens keep the middle free. The question stands next to the figure. */
+@media (min-width: 60rem) {
+  .hud {
+    gap: 12px;
+    grid-template:
+      "round news map" auto
+      ". . ." 1fr
+      ". question question" auto
+      "standings standings standings" auto / auto 1fr auto;
+  }
+  .news {
+    justify-items: center;
+  }
+  .standings,
+  .standings:has(li:nth-child(5)) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 15rem);
+    justify-content: space-between;
+  }
+  .waiting,
+  .decision {
+    justify-self: end;
+  }
+  .decision {
+    width: 19rem;
+  }
+  .options li {
+    flex-basis: 100%;
+  }
+  .options small {
+    display: inline;
+    margin-left: 10px;
+  }
+}
+
+/* Labels in the scene. They lie below all panels. */
+.signs {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  cursor: grab;
+  /* Up and down still scrolls the page where it does not fit. */
+  touch-action: pan-y;
+  user-select: none;
+}
+.signs:active {
+  cursor: grabbing;
+}
+.signs > :not(.headline) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.name,
+.area {
+  pointer-events: none;
+  padding: 1px 9px 3px;
+  border: 3px solid var(--ink);
+  background: var(--figure);
+  color: var(--ink);
+  font: 900 19px/1.05 var(--headline);
+}
+.name.own {
+  outline: 3px solid var(--bone);
+}
+.name span:not(:empty) {
+  margin-left: 6px;
+  font-weight: 400;
+}
+.area {
+  background: var(--acid);
+  font-size: 24px;
+}
+.mark {
+  min-height: 0;
+  padding: 3px 11px 5px 5px;
+  border: 3px solid var(--ink);
+  font-size: 20px;
+}
+.payment {
+  pointer-events: none;
+  padding: 0 9px 3px;
+  border: 3px solid var(--ink);
+  background: var(--acid);
+  color: var(--ink);
+  font: 900 30px/1.05 var(--headline);
+}
+.payment.loss {
+  background: var(--red);
+  color: white;
+}
+.headline {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  max-width: 92%;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  padding: 6px 24px 12px;
+  border: 5px solid var(--ink);
+  background: var(--red);
+  color: var(--bone);
+  font: 900 clamp(34px, 6vw, 68px) / 1 var(--headline);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  animation: slam 0.22s ease-in;
+}
+@keyframes slam {
+  from {
+    transform: translate(-50%, -50%) rotate(-9deg) scale(1.9);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .headline {
+    animation: none;
+  }
+}
+
+/* The gang stands above or next to the final ranking. */
+.ending {
+  width: 100%;
+  min-height: calc(100dvh - 32px);
+  display: grid;
+  align-items: end;
+}
+/* On a small screen, the ranking is short enough to see them above it. */
+@media (max-width: 60rem) {
+  .ending main {
+    justify-self: center;
+    padding: 14px 18px;
+    gap: 10px;
+  }
+  .ending h1 {
+    font-size: 34px;
+  }
+  .ending .gang {
+    gap: 5px;
+  }
+  .ending .gang li {
+    padding: 1px 10px 3px;
+    border-width: 2px;
+    line-height: 1.2;
+  }
+  .ending .gang b {
+    font-size: 20px;
+  }
+  .ending .gang span {
+    font-size: 14px;
+  }
+}
+@media (min-width: 60rem) {
+  .ending {
+    width: auto;
+    justify-self: start;
+    align-items: center;
+  }
+}
+
 /* The whole belt has to be visible, or nobody sees the crates coming. */
 .belt {
   max-width: 100%;

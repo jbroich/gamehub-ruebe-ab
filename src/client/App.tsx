@@ -1,11 +1,18 @@
-import type { ClientMessage } from "../shared/messages.ts";
+import { useRef, useState } from "react";
+import type { ContestView } from "../shared/contest.ts";
+import type { ClientMessage, RankedPlayer } from "../shared/messages.ts";
 import { BoardScreen } from "./BoardScreen.tsx";
 import type { Screen } from "./connection.ts";
 import { ContestScreen } from "./ContestScreen.tsx";
 import { FinalRanking } from "./FinalRanking.tsx";
+import type { BoardShow } from "./scene/board/board-show.ts";
+import type { DistrictScene } from "./scene/district-scene.ts";
 import { DistrictStage } from "./scene/DistrictStage.tsx";
 import { BackToLobby, Sheet } from "./Sheet.tsx";
+import { useBoardShow, useCover, useCurtain } from "./useBoardShow.ts";
 import { WaitingRoom } from "./WaitingRoom.tsx";
+
+type GameScreen = Extract<Screen, { name: "GAME" }>;
 
 export function App({
   screen,
@@ -33,24 +40,53 @@ export function App({
       </Sheet>
     );
   }
+  return <Game screen={screen} send={send} />;
+}
+
+/** The living district, and on top of it whatever the phase needs. */
+function Game({
+  screen,
+  send,
+}: {
+  screen: GameScreen;
+  send: (message: ClientMessage) => void;
+}) {
+  const { phase, players } = screen.view;
+  const [scene, setScene] = useState<DistrictScene>();
+  const board = "board" in phase ? phase.board : undefined;
+  const show = useBoardShow(scene, board, players, screen.events);
+  const contest = phase.name === "PLAYING" ? phase.contest : undefined;
+  // Has to come after the show got the events, to know how long they take.
+  // Effects of components further down would already run before that.
+  const isContestOpen = useCurtain(show, contest);
   return (
     <>
-      <DistrictStage />
+      <DistrictStage onReady={setScene} />
       {!screen.connected && (
         <p role="alert" className="lost">
           Verbindung verloren. Neuer Versuch …
         </p>
       )}
-      <Phase screen={screen} send={send} />
+      <Phase
+        screen={screen}
+        contest={isContestOpen ? contest : undefined}
+        show={show}
+        send={send}
+      />
     </>
   );
 }
 
 function Phase({
   screen,
+  contest,
+  show,
   send,
 }: {
-  screen: Extract<Screen, { name: "GAME" }>;
+  screen: GameScreen;
+  /** Missing as long as something is still to be seen on the board. */
+  contest: ContestView | undefined;
+  show: BoardShow | undefined;
   send: (message: ClientMessage) => void;
 }) {
   const { events, receivedAt } = screen;
@@ -59,16 +95,15 @@ function Phase({
     case "WAITING":
       return <WaitingRoom phase={phase} players={players} send={send} />;
     case "PLAYING": {
-      const { board, contest } = phase;
-      const common = { board, players, receivedAt };
+      const common = { board: phase.board, players, receivedAt };
       return contest ? (
         <ContestScreen {...common} contest={contest} />
       ) : (
-        <BoardScreen {...common} events={events} send={send} />
+        <BoardScreen {...common} events={events} show={show} send={send} />
       );
     }
     case "FINISHED":
-      return <FinalRanking ranking={phase.ranking} />;
+      return <Ending ranking={phase.ranking} show={show} />;
     case "ABORTED":
       return (
         <Sheet title="Abgebrochen">
@@ -77,4 +112,21 @@ function Phase({
         </Sheet>
       );
   }
+}
+
+/** Leaves room for the gang that cheers and sulks next to it. */
+function Ending({
+  ranking,
+  show,
+}: {
+  ranking: RankedPlayer[];
+  show: BoardShow | undefined;
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
+  useCover(show, sheet);
+  return (
+    <div ref={sheet} className={show ? "ending" : ""}>
+      <FinalRanking ranking={ranking} />
+    </div>
+  );
 }

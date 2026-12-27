@@ -1,9 +1,22 @@
+import { useEffect, useRef, useState } from "react";
 import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
 import type { ClientMessage, PlayerView } from "../shared/messages.ts";
+import { BoardSigns } from "./BoardSigns.tsx";
 import { DecisionPanel } from "./DecisionPanel.tsx";
 import { News } from "./News.tsx";
-import { nameOf } from "./news.ts";
+import { areaOf, nameOf } from "./news.ts";
+import type { BoardShow } from "./scene/board/board-show.ts";
 import { Standings } from "./Standings.tsx";
+import { useCover } from "./useBoardShow.ts";
+
+/** In angles, for every press of an arrow key */
+const turnPerPress = 0.15;
+const turns: Record<string, readonly [sideways: number, upwards: number]> = {
+  ArrowLeft: [-turnPerPress, 0],
+  ArrowRight: [turnPerPress, 0],
+  ArrowUp: [0, -turnPerPress / 2],
+  ArrowDown: [0, turnPerPress / 2],
+};
 
 /** Everything that lies on top of the board. Leaves the middle to the scene. */
 export function BoardScreen({
@@ -11,36 +24,106 @@ export function BoardScreen({
   players,
   events,
   receivedAt,
+  show,
   send,
 }: {
   board: BoardView;
   players: PlayerView[];
   events: readonly BoardEvent[];
   receivedAt: number;
+  /** Missing until the scene runs, or if it never does. */
+  show: BoardShow | undefined;
   send: (message: ClientMessage) => void;
 }) {
-  const { decision, round, you } = board;
+  const { decision, round, you, figures } = board;
+  const pad = figures[you]?.pad ?? 0;
+  const question = decision && `${round} ${decision.kind} ${pad}`;
+  const choose = (choice: Choice) => {
+    if (decision) send({ type: "DECIDE", kind: decision.kind, choice });
+  };
+  const hud = useRef<HTMLElement>(null);
+  useCover(show, hud, question);
   return (
-    <main className="hud">
-      <Standings board={board} players={players} />
-      <div className="foot">
+    <>
+      {show && (
+        <BoardSigns
+          board={board}
+          players={players}
+          show={show}
+          choose={choose}
+        />
+      )}
+      <main ref={hud} className="hud">
+        <header className="round">
+          <h1>
+            Runde {round} von {board.rounds}
+          </h1>
+          <p>{areaOf(pad)}</p>
+        </header>
         <News events={events} players={players} />
+        {show && <MapSwitch show={show} question={question} />}
+        <Standings board={board} players={players} />
         {decision ? (
           <DecisionPanel
-            key={`${round} ${decision.kind} ${board.figures[you]?.pad}`}
+            key={question}
             decision={decision}
             board={board}
             players={players}
             receivedAt={receivedAt}
-            choose={(choice: Choice) =>
-              send({ type: "DECIDE", kind: decision.kind, choice })
-            }
+            show={show}
+            choose={choose}
           />
         ) : (
           <Waiting board={board} players={players} />
         )}
-      </div>
-    </main>
+      </main>
+    </>
+  );
+}
+
+/** Opens and closes the overview, and lets the arrow keys look around. */
+function MapSwitch({
+  show,
+  question,
+}: {
+  show: BoardShow;
+  /** What the player has to decide. A new question closes the map. */
+  question: string | undefined;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    if (question) setIsOpen(false);
+  }, [question]);
+  useEffect(() => {
+    show.openMap(isOpen);
+    return () => show.openMap(false);
+  }, [show, isOpen]);
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.toLowerCase() === "k" && !event.repeat) {
+        setIsOpen((before) => !before);
+      }
+      const turn = turns[event.key];
+      if (!turn) return;
+      // They would scroll the page on small screens.
+      event.preventDefault();
+      show.turnBy(...turn);
+    };
+    addEventListener("keydown", listen);
+    return () => removeEventListener("keydown", listen);
+  }, [show]);
+  return (
+    <button
+      type="button"
+      className="map"
+      aria-pressed={isOpen}
+      aria-keyshortcuts="K"
+      onClick={() => setIsOpen(!isOpen)}
+    >
+      <kbd>K</kbd>
+      Karte
+    </button>
   );
 }
 
@@ -57,7 +140,7 @@ function Waiting({
   if (names.length === 0) return null;
   const list = new Intl.ListFormat("de").format(names);
   return (
-    <p className="panel">
+    <p className="panel waiting">
       {list} {names.length === 1 ? "grübelt" : "grübeln"} noch …
     </p>
   );
