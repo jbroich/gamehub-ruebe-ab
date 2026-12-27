@@ -3,7 +3,7 @@ import { district, startPad, type Pad } from "./map.ts";
 /** Every number of the rules. Starting values, see PLAN.md 3.1. */
 export const rules = {
   fewestFigures: 2,
-  mostFigures: 4,
+  mostFigures: 6,
   roundChoices: [5, 8, 12],
   dieFaces: 6,
   startCash: 10,
@@ -13,8 +13,17 @@ export const rules = {
   takeoverSurcharge: 4,
   toll: 2,
   duelStake: 3,
-  /** For the first to the last place of a minigame. */
-  payouts: [10, 6, 3, 1],
+  /**
+   * For the first to the last place of a minigame, from two figures to six. The
+   * winner always gets the same, as turfs do not cost more with more figures.
+   */
+  payouts: [
+    [10, 6],
+    [10, 6, 3],
+    [10, 6, 3, 1],
+    [10, 7, 4, 2, 1],
+    [10, 7, 5, 3, 2, 1],
+  ],
   pickLimitMs: 20_000,
   decisionLimitMs: 10_000,
   stepMs: 400,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { Board, type Ranking } from "../src/server/board.ts";
 import {
   districtMap,
+  rules,
   type BoardEvent,
   type BoardMap,
   type Choice,
@@ -595,10 +596,15 @@ describe("the minigame", () => {
     { ranking: [[2, 0], [3], [1]], payouts: [10, 1, 10, 3] },
     { ranking: [[1], [0, 2, 3]], payouts: [6, 10, 6, 6] },
     { ranking: [[0, 1, 2, 3]], payouts: [10, 10, 10, 10] },
+    { ranking: [[1], [0]], payouts: [6, 10] },
+    { ranking: [[1], [0], [2]], payouts: [6, 10, 3] },
+    { ranking: [[4], [3], [2], [1], [0]], payouts: [1, 2, 4, 7, 10] },
+    { ranking: [[5], [0], [4], [1], [3], [2]], payouts: [7, 3, 1, 2, 5, 10] },
+    { ranking: [[5], [0, 4], [1, 2, 3]], payouts: [7, 3, 3, 3, 7, 10] },
   ])("$ranking pays $payouts", ({ ranking, payouts }) => {
     const { pickDice, playMinigame, cash, view } = startBoard({
       pads: fill(6),
-      dice: [[1, 1, 1, 1]],
+      dice: [payouts.map(() => 1)],
     });
     pickDice();
     playMinigame(ranking);
@@ -628,6 +634,16 @@ describe("the minigame", () => {
     expect(board.finishGame([[0], [1], [2]])).toBe(true);
     expect(board.finishGame([[0], [1], [2]])).toBe(false);
   });
+});
+
+test("the payouts fit every number of figures", () => {
+  const { fewestFigures, mostFigures, payouts } = rules;
+  payouts.forEach((amounts, position) => {
+    expect(amounts).toHaveLength(fewestFigures + position);
+    expect(amounts).toEqual(amounts.toSorted((a, b) => b - a));
+    expect(new Set(amounts).size).toBe(amounts.length);
+  });
+  expect(payouts.at(-1)).toHaveLength(mostFigures);
 });
 
 describe("the final ranking", () => {
@@ -676,7 +692,7 @@ describe("the final ranking", () => {
 });
 
 describe("invalid input", () => {
-  test("only 2 to 4 figures and 5, 8 or 12 rounds are possible", () => {
+  test("only 2 to 6 figures and 5, 8 or 12 rounds are possible", () => {
     const create = (figureCount: number, rounds: number) => () =>
       new Board({
         figureCount,
@@ -684,10 +700,10 @@ describe("invalid input", () => {
         random: createRandom(1),
         now: 0,
       });
-    for (const figureCount of [2, 3, 4]) {
+    for (const figureCount of [2, 3, 4, 5, 6]) {
       expect(create(figureCount, 12)).not.toThrow();
     }
-    for (const figureCount of [1, 5, 2.5]) {
+    for (const figureCount of [1, 7, 2.5]) {
       expect(create(figureCount, 5)).toThrow(RangeError);
     }
     expect(create(2, 6)).toThrow(RangeError);
@@ -700,12 +716,12 @@ describe("invalid input", () => {
     let refused = 0;
     playRandomly({
       seed: 1,
-      figureCount: 4,
+      figureCount: 6,
       rounds: 12,
       onTick: (board) => {
-        const viewers = [0, 1, 2, 3];
+        const viewers = [0, 1, 2, 3, 4, 5];
         const before = viewers.map((figure) => board.viewFor(figure));
-        for (const figure of [-1, ...viewers, 4]) {
+        for (const figure of [-1, ...viewers, 6]) {
           const open = board.decisionOf(figure);
           situations.add(open?.kind ?? board.viewFor(0).phase);
           for (const kind of kinds) {
@@ -869,10 +885,10 @@ describe("whole games", () => {
     expect(play([5000, 0]).view.decision?.remainingMs).toBe(15_000);
   });
 
-  test("2, 3 and 4 random players finish 900 games without an error", () => {
+  test("2 to 6 random players finish 1000 games without an error", () => {
     const seenTypes = new Set<string>();
-    for (const figureCount of [2, 3, 4]) {
-      for (let seed = 1; seed <= 300; seed++) {
+    for (const figureCount of [2, 3, 4, 5, 6]) {
+      for (let seed = 1; seed <= 200; seed++) {
         const replay = createReplay(figureCount);
         const { board } = playRandomly({
           seed,

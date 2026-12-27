@@ -151,15 +151,15 @@ describe("a bot", () => {
   });
 });
 
-test("a bot wins most games against players without a plan", () => {
+test.each([4, 6])("a bot beats players without a plan (%i)", (figureCount) => {
   let winCount = 0;
   for (let seed = 0; seed < 100; seed++) {
     const random = createRandom(seed);
-    const board = new Board({ figureCount: 4, rounds: 8, random, now: 0 });
-    const bot = seed % 4;
+    const board = new Board({ figureCount, rounds: 8, random, now: 0 });
+    const bot = seed % figureCount;
     for (let now = 0; !board.placements; now += 200) {
       board.advance(now);
-      for (let figure = 0; figure < 4; figure++) {
+      for (let figure = 0; figure < figureCount; figure++) {
         const decision = board.decisionOf(figure);
         if (!decision) continue;
         const choice: Choice =
@@ -177,6 +177,6 @@ test("a bot wins most games against players without a plan", () => {
     }
     if (board.placements[bot] === 1) winCount++;
   }
-  // Luck alone would be a quarter.
+  // Luck alone would be a quarter at most.
   expect(winCount).toBeGreaterThan(65);
 });

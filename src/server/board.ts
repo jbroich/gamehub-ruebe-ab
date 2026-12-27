@@ -424,8 +424,11 @@ export class Board {
         figures: this.#figures.map(({ number }) => number),
       },
       end: (placements) => {
+        const payouts = rules.payouts.find(
+          ({ length }) => length === placements.size,
+        );
         for (const [number, placement] of placements) {
-          const amount = rules.payouts[placement - 1] ?? 0;
+          const amount = payouts?.[placement - 1] ?? 0;
           this.#find(number).cash += amount;
           this.#events.push({
             type: "PAID_OUT",

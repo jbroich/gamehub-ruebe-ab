@@ -34,7 +34,7 @@ interface Seat {
 export interface Standing {
   turfCount: number;
   cash: number;
-  /** Among all four figures. Equal ones share the better placement. */
+  /** Among all figures. Equal ones share the better placement. */
   placement: number;
 }
 

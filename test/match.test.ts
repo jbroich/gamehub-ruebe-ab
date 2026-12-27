@@ -7,7 +7,10 @@ import { createRandom } from "../src/shared/random.ts";
 import { createContests } from "./contests.ts";
 import { Ledger } from "./ledger.ts";
 
-const four = [undefined, undefined, undefined, undefined];
+/** Only bots. */
+const nobody = (figureCount: number) =>
+  Array.from({ length: figureCount }, () => undefined);
+const four = nobody(4);
 
 function startMatch({
   playerIds = ["mia", undefined, undefined, undefined],
@@ -52,32 +55,43 @@ function startMatch({
 }
 
 describe("bots among themselves", () => {
-  test("play a thousand games to the end", { timeout: 30_000 }, () => {
-    const lengths: number[] = [];
-    let claimCount = 0;
-    for (let seed = 0; seed < 1000; seed++) {
-      const rounds = rules.roundChoices[seed % 3] ?? 5;
-      const startContest = startStandIn;
-      const game = startMatch({ playerIds: four, rounds, seed, startContest });
-      const ledger = new Ledger(game.board());
-      const events: BoardEvent[] = [];
-      const length = game.passUntil(() => {
-        events.push(...game.match.takeEvents());
-        return game.match.standings !== undefined;
-      });
-      for (const event of events) ledger.add(event);
-      claimCount += events.filter(({ type }) => type === "TURF_CLAIMED").length;
-      expect(ledger.cash).toEqual(game.board().figures.map((one) => one.cash));
-      expect(game.match.standings?.map(({ cash }) => cash)).toEqual(
-        ledger.cash,
-      );
-      expect(events.at(-1)?.type).toBe("FINISHED");
-      lengths.push(length / rounds);
-    }
-    // Nobody stands still: half a minute per round, including the stand-in.
-    expect(Math.max(...lengths)).toBeLessThan(40_000);
-    expect(claimCount).toBeGreaterThan(4 * lengths.length);
-  });
+  test.each([4, 6])(
+    "play a thousand games with %i figures to the end",
+    { timeout: 30_000 },
+    (figureCount) => {
+      const lengths: number[] = [];
+      let claimCount = 0;
+      for (let seed = 0; seed < 1000; seed++) {
+        const rounds = rules.roundChoices[seed % 3] ?? 5;
+        const game = startMatch({
+          playerIds: nobody(figureCount),
+          rounds,
+          seed,
+          startContest: startStandIn,
+        });
+        const ledger = new Ledger(game.board());
+        const events: BoardEvent[] = [];
+        const length = game.passUntil(() => {
+          events.push(...game.match.takeEvents());
+          return game.match.standings !== undefined;
+        });
+        for (const event of events) ledger.add(event);
+        claimCount += events.filter(
+          ({ type }) => type === "TURF_CLAIMED",
+        ).length;
+        const cash = game.board().figures.map((figure) => figure.cash);
+        expect(ledger.cash).toEqual(cash);
+        expect(game.match.standings?.map((one) => one.cash)).toEqual(cash);
+        expect(cash).toHaveLength(figureCount);
+        expect(events.at(-1)?.type).toBe("FINISHED");
+        lengths.push(length / rounds);
+      }
+      // Nobody stands still: ten seconds per figure and round, including the
+      // stand-in. The pads take effect one after the other.
+      expect(Math.max(...lengths)).toBeLessThan(10_000 * figureCount);
+      expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
+    },
+  );
 
   test("the same seed leads to the same game", () => {
     const [one, other] = [1, 2].map(() => {
