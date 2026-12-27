@@ -1,10 +1,54 @@
 # Halt die Kresse!
 
-A party board game for two to four players and a game for the [GameHub](https://github.com/jbroich/gamehub). Four rough vegetables walk across a night-time market district, fight over turf and meet in minigames, while Kresse, a tray of cress with a megaphone, comments on everything. An original game: characters, maps, rules, minigames and art are our own.
+A party board game for two to four players and a game for the [GameHub](https://github.com/jbroich/gamehub). Four rough vegetables walk across a night-time market district, fight over turf and meet in minigames, while Kresse, a tray of cress with a megaphone, comments on everything.
+
+An original game: name, characters, maps, rules, minigames and art are our own. It only knows the hub through the Game Contract and contains no code from it.
 
 Under construction. What is built when is in the [plan](PLAN.md).
 
+## Structure
+
 | Path | Contents |
 |---|---|
+| `src/server` | Game server. TypeScript that Node.js runs directly, `ws` is its only dependency |
+| `src/client` | User interface with React, built by Vite |
+| `src/shared` | What server and browser both know, such as their messages |
+| `test` | Rules and access, tested through HTTP and WebSocket with a controlled clock |
+| `e2e` | A whole session with two players in the browser |
 | `mockups` | The approved look, binding for everything that follows |
 | `prototype` | The whole district in real time. Serve the folder and open it in a browser |
+
+The server decides everything and sends each page what its player may know. Pages only send what their player wants to do.
+
+## Development
+
+You need Node.js 22.18 or later and Docker.
+
+```sh
+npm ci
+docker run --rm --publish 8081:8081 --volume ./manifest.json:/manifest.json:ro \
+  ghcr.io/jbroich/gamehub-mock-hub:1 --game-url http://localhost:5173
+npm run dev:server
+npm run dev:client
+```
+
+The last three commands each need their own terminal. Then open http://localhost:8081 and join as both players, the second one in a private window. After "New session" in the mock hub, restart the server.
+
+`npm run check` runs the format check, type check, tests and build.
+
+## Check Against the Game Contract
+
+```sh
+docker build --tag halt-die-kresse .
+docker run --detach --name check --user root --volume /var/run/docker.sock:/var/run/docker.sock \
+  --volume ./manifest.json:/manifest.json:ro --publish 8080:8080 --publish 8081:8081 \
+  ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse --strict
+npx playwright install chromium
+npm run test:e2e
+curl --request POST http://localhost:8081/finish
+docker rm --force check
+```
+
+## Release
+
+Increase `version` and the tag of `image` in `manifest.json`. After the push to `main`, CI publishes the image for amd64 and arm64. A version that exists is never overwritten. The hub can only use the image once its package on GitHub is public.

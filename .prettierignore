@@ -1,0 +1,9 @@
+dist
+package-lock.json
+test-results
+playwright-report
+# The approved look stays as it was approved.
+mockups
+prototype
+# Tables stay compact.
+*.md

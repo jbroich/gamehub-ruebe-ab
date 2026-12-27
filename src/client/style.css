@@ -1,0 +1,105 @@
+:root {
+  color-scheme: dark;
+  --ink: #120d18;
+  --bone: #efe4c8;
+  --acid: #f4d01c;
+  --red: #e5341c;
+  --headline: "Londrina Solid", Impact, sans-serif;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  height: 100%;
+}
+body {
+  min-height: 100%;
+  display: grid;
+  background: var(--ink) url("./images/district.jpg") center / cover fixed;
+  color: var(--bone);
+  font:
+    18px/1.5 "Outfit Variable",
+    system-ui,
+    sans-serif;
+}
+#root {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+main {
+  width: min(100%, 34rem);
+  background: var(--ink);
+  padding: clamp(20px, 5vw, 40px);
+  display: grid;
+  gap: 18px;
+  /* Cut by hand, like every label in the game. */
+  clip-path: polygon(0 1.5%, 98.5% 0, 100% 98%, 1.5% 100%);
+}
+h1 {
+  font: 900 clamp(38px, 9vw, 60px) / 1 var(--headline);
+  color: var(--acid);
+  text-wrap: balance;
+}
+button,
+.button {
+  font: 900 26px/1 var(--headline);
+  display: inline-block;
+  justify-self: start;
+  min-height: 52px;
+  padding: 12px 26px 14px;
+  border: 0;
+  background: var(--acid);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+button:hover:enabled,
+.button:hover {
+  background: var(--bone);
+}
+button:disabled {
+  background: #5c5648;
+  color: var(--bone);
+  cursor: default;
+}
+:focus-visible {
+  outline: 4px solid white;
+  outline-offset: 3px;
+}
+.gang {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.gang li {
+  border: 3px solid #5c5648;
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
+}
+.gang li.here {
+  border-color: var(--acid);
+}
+.gang b {
+  font: 900 26px/1.1 var(--headline);
+}
+.gang span {
+  display: block;
+  font-size: 16px;
+}
+.countdown {
+  font: 900 120px/1 var(--headline);
+  color: var(--red);
+}
+.lost {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding: 10px 16px;
+  text-align: center;
+  background: var(--red);
+  color: white;
+  font-weight: 700;
+}

@@ -1,0 +1,300 @@
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
+import { extname } from "node:path";
+import type { Duplex } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer, type WebSocket } from "ws";
+import {
+  aliveIntervalMs,
+  parseClientMessage,
+  type ServerMessage,
+  type View,
+} from "../shared/messages.ts";
+import type { Config } from "./config.ts";
+import type { Hub, Participant } from "./hub.ts";
+import type { Session } from "./session.ts";
+
+const cookieName = "__Host-player";
+const clientFolder = fileURLToPath(new URL("../../dist/", import.meta.url));
+const largestBodyBytes = 10_000;
+const largestMessageBytes = 1000;
+
+const contentTypes: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+};
+
+/** An open page of a player. */
+interface Page {
+  playerId: string;
+  socket: WebSocket;
+  /** What the page already knows, to send only news. */
+  sent: string;
+  lastHeard: number;
+}
+
+export function createWebServer(options: {
+  config: Config;
+  hub: Hub;
+  /** How long an open page may be silent before it counts as closed. */
+  silenceMs: number;
+  /** Not available until the hub named the participants. */
+  session: () => Session | undefined;
+}) {
+  const { config, hub } = options;
+  const playerIds = new Map<string, string>();
+  const pages = new Set<Page>();
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: largestMessageBytes,
+  });
+  const securityHeaders = {
+    // Not every browser counts WebSockets as part of 'self'.
+    "Content-Security-Policy": `default-src 'self'; connect-src 'self' ${config.publicOrigin.replace(/^http/, "ws")}; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+  };
+
+  function end(response: ServerResponse, status: number): void {
+    response.writeHead(status, securityHeaders);
+    response.end();
+  }
+
+  /** Tells every open page what changed for its player. */
+  function update(): void {
+    const session = options.session();
+    if (!session) return;
+    for (const page of pages) {
+      const view = session.viewFor(page.playerId);
+      const content = withoutTime(view);
+      if (content === page.sent) continue;
+      page.sent = content;
+      send(page.socket, { type: "VIEW", view });
+    }
+  }
+
+  async function join(
+    request: IncomingMessage,
+    response: ServerResponse,
+    session: Session,
+  ): Promise<void> {
+    const ticket = (await readJson(request))?.["ticket"];
+    if (typeof ticket !== "string") return end(response, 400);
+    let participant: Participant | undefined;
+    try {
+      participant = await hub.redeem(ticket);
+    } catch {
+      return end(response, 503);
+    }
+    if (!participant) return end(response, 422);
+    const secret = randomBytes(32).toString("base64url");
+    playerIds.set(secret, participant.playerId);
+    session.join(participant.playerId);
+    response.setHeader(
+      "Set-Cookie",
+      `${cookieName}=${secret}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    );
+    end(response, 204);
+  }
+
+  async function handle(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    const session = options.session();
+    const [path] = (request.url ?? "").split("?");
+    switch (`${request.method} ${path}`) {
+      case "GET /health":
+        return end(response, session ? 200 : 503);
+      case "GET /lobby":
+        response.setHeader("Location", config.returnUrl);
+        return end(response, 303);
+      // A page cannot see why a WebSocket was refused, so it asks here.
+      case "GET /me":
+        return end(response, playerIds.has(secretOf(request)) ? 204 : 401);
+      case "POST /join":
+        if (!session) return end(response, 503);
+        if (!hasOwnOrigin(request)) return end(response, 403);
+        await join(request, response, session);
+        return update();
+      default:
+        return serveClient(request, response);
+    }
+  }
+
+  /** Browsers send the cookie even if another game on a sibling domain opens
+   * the connection. */
+  function hasOwnOrigin(request: IncomingMessage): boolean {
+    return request.headers.origin === config.publicOrigin;
+  }
+
+  function secretOf(request: IncomingMessage): string {
+    const cookie = request.headers.cookie
+      ?.split("; ")
+      .find((entry) => entry.startsWith(`${cookieName}=`));
+    return cookie?.slice(cookieName.length + 1) ?? "";
+  }
+
+  function upgrade(
+    request: IncomingMessage,
+    stream: Duplex,
+    head: Buffer,
+  ): void {
+    const refuse = (status: string) =>
+      stream.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+    // Without a listener, a connection that breaks now would end the process.
+    stream.on("error", () => stream.destroy());
+    const session = options.session();
+    if (request.url !== "/ws") return void refuse("404 Not Found");
+    if (!session) return void refuse("503 Service Unavailable");
+    if (!hasOwnOrigin(request)) return void refuse("403 Forbidden");
+    const playerId = playerIds.get(secretOf(request));
+    if (!playerId) return void refuse("401 Unauthorized");
+    sockets.handleUpgrade(request, stream, head, (socket) =>
+      openPage(socket, session, playerId),
+    );
+  }
+
+  function openPage(
+    socket: WebSocket,
+    session: Session,
+    playerId: string,
+  ): void {
+    const page: Page = { playerId, socket, sent: "", lastHeard: Date.now() };
+    pages.add(page);
+    session.connect(playerId);
+    socket.on("pong", () => (page.lastHeard = Date.now()));
+    socket.on("message", (data) => {
+      page.lastHeard = Date.now();
+      const message = parseClientMessage(String(data));
+      if (!message) return socket.close(1008, "Unknown message");
+      session.start(playerId);
+      update();
+    });
+    socket.on("error", () => socket.terminate());
+    socket.on("close", () => {
+      pages.delete(page);
+      session.disconnect(playerId);
+      update();
+    });
+    update();
+  }
+
+  async function serveClient(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    // Only names Vite generates, so that no path leads out of the folder.
+    const asset = /^\/(assets\/[\w.-]+\.\w+)$/.exec(request.url ?? "")?.[1];
+    const isPage = request.url?.split("?")[0] === "/";
+    if (request.method !== "GET" || (!asset && !isPage)) {
+      return end(response, 404);
+    }
+    const file = asset ?? "index.html";
+    let content: Buffer | string;
+    try {
+      content = await readFile(clientFolder + file);
+    } catch {
+      return end(response, 404);
+    }
+    if (!asset) {
+      // The page needs the address even after the hub removed this server.
+      const address = config.returnUrl
+        .replaceAll("&", "&amp;")
+        .replaceAll('"', "&quot;");
+      content = content
+        .toString("utf8")
+        .replace('content="/lobby"', () => `content="${address}"`);
+    }
+    response.writeHead(200, {
+      ...securityHeaders,
+      "Content-Type": contentTypes[extname(file)] ?? "application/octet-stream",
+      // The names of the assets change with their content, the page does not.
+      "Cache-Control": asset
+        ? "public, max-age=31536000, immutable"
+        : "no-store",
+    });
+    response.end(content);
+  }
+
+  const server = createServer((request, response) => {
+    handle(request, response).catch((error: unknown) => {
+      console.error(error);
+      if (response.headersSent) response.destroy();
+      else end(response, 500);
+    });
+  });
+  server.on("upgrade", upgrade);
+
+  const signsOfLife = setInterval(
+    () => {
+      for (const { socket, lastHeard } of pages) {
+        // A device without reception does not close its connection.
+        if (Date.now() - lastHeard > options.silenceMs) socket.terminate();
+        else {
+          socket.ping();
+          send(socket, { type: "ALIVE" });
+        }
+      }
+    },
+    Math.min(aliveIntervalMs, options.silenceMs / 2),
+  );
+
+  return {
+    update,
+    listen: (port: number) =>
+      new Promise<number>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, () =>
+          resolve((server.address() as AddressInfo).port),
+        );
+      }),
+    close: () =>
+      new Promise<void>((resolve) => {
+        clearInterval(signsOfLife);
+        for (const { socket } of pages) socket.terminate();
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}
+
+function send(socket: WebSocket, message: ServerMessage): void {
+  socket.send(JSON.stringify(message));
+}
+
+/** The remaining time alone is no news, browsers count down on their own. */
+function withoutTime(view: View): string {
+  return JSON.stringify(view, (key, value: unknown) =>
+    key === "remainingMs" ? undefined : value,
+  );
+}
+
+async function readJson(
+  request: IncomingMessage,
+): Promise<Record<string, unknown> | undefined> {
+  let text = "";
+  request.setEncoding("utf8");
+  for await (const chunk of request as AsyncIterable<string>) {
+    text += chunk;
+    if (text.length > largestBodyBytes) return undefined;
+  }
+  try {
+    const body: unknown = JSON.parse(text);
+    return typeof body === "object" && body !== null
+      ? (body as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}

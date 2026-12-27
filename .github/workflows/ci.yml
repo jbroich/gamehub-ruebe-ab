@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  # Plays a whole game in the browser while the mock hub checks the contract.
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: docker build --tag halt-die-kresse .
+      - run: >
+          docker run --detach --name check --user root
+          --volume /var/run/docker.sock:/var/run/docker.sock
+          --volume ./manifest.json:/manifest.json:ro
+          --publish 8080:8080 --publish 8081:8081
+          ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse --strict
+      - run: curl --silent --output /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081 || true
+      - run: npm run test:e2e
+      - if: always()
+        run: |
+          curl --silent --output /dev/null --request POST http://localhost:8081/finish || true
+          exit_code=$(docker wait check)
+          docker logs check
+          exit "$exit_code"
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, contract]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    # Two runs at the same time could both find the version missing.
+    concurrency: publish
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Publish the version of the manifest, unless it exists
+        run: |
+          image=$(jq --raw-output .image manifest.json)
+          if answer=$(docker buildx imagetools inspect "$image" 2>&1); then
+            echo "$image already exists. A new version needs a new number in manifest.json."
+            exit 0
+          fi
+          # Any other problem must not lead to overwriting a version.
+          echo "$answer" | grep --quiet --ignore-case --extended-regexp 'not found|unknown|denied'
+          docker buildx create --use
+          docker buildx build . --platform linux/amd64,linux/arm64 --tag "$image" --push \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
