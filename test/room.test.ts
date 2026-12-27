@@ -168,6 +168,32 @@ describe("a player", () => {
   });
 });
 
+test("a bot takes over from a player, and the other way around", () => {
+  const { room, steer, pass, pawnOf } = openRoom();
+  const mia = room.open("Mia");
+  const seen: number[] = [];
+  // Everybody keeps the key down, no matter whether it counts.
+  const passSteps = (count: number) => {
+    for (; count > 0; count--) {
+      steer(mia, room.step + 1, right);
+      pass(1);
+    }
+  };
+  passSteps(10);
+  room.setAutopilot(0, (pawns, step) => {
+    seen.push(step);
+    expect(pawns).toBe(room.pawns);
+    return { ...idle, x: -1 };
+  });
+  passSteps(10);
+  expect(seen).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  expect(pawnOf("Mia").velocityX).toBe(-5);
+  expect(pawnOf("Jonas").velocityX).toBe(0);
+  room.setAutopilot(0, undefined);
+  passSteps(10);
+  expect(pawnOf("Mia").velocityX).toBe(5);
+});
+
 describe("snapshots", () => {
   test("are taken 15 times per second", () => {
     const { room, pass } = openRoom();

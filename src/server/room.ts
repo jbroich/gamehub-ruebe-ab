@@ -6,6 +6,7 @@ import {
 import {
   idle,
   stepsPerSecond,
+  type Input,
   type MovePawns,
   type Pawn,
 } from "../shared/movement.ts";
@@ -27,6 +28,9 @@ const longestLookBack = 15;
 /** If the whole process was stopped, the room does not make up for all of it. */
 const longestCatchUp = 30;
 
+/** Decides what a pawn does in the next step, instead of its player. */
+export type Autopilot = (pawns: readonly Pawn[], step: number) => Input;
+
 /**
  * Moves the pawns of a minigame in fixed steps, by nothing but the inputs of the
  * players. Knows neither the rules of the game nor the network.
@@ -35,6 +39,8 @@ export class Room {
   readonly #move: MovePawns;
   /** For every player, the page that was opened last comes last. */
   readonly #controls: Map<string, Controls[]>;
+  /** By the position of the pawn. */
+  readonly #autopilots = new Map<number, Autopilot>();
   /** The latest steps, the current one comes last. */
   #history: (readonly Pawn[])[];
   #step = 0;
@@ -78,6 +84,12 @@ export class Room {
     return controls;
   }
 
+  /** Lets a bot steer a pawn. Without one, its player has control again. */
+  setAutopilot(pawn: number, autopilot: Autopilot | undefined): void {
+    if (autopilot) this.#autopilots.set(pawn, autopilot);
+    else this.#autopilots.delete(pawn);
+  }
+
   /** Runs all steps that are due. Has to be called more often than they are. */
   advance(now: number): void {
     const seconds = (now - this.#startedAt) / 1000;
@@ -89,9 +101,12 @@ export class Room {
 
   #runStep(): void {
     const step = this.#step + 1;
-    const inputs = [...this.#controls.values()].map((pages) => {
-      // The others keep up, too, in case the newest page is closed again.
+    const inputs = [...this.#controls.values()].map((pages, pawn) => {
+      // The others keep up, too, in case the newest page is closed again. The
+      // same goes for all of them while a bot steers.
       const wishes = pages.map((page) => page.takeInput(step));
+      const autopilot = this.#autopilots.get(pawn);
+      if (autopilot) return autopilot(this.pawns, step);
       const wish = wishes.at(-1);
       if (!wish) return idle;
       return { ...wish, seenPawns: this.#pawnsAt(wish.seenStep) };
