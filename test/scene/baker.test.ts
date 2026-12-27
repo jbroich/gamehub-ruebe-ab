@@ -1,6 +1,7 @@
 import { Group } from "three";
 import { expect, test } from "vitest";
 import { Baker, type Batch } from "../../src/client/scene/ink/baker.ts";
+import { Jointed } from "../../src/client/scene/ink/joints.ts";
 import { cel, flat } from "../../src/client/scene/ink/paint.ts";
 import {
   addDecal,
@@ -80,4 +81,36 @@ test("batches are relative to their root and leave out what moves", () => {
   batch?.geometry.computeBoundingBox();
   expect(batch?.geometry.boundingBox?.min.x).toBeCloseTo(1.5);
   expect(batch?.geometry.boundingBox?.max.x).toBeCloseTo(2.5);
+});
+
+test("points know their joints, with coordinates relative to the root", () => {
+  const root = new Group();
+  root.position.set(0, 7, 0);
+  const arm = new Jointed(({ y }) =>
+    y > 0
+      ? [
+          [3, 0.25],
+          [4, 0.75],
+        ]
+      : [[3, 1]],
+  );
+  root.add(arm);
+  addPart(arm, cube, red);
+  addPart(root, cube, red);
+
+  const batches = new Baker().bake(root);
+  // What stands still does not need the more expensive shader.
+  expect(batches.map(({ isJointed }) => isJointed)).toEqual([true, false]);
+  const { geometry } = batches[0] as Batch;
+  const [joints, shares] = ["skinIndex", "skinWeight"].map((name) =>
+    geometry.getAttribute(name),
+  );
+  const position = geometry.getAttribute("position");
+  for (let point = 0; point < position.count; point++) {
+    const isUpper = position.getY(point) > 0;
+    expect(joints?.getX(point)).toBe(3);
+    expect(shares?.getX(point)).toBe(isUpper ? 0.25 : 1);
+    expect(shares?.getY(point)).toBe(isUpper ? 0.75 : 0);
+  }
+  expect(batches[1]?.geometry.hasAttribute("skinIndex")).toBe(false);
 });

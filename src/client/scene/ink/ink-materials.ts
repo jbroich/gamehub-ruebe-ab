@@ -4,11 +4,14 @@ import {
   DoubleSide,
   Group,
   type Material,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshToonMaterial,
   NearestFilter,
   ShaderChunk,
+  type Skeleton,
+  SkinnedMesh,
   SRGBColorSpace,
   type WebGLProgramParametersWithUniforms,
 } from "three";
@@ -92,6 +95,7 @@ export class InkMaterials {
   readonly #materials = new Map<string, Material>();
   readonly #textures = new Map<Drawing, CanvasTexture>();
   readonly #meshes: Mesh[] = [];
+  readonly #skeletons = new Set<Skeleton>();
   /** Shadow, shadow, half light, light: this makes the hard steps. */
   readonly #steps = new DataTexture(
     new Uint8Array(
@@ -112,6 +116,14 @@ export class InkMaterials {
     return group;
   }
 
+  /** Like `createGroup`, but the graphics card moves the points with joints. */
+  createJointedGroup(batches: readonly Batch[], skeleton: Skeleton): Group {
+    const group = new Group();
+    for (const batch of batches) group.add(this.#createMesh(batch, skeleton));
+    this.#skeletons.add(skeleton);
+    return group;
+  }
+
   textureOf(drawing: Drawing): CanvasTexture {
     const known = this.#textures.get(drawing);
     if (known) return known;
@@ -129,8 +141,13 @@ export class InkMaterials {
     return texture;
   }
 
-  #createMesh(batch: Batch): Mesh {
-    const mesh = new Mesh(batch.geometry, this.#materialFor(batch));
+  #createMesh(batch: Batch, skeleton?: Skeleton): Mesh {
+    const material = this.materialFor(batch);
+    const mesh = skeleton
+      ? new SkinnedMesh(batch.geometry, material)
+      : new Mesh(batch.geometry, material);
+    // The geometry is already in the coordinates of the skeleton.
+    if (skeleton) (mesh as SkinnedMesh).bind(skeleton, new Matrix4());
     mesh.castShadow = batch.castsShadow;
     mesh.receiveShadow = true;
     // Light cones and glass belong in front of everything painted on a surface.
@@ -139,7 +156,12 @@ export class InkMaterials {
     return mesh;
   }
 
-  #materialFor({ paint, isDecal }: Batch): Material {
+  /** The same kind of paint always gets the same material. */
+  materialFor({
+    paint,
+    isDecal,
+    isJointed,
+  }: Pick<Batch, "paint" | "isDecal" | "isJointed">): Material {
     const texture = paint.drawing ? this.textureOf(paint.drawing) : null;
     const key = [
       paint.finish,
@@ -147,6 +169,8 @@ export class InkMaterials {
       paint.opacity,
       paint.isPulledForward,
       isDecal,
+      // Three.js would prepare the shader again and again if both shared one.
+      isJointed,
     ].join();
     const known = this.#materials.get(key);
     if (known) return known;
@@ -154,6 +178,9 @@ export class InkMaterials {
       map: texture,
       vertexColors: true,
       side: DoubleSide,
+      // Otherwise three.js would draw each face twice, once from behind, where
+      // the body hides it anyway.
+      forceSinglePass: isJointed,
       transparent: isDecal,
       opacity: paint.opacity,
       depthWrite: paint.opacity === 1,
@@ -174,6 +201,7 @@ export class InkMaterials {
     for (const mesh of this.#meshes) mesh.geometry.dispose();
     for (const material of this.#materials.values()) material.dispose();
     for (const texture of this.#textures.values()) texture.dispose();
+    for (const skeleton of this.#skeletons) skeleton.dispose();
     this.#steps.dispose();
   }
 }

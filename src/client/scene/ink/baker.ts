@@ -7,6 +7,7 @@ import {
   type Object3D,
   Vector3,
 } from "three";
+import { type Grip, Jointed, mostPulls } from "./joints.ts";
 import type { Drawing, Paint } from "./paint.ts";
 import { Part, Thing } from "./parts.ts";
 
@@ -17,6 +18,8 @@ export interface Batch {
   readonly paint: Paint;
   readonly isDecal: boolean;
   readonly castsShadow: boolean;
+  /** Whether its points follow the joints of a skeleton. */
+  readonly isJointed: boolean;
 }
 
 /** One byte in the picture holds the number of a thing. */
@@ -28,6 +31,7 @@ interface NumberedPart {
   part: Part;
   partNumber: number;
   thingNumber: number;
+  gripAt?: Grip;
 }
 
 /**
@@ -61,27 +65,29 @@ export class Baker {
     root.updateWorldMatrix(true, true);
     const batches = new Map<string, NumberedPart[]>();
     const place = new Vector3();
-    const visit = (object: Object3D): void => {
+    const visit = (object: Object3D, outerGrip?: Grip): void => {
       if (object === options.without) return;
+      const gripAt = object instanceof Jointed ? object.gripAt : outerGrip;
       if (object instanceof Part) {
         const cell = options.cellOf?.(object.getWorldPosition(place)) ?? "";
-        const numbered = this.#number(object);
+        const numbered = this.#number(object, gripAt);
         const key = this.#batchKeyOf(numbered, cell);
         const batch = batches.get(key);
         if (batch) batch.push(numbered);
         else batches.set(key, [numbered]);
       }
-      object.children.forEach(visit);
+      for (const child of object.children) visit(child, gripAt);
     };
     visit(root);
     const toRoot = root.matrixWorld.clone().invert();
     return [...batches.values()].map((parts) => mergeParts(parts, toRoot));
   }
 
-  #number(part: Part): NumberedPart {
+  #number(part: Part, gripAt: Grip | undefined): NumberedPart {
     this.#parts++;
     return {
       part,
+      gripAt,
       partNumber: this.#parts,
       // Decals leave the numbers of what is below them untouched.
       thingNumber: part.isDecal ? 0 : this.#thingNumberOf(part),
@@ -101,7 +107,10 @@ export class Baker {
     return next;
   }
 
-  #batchKeyOf({ part, partNumber }: NumberedPart, cell: string): string {
+  #batchKeyOf(
+    { part, partNumber, gripAt }: NumberedPart,
+    cell: string,
+  ): string {
     const { paint, isDecal, castShadow } = part;
     // Transparent parts are drawn from back to front, so each needs its own.
     if (paint.opacity < 1) return `transparent ${partNumber}`;
@@ -112,6 +121,7 @@ export class Baker {
       paint.isPulledForward,
       isDecal,
       castShadow,
+      gripAt !== undefined,
     ].join();
   }
 
@@ -142,6 +152,8 @@ function mergeParts(numbered: NumberedPart[], toRoot: Matrix4): Batch {
   const colors = new Float32Array(pointCount * 3);
   const numbers = new Uint8Array(pointCount * 4);
   const corners = new Uint32Array(cornerCount);
+  const joints = first.gripAt && new Uint8Array(pointCount * mostPulls);
+  const shares = first.gripAt && new Float32Array(pointCount * mostPulls);
 
   const vector = new Vector3();
   const color = new Color();
@@ -149,7 +161,7 @@ function mergeParts(numbered: NumberedPart[], toRoot: Matrix4): Batch {
   const normalPlacement = new Matrix3();
   let firstPoint = 0;
   let firstCorner = 0;
-  for (const { part, partNumber, thingNumber } of numbered) {
+  for (const { part, partNumber, thingNumber, gripAt } of numbered) {
     const { geometry, paint } = part;
     const position = geometry.getAttribute("position");
     const normal = geometry.getAttribute("normal");
@@ -172,6 +184,12 @@ function mergeParts(numbered: NumberedPart[], toRoot: Matrix4): Batch {
         .fromBufferAttribute(position, point)
         .applyMatrix4(placement)
         .toArray(positions, target * 3);
+      if (gripAt && joints && shares) {
+        gripAt(vector).forEach(([joint, share], pull) => {
+          joints[target * mostPulls + pull] = joint;
+          shares[target * mostPulls + pull] = share;
+        });
+      }
       vector
         .fromBufferAttribute(normal, point)
         .applyMatrix3(normalPlacement)
@@ -199,11 +217,17 @@ function mergeParts(numbered: NumberedPart[], toRoot: Matrix4): Batch {
   geometry.setAttribute("uv", new BufferAttribute(drawingPoints, 2));
   geometry.setAttribute("color", new BufferAttribute(colors, 3));
   geometry.setAttribute("inkNumbers", new BufferAttribute(numbers, 4, true));
+  if (joints && shares) {
+    // Three.js expects these names.
+    geometry.setAttribute("skinIndex", new BufferAttribute(joints, mostPulls));
+    geometry.setAttribute("skinWeight", new BufferAttribute(shares, mostPulls));
+  }
   geometry.setIndex(new BufferAttribute(corners, 1));
   return {
     geometry,
     paint: first.part.paint,
     isDecal: first.part.isDecal,
     castsShadow: first.part.castShadow,
+    isJointed: first.gripAt !== undefined,
   };
 }
