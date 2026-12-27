@@ -1,33 +1,13 @@
-import { useContext, type ComponentType } from "react";
+import { useContext } from "react";
 import type { BoardView } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
-import { gang } from "../shared/gang.ts";
 import type { PlayerView } from "../shared/messages.ts";
-import type { Connection } from "./connection.ts";
+import { characterOf } from "./characters.ts";
 import { ConnectionContext } from "./connectionContext.ts";
-import { ShredderPreview } from "./minigames/ShredderPreview.tsx";
+import { MinigameScreen } from "./minigames/frame/MinigameScreen.tsx";
+import { useContestNumber } from "./minigames/frame/use-play.ts";
+import { minigames } from "./minigames/list.ts";
 import { nameOf } from "./news.ts";
-import { Sheet } from "./Sheet.tsx";
-
-/** What every minigame gets to show itself. */
-export interface MinigameProps {
-  contest: ContestView;
-  /** When the view arrived, to count down from there. */
-  receivedAt: number;
-  /** By the number of the figure. */
-  names: readonly string[];
-  /** The figure of this player. If it does not take part, the player watches. */
-  you: number;
-  connection: Pick<Connection, "send" | "onSnapshot">;
-}
-
-/** A new minigame needs one more line here, and nothing else in the browser. */
-const minigames: Record<
-  string,
-  { title: string; Game: ComponentType<MinigameProps> }
-> = {
-  shredder: { title: "Häcksler", Game: ShredderPreview },
-};
 
 /** Shows the minigame or duel the board waits for. */
 export function ContestScreen({
@@ -42,21 +22,26 @@ export function ContestScreen({
   receivedAt: number;
 }) {
   const connection = useContext(ConnectionContext);
+  const number = useContestNumber(contest);
   const minigame = minigames[contest.game];
   if (!connection || !minigame) return null;
-  const { title, Game } = minigame;
-  const names = gang.map((_, figure) => nameOf(players, figure));
-  const opponents = contest.figures.map((figure) => names[figure]);
+  const contenders = contest.figures.map((figure) => ({
+    figure,
+    name: nameOf(players, figure),
+    character: characterOf(players, figure),
+  }));
+  const opponents = contenders.map(({ name }) => name).join(" gegen ");
   const isDuel = board.game?.kind === "DUEL";
   return (
-    <Sheet title={isDuel ? `Duell: ${opponents.join(" gegen ")}` : title}>
-      <Game
-        contest={contest}
-        receivedAt={receivedAt}
-        names={names}
-        you={board.you}
-        connection={connection}
-      />
-    </Sheet>
+    <MinigameScreen
+      key={number}
+      minigame={minigame}
+      contest={contest}
+      heading={isDuel ? `Duell: ${opponents}` : minigame.title}
+      receivedAt={receivedAt}
+      contenders={contenders}
+      you={board.you}
+      connection={connection}
+    />
   );
 }

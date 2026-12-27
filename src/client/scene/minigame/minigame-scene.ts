@@ -1,0 +1,226 @@
+import type { Group, Object3D } from "three";
+import { Vector3 } from "three";
+import { hasFallen, type Pawn } from "../../../shared/movement.ts";
+import { characterNameOf, colorOf } from "../../minigames/looks.ts";
+import type { Moment } from "../../minigames/moment.ts";
+import {
+  createFigure,
+  figureDesigns,
+  type FigureName,
+} from "../figures/cast.ts";
+import type { Figure } from "../figures/figure.ts";
+import { actionOf, followPawn } from "../figures/follow-pawn.ts";
+import { Baker } from "../ink/baker.ts";
+import { InkMaterials } from "../ink/ink-materials.ts";
+import {
+  type FrameStatistics,
+  type Framing,
+  InkRenderer,
+} from "../ink/ink-renderer.ts";
+import type { StageScene } from "../stage.ts";
+import { buildMarker } from "./marker.ts";
+import {
+  MinigameCamera,
+  type ScreenPlace,
+  type Shot,
+} from "./minigame-camera.ts";
+import { minigameScale } from "./sizes.ts";
+
+/** What a minigame builds its scenery with. */
+export interface Workshop {
+  readonly baker: Baker;
+  readonly materials: InkMaterials;
+  readonly camera: MinigameCamera;
+  /** Who takes part, in the order of the pawns. */
+  readonly cast: readonly FigureName[];
+}
+
+/** A figure that is out, and since when. */
+export interface Exit {
+  readonly figure: Figure;
+  readonly position: number;
+  readonly pawn: Pawn;
+  /** Infinity if that happened before the page was opened. */
+  readonly seconds: number;
+}
+
+/** What a minigame adds to the figures. Everything else is the same for all. */
+export interface Scenery {
+  readonly objects: readonly Object3D[];
+  /** What the light has to cover, and how thick the lines are. */
+  readonly framing: Framing;
+  /** What the camera shows, and as a rate, how quickly it goes there. */
+  shotFor(moment: Moment, own: number): Shot & { readonly pace: number };
+  /** Moves everything except the figures. Is called for every frame. */
+  advance(moment: Moment, seconds: number, isCalm: boolean): void;
+  /** How high the ground is below a pawn, in case it is not flat. */
+  groundBelow?(pawn: Pawn, moment: Moment): number;
+  /**
+   * How somebody leaves who is out. Without it, they fall. Is called for every
+   * frame until the end, and may hide the figure.
+   */
+  takeOut?(exit: Exit): void;
+}
+
+export type BuildScenery = (workshop: Workshop) => Scenery;
+
+export interface MinigameSceneOptions {
+  /** Who takes part, by the position in `gang`, in the order of the pawns. */
+  readonly characters: readonly number[];
+  /** The position of the own pawn, or -1. */
+  readonly own: number;
+  /** From top to bottom, in degrees. */
+  readonly fieldOfView: number;
+  readonly build: BuildScenery;
+  readonly readMoment: () => Moment;
+  /**
+   * Is called for every frame and every figure, for labels in HTML. Without a
+   * place, there is nobody to label. The place is only valid during the call.
+   */
+  readonly placeTag?: (position: number, place?: ScreenPlace) => void;
+}
+
+/** So much air is between a head and the label above it. */
+const tagDistance = 0.16;
+/** A pawn that has fallen this deep did not do that just now. */
+const longGone = -10;
+
+/** How far above the ground a label hangs. */
+function tagHeightOf(name: FigureName): number {
+  const { crown, size } = figureDesigns[name];
+  const top = (crown.at[1] + crown.length) * size;
+  return top * minigameScale[name] + tagDistance;
+}
+
+/**
+ * The scene of any minigame: the figures that follow their pawns, the camera,
+ * the marker of the own figure and the scenery the game brings along.
+ */
+export class MinigameScene implements StageScene {
+  isCalm = false;
+  readonly camera: MinigameCamera;
+  readonly figures: readonly Figure[];
+
+  readonly #renderer: InkRenderer;
+  readonly #materials = new InkMaterials();
+  readonly #options: MinigameSceneOptions;
+  readonly #scenery: Scenery;
+  readonly #marker: Group;
+  readonly #tagHeights: readonly number[];
+  /** Since when somebody is out, by position. */
+  readonly #secondsOut: (number | undefined)[];
+  readonly #tagPosition = new Vector3();
+  readonly #place: ScreenPlace = { x: 0, y: 0 };
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    context: WebGL2RenderingContext,
+    options: MinigameSceneOptions,
+  ) {
+    this.#options = options;
+    this.#renderer = new InkRenderer(canvas, context);
+    this.camera = new MinigameCamera(options.fieldOfView);
+    const cast = options.characters.map(characterNameOf);
+    const baker = new Baker();
+    const materials = this.#materials;
+    const workshop = { baker, materials, camera: this.camera, cast };
+    this.#scenery = options.build(workshop);
+    this.figures = cast.map((name) =>
+      createFigure(name, baker, materials, minigameScale[name]),
+    );
+    this.#tagHeights = cast.map(tagHeightOf);
+    this.#secondsOut = cast.map(() => undefined);
+    this.#marker = buildMarker(
+      workshop,
+      colorOf(options.characters[options.own] ?? 0),
+    );
+    this.#marker.visible = false;
+    this.#renderer.add(
+      ...this.#scenery.objects,
+      ...this.figures.map(({ object }) => object),
+      this.#marker,
+    );
+    this.advance(0);
+  }
+
+  async prepare(): Promise<void> {
+    await this.#renderer.compile(this.camera.camera);
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.setAspect(width / height);
+    this.#renderer.resize(width, height, this.camera.lineHeightAt(height));
+  }
+
+  advance(seconds: number): boolean {
+    const { own, readMoment } = this.#options;
+    const moment = readMoment();
+    for (const position of this.figures.keys()) {
+      this.#moveFigure(position, moment, seconds);
+    }
+    this.#scenery.advance(moment, seconds, this.isCalm);
+    this.#moveMarker(moment);
+    const shot = this.#scenery.shotFor(moment, own);
+    this.camera.show(shot);
+    this.camera.advance(seconds, this.isCalm ? Infinity : shot.pace);
+    this.#placeTags(moment);
+    return true;
+  }
+
+  #moveFigure(position: number, moment: Moment, seconds: number): void {
+    const figure = this.figures[position];
+    const pawn = moment.pawns[position];
+    if (!figure || !pawn) return;
+    const isResting = moment.phase === "RANKING" && actionOf(pawn) === "STAND";
+    if (isResting) {
+      figure.position.set(pawn.x, pawn.y, pawn.z);
+      // Towards the camera, because this is what everybody was fighting for.
+      figure.heading = 0;
+      figure.speed = 0;
+      figure.perform(moment.winners.includes(position) ? "CHEER" : "SULK");
+    } else followPawn(figure, pawn);
+    if (hasFallen(pawn)) {
+      const before = this.#secondsOut[position];
+      const now = before ?? (pawn.y < longGone ? Infinity : 0);
+      this.#secondsOut[position] = now + seconds;
+      this.#scenery.takeOut?.({ figure, position, pawn, seconds: now });
+    } else {
+      this.#secondsOut[position] = undefined;
+      figure.object.visible = true;
+    }
+    figure.advance(seconds, this.isCalm);
+  }
+
+  #moveMarker(moment: Moment): void {
+    const pawn = moment.pawns[this.#options.own];
+    this.#marker.visible = pawn !== undefined && !hasFallen(pawn);
+    if (!pawn) return;
+    const ground = this.#scenery.groundBelow?.(pawn, moment) ?? 0;
+    this.#marker.position.set(pawn.x, ground, pawn.z);
+  }
+
+  #placeTags(moment: Moment): void {
+    const { placeTag } = this.#options;
+    if (!placeTag) return;
+    for (const [position, height] of this.#tagHeights.entries()) {
+      const pawn = moment.pawns[position];
+      if (!pawn || hasFallen(pawn)) {
+        placeTag(position);
+        continue;
+      }
+      this.#tagPosition.set(pawn.x, pawn.y + height, pawn.z);
+      const isAhead = this.camera.project(this.#tagPosition, this.#place);
+      placeTag(position, isAhead ? this.#place : undefined);
+    }
+  }
+
+  render(): FrameStatistics {
+    this.#renderer.frame(this.#scenery.framing);
+    return this.#renderer.render(this.camera.camera);
+  }
+
+  dispose(): void {
+    this.#materials.dispose();
+    this.#renderer.dispose();
+  }
+}

@@ -1,0 +1,348 @@
+/* On top of every minigame. All sizes follow the window, so that everything is
+   as large as in the approved picture, compared to the scene. */
+.minigame {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  padding: 0;
+  display: block;
+  background: none;
+  clip-path: none;
+  overflow: hidden;
+  /* 16 pixels in the approved picture, which is 1280 by 720 pixels large. */
+  font-size: max(11px, min(1.25vw, 2.2222dvh));
+  line-height: 1.35;
+}
+.minigame > * {
+  position: absolute;
+}
+.for-ears {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.minigame .notice,
+.minigame .frame-rate {
+  position: fixed;
+}
+/* Everything is cut out by hand, nothing has a right angle. */
+.minigame-title {
+  top: 1.4em;
+  left: 1.5em;
+  max-width: 34em;
+  padding: 0.75em 1.7em 0.85em 1.25em;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 5%, 97% 100%, 1% 94%);
+}
+.minigame-title h1 {
+  font: 900 2em/1 var(--headline);
+  color: var(--bone);
+}
+.minigame-title p {
+  margin-top: 0.25em;
+  font: 400 1.3em/1.1 var(--headline);
+  color: var(--acid);
+}
+.meter {
+  top: 1.4em;
+  right: 1.5em;
+  padding: 0.3em 1.1em 0.5em;
+  background: var(--red);
+  border: 0.25em solid var(--ink);
+  color: var(--bone);
+  text-align: center;
+  transform: rotate(1.5deg);
+  font-variant-numeric: tabular-nums;
+}
+.meter b {
+  display: block;
+  font: 900 2.9em/1 var(--headline);
+}
+.meter span {
+  font: 400 1.05em/1 var(--headline);
+}
+.player-cards {
+  bottom: 1.1em;
+  left: 1.5em;
+  right: 1.5em;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.player-cards ul {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.7em;
+}
+.player-cards li {
+  flex: 0 1 14.1em;
+  min-width: 0;
+  height: 5.1em;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding-right: 0.7em;
+  background: var(--ink);
+  color: var(--bone);
+  clip-path: polygon(0 6%, 97% 0, 100% 93%, 3% 100%);
+}
+.player-cards .portrait {
+  flex: none;
+  width: 5.25em;
+  height: 100%;
+  object-fit: cover;
+  background: var(--figure);
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+.player-cards div {
+  min-width: 0;
+}
+.player-cards li b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 900 1.6em/1.1 var(--headline);
+}
+.player-cards li p {
+  font: 400 1.3em/1.1 var(--headline);
+  white-space: nowrap;
+}
+.player-cards .own {
+  background: var(--bone);
+  color: var(--ink);
+}
+.player-cards .out {
+  filter: grayscale(1) brightness(0.7);
+}
+/* Five or six of them, still next to each other. */
+.player-cards.narrow li {
+  height: 4.4em;
+  gap: 0.5em;
+}
+.player-cards.narrow .portrait {
+  width: 4.2em;
+}
+.player-cards.narrow li b {
+  font-size: 1.4em;
+}
+.player-cards.narrow li p {
+  font-size: 1.1em;
+}
+.versus {
+  padding: 0.1em 0.5em 0.2em;
+  background: var(--acid);
+  color: var(--ink);
+  font: 900 1.4em/1.1 var(--headline);
+  transform: rotate(-3deg);
+}
+/* As large as the stage, so that the places of the names are shares of it. */
+.name-tags {
+  inset: 0;
+  z-index: -1;
+  container-type: size;
+  padding: 0;
+  list-style: none;
+}
+.name-tags li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+.name-tags .own {
+  z-index: 1;
+}
+.name-tags .placed {
+  visibility: visible;
+}
+/* In the color of the figure, with an edge of ink around it. */
+.name-tags b {
+  position: absolute;
+  bottom: 0;
+  padding: 0.14em 0.16em;
+  background: var(--ink);
+  font: 900 1.05em/1.1 var(--headline);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  clip-path: polygon(0 8%, 97% 0, 100% 92%, 3% 100%);
+}
+.name-tags span {
+  display: block;
+  padding: 0.02em 0.4em 0.1em;
+  background: var(--figure);
+  color: var(--ink);
+  clip-path: polygon(0 6%, 97% 0, 100% 94%, 2% 100%);
+}
+/* Two teams differ in light and dark, not only in color. */
+.name-tags [data-team="1"] span {
+  background: var(--ink);
+  color: var(--figure);
+}
+/* The own one is an arrow that points down to the head. */
+.name-tags .own b {
+  bottom: -0.2em;
+  padding: 0.12em 0.14em 0.28em;
+  font-size: 1.45em;
+  clip-path: polygon(0 4%, 100% 0, 98% 74%, 66% 76%, 50% 100%, 34% 76%, 2% 78%);
+}
+.name-tags .own span {
+  padding: 0.04em 0.6em 0.5em;
+  clip-path: polygon(1% 3%, 99% 0, 97% 74%, 63% 76%, 50% 100%, 37% 76%, 3% 78%);
+}
+/* Above everybody's heads, because the first crate is already on its way. */
+.signal {
+  top: 2.5%;
+  left: 50%;
+  padding: 0 0.35em 0.06em;
+  background: var(--ink);
+  color: var(--acid);
+  font: 900 9em/1.05 var(--headline);
+  transform: translateX(-50%) rotate(-2deg);
+  clip-path: polygon(0 6%, 98% 0, 100% 95%, 3% 100%);
+  animation: signal 0.25s ease-out;
+}
+@keyframes signal {
+  from {
+    transform: translateX(-50%) rotate(-7deg) scale(1.5);
+  }
+}
+.exit-news {
+  top: 1.6em;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.exit-news span {
+  display: block;
+  padding: 0.25em 0.9em 0.35em;
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1.6em/1.1 var(--headline);
+  white-space: nowrap;
+  clip-path: polygon(0 6%, 98% 0, 100% 92%, 2% 100%);
+}
+.exit-news span {
+  /* It stays in the page for screen readers. */
+  animation: exit-news 3.2s forwards;
+}
+@keyframes exit-news {
+  from {
+    transform: scale(1.35) rotate(-2deg);
+  }
+  6%,
+  90% {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.loading-note {
+  bottom: 6.5em;
+  left: 50%;
+  padding: 0.3em 1em 0.4em;
+  background: var(--ink);
+  font: 400 1.3em/1.1 var(--headline);
+  transform: translateX(-50%);
+}
+.minigame-panel {
+  top: 7.6em;
+  left: 1.5em;
+  width: 27em;
+  display: grid;
+  gap: 0.75em;
+  padding: 1.2em 1.7em 1.3em 1.4em;
+  background: var(--ink);
+  clip-path: polygon(0 0, 99% 1.5%, 100% 98%, 1.5% 100%);
+}
+.minigame-panel h2 {
+  font: 900 1.75em/1 var(--headline);
+  color: var(--acid);
+}
+.minigame-panel dl {
+  display: grid;
+  gap: 0.45em;
+}
+.minigame-panel dl div {
+  display: grid;
+  grid-template-columns: 9.2em 1fr;
+  align-items: center;
+  gap: 0.8em;
+}
+.minigame-panel dt {
+  padding: 0.2em 0.5em 0.3em;
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1.15em/1.1 var(--headline);
+  text-align: center;
+  clip-path: polygon(0 5%, 98% 0, 100% 94%, 2% 100%);
+}
+.starts-in {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  font: 900 1.3em/1 var(--headline);
+}
+.starts-in .seconds {
+  font-size: 1.6em;
+}
+.placements {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4em;
+}
+.placements li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+  padding: 0.3em 0.8em 0.4em;
+  background: #2a2333;
+}
+.placements b {
+  font: 900 1.6em/1.1 var(--headline);
+  overflow-wrap: anywhere;
+}
+.placements span {
+  white-space: nowrap;
+}
+.placements .winner {
+  background: var(--acid);
+  color: var(--ink);
+}
+/* The whole field has to be visible above the cards. */
+.flat-view {
+  top: 0.8em;
+  left: 50%;
+  height: calc(100% - 8.2em);
+  max-width: 100%;
+  transform: translateX(-50%);
+  border: 0.25em solid var(--ink);
+}
+/* On a phone, there is no room next to each other. */
+@media (max-aspect-ratio: 1) {
+  .minigame-title {
+    max-width: 62%;
+  }
+  .minigame-panel {
+    right: 1.5em;
+    width: auto;
+  }
+  .player-cards ul {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signal {
+    animation: none;
+  }
+}

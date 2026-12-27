@@ -39,13 +39,17 @@ const reach = new Sphere(new Vector3(0, 1.4, 0), 3.4);
 /**
  * Creates a member of the gang that is ready for the stage. Its `object` still
  * has to be added to a scene. `materials` frees everything in the end.
+ * @param scale Compared to the size on the board. Being part of the design, it
+ * also makes the steps shorter, so that no foot slides.
  */
 export function createFigure(
   name: FigureName,
   baker: Baker,
   materials: InkMaterials,
+  scale = 1,
 ): Figure {
-  const design = figureDesigns[name];
+  const original = figureDesigns[name];
+  const design = { ...original, size: original.size * scale };
   const batches = baker.bake(buildFigure(design));
   const calmFace = batches.find(({ isDecal }) => isDecal);
   if (!calmFace) throw new Error(`${name} has no face`);

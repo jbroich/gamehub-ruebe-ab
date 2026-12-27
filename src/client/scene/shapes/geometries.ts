@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   BufferGeometry,
   CapsuleGeometry,
   CatmullRomCurve3,
@@ -30,6 +31,15 @@ export function createBox(
   // Nobody sees more than one step on an edge that thin.
   const steps = rounding < 0.06 ? 1 : 3;
   return new RoundedBoxGeometry(width, height, depth, steps, rounding);
+}
+
+/** A box with sharp edges. For small things that appear many times. */
+export function createBlock(
+  width: number,
+  height: number,
+  depth: number,
+): BufferGeometry {
+  return new BoxGeometry(width, height, depth);
 }
 
 export function createBall(

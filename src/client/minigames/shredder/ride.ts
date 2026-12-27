@@ -1,5 +1,5 @@
-import type { Belt } from "../../shared/minigames/shredder.ts";
-import { bodyRadius, type Pawn } from "../../shared/movement.ts";
+import type { Belt } from "../../../shared/minigames/shredder.ts";
+import { bodyRadius, type Pawn } from "../../../shared/movement.ts";
 
 /** Within this distance of a crate or barrel, a pawn gradually goes along. */
 const gradualDepth = 1;

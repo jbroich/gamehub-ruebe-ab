@@ -1,0 +1,72 @@
+import type { MovePawns, Pawn } from "../../shared/movement.ts";
+import type { BuildScenery } from "../scene/minigame/minigame-scene.ts";
+import type { FlatPicture } from "./frame/flat-picture.ts";
+import type { Moment } from "./moment.ts";
+
+/**
+ * Everything a minigame brings to the browser: its texts and its scene. All the
+ * rest, from the explanation to the ranking, is the same for every game and
+ * comes from `frame/`. See docs/minigames.md.
+ */
+export interface Minigame {
+  readonly title: string;
+  /** One line below the title that says what to do. */
+  readonly motto: string;
+  /** What is not obvious from the motto, in two or three short sentences. */
+  readonly explanation: string;
+  readonly keys: readonly KeyHelp[];
+  /** What the ranking says about whoever won, and about everybody else. */
+  readonly verdicts: { readonly winner: string; readonly others: string };
+  /** What to say about those who are out from now on. */
+  describeExit(names: readonly string[]): string;
+  /** `details` are those of the rules on the server. */
+  start(details: unknown, figureCount: number): MinigameRound;
+}
+
+export interface KeyHelp {
+  readonly keys: string;
+  readonly meaning: string;
+}
+
+/** One round of a minigame, as this page knows it. */
+export interface MinigameRound {
+  /** The same function as on the server, to predict the own pawn. */
+  readonly move: MovePawns;
+  /** Where everybody stands before the server opens the room. */
+  readonly waitingPawns: readonly Pawn[];
+  /** The details may change while the game runs. */
+  update(details: unknown): void;
+  /**
+   * The others are shown in the past. If something carries them that is shown
+   * where the own pawn needs it, this moves them along.
+   */
+  adjust?(pawn: Pawn, seenStep: number, step: number): Pawn;
+  /** What matters most, as large as the time in the approved picture. */
+  readMeter(moment: Moment): Meter;
+  /** Only for games with teams. Without them, everybody plays alone. */
+  readonly teams?: readonly Team[];
+  /** A few words about how somebody is doing. */
+  describePawn(position: number, moment: Moment): string;
+  /** Scenes are large, so they are only loaded when their game begins. */
+  loadScenery(): Promise<SceneryPlan>;
+  /** For browsers and computers that cannot show the scene. */
+  readonly flatPicture: FlatPicture;
+}
+
+/** Two of these play against each other, and they may differ in size. */
+export interface Team {
+  readonly name: string;
+  /** Who belongs to it, by the position of the pawns. */
+  readonly positions: readonly number[];
+}
+
+export interface Meter {
+  readonly value: string;
+  readonly caption: string;
+}
+
+export interface SceneryPlan {
+  readonly build: BuildScenery;
+  /** From top to bottom, in degrees. */
+  readonly fieldOfView: number;
+}

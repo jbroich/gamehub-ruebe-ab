@@ -1,0 +1,162 @@
+import { useCallback, useState } from "react";
+import type { ContestView } from "../../../shared/contest.ts";
+import type { Connection } from "../../connection.ts";
+import { SceneStage } from "../../scene/SceneStage.tsx";
+import type { MinigameScene } from "../../scene/minigame/minigame-scene.ts";
+import type { CreateScene } from "../../scene/stage.ts";
+import type { Contender } from "../contender.ts";
+import type { Minigame } from "../minigame.ts";
+import { Countdown, Exits } from "./Announcements.tsx";
+import { FlatView } from "./FlatView.tsx";
+import "./minigame.css";
+import { NameTags, useNameTags } from "./NameTags.tsx";
+import { Explanation, Ranking } from "./Panels.tsx";
+import type { Play } from "./play.ts";
+import { PlayerCards } from "./PlayerCards.tsx";
+import { useGlance, usePlay } from "./use-play.ts";
+
+export interface MinigameScreenProps {
+  readonly minigame: Minigame;
+  readonly contest: ContestView;
+  /** Says more than the title of the minigame, for example in a duel. */
+  readonly heading: string;
+  /** When the view arrived, to count down from there. */
+  readonly receivedAt: number;
+  /** Two to six, in the order of `contest.figures`. */
+  readonly contenders: readonly Contender[];
+  /** The figure of this player. If it does not take part, the player watches. */
+  readonly you: number;
+  readonly connection: Pick<Connection, "send" | "onSnapshot">;
+}
+
+/** Any minigame from its explanation to its ranking. */
+export function MinigameScreen({
+  minigame,
+  contest,
+  heading,
+  receivedAt,
+  contenders,
+  you,
+  connection,
+}: MinigameScreenProps) {
+  const play = usePlay(minigame, contest, you, connection);
+  const [picture, setPicture] = useState<"LOADING" | "SCENE" | "FLAT">(
+    "LOADING",
+  );
+  const { list, placeTag } = useNameTags();
+  const { phase } = contest;
+  // Nobody changes their looks in the middle of a game.
+  const [characters] = useState(() =>
+    contenders.map(({ character }) => character),
+  );
+
+  const loadScene = useCallback(async (): Promise<
+    CreateScene<MinigameScene>
+  > => {
+    const [{ MinigameScene }, plan] = await Promise.all([
+      import("../../scene/minigame/minigame-scene.ts"),
+      play.round.loadScenery(),
+    ]);
+    return (canvas, context) =>
+      new MinigameScene(canvas, context, {
+        ...plan,
+        characters,
+        own: play.own,
+        readMoment: () => play.moment,
+        placeTag,
+      });
+  }, [play, characters, placeTag]);
+
+  return (
+    <main className="minigame" data-phase={phase}>
+      {picture === "FLAT" ? (
+        <FlatView play={play} contenders={contenders} />
+      ) : (
+        <>
+          <SceneStage
+            layer="MINIGAME"
+            loadScene={loadScene}
+            needsGraphicsCard
+            onReady={() => setPicture("SCENE")}
+            onTrouble={() => setPicture("FLAT")}
+          />
+          <NameTags
+            list={list}
+            contenders={contenders}
+            own={play.own}
+            teams={play.round.teams}
+          />
+        </>
+      )}
+      <header className="minigame-title">
+        <h1>{heading}</h1>
+        <p>{minigame.motto}</p>
+      </header>
+      {phase !== "EXPLAINING" && <Meter play={play} />}
+      {picture === "LOADING" && phase !== "EXPLAINING" && (
+        <p className="loading-note">Bühne wird noch gefegt …</p>
+      )}
+      {phase === "EXPLAINING" && (
+        <Explanation
+          minigame={minigame}
+          isWatching={play.own < 0}
+          remainingMs={contest.remainingMs}
+          receivedAt={receivedAt}
+        />
+      )}
+      {phase === "RANKING" && (
+        <Ranking
+          ranking={contest.ranking ?? []}
+          contenders={contenders}
+          verdicts={minigame.verdicts}
+        />
+      )}
+      <Countdown play={play} />
+      <Exits
+        play={play}
+        contenders={contenders}
+        describe={(names) => minigame.describeExit(names)}
+      />
+      <p className="for-ears" role="status">
+        {announcePhase(contest, contenders)}
+      </p>
+      <PlayerCards play={play} contenders={contenders} />
+    </main>
+  );
+}
+
+/** For whoever listens to the page. Everybody else sees it. */
+function announcePhase(
+  { phase, ranking = [] }: ContestView,
+  contenders: readonly Contender[],
+): string {
+  switch (phase) {
+    case "EXPLAINING":
+      return "";
+    case "COUNTDOWN":
+      return "Gleich geht es los.";
+    case "PLAYING":
+      return "Los!";
+    case "RANKING": {
+      const winners = contenders.filter(({ figure }) =>
+        ranking[0]?.includes(figure),
+      );
+      const list = new Intl.ListFormat("de");
+      return `Vorbei. Gewonnen: ${list.format(winners.map(({ name }) => name))}.`;
+    }
+  }
+}
+
+function Meter({ play }: { play: Play }) {
+  const value = useGlance(play, (moment) => play.round.readMeter(moment).value);
+  const caption = useGlance(
+    play,
+    (moment) => play.round.readMeter(moment).caption,
+  );
+  return (
+    <p className="meter">
+      <b>{value}</b>
+      <span>{caption}</span>
+    </p>
+  );
+}

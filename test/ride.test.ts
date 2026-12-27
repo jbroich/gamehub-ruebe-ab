@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { rideAlong } from "../src/client/minigames/ride.ts";
+import { rideAlong } from "../src/client/minigames/shredder/ride.ts";
 import { Belt } from "../src/shared/minigames/shredder.ts";
 import { bodyRadius, createPawn } from "../src/shared/movement.ts";
 

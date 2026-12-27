@@ -1,0 +1,55 @@
+import { Bone, Group, Matrix4, Skeleton } from "three";
+import type { Baker } from "../ink/baker.ts";
+import type { InkMaterials } from "../ink/ink-materials.ts";
+import { Jointed } from "../ink/joints.ts";
+import { addThing, type Thing } from "../ink/parts.ts";
+
+/** One byte per point says which piece it belongs to. */
+const mostPieces = 256;
+
+/**
+ * Many things that move on their own, such as crates on a belt or splinters in
+ * the air. Each of them follows a joint, like the arm of a figure. So all of
+ * them together need one draw call, and still each gets its own outline.
+ */
+export class Pieces {
+  /** Belongs into the scene. */
+  readonly object = new Group();
+  readonly #plan = new Group();
+  readonly #joints: Bone[] = [];
+
+  /**
+   * @param build Adds the parts. They are relative to the returned joint, and
+   * whatever moves the joint afterwards moves the piece.
+   */
+  add(build: (piece: Thing) => void): Bone {
+    const number = this.#joints.length;
+    if (number >= mostPieces) throw new Error("There are too many pieces");
+    const pulls = [[number, 1]] as const;
+    const jointed = new Jointed(() => pulls);
+    build(addThing(jointed));
+    this.#plan.add(jointed);
+    const joint = new Bone();
+    this.#joints.push(joint);
+    return joint;
+  }
+
+  /** Has to be called once, after the last piece was added. */
+  bake(baker: Baker, materials: InkMaterials): void {
+    // All pieces are built around the origin, so no joint has to be undone.
+    const nothing = this.#joints.map(() => new Matrix4());
+    const skeleton = new Skeleton(this.#joints, nothing);
+    const surface = materials.createJointedGroup(
+      baker.bake(this.#plan),
+      skeleton,
+    );
+    // Three.js would have to look at every piece to find out how large it is.
+    for (const mesh of surface.children) mesh.frustumCulled = false;
+    this.object.add(surface, ...this.#joints);
+  }
+}
+
+/** Without any size, a piece is not drawn, but its place is still reserved. */
+export function hidePiece(joint: Bone): void {
+  joint.scale.setScalar(0);
+}

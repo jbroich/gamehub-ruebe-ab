@@ -1,0 +1,196 @@
+import { describe, expect, test } from "vitest";
+import { announceStart } from "../src/client/minigames/frame/Announcements.tsx";
+import { Play } from "../src/client/minigames/frame/play.ts";
+import { isNextContest } from "../src/client/minigames/frame/use-play.ts";
+import { minigames as looks } from "../src/client/minigames/list.ts";
+import { characterNameOf, colorOf } from "../src/client/minigames/looks.ts";
+import type { MinigameRound } from "../src/client/minigames/minigame.ts";
+import { figureNames } from "../src/client/scene/figures/cast.ts";
+import { minigames } from "../src/server/minigames/list.ts";
+import type { ContestView } from "../src/shared/contest.ts";
+import { gang } from "../src/shared/gang.ts";
+import { countdownSteps } from "../src/shared/minigames/countdown.ts";
+import {
+  packPawn,
+  type ClientMessage,
+  type Snapshot,
+} from "../src/shared/messages.ts";
+import {
+  createPawn,
+  hasFallen,
+  idle,
+  movePawns,
+  stepMs,
+  type Input,
+  type Pawn,
+} from "../src/shared/movement.ts";
+
+const run: Input = { ...idle, z: 1 };
+
+/** A game made up for these tests, on a plane without anything else. */
+const round: MinigameRound = {
+  move: (pawns, inputs) =>
+    movePawns(pawns, inputs, { halfWidth: 9, halfDepth: 90, edge: "WALL" }),
+  waitingPawns: [createPawn(-1, 0), createPawn(1, 0)],
+  update() {},
+  adjust: (pawn, seenStep, step) => ({ ...pawn, x: step - seenStep }),
+  readMeter: ({ step }) => ({ value: String(step), caption: "" }),
+  describePawn: () => "",
+  loadScenery: () => Promise.reject(new Error("There is no scene")),
+  flatPicture: { width: 1, height: 1, draw() {} },
+};
+
+const contest: ContestView = {
+  game: "test",
+  phase: "EXPLAINING",
+  remainingMs: 1000,
+  // Seats, and not in the order of their numbers.
+  figures: [4, 2],
+};
+
+function startPlay(own = 1) {
+  const sent: ClientMessage[] = [];
+  const send = (message: ClientMessage) => sent.push(message);
+  const play = new Play({ round, contest, own, send });
+  let now = 0;
+  let step = 0;
+  let pawns: Pawn[] = [...round.waitingPawns];
+
+  /** A server without any delay, that moves nobody but the own pawn. */
+  function passSteps(count: number, input = run): void {
+    for (let passed = 0; passed < count; passed++) {
+      step++;
+      now += stepMs;
+      if (step > countdownSteps) {
+        const inputs = pawns.map((_, position) =>
+          position === own ? input : idle,
+        );
+        pawns = round.move(pawns, inputs, step);
+      }
+      const latest = sent.findLast((message) => message.type === "INPUT");
+      const snapshot: Snapshot = {
+        type: "SNAPSHOT",
+        step,
+        pawns: pawns.map(packPawn),
+        ...(latest && { arrival: { input: latest.step, step } }),
+      };
+      play.receive(snapshot, now);
+      play.advance(now, () => input);
+    }
+  }
+  function fall(position: number): void {
+    pawns = pawns.map((pawn, index) =>
+      index === position ? { ...pawn, y: -0.1 } : pawn,
+    );
+  }
+  return { play, sent, passSteps, fall };
+}
+
+describe("a running minigame", () => {
+  test("shows everybody at their places before there is a room", () => {
+    const { play } = startPlay();
+    play.advance(10, () => idle);
+    expect(play.moment).toMatchObject({
+      phase: "EXPLAINING",
+      startsIn: 3,
+      step: 0,
+      pawns: round.waitingPawns,
+      winners: [],
+    });
+  });
+
+  test("counts down and starts with the own pawn", () => {
+    const { play, passSteps } = startPlay();
+    play.update({ ...contest, phase: "COUNTDOWN" });
+    passSteps(10);
+    expect(announceStart(play.moment)).toBe("3");
+    passSteps(countdownSteps - 40);
+    expect(announceStart(play.moment)).toBe("1");
+    passSteps(40);
+    // The server has not said yet that the game runs, but the player does.
+    expect(play.moment.phase).toBe("PLAYING");
+    expect(announceStart(play.moment)).toBe("Los!");
+    passSteps(60);
+    expect(announceStart(play.moment)).toBe("");
+    expect(play.moment.pawns[1]?.z).toBeGreaterThan(1);
+  });
+
+  test("moves only the others along with what carries them", () => {
+    const { play, passSteps } = startPlay();
+    play.update({ ...contest, phase: "PLAYING" });
+    passSteps(countdownSteps + 30);
+    // They are shown in the past, and `adjust` of this game says how much.
+    expect(play.moment.pawns[0]?.x).toBeGreaterThan(1);
+    expect(play.moment.pawns[1]?.x).toBe(1);
+  });
+
+  test("lets everybody stop once it is over, and knows who won", () => {
+    const { play, sent, passSteps } = startPlay();
+    play.update({ ...contest, phase: "PLAYING" });
+    passSteps(countdownSteps + 20);
+    expect(sent.at(-1)).toMatchObject({ z: 1 });
+    play.update({ ...contest, phase: "RANKING", ranking: [[2], [4]] });
+    passSteps(5);
+    expect(sent.at(-1)).toMatchObject({ x: 0, z: 0, jump: false });
+    expect(play.moment.winners).toEqual([1]);
+  });
+
+  test("does not send anything for whoever only watches", () => {
+    const { play, sent, passSteps } = startPlay(-1);
+    play.update({ ...contest, phase: "PLAYING" });
+    passSteps(countdownSteps + 20);
+    expect(sent).toEqual([]);
+    expect(play.moment.pawns).toHaveLength(2);
+  });
+
+  test("changes its texts less often than its pictures", () => {
+    const { play, passSteps } = startPlay();
+    play.update({ ...contest, phase: "PLAYING" });
+    passSteps(countdownSteps + 10);
+    const glances = new Set<unknown>();
+    const moments = new Set<unknown>();
+    play.subscribe(() => {
+      glances.add(play.glance);
+      moments.add(play.moment);
+    });
+    passSteps(30);
+    expect(moments.size).toBe(30);
+    expect(glances.size).toBeLessThanOrEqual(5);
+  });
+
+  test("tells at once who is out", () => {
+    const { play, passSteps, fall } = startPlay();
+    play.update({ ...contest, phase: "PLAYING" });
+    passSteps(countdownSteps + 10);
+    fall(0);
+    let waited = 0;
+    while (!hasFallen(play.moment.pawns[0] ?? createPawn(0, 0))) {
+      passSteps(1);
+      expect(waited++).toBeLessThan(20);
+    }
+    expect(play.glance).toBe(play.moment);
+  });
+});
+
+test("another contest is recognized even without the board in between", () => {
+  const ranking: ContestView = { ...contest, phase: "RANKING" };
+  expect(isNextContest(contest, ranking)).toBe(false);
+  expect(isNextContest(ranking, contest)).toBe(true);
+  expect(isNextContest(contest, { ...contest, figures: [4, 1] })).toBe(true);
+  expect(isNextContest(contest, { ...contest, game: "other" })).toBe(true);
+});
+
+test("every minigame of the server has a scene and texts in the browser", () => {
+  for (const { id } of minigames) {
+    const look = looks[id];
+    expect(look?.title, id).toBeTruthy();
+    expect(look?.keys.length, id).toBeGreaterThan(0);
+  }
+});
+
+test("characters look like themselves, and nobody shares a color", () => {
+  const names = gang.map((_, character) => characterNameOf(character));
+  expect(names).toEqual(figureNames);
+  const colors = new Set(gang.map((_, character) => colorOf(character)));
+  expect(colors.size).toBe(gang.length);
+});
