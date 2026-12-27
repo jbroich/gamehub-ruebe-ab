@@ -41,6 +41,11 @@ export class QualityControl {
     return Math.round(this.#full * this.#scale);
   }
 
+  /** Whether there is nothing left to save. */
+  get isLeast(): boolean {
+    return this.#scale <= this.#least / this.#full;
+  }
+
   /** Adjusts to the height of the stage on the page. */
   fit(stageHeight: number, pixelRatio: number): void {
     const wanted = stageHeight * Math.max(pixelRatio, leastPixelRatio);

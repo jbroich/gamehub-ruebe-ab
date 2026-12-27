@@ -29,8 +29,10 @@ test("a slow computer gets fewer pixels step by step, but never too few", () => 
   const quality = createQuality();
   measure(quality, 25);
   expect(quality.height).toBe(Math.round(1728 * 0.84));
+  expect(quality.isLeast).toBe(false);
   for (let round = 0; round < 20; round++) measure(quality, 25);
   expect(quality.height).toBe(720);
+  expect(quality.isLeast).toBe(true);
 });
 
 test("a very slow computer does not have to go through all steps", () => {
