@@ -1,25 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Where on the plane which color is as long as nobody moved. */
-const starts = {
-  mia: { x: 236, y: 256, color: "201,138,58" },
-  jonas: { x: 620, y: 448, color: "229,52,28" },
-};
-
-async function isAtStart(page: Page, player: keyof typeof starts) {
-  const { x, y, color } = starts[player];
-  const plane = page.getByRole("img", { name: "Spielfläche" });
-  const pixel = await plane.evaluate(
-    (canvas: HTMLCanvasElement, { x, y }) =>
-      canvas.getContext("2d")?.getImageData(x, y, 1, 1).data.slice(0, 3).join(),
-    { x, y },
-  );
-  return pixel === color;
+/** Presses the first option of every question until all pages show a heading. */
+async function answerUntil(pages: Page[], heading: RegExp): Promise<void> {
+  const reachHeading = async (page: Page) => {
+    // Without a question, the key does nothing.
+    await page.keyboard.press("1");
+    return page.getByRole("heading", { name: heading }).isVisible();
+  };
+  await expect
+    .poll(() => Promise.all(pages.map(reachHeading)), {
+      intervals: [100],
+      timeout: 240_000,
+    })
+    .toEqual(pages.map(() => true));
 }
+
+const widthOf = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth);
 
 test("two players go from the waiting room to the result", async ({
   browser,
 }) => {
+  // Half a minute with the faster pace of the pipeline, minutes without it.
+  test.setTimeout(300_000);
   // Separate cookies, like two people on their own devices.
   const phone = { viewport: { width: 360, height: 740 } };
   const mia = await (await browser.newContext()).newPage();
@@ -48,29 +51,49 @@ test("two players go from the waiting room to the result", async ({
   // Coming back works without a new code.
   await jonas.reload();
   await expect(jonas.getByText("(du)")).toBeVisible();
-  const width = await jonas.evaluate(() => document.body.scrollWidth);
-  expect(width).toBeLessThanOrEqual(360);
+  expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
+
+  await mia.getByRole("radio", { name: "Baron" }).click();
+  await expect(jonas.getByRole("radio", { name: "Baron" })).toBeDisabled();
+  const knarz = jonas.getByRole("radio", { name: "Knarz" });
+  await knarz.focus();
+  await jonas.keyboard.press("Space");
+  await expect(knarz).toBeChecked();
+  await expect(mia.getByRole("radio", { name: "Knarz" })).toBeDisabled();
+  await mia.getByRole("radio", { name: "5 kurz" }).click();
+  await expect(jonas.getByRole("status")).toContainText("5 Runden");
 
   await start.focus();
   await mia.keyboard.press("Enter");
-  await expect(jonas.getByRole("heading")).toHaveText(/wärmt sich auf/);
+  const question = "Welcher Würfel darf es sein?";
   for (const page of [mia, jonas]) {
-    await expect.poll(() => isAtStart(page, "mia")).toBe(true);
+    await expect(page.getByRole("heading", { name: question })).toBeVisible();
   }
-  await mia.keyboard.down("d");
+  expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
+
+  // Mia uses the number of the option, Jonas goes there with the tab key.
+  const secondDie = mia.getByRole("button", { name: /^2 ?Die \d/ });
+  const picked = /Die (\d)/.exec(await secondDie.innerText())?.[1];
+  await mia.keyboard.press("2");
+  await expect(mia.getByRole("heading", { name: question })).toBeHidden();
+  // A reload leads back into the running game, with the question still open.
+  await jonas.reload();
+  await expect(jonas.getByRole("heading", { name: question })).toBeVisible();
+  await jonas.keyboard.press("Tab");
+  await jonas.keyboard.press("Enter");
+  await expect(mia.getByRole("log")).toContainText(
+    new RegExp(`Gewürfelt: .*Mia ${picked}`),
+  );
+
+  await answerUntil([mia, jonas], /^Runde [2-5] von 5$/);
+  await answerUntil([mia, jonas], /^Feierabend!$/);
   for (const page of [mia, jonas]) {
-    await expect.poll(() => isAtStart(page, "mia")).toBe(false);
-  }
-  await mia.keyboard.up("d");
-  // A reload leads back into the running game, where nobody starts over.
-  await mia.reload();
-  await expect.poll(() => isAtStart(mia, "jonas")).toBe(true);
-  expect(await isAtStart(mia, "mia")).toBe(false);
-  for (const page of [mia, jonas]) {
-    await expect(page.getByRole("heading")).toHaveText("Feierabend!", {
-      timeout: 30_000,
-    });
-    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await expect(page.getByRole("listitem")).toHaveCount(4);
+    for (const name of ["Mia", "Jonas"]) {
+      await expect(
+        page.getByRole("listitem").filter({ hasText: `. ${name}` }),
+      ).toHaveCount(1);
+    }
   }
 
   // Leads to the lobby directly, because the hub soon removes the game.

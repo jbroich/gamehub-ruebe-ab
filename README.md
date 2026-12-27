@@ -46,14 +46,17 @@ In the game, F2 shows the frame rate and the resolution. A slow computer gets a 
 
 ```sh
 docker build --tag halt-die-kresse .
+docker build --tag halt-die-kresse:fast e2e
 docker run --detach --name check --user root --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume ./manifest.json:/manifest.json:ro --publish 8080:8080 --publish 8081:8081 \
-  ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse --strict
+  ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse:fast --strict
 npx playwright install chromium
 npm run test:e2e
 curl --request POST http://localhost:8081/finish
 docker rm --force check
 ```
+
+The second image only sets `TEST_PACE`. Walking, bots and minigames then run faster, people keep the time they have for a decision. Without it, the test plays a session of five rounds in real time. The variable also helps during development: `TEST_PACE=4 npm run dev:server`.
 
 ## Release
 
