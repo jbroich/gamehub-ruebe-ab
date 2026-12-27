@@ -172,7 +172,7 @@ Kresse announces the game and explains the keys.
 ### 1.5 Bots (M), after 1.2 and 1.4
 - [x] They fill up to four figures and take over for absent players
 - [x] They play the board and Häcksler without standing still
-- [ ] 1000 games with bots only run through without an error
+- [x] 1000 games with bots only run through without an error
 
 ### 1.6 The whole session (M), after 1.3, 1.4 and 1.5
 Waiting room, choice of figure and rounds, final ranking, result.
