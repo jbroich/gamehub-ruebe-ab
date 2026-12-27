@@ -27,7 +27,7 @@ All numbers are starting values. Bots play thousands of games without graphics t
 
 **Players:** two to six, decided by the owner on 2026-12-27. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
 
-**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek) and two new ones, Locke (cauliflower, a hard-boiled grandmother with a perm, handbag and brass knuckles) and Kolben (corn, a show-off with a quiff, gold chain and short fuse). The looks of the two are in `mockups/images/locke-und-kolben.jpg` and still have to be approved by the owner. They differ in look and animation only, not in strength. Everyone picks one of the six, bots take what is left.
+**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek) and two new ones, Locke (cauliflower, a hard-boiled grandmother with a perm, handbag and brass knuckles) and Kolben (corn, a show-off with a quiff, gold chain and short fuse). The owner approved the looks of the two in `mockups/images/locke-und-kolben.jpg` on 2026-12-27, they are as binding as the others. They differ in look and animation only, not in strength. Everyone picks one of the six, bots take what is left.
 
 **The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
 
@@ -143,6 +143,11 @@ Measured with four players: about 3 % of one core, less than 100 MiB, 3.6 kB per
 - [x] All four can stand, walk, run, jump, stagger, shove, fall, cheer and sulk
 - [x] Each has a gait of its own
 - [x] The animations come from code and are independent of the frame rate
+
+### 1.1b Locke and Kolben (M), after 1.1
+- [ ] Both look like the approved picture, next to the other four
+- [ ] Both have all nine actions, five faces and a gait of their own
+- [ ] Handbag, brass knuckles, chain and leaf jacket move along without gaps
 
 ### 1.2 Board rules (M), after 0.1
 Map data, dice, walking, forks, cash and turfs, on the server without graphics.
