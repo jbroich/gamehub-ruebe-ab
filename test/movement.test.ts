@@ -11,6 +11,7 @@ import {
   walkSpeed,
   type Arena,
   type Input,
+  type Obstacle,
   type Pawn,
 } from "../src/shared/movement.ts";
 import { createWanderers } from "./network.ts";
@@ -171,6 +172,77 @@ describe("the borders", () => {
     expect(pawn).toMatchObject({ y: -20, velocityX: 0, velocityY: 0 });
     expect(pawn?.x).toBeGreaterThan(3);
   });
+});
+
+describe("obstacles", () => {
+  const box: Obstacle = {
+    x: 3,
+    z: 0,
+    halfWidth: 1,
+    halfDepth: 1,
+    height: 0.9,
+  };
+  const withBox: Arena = { ...plane, obstacles: [box] };
+  const besideIt = createPawn(1.5, 0);
+
+  test("stop who walks against them, and let slide along who may", () => {
+    const [pawn] = lastOf(run([createPawn(0, 0)], [right], 60, withBox));
+    expect(pawn).toMatchObject({ x: 1.5, y: 0, velocityX: 0 });
+    const diagonally = [{ ...right, z: 1 }];
+    const [sliding] = lastOf(run([besideIt], diagonally, 60, withBox));
+    expect(sliding?.x).toBeGreaterThan(5);
+  });
+
+  test("can be climbed with a jump, and left on the other side", () => {
+    const onTop = run([besideIt], [{ ...right, jump: true }], 13, withBox);
+    expect(lastOf(onTop)[0]?.y).toBe(box.height);
+    const [resting] = lastOf(run(lastOf(onTop), [idle], 30, withBox));
+    expect(resting).toMatchObject({ y: box.height, velocityY: 0 });
+    // From up there, another jump goes even higher.
+    const [jumping] = lastOf(run([resting as Pawn], [jump], 6, withBox));
+    expect(jumping?.y).toBeGreaterThan(1.5);
+    const [walker] = lastOf(run([resting as Pawn], [right], 40, withBox));
+    expect(walker?.y).toBe(0);
+    expect(walker?.x).toBeGreaterThan(4);
+  });
+
+  test("hold off a shove", () => {
+    const pawns = [{ ...createPawn(0.1, 0), facingX: 1, facingZ: 0 }, besideIt];
+    const [, target] = lastOf(
+      run(movePawns(pawns, [shove], withBox), [], 30, withBox),
+    );
+    expect(target?.x).toBe(1.5);
+  });
+
+  test("nobody gets inside, not even in a crowd", () => {
+    const readInput = createWanderers(1, { shoveShare: 0.3, jumpShare: 0.3 });
+    const arena: Arena = {
+      halfWidth: 3,
+      halfDepth: 2,
+      edge: "WALL",
+      obstacles: [{ ...box, x: 0, halfWidth: 0.6, halfDepth: 0.6 }],
+    };
+    let pawns = [createPawn(-2, 0), createPawn(2, 0), createPawn(-2, 1)];
+    let climbed = 0;
+    for (let step = 0; step < 60 * stepsPerSecond; step++) {
+      const inputs = pawns.map((_, player) => readInput(player, step * 33));
+      pawns = movePawns(pawns, inputs, arena);
+      for (const { x, y, z } of pawns) {
+        if (y >= box.height) climbed++;
+        const beyondX = Math.max(0, Math.abs(x) - 0.6);
+        const beyondZ = Math.max(0, Math.abs(z) - 0.6);
+        const distance = Math.hypot(beyondX, beyondZ);
+        // Everything is rounded to millimeters.
+        if (y < box.height) expect(distance).toBeGreaterThan(bodyRadius - 0.01);
+      }
+    }
+    expect(climbed).toBeGreaterThan(0);
+  });
+});
+
+test("whoever fell does not come back between walls either", () => {
+  const fallen = { ...createPawn(0, 0), y: -0.1 };
+  expect(lastOf(run([fallen], [right], 30)).every(hasFallen)).toBe(true);
 });
 
 test("the same inputs lead to the same state, also through messages", () => {

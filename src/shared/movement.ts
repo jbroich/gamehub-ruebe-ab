@@ -15,6 +15,11 @@ const gravity = 30;
 const jumpSpeed = 9;
 /** Below this height, nobody sees a falling pawn anymore. */
 const lowestHeight = -20;
+/**
+ * A pawn stands on an obstacle as long as this much around its center touches
+ * it. Less than the body, so that nobody visibly stands in the air.
+ */
+const footRadius = 0.25;
 
 /** How far a shove reaches beyond the bodies. */
 const shoveReach = 0.9;
@@ -73,6 +78,18 @@ export interface Arena {
   halfDepth: number;
   /** Whether a wall surrounds the plane, or pawns fall off. */
   edge: "WALL" | "DROP";
+  /** Where they are during this step, if there are any. */
+  obstacles?: readonly Obstacle[];
+}
+
+/** A box on the plane. It stops pawns, and whoever jumps high enough stands on it. */
+export interface Obstacle {
+  /** Its center. */
+  x: number;
+  z: number;
+  halfWidth: number;
+  halfDepth: number;
+  height: number;
 }
 
 export function createPawn(x: number, z: number): Pawn {
@@ -121,7 +138,7 @@ export function movePawns(
 }
 
 function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
-  const isGrounded = pawn.y === 0;
+  const isGrounded = pawn.y === findGround(pawn.x, pawn.z, pawn.y, arena);
   const isInControl = pawn.staggerSteps === 0 && !hasFallen(pawn);
   let { velocityX, velocityY, velocityZ, facingX, facingZ } = pawn;
 
@@ -152,10 +169,11 @@ function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
   let y = pawn.y + velocityY / stepsPerSecond;
   const isAboveGround =
     !hasFallen(pawn) &&
-    Math.abs(x) <= arena.halfWidth &&
-    Math.abs(z) <= arena.halfDepth;
-  if (y <= 0 && (isAboveGround || arena.edge === "WALL")) {
-    y = 0;
+    (arena.edge === "WALL" ||
+      (Math.abs(x) <= arena.halfWidth && Math.abs(z) <= arena.halfDepth));
+  const ground = findGround(x, z, pawn.y, arena);
+  if (isAboveGround && y <= ground) {
+    y = ground;
     velocityY = 0;
   } else if (y <= lowestHeight) {
     y = lowestHeight;
@@ -179,6 +197,17 @@ function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
       pawn.shoveCoolDownSteps - 1,
     ),
   };
+}
+
+/** The highest surface at a place that is not above the pawn. */
+function findGround(x: number, z: number, y: number, arena: Arena): number {
+  let ground = 0;
+  for (const obstacle of arena.obstacles ?? []) {
+    if (obstacle.height > y || obstacle.height < ground) continue;
+    const { distance } = wayFrom(obstacle, x, z);
+    if (distance <= footRadius) ground = obstacle.height;
+  }
+  return ground;
 }
 
 /** Pushes away everyone who stands in front of a pawn that shoves. */
@@ -218,7 +247,7 @@ function shove(
   });
 }
 
-/** Keeps bodies out of each other and inside of the walls. */
+/** Keeps bodies out of each other and of obstacles, and inside of the walls. */
 function separate(pawns: Pawn[], arena: Arena): void {
   for (let pass = 0; pass < separationPasses; pass++) {
     pawns.forEach((pawn, index) => {
@@ -226,6 +255,9 @@ function separate(pawns: Pawn[], arena: Arena): void {
     });
     if (arena.edge === "WALL") {
       for (const pawn of pawns) keepInside(pawn, arena);
+    }
+    for (const obstacle of arena.obstacles ?? []) {
+      for (const pawn of pawns) keepOut(pawn, obstacle);
     }
   }
 }
@@ -263,6 +295,38 @@ function keepInside(pawn: Pawn, arena: Arena): void {
   }
 }
 
+function keepOut(pawn: Pawn, obstacle: Obstacle): void {
+  if (hasFallen(pawn) || pawn.y >= obstacle.height) return;
+  const { x, z, distance } = wayFrom(obstacle, pawn.x, pawn.z);
+  const overlap = bodyRadius - distance;
+  if (overlap <= 0) return;
+  pawn.x += x * overlap;
+  pawn.z += z * overlap;
+  const approach = pawn.velocityX * x + pawn.velocityZ * z;
+  if (approach >= 0) return;
+  pawn.velocityX -= x * approach;
+  pawn.velocityZ -= z * approach;
+}
+
+/** The shortest way from the sides of an obstacle to a place. Negative inside. */
+function wayFrom(obstacle: Obstacle, x: number, z: number) {
+  const signX = x < obstacle.x ? -1 : 1;
+  const signZ = z < obstacle.z ? -1 : 1;
+  const beyondX = Math.abs(x - obstacle.x) - obstacle.halfWidth;
+  const beyondZ = Math.abs(z - obstacle.z) - obstacle.halfDepth;
+  if (beyondX > 0 && beyondZ > 0) {
+    const distance = Math.sqrt(beyondX * beyondX + beyondZ * beyondZ);
+    return {
+      x: (signX * beyondX) / distance,
+      z: (signZ * beyondZ) / distance,
+      distance,
+    };
+  }
+  return beyondX > beyondZ
+    ? { x: signX, z: 0, distance: beyondX }
+    : { x: 0, z: signZ, distance: beyondZ };
+}
+
 /** The direction from one pawn to another. */
 function wayBetween(from: Pawn, to: Pawn) {
   const x = to.x - from.x;
@@ -293,7 +357,7 @@ function roundPawn(pawn: Pawn): Pawn {
   };
 }
 
-function round(value: number): number {
+export function round(value: number): number {
   // Adding zero turns -0 into 0, which JSON does not tell apart.
   return Math.round(value * 1000) / 1000 + 0;
 }
