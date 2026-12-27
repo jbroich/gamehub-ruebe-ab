@@ -11,7 +11,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **One round**
 1. **Roll, all at once.** Everyone rolls two dice and secretly picks one of them. Nobody waits for the others to think.
 2. **Walk.** All figures move at the same time, pad by pad. At a fork, the player chooses the way, the others keep walking.
-3. **Minigame.** Everybody plays. Placement pays 10 / 6 / 3 / 1 cash.
+3. **Minigame.** Everybody plays. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four.
 
 | Pad | Effect |
 |---|---|
@@ -25,7 +25,9 @@ All numbers are starting values. Bots play thousands of games without graphics t
 
 **The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking, which is where the name of the game comes from. She does not take part.
 
-**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek). They differ in look and animation only, not in strength.
+**Players:** two to six, decided by the owner on 2026-12-28. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
+
+**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek) and two new ones, Locke (cauliflower) and Kolben (corn), whose looks the owner still has to approve. They differ in look and animation only, not in strength. Everyone picks one of the six, bots take what is left.
 
 **The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
 
@@ -34,8 +36,8 @@ All numbers are starting values. Bots play thousands of games without graphics t
 | Kind | Games |
 |---|---|
 | Everyone for themselves (18) | Häcksler, Rampensau, Nachtwächter, Schwarzmarkt, Stapelwahn, Pfandjagd, Gurkenglas, Falsche Waage, Kanalratte, Kurzschluss, Inventur, Abrissbirne, Schälmaschine, Glatteis, Falschgeld, Bratfett, Rattenrennen, Letzte Bestellung |
-| Two against two (8) | Staplerfahrer, Kranziehen, Kistenkette, Baumsäge, Fluchtwagen, Rohrbruch, Fasshockey, Schmugglerboot |
-| One against three (8) | Hackbeil, Schrottmagnet, Flutlicht, Saftpresse, Kettenhund, Kartoffelkanone, Schichtleiter, Maulwurf |
+| Two against two, three against three with six figures (8) | Staplerfahrer, Kranziehen, Kistenkette, Baumsäge, Fluchtwagen, Rohrbruch, Fasshockey, Schmugglerboot |
+| One against three, two against four with six figures (8) | Hackbeil, Schrottmagnet, Flutlicht, Saftpresse, Kettenhund, Kartoffelkanone, Schichtleiter, Maulwurf |
 | Duels (6) | Finte, Marktglocke, Palettensumo, Zwiebeltränen, Wackelstapel, Tresorknacker |
 
 Party games as a genre are the model for the size and the mix. Ideas, names, rules and scenes are our own. What each game is about is described on the page of the map.
@@ -83,7 +85,7 @@ prototype      the district in real time, starting point for src/client
 - Health check, one-time codes, `__Host-` cookie, origin check for the WebSocket, heartbeat every 15 seconds, result with retries. All of it exists in Quiz Battle and is adapted.
 - Bots never appear in the result. The placements are recalculated among the participants the hub named, including those who never joined.
 - A bot takes over for whoever loses the connection, until they return. If nobody is there for a minute, the game ends as `ABORTED`.
-- First values for the manifest: 2 to 4 players, `500m`, `256Mi`, 60 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
+- First values for the manifest: 2 to 6 players, `500m`, `256Mi`, 60 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
 
 ## Risks
 
@@ -208,7 +210,7 @@ After all waves:
 
 ## Later, Not in 1.0
 
-More maps (sewer, canteen kitchen, night train), four more figures for up to eight players, touch controls for phones.
+More maps (sewer, canteen kitchen, night train), touch controls for phones.
 
 This game does not replace package 6.3 of the hub's plan. That one asks for a very small game in a third language.
 
@@ -216,7 +218,6 @@ This game does not replace package 6.3 of the hub's plan. That one asks for a ve
 
 | Question | Assumption until answered | Needed for |
 |---|---|---|
-| How many players? | 2 to 4, bots fill up. Eight would need four more figures and other minigames | 0.3 |
 | Which devices? | Computer with keyboard first, like the hub itself. Phones later | 0.2 |
 | On which computer do we measure? | An ordinary laptop without a graphics card of its own | 0.2 |
 | Name of the repository | Created as `gamehub-ruebe-ab` before the name was decided. GitHub redirects after a rename | 3.2 |

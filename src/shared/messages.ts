@@ -24,6 +24,11 @@ export interface PlayerView {
   present: boolean;
   /** Everyone has one once the game runs, before that whoever picked one. */
   figure?: number;
+  /**
+   * Which of the gang the figure is, by the position in `gang`. There are more
+   * characters than figures in most games, so the two numbers are not the same.
+   */
+  character?: number;
 }
 
 export interface RankedPlayer {
