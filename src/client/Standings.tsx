@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import type { BoardView } from "../shared/board.ts";
-import { gang } from "../shared/gang.ts";
 import type { PlayerView } from "../shared/messages.ts";
-import { characterOf } from "./characters.ts";
+import { characterOf, figureStyleOf } from "./characters.ts";
 import { areaOf, nameOf } from "./news.ts";
 
 /** Who has how much, and what everybody is up to. One card for each of them. */
@@ -21,12 +20,12 @@ export function Standings({
         return (
           <li
             key={number}
-            data-figure={gang[characterOf(players, number)]?.id}
+            style={figureStyleOf(characterOf(players, number))}
             className={player?.you ? "own" : ""}
           >
             <b>
               {nameOf(players, number)}
-              {player?.you && <span className="unseen"> (du)</span>}
+              {player?.you && <span className="for-ears"> (du)</span>}
             </b>
             <Count label="Kohle" value={figure.cash}>
               <path
@@ -65,7 +64,7 @@ function Count({
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {children}
       </svg>
-      <span className="unseen">{label}: </span>
+      <span className="for-ears">{label}: </span>
       {value}
     </span>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { characterNameOf } from "../looks.ts";
+import { characterNameOf } from "../../characters.ts";
 
 /** Twice as large as it appears at most. */
 const size = 200;

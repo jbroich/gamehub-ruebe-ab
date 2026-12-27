@@ -1,6 +1,6 @@
 import { useCallback, useRef, type RefObject } from "react";
 import type { Contender } from "../contender.ts";
-import { figureStyleOf } from "./figure-style.ts";
+import { figureStyleOf } from "../../characters.ts";
 import type { Team } from "../minigame.ts";
 import type { ScreenPlace } from "../../scene/minigame/minigame-camera.ts";
 

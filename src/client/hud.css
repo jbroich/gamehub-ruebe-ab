@@ -1,23 +1,5 @@
 /* The controls on top of the scene. They bring their own background, so it does
-   not matter what is behind them. The colors are also in `looks.ts`. */
-[data-figure="KNARZ"] {
-  --figure: #c98a3a;
-}
-[data-figure="ZUNDER"] {
-  --figure: #e5341c;
-}
-[data-figure="BARON"] {
-  --figure: #a06ccb;
-}
-[data-figure="SPLITTER"] {
-  --figure: #7da33c;
-}
-[data-figure="LOCKE"] {
-  --figure: #5fd0c5;
-}
-[data-figure="KOLBEN"] {
-  --figure: #f2b61a;
-}
+   not matter what is behind them. */
 h2,
 legend {
   font: 900 28px/1.1 var(--headline);
@@ -132,15 +114,6 @@ legend {
 .choice:has(:focus-visible) {
   outline: 4px solid white;
   outline-offset: 3px;
-}
-/* Read out, but not to be seen: a drawing or a color says the same. */
-.unseen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 /* Small screens have everything below each other, with the scene in between. */
 .hud {
@@ -595,20 +568,5 @@ legend {
   .ending {
     align-items: center;
     justify-items: start;
-  }
-}
-
-/* The whole belt has to be visible, or nobody sees the crates coming. */
-.belt {
-  max-width: 100%;
-  max-height: calc(100dvh - 13rem);
-  justify-self: center;
-}
-@media (min-width: 60rem) {
-  main:has(.belt) {
-    width: 56rem;
-  }
-  .gang.keys {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

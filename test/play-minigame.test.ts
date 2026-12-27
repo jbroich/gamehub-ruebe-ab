@@ -3,7 +3,7 @@ import { announceStart } from "../src/client/minigames/frame/Announcements.tsx";
 import { Play } from "../src/client/minigames/frame/play.ts";
 import { isNextContest } from "../src/client/minigames/frame/use-play.ts";
 import { minigames as looks } from "../src/client/minigames/list.ts";
-import { characterNameOf, colorOf } from "../src/client/minigames/looks.ts";
+import { characterNameOf, colorOf } from "../src/client/characters.ts";
 import type { MinigameRound } from "../src/client/minigames/minigame.ts";
 import { figureNames } from "../src/client/scene/figures/cast.ts";
 import { minigames } from "../src/server/minigames/list.ts";

@@ -68,6 +68,15 @@ button:disabled {
   outline: 4px solid white;
   outline-offset: 3px;
 }
+/* Read out, but not to be seen: a drawing or a color says the same. */
+.for-ears {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .gang {
   list-style: none;
   padding: 0;

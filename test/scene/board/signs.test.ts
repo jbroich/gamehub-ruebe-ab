@@ -1,10 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { Vector3 } from "three";
 import { describe, expect, test } from "vitest";
-import {
-  characterColors,
-  findLooks,
-} from "../../../src/client/scene/board/looks.ts";
+import { findLooks } from "../../../src/client/scene/board/looks.ts";
 import { findMarks } from "../../../src/client/scene/board/marks.ts";
 import { paymentsIn } from "../../../src/client/scene/board/payments.ts";
 import {
@@ -135,18 +131,9 @@ describe("marks", () => {
 });
 
 describe("the looks", () => {
-  test("have the same colors on the page and in the scene", async () => {
-    const style = await readFile("src/client/hud.css", "utf8");
-    for (const [id, color] of Object.entries(characterColors)) {
-      const rule = new RegExp(`data-figure="${id}"\\] \\{\\s*--figure: (.+);`);
-      expect(rule.exec(style)?.[1]).toBe(color);
-    }
-  });
-
   test("give every character a color of their own", () => {
     const colors = findLooks([...gang.keys()]).map(({ color }) => color);
     expect(new Set(colors).size).toBe(gang.length);
-    expect(colors).not.toContain("");
   });
 
   test("follow the character and not the number of the figure", () => {

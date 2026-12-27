@@ -6,10 +6,9 @@ import {
   type RefObject,
 } from "react";
 import type { BoardView, Choice } from "../shared/board.ts";
-import { gang } from "../shared/gang.ts";
 import { areaNames, type Area } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
-import { characterOf } from "./characters.ts";
+import { characterOf, figureStyleOf } from "./characters.ts";
 import { askPlayer } from "./decisions.ts";
 import { nameOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
@@ -82,7 +81,7 @@ export function BoardSigns({
           key={figure}
           className={figure === board.you ? "name own" : "name"}
           data-name={figure}
-          data-figure={gang[characterOf(players, figure)]?.id}
+          style={figureStyleOf(characterOf(players, figure))}
         >
           {name}
           <span />

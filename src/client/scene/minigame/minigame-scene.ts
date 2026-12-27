@@ -1,7 +1,7 @@
 import type { Group, Object3D } from "three";
 import { Vector3 } from "three";
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
-import { characterNameOf, colorOf } from "../../minigames/looks.ts";
+import { characterNameOf, colorOf } from "../../characters.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import {
   createFigure,

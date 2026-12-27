@@ -1,4 +1,3 @@
-import { gang } from "../shared/gang.ts";
 import type { RankedPlayer } from "../shared/messages.ts";
 import { BackToLobby, Sheet } from "./Sheet.tsx";
 
@@ -7,14 +6,9 @@ export function FinalRanking({ ranking }: { ranking: RankedPlayer[] }) {
     <Sheet title="Feierabend!">
       <ol className="gang final">
         {ranking.map((player) => {
-          const { figure, character, name, placement, turfCount, cash } =
-            player;
+          const { figure, name, placement, turfCount, cash } = player;
           return (
-            <li
-              key={figure}
-              className={player.placement === 1 ? "here" : ""}
-              data-figure={gang[character]?.id}
-            >
+            <li key={figure} className={player.placement === 1 ? "here" : ""}>
               <b>{placement === undefined ? name : `${placement}. ${name}`}</b>
               {player.you && " (du)"}
               <span>

@@ -1,4 +1,4 @@
-import { gang } from "../../../shared/gang.ts";
+import { characterNameOf, colorOf } from "../../characters.ts";
 import { figureDesigns, type FigureName } from "../figures/cast.ts";
 import type { FigureDesign } from "../figures/design.ts";
 
@@ -12,16 +12,6 @@ export interface Look {
   /** In meters, up to the highest leaf */
   readonly height: number;
 }
-
-/** The page needs the same in `hud.css`. A test compares both. */
-export const characterColors: Readonly<Record<FigureName, string>> = {
-  KNARZ: "#c98a3a",
-  ZUNDER: "#e5341c",
-  BARON: "#a06ccb",
-  SPLITTER: "#7da33c",
-  LOCKE: "#5fd0c5",
-  KOLBEN: "#f2b61a",
-};
 
 /** Arms hang down next to the shoulder, and bags next to the hand. */
 const elbowRoom = 0.25;
@@ -43,13 +33,12 @@ function measureHalfWidth(design: FigureDesign): number {
  */
 export function findLooks(characters: readonly number[]): Look[] {
   return characters.map((character) => {
-    const name = gang[character]?.id;
-    if (!name) throw new Error(`There is no character ${character}`);
+    const name = characterNameOf(character);
     const design = figureDesigns[name];
     const { crown, size } = design;
     return {
       name,
-      color: characterColors[name],
+      color: colorOf(character),
       halfWidth: measureHalfWidth(design),
       height: (crown.at[1] + crown.length) * size,
     };

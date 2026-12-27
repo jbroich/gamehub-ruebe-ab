@@ -1,7 +1,7 @@
 import { bodyRadius, hasFallen, type Pawn } from "../../../shared/movement.ts";
 import { shoveCoolDown } from "../../../shared/movement.ts";
 import type { Contender } from "../contender.ts";
-import { colorOf } from "../looks.ts";
+import { colorOf } from "../../characters.ts";
 import type { Moment } from "../moment.ts";
 
 /** Everything a flat picture shows. */

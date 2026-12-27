@@ -6,6 +6,7 @@ import type {
   PlayerView,
   RoundCount,
 } from "../shared/messages.ts";
+import { figureStyleOf } from "./characters.ts";
 import { Sheet } from "./Sheet.tsx";
 
 const roundNames: Record<RoundCount, string> = {
@@ -96,7 +97,7 @@ function CharacterChoice({
           );
           const isTaken = owner !== undefined && !owner.you;
           return (
-            <label key={id} className="choice" data-figure={id}>
+            <label key={id} className="choice" style={figureStyleOf(character)}>
               <input
                 type="radio"
                 name="character"
