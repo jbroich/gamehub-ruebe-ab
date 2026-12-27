@@ -25,9 +25,9 @@ All numbers are starting values. Bots play thousands of games without graphics t
 
 **The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking, which is where the name of the game comes from. She does not take part.
 
-**Players:** two to six, decided by the owner on 2026-12-28. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
+**Players:** two to six, decided by the owner on 2026-12-27. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
 
-**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek) and two new ones, Locke (cauliflower) and Kolben (corn), whose looks the owner still has to approve. They differ in look and animation only, not in strength. Everyone picks one of the six, bots take what is left.
+**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek) and two new ones, Locke (cauliflower, a hard-boiled grandmother with a perm, handbag and brass knuckles) and Kolben (corn, a show-off with a quiff, gold chain and short fuse). The looks of the two are in `mockups/images/locke-und-kolben.jpg` and still have to be approved by the owner. They differ in look and animation only, not in strength. Everyone picks one of the six, bots take what is left.
 
 **The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
 
