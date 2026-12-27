@@ -1,0 +1,48 @@
+import type { BoardView, Choice, Decision } from "../../../shared/board.ts";
+import { findStops } from "../../decisions.ts";
+
+/** A place on the board that belongs to an option of the own decision. */
+export interface Mark {
+  readonly choice: Choice;
+  /** The position of the option, starting at 0, like in the panel */
+  readonly option: number;
+  readonly pad: number;
+  /** Only if the option is about somebody and not about the pad below them. */
+  readonly figure?: number;
+}
+
+/** Shows on the board what an option is about. Passing has no place there. */
+export function findMarks(
+  { kind, options }: Decision,
+  { figures, you }: Pick<BoardView, "figures" | "you">,
+): Mark[] {
+  const marks: Mark[] = [];
+  const add = (mark: Mark) => {
+    // Two equal dice, or two ways to the same pad, need only one mark.
+    if (marks.every(({ pad }) => pad !== mark.pad)) marks.push(mark);
+  };
+  for (const [option, choice] of options.entries()) {
+    if (choice === "PASS") continue;
+    switch (kind) {
+      case "DIE":
+        for (const pad of findStops([figures[you]?.pad ?? 0], choice)) {
+          add({ choice, option, pad });
+        }
+        break;
+      case "WAY":
+      case "TURF":
+        add({ choice, option, pad: choice });
+        break;
+      case "SWAP":
+      case "DUEL":
+        marks.push({
+          choice,
+          option,
+          pad: figures[choice]?.pad ?? 0,
+          figure: choice,
+        });
+        break;
+    }
+  }
+  return marks;
+}

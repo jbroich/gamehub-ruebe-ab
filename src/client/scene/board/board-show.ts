@@ -1,0 +1,261 @@
+import { Vector3 } from "three";
+import type { BoardEvent, BoardView } from "../../../shared/board.ts";
+import { district as pads } from "../../../shared/map.ts";
+import type { Show, Stage } from "../district-scene.ts";
+import type { Cover } from "../view.ts";
+import { Cash } from "./cash.ts";
+import { Dice } from "./dice.ts";
+import { type Cue, Director } from "./director.ts";
+import { Flags } from "./flags.ts";
+import { Gang } from "./gang.ts";
+import { findLooks, type Look } from "./looks.ts";
+import { findMarks, type Mark } from "./marks.ts";
+import { buildHole } from "./props.ts";
+import { Rings } from "./rings.ts";
+import { chooseShot, type Shot } from "./shot.ts";
+import { Trap } from "./trap.ts";
+
+/** Further than what fits into the picture, gliding there would only blur. */
+const longestGlide = 16;
+
+/** In meters, how much of the ground a label in front of a pad covers */
+const labelDepth = 1.7;
+/** Options further away are only to be seen on the map. */
+const farthestForeground = 4.5;
+
+const nothing: readonly never[] = [];
+
+export interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Plays the board in the district. Gets what the server says, and turns it into
+ * figures that walk, dice, flags and a camera that looks at the right place.
+ */
+export class BoardShow implements Show {
+  /** Is called whenever something may have moved, to place the labels. */
+  onFrame: (() => void) | undefined;
+  /** Counts what the server said. */
+  revision = 0;
+
+  readonly #scene: Stage;
+  readonly #now: () => number;
+  readonly #director: Director;
+  readonly #looks: readonly Look[];
+  readonly #gang: Gang;
+  readonly #dice: Dice;
+  readonly #flags: Flags;
+  readonly #cash: Cash;
+  readonly #rings: Rings;
+  #board: BoardView;
+  #marks: readonly Mark[] = [];
+  #markedPads: readonly number[] = nothing;
+  /** Everybody the others wait for */
+  #thinkers: readonly number[] = nothing;
+  #isMapOpen = false;
+  #pointedAt: number | undefined;
+  #shot: Shot | undefined;
+  readonly #lastFocus = new Vector3();
+  readonly #place = new Vector3();
+
+  /**
+   * @param characters The position in `gang`, by the number of the figure
+   * @param now The clock in milliseconds, because frames may take long.
+   */
+  constructor(
+    scene: Stage,
+    board: BoardView,
+    characters: readonly number[],
+    now = () => performance.now(),
+  ) {
+    this.#scene = scene;
+    this.#now = now;
+    this.#board = board;
+    this.#director = new Director(board, now());
+    const hole = scene.addProp(buildHole());
+    this.#looks = findLooks(characters);
+    const trap = new Trap(scene.forklift, hole);
+    this.#gang = new Gang(scene, this.#looks, trap);
+    this.#dice = new Dice(scene, board.figures.length);
+    this.#flags = new Flags(scene, this.#looks);
+    this.#cash = new Cash(scene);
+    this.#rings = new Rings(scene);
+    this.#gang.jumpTo(this.#director.pads);
+    this.#take(board);
+    scene.show = this;
+  }
+
+  /** Leaves the stage. Everybody stays where they are. */
+  close(): void {
+    if (this.#scene.show === this) this.#scene.show = undefined;
+  }
+
+  /** @param events What happened since the last time. */
+  receive(board: BoardView, events: readonly BoardEvent[]): void {
+    this.revision++;
+    this.#director.receive(board, events, this.#now());
+    this.#take(board);
+  }
+
+  #take(board: BoardView): void {
+    this.#board = board;
+    this.#marks = board.decision ? findMarks(board.decision, board) : [];
+    this.#markedPads = [...new Set(this.#marks.map(({ pad }) => pad))];
+    this.#thinkers = [...board.figures.keys()].filter(
+      (figure) => board.figures[figure]?.deciding !== undefined,
+    );
+    this.#pointedAt = undefined;
+    if (board.phase !== "FINISHED") return;
+    this.#gang.lineUp(board.figures.map(({ placement }) => placement ?? 1));
+  }
+
+  /** Whether nothing happens at the moment. */
+  get isAtRest(): boolean {
+    return this.#director.isAtRest;
+  }
+
+  /** How long the audience should still watch, in milliseconds. */
+  get timeLeft(): number {
+    return this.#director.timeUntilFree(this.#now());
+  }
+
+  get running(): readonly Cue[] {
+    return this.#director.running;
+  }
+
+  /** How much of the cue is over, from 0 to 1. */
+  progressOf(cue: Cue): number {
+    return this.#director.progressOf(cue);
+  }
+
+  /** How many steps the audience still expects from this figure. */
+  stepsLeftOf(figure: number): number {
+    return this.#director.stepsLeft[figure] ?? 0;
+  }
+
+  /** From 0, close to the figures, to 1, the whole map. */
+  get overview(): number {
+    return this.#scene.view.overview;
+  }
+
+  /** Shows the whole map until it is closed again. */
+  openMap(isOpen: boolean): void {
+    this.#isMapOpen = isOpen;
+  }
+
+  /** Looks at a figure before it is chosen. */
+  pointAt(figure: number | undefined): void {
+    this.#pointedAt = figure;
+  }
+
+  /** Looks around, given in angles. */
+  turnBy(sideways: number, upwards: number): void {
+    this.#scene.view.turnBy(sideways, upwards);
+  }
+
+  /** See `View.keepClear`. */
+  keepClear(cover: Cover): void {
+    this.#scene.view.keepClear(cover);
+  }
+
+  /** Where a figure ends in the picture, or `distance` meters above that. */
+  projectHead(figure: number, distance = 0): ScreenPoint | undefined {
+    const position = this.#gang.positionOf(figure);
+    if (!position) return undefined;
+    this.#place.copy(position);
+    this.#place.y += (this.#looks[figure]?.height ?? 0) + distance;
+    return this.#scene.view.project(this.#place);
+  }
+
+  project(x: number, y: number, z: number): ScreenPoint | undefined {
+    return this.#scene.view.project(this.#place.set(x, y, z));
+  }
+
+  /**
+   * On which pads the figures really stand in the scene, no matter what anybody
+   * believes. Undefined as long as something still happens.
+   */
+  findStandings(): (number | undefined)[] | undefined {
+    if (!this.isAtRest) return undefined;
+    return this.#board.figures.map((_, figure) =>
+      this.#gang.findPadBelow(figure),
+    );
+  }
+
+  advance(seconds: number, isCalm: boolean): boolean {
+    const director = this.#director;
+    const board = this.#board;
+    const gang = this.#gang;
+    director.advance(this.#now());
+    // All of them have to move, so nothing here may stop at the first change.
+    const changes = [
+      gang.advance(director, seconds, isCalm),
+      this.#dice.advance(director, board, gang, seconds, isCalm),
+      this.#flags.advance(director, seconds, isCalm),
+      this.#cash.advance(director, gang, isCalm),
+      this.#rings.show(this.#findShiningPads()),
+      this.#rings.advance(seconds, isCalm),
+    ];
+    this.#aim();
+    return changes.includes(true);
+  }
+
+  /** What the player has to decide about, or who is about to fight. */
+  #findShiningPads(): readonly number[] {
+    if (this.#marks.length > 0) return this.#markedPads;
+    const duel = this.running.find(
+      ({ event }) => event.type === "DUEL_STARTED",
+    );
+    if (duel?.event.type !== "DUEL_STARTED") return nothing;
+    const { challenger, opponent } = duel.event;
+    const { pads } = this.#director;
+    return [...new Set([pads[challenger] ?? 0, pads[opponent] ?? 0])];
+  }
+
+  followCamera(): void {
+    this.onFrame?.();
+  }
+
+  #aim(): void {
+    const { view } = this.#scene;
+    const { you, phase, decision } = this.#board;
+    const shot = chooseShot({
+      you,
+      phase,
+      isMapOpen: this.#isMapOpen,
+      isDeciding: decision !== undefined,
+      pointedAt: this.#pointedAt,
+      deciding: this.#thinkers,
+      running: this.#director.running,
+    });
+    const isOther = shot !== this.#shot;
+    const before = this.#shot;
+    this.#shot = shot;
+    if (shot === "MAP") {
+      if (isOther) view.showOverview();
+      return;
+    }
+    if (before === "MAP") view.turn(0, 0);
+    const focus = this.#gang.focusOf(this.#director, shot);
+    const isFarAway = focus.distanceTo(this.#lastFocus) > longestGlide;
+    if (isFarAway && before !== undefined && before !== "MAP") view.cut();
+    this.#lastFocus.copy(focus);
+    view.focusOn(focus, this.#findForeground(focus));
+  }
+
+  /** The nearest option may be closer to the camera than the figure. */
+  #findForeground({ z }: Vector3): number {
+    let foreground = 0;
+    for (const { pad, figure } of this.#marks) {
+      // Others may be anywhere. Whoever wants to see them points at them.
+      if (figure !== undefined) continue;
+      const distance = (pads[pad]?.z ?? z) - z + labelDepth;
+      if (distance < farthestForeground) {
+        foreground = Math.max(foreground, distance);
+      }
+    }
+    return foreground;
+  }
+}

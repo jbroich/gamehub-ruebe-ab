@@ -1,0 +1,359 @@
+import { MathUtils, Vector3 } from "three";
+import type { BoardEvent } from "../../../shared/board.ts";
+import { district } from "../../../shared/map.ts";
+import { type Stage, standingPlaceOn } from "../district-scene.ts";
+import { padHeight } from "../district/pads.ts";
+import type { Figure } from "../figures/figure.ts";
+import { hop, hopSecondsBetween } from "../figures/hop.ts";
+import type { Cue, Director } from "./director.ts";
+import type { Look } from "./looks.ts";
+import {
+  alone,
+  arrangeDice,
+  arrangeFigures,
+  type Offset,
+} from "./placement.ts";
+import { Trap, trapTurn } from "./trap.ts";
+
+/** How fast somebody makes room for others, in meters per second. */
+const shuffleSpeed = 2.6;
+/** Walking to the side, they still show half of their face. */
+const sideTurn = 0.8;
+/** What is left of that when they stand */
+const restShare = 0.45;
+const usualHeading = 0.1125;
+
+/** A swap throws both high enough to see it from far away. */
+const lowestSwapPeak = 2.4;
+const swapPeakPerMeter = 0.13;
+const highestSwapPeak = 7;
+
+type MovingEvent = Extract<
+  BoardEvent,
+  { type: "STEPPED" | "SWAPPED" | "TRAPPED" }
+>;
+
+/**
+ * In the end, everybody stands in the street in front of the market. Every other
+ * one stands further back, so that even six fit into a narrow picture.
+ */
+const lineUp = { x: -4.4, front: 6.35, back: 5.45, distance: 1.45 };
+const middleOfLineUp = new Vector3(lineUp.x, padHeight, lineUp.front);
+
+/** What the show remembers about one figure. */
+class Actor {
+  readonly figure: Figure;
+  /** Where it stands compared to the middle of its pad. Changes step by step. */
+  readonly offset = new Vector3();
+  readonly from = new Vector3();
+  readonly to = new Vector3();
+  heading = usualHeading;
+  cue: Cue | undefined;
+  /** Of the hop, because that has its own pace. */
+  hopSeconds = 0;
+
+  constructor(figure: Figure) {
+    this.figure = figure;
+  }
+}
+
+/**
+ * Like actors on a stage, figures never turn their back on the audience. North
+ * of a figure is the back of the stage.
+ */
+function headingTowards(from: Vector3, to: Vector3): number {
+  const [x, z] = [to.x - from.x, to.z - from.z];
+  if (Math.abs(x) > 0.5) return Math.sign(x) * sideTurn;
+  return z < 0 ? 0.35 : 0;
+}
+
+/** Moves the figures according to the director. */
+export class Gang {
+  readonly #actors: readonly Actor[];
+  readonly #trap: Trap;
+  readonly #places = new Map<number, Vector3>();
+  readonly #wanted = new Vector3();
+  readonly #focus = new Vector3();
+  /** The pads for which `#offsets` was worked out */
+  #pads: readonly number[] = [];
+  #offsets: readonly Offset[] = [];
+  readonly #looks: readonly Look[];
+  /** Only in the end, by the number of the figure. */
+  #placements: readonly number[] | undefined;
+  #ranks: readonly number[] = [];
+
+  constructor(scene: Stage, looks: readonly Look[], trap: Trap) {
+    this.#actors = scene
+      .gather(looks.map(({ name }) => name))
+      .map((figure) => new Actor(figure));
+    this.#looks = looks;
+    this.#trap = trap;
+  }
+
+  /** Puts everybody where they belong, without a way there. */
+  jumpTo(pads: readonly number[]): void {
+    this.#arrange(pads);
+    this.#actors.forEach((actor, figure) => {
+      const offset = this.#offsets[figure];
+      if (offset) actor.offset.copy(offset);
+      actor.heading = usualHeading;
+      actor.figure.place(this.#standOn(pads[figure] ?? 0, actor), usualHeading);
+      actor.figure.perform("STAND");
+    });
+  }
+
+  /** Everybody comes together, and it shows who has won. */
+  lineUp(placements: readonly number[]): void {
+    if (this.#placements) return;
+    this.#placements = placements;
+    this.#ranks = [...placements.keys()].sort(
+      (one, other) => (placements[one] ?? 0) - (placements[other] ?? 0),
+    );
+  }
+
+  /** @returns whether anybody looks different than before. */
+  advance(director: Director, seconds: number, isCalm: boolean): boolean {
+    const { pads } = director;
+    if (pads.some((pad, figure) => pad !== this.#pads[figure])) {
+      this.#arrange(pads);
+    }
+    let isTrapped = false;
+    let hasChanged = false;
+    for (const [figure, actor] of this.#actors.entries()) {
+      const cue = this.#placements ? undefined : findMove(director, figure);
+      const isNew = cue !== actor.cue;
+      actor.cue = cue;
+      let elapsed = seconds;
+      if (this.#placements) {
+        this.#standInLine(figure, actor, this.#placements);
+      } else if (cue && !isCalm) {
+        const { event } = cue;
+        const progress = director.progressOf(cue);
+        const [from, to] = waysOf(event, figure);
+        this.#shuffle(figure, actor, seconds);
+        if (isNew) actor.from.copy(this.#standOn(from, actor));
+        actor.to.copy(this.#standOn(to, actor));
+        if (event.type === "STEPPED") {
+          elapsed = this.#hop(actor, progress, isNew);
+        } else if (event.type === "SWAPPED") {
+          this.#fly(actor, progress, event.figure === figure);
+        } else {
+          isTrapped = true;
+          this.#trap.carry(actor.figure, progress, event, actor.from, actor.to);
+        }
+      } else {
+        this.#rest(director, figure, actor, isCalm ? Infinity : seconds);
+      }
+      if (actor.figure.advance(elapsed, isCalm)) hasChanged = true;
+    }
+    if (!isTrapped && this.#trap.rest()) hasChanged = true;
+    return hasChanged;
+  }
+
+  /** What the camera has to show if this figure matters. */
+  focusOf(director: Director, figure: number): Vector3 {
+    if (this.#placements) return middleOfLineUp;
+    const actor = this.#actors[figure];
+    if (!actor) return middleOfLineUp;
+    const { cue } = actor;
+    if (cue?.event.type !== "TRAPPED") return actor.figure.position;
+    // The camera stays at the pad and does not run after the forklift.
+    const isGone = director.progressOf(cue) >= trapTurn;
+    return this.#focus.copy(isGone ? actor.to : actor.from);
+  }
+
+  /** Where the feet are */
+  positionOf(figure: number): Vector3 | undefined {
+    return this.#actors[figure]?.figure.position;
+  }
+
+  /** The pad a figure stands on, if it does not stand anywhere else. */
+  findPadBelow(figure: number): number | undefined {
+    const actor = this.#actors[figure];
+    if (!actor) return undefined;
+    // Whoever shares a pad stands next to its middle on purpose.
+    const place = this.#wanted.copy(actor.figure.position).sub(actor.offset);
+    const pad = district.findIndex(
+      ({ x, y, z }) =>
+        Math.hypot(place.x - x, place.y - y - padHeight, place.z - z) < 0.01,
+    );
+    return pad < 0 ? undefined : pad;
+  }
+
+  /** Where the die of this figure belongs, compared to the ground of its pad */
+  findPlaceForDie(figure: number): Offset {
+    return arrangeDice(this.#pads, this.#offsets)[figure] ?? alone;
+  }
+
+  #arrange(pads: readonly number[]): void {
+    this.#pads = [...pads];
+    this.#offsets = arrangeFigures(pads, this.#looks);
+  }
+
+  /** The place itself never changes, so it is only looked up once. */
+  #placeOf(pad: number): Vector3 {
+    const known = this.#places.get(pad);
+    if (known) return known;
+    const place = standingPlaceOn(pad);
+    this.#places.set(pad, place);
+    return place;
+  }
+
+  #standOn(pad: number, { offset }: Actor): Vector3 {
+    return this.#wanted.copy(this.#placeOf(pad)).add(offset);
+  }
+
+  /** @returns how fast it walks to where it leaves room for the others. */
+  #shuffle(figure: number, actor: Actor, seconds: number): number {
+    const goal = this.#offsets[figure];
+    if (!goal) return 0;
+    const { offset } = actor;
+    const wanted = this.#wanted.copy(goal);
+    const distance = wanted.distanceTo(offset);
+    if (distance === 0) return 0;
+    const step = shuffleSpeed * seconds;
+    if (step >= distance) offset.copy(wanted);
+    else offset.lerp(wanted, step / distance);
+    return Math.min(shuffleSpeed, distance / seconds);
+  }
+
+  #hop(actor: Actor, progress: number, isNew: boolean): number {
+    const { figure, from, to } = actor;
+    const seconds = progress * hopSecondsBetween(from, to);
+    const elapsed = seconds - (isNew ? 0 : actor.hopSeconds);
+    actor.hopSeconds = seconds;
+    hop(figure, from, to, seconds);
+    figure.heading = headingTowards(from, to);
+    actor.heading = figure.heading * restShare;
+    // The server walks faster than the hop was made for, so all of it hurries.
+    return Math.max(0, elapsed);
+  }
+
+  #fly(actor: Actor, progress: number, isWanted: boolean): void {
+    const { figure, from, to } = actor;
+    const distance = from.distanceTo(to);
+    const peak = Math.min(
+      highestSwapPeak,
+      lowestSwapPeak + distance * swapPeakPerMeter,
+    );
+    figure.position.lerpVectors(from, to, MathUtils.smoothstep(progress, 0, 1));
+    figure.position.y += 4 * peak * progress * (1 - progress);
+    figure.heading = headingTowards(from, to);
+    actor.heading = figure.heading * restShare;
+    // Only one of them wanted to go.
+    figure.perform(isWanted ? "CHEER" : "FALL");
+  }
+
+  #rest(
+    director: Director,
+    figure: number,
+    actor: Actor,
+    seconds: number,
+  ): void {
+    const { position } = actor.figure;
+    const before = actor.from.copy(actor.offset);
+    const speed = this.#shuffle(figure, actor, seconds);
+    position.copy(this.#standOn(director.pads[figure] ?? 0, actor));
+    if (speed > 0 && seconds < Infinity) {
+      actor.figure.heading = headingTowards(before, actor.offset);
+      actor.figure.speed = speed;
+      actor.figure.perform("WALK");
+      return;
+    }
+    actor.figure.heading = actor.heading;
+    actor.figure.speed = 0;
+    actor.figure.perform(moodOf(director.running, figure));
+  }
+
+  #standInLine(
+    figure: number,
+    actor: Actor,
+    placements: readonly number[],
+  ): void {
+    const place = this.#ranks.indexOf(figure);
+    const middle = (this.#ranks.length - 1) / 2;
+    const { position } = actor.figure;
+    const x = lineUp.x + (place - middle) * lineUp.distance;
+    const z = place % 2 ? lineUp.back : lineUp.front;
+    if (position.x !== x || position.z !== z) {
+      actor.figure.place(this.#wanted.set(x, 0, z), usualHeading);
+    }
+    const placement = placements[figure] ?? 1;
+    const isLast = placement === Math.max(...placements);
+    actor.figure.speed = 0;
+    actor.figure.perform(placement === 1 ? "CHEER" : isLast ? "SULK" : "STAND");
+  }
+}
+
+/** What brings the figure to another pad right now. */
+function findMove(
+  director: Director,
+  figure: number,
+): Cue<MovingEvent> | undefined {
+  let found: Cue<MovingEvent> | undefined;
+  for (const cue of director.running) {
+    if (isMoveOf(cue, figure)) found = cue;
+  }
+  return found;
+}
+
+function isMoveOf(cue: Cue, figure: number): cue is Cue<MovingEvent> {
+  const { event } = cue;
+  switch (event.type) {
+    case "STEPPED":
+    case "TRAPPED":
+      return event.figure === figure;
+    case "SWAPPED":
+      return event.figure === figure || event.other === figure;
+    default:
+      return false;
+  }
+}
+
+function waysOf(event: MovingEvent, figure: number): [number, number] {
+  const isMovedAway = event.type === "SWAPPED" && event.other === figure;
+  return isMovedAway ? [event.to, event.from] : [event.from, event.to];
+}
+
+/** How somebody takes the news who does not move. */
+export function moodOf(
+  running: readonly Cue[],
+  figure: number,
+): "STAND" | "CHEER" | "SULK" | "SHOVE" {
+  let mood: ReturnType<typeof moodOf> = "STAND";
+  for (const { event } of running) {
+    switch (event.type) {
+      case "TURF_CLAIMED":
+        if (event.figure === figure) mood = "CHEER";
+        break;
+      case "TURF_TAKEN_OVER":
+        if (event.figure === figure) mood = "CHEER";
+        if (event.previousOwner === figure) mood = "SULK";
+        break;
+      case "DUEL_STARTED":
+        if (event.challenger === figure) mood = "SHOVE";
+        break;
+      case "DUEL_WON":
+        if (event.winner === figure) mood = "CHEER";
+        if (event.loser === figure) mood = "SULK";
+        break;
+      case "DUEL_DRAWN":
+        if ([event.challenger, event.opponent].includes(figure)) mood = "SULK";
+        break;
+      case "PAID_OUT":
+        if (event.figure !== figure) break;
+        if (event.placement === 1) mood = "CHEER";
+        else if (event.placement === findLastPlacement(running)) mood = "SULK";
+        break;
+    }
+  }
+  return mood;
+}
+
+function findLastPlacement(running: readonly Cue[]): number {
+  let last = 1;
+  for (const { event } of running) {
+    if (event.type === "PAID_OUT") last = Math.max(last, event.placement);
+  }
+  return last;
+}

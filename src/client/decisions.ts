@@ -106,12 +106,18 @@ export function askPlayer(
 }
 
 /** Where a walk may end. More than one place if a fork is on the way. */
-function listStops(pads: readonly number[], steps: number): string {
-  let stops = new Set(pads);
+export function findStops(pads: readonly number[], steps: number): number[] {
+  let stops = [...pads];
   for (let step = 0; step < steps; step++) {
-    const next = [...stops].flatMap((pad) => district[pad]?.next ?? []);
-    stops = new Set(next.map(({ to }) => to));
+    const next = stops.flatMap((pad) => district[pad]?.next ?? []);
+    stops = [...new Set(next.map(({ to }) => to))];
   }
-  const kinds = [...stops].flatMap((pad) => district[pad]?.kind ?? []);
+  return stops;
+}
+
+function listStops(pads: readonly number[], steps: number): string {
+  const kinds = findStops(pads, steps).flatMap(
+    (pad) => district[pad]?.kind ?? [],
+  );
   return [...new Set(kinds.map((kind) => padNames[kind]))].join(" oder ");
 }

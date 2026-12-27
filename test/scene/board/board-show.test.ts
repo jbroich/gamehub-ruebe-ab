@@ -1,0 +1,234 @@
+import { Mesh } from "three";
+import { describe, expect, test } from "vitest";
+import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
+import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
+import { rules, type BoardView } from "../../../src/shared/board.ts";
+import { createBoard, playMatch, TestStage } from "./stage.ts";
+
+const frameMs = 20;
+
+/** A show whose clock only moves when it is told to. */
+function open(board: BoardView, characters = [0, 1, 2, 3, 4, 5]) {
+  const stage = new TestStage();
+  let now = 0;
+  const count = board.figures.length;
+  const show = new BoardShow(
+    stage,
+    board,
+    characters.slice(0, count),
+    () => now,
+  );
+  function run(milliseconds: number, isCalm = false): void {
+    for (const end = now + milliseconds; now < end;) {
+      now += frameMs;
+      stage.advance(frameMs / 1000, isCalm);
+    }
+  }
+  const figureAt = (figure: number) => {
+    const { position } = stage.figures[figure] ?? {};
+    if (!position) throw new Error(`There is no figure ${figure}`);
+    return position;
+  };
+  return { stage, show, run, figureAt };
+}
+
+/** By color, because the flags of everybody have the same shape. */
+function findFlags({ props }: TestStage, pad: number): string[] {
+  const place = standingPlaceOn(pad);
+  return props.flatMap(({ visible, position, children: [mesh] }) => {
+    const isHere = position.distanceTo(place) < 0.8;
+    if (!visible || !isHere || !(mesh instanceof Mesh)) return [];
+    const colors = mesh.geometry.getAttribute("color");
+    // The cloth is the last part, so its color is at the end.
+    const last = colors.count - 1;
+    return [
+      [colors.getX(last), colors.getY(last), colors.getZ(last)]
+        .map((value: number) => value.toFixed(2))
+        .join(),
+    ];
+  });
+}
+
+test.each([
+  [1, false],
+  [2, false],
+  [3, true],
+])(
+  "after every round of game %i, all figures stand where the server says",
+  (seed, isCalm) => {
+    let game: ReturnType<typeof open> | undefined;
+    let last = 0;
+    let checkCount = 0;
+    playMatch(rules.mostFigures, seed, (now, board, events) => {
+      game ??= open(board);
+      if (events) game.show.receive(board, events);
+      game.run(now - last, isCalm);
+      last = now;
+      for (const figure of board.figures.keys()) {
+        const { x, y, z } = game.figureAt(figure);
+        expect(Number.isFinite(x + y + z)).toBe(true);
+      }
+      const standings = game.show.findStandings();
+      if (!standings) return;
+      expect(standings).toEqual(board.figures.map(({ pad }) => pad));
+      checkCount++;
+    });
+    expect(checkCount).toBeGreaterThan(100);
+    if (!game) throw new Error("Nobody played");
+    game.run(3000, isCalm);
+    for (const position of game.stage.props.map((prop) => prop.position)) {
+      expect(Number.isFinite(position.length())).toBe(true);
+    }
+  },
+);
+
+describe("the figures", () => {
+  const walk = [{ type: "STEPPED", figure: 0, from: 0, to: 1 }] as const;
+  const before = createBoard([0, 9], { stepsLeft: 1 });
+  const after = createBoard([1, 9], { stepsLeft: 1 });
+  after.figures.forEach((figure, index) => (figure.stepsLeft = index));
+  const [start, goal] = [standingPlaceOn(0), standingPlaceOn(1)];
+
+  test("hop to the next pad in the time the server gives them", () => {
+    const { show, run, figureAt } = open(before);
+    show.receive(after, walk);
+    run(rules.stepMs / 2);
+    expect(figureAt(0).y).toBeGreaterThan(start.y + 0.3);
+    expect(figureAt(0).x).toBeGreaterThan(start.x);
+    expect(figureAt(0).x).toBeLessThan(goal.x);
+    run(rules.stepMs / 2);
+    expect(figureAt(0).distanceTo(goal)).toBeLessThan(0.01);
+  });
+
+  test("are on the next pad at once if nothing shall move", () => {
+    const { show, run, figureAt } = open(before);
+    run(100, true);
+    show.receive(after, walk);
+    run(frameMs, true);
+    expect(figureAt(0).distanceTo(goal)).toBe(0);
+  });
+
+  test("make room for somebody who comes to the same pad", () => {
+    const { show, run, figureAt, stage } = open(createBoard([5, 9]));
+    run(1000);
+    const alone = figureAt(1).clone();
+    const swap = { type: "TRAPPED", figure: 0, from: 5, to: 9 } as const;
+    show.receive(createBoard([9, 9]), [swap]);
+    run(4000);
+    expect(figureAt(0).distanceTo(figureAt(1))).toBeGreaterThan(0.75);
+    expect(figureAt(1).distanceTo(alone)).toBeGreaterThan(0.2);
+    expect(show.findStandings()).toEqual([9, 9]);
+    expect(stage.figures.map(({ action }) => action)).toEqual([
+      "STAND",
+      "STAND",
+    ]);
+  });
+
+  test("line up in the end, and only the winner cheers", () => {
+    const { show, run, stage } = open(createBoard([5, 9, 60, 40, 41, 42]));
+    const board = createBoard([5, 9, 60, 40, 41, 42], { phase: "FINISHED" });
+    const placements = [2, 1, 6, 3, 4, 5];
+    board.figures.forEach((figure, index) => {
+      const placement = placements[index];
+      if (placement) figure.placement = placement;
+    });
+    show.receive(board, [{ type: "FINISHED", placements }]);
+    run(500);
+    expect(stage.figures.map(({ action }) => action)).toEqual([
+      "STAND",
+      "CHEER",
+      "SULK",
+      "STAND",
+      "STAND",
+      "STAND",
+    ]);
+    const { view } = stage;
+    run(3000);
+    for (const { position } of stage.figures) {
+      expect(view.project(position)?.x).toBeGreaterThan(0);
+      expect(view.project(position)?.x).toBeLessThan(1);
+    }
+  });
+});
+
+describe("the flags", () => {
+  const pad = 7;
+  const ownedBy = (owner: number) =>
+    createBoard([7, 7], { turfs: [{ pad, owner, takeoverPrice: 12 }] });
+
+  test("show who owns a turf, and change with the owner", () => {
+    const { stage, show, run } = open(createBoard([7, 7]));
+    run(100);
+    expect(findFlags(stage, pad)).toEqual([]);
+    const claim = { type: "TURF_CLAIMED", figure: 0, pad, price: 8 } as const;
+    show.receive(ownedBy(0), [claim]);
+    run(2500);
+    const [first, ...others] = findFlags(stage, pad);
+    expect(first).toBeDefined();
+    expect(others).toEqual([]);
+
+    const takeover = {
+      type: "TURF_TAKEN_OVER",
+      figure: 1,
+      previousOwner: 0,
+      pad,
+      price: 12,
+    } as const;
+    show.receive(ownedBy(1), [takeover]);
+    run(2500);
+    expect(findFlags(stage, pad)).toHaveLength(1);
+    expect(findFlags(stage, pad)).not.toEqual([first]);
+  });
+
+  test.each([false, true])(
+    "are already there after a reload (calm: %s)",
+    (isCalm) => {
+      const { stage, run } = open(ownedBy(1));
+      run(frameMs, isCalm);
+      expect(findFlags(stage, pad)).toHaveLength(1);
+    },
+  );
+});
+
+describe("the camera", () => {
+  const isInPicture = (stage: TestStage, pad: number) => {
+    const place = stage.view.project(standingPlaceOn(pad));
+    return place !== undefined && place.x > 0 && place.x < 1 && place.y < 1;
+  };
+  const claim = { type: "TURF_CLAIMED", figure: 1, pad: 48, price: 8 } as const;
+  const turfs = [{ pad: 48, owner: 1, takeoverPrice: 12 }];
+
+  test("shows what happens to others and is back in time for a decision", () => {
+    const { stage, show, run } = open(createBoard([5, 48]));
+    run(3000);
+    expect(isInPicture(stage, 5)).toBe(true);
+    show.receive(createBoard([5, 48], { turfs }), [claim]);
+    run(100);
+    expect(isInPicture(stage, 48)).toBe(true);
+    const decision = {
+      kind: "SWAP",
+      options: [1, "PASS"],
+      fallback: "PASS",
+      remainingMs: 10_000,
+    } as const;
+    show.receive(createBoard([5, 48], { turfs, decision }), []);
+    run(100);
+    expect(isInPicture(stage, 5)).toBe(true);
+    show.pointAt(1);
+    run(100);
+    expect(isInPicture(stage, 48)).toBe(true);
+  });
+
+  test("shows the map until it is closed", () => {
+    const { stage, show, run } = open(createBoard([5, 48]));
+    run(3000);
+    show.openMap(true);
+    run(3000);
+    expect(show.overview).toBe(1);
+    expect(isInPicture(stage, 48)).toBe(true);
+    show.openMap(false);
+    run(3000);
+    expect(show.overview).toBe(0);
+    expect(isInPicture(stage, 5)).toBe(true);
+  });
+});
