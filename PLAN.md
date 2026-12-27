@@ -10,7 +10,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 **One round**
 1. **Roll, all at once.** Everyone rolls two dice and secretly picks one of them. Nobody waits for the others to think.
-2. **Walk.** The figures move one after another. At a fork, the player chooses the way.
+2. **Walk.** All figures move at the same time, pad by pad. At a fork, the player chooses the way, the others keep walking.
 3. **Minigame.** Everybody plays. Placement pays 10 / 6 / 3 / 1 cash.
 
 | Pad | Effect |
@@ -140,9 +140,11 @@ Four pawns run around on an empty plane.
 
 ### 1.2 Board rules (M), after 0.1
 Map data, dice, walking, forks, cash and turfs, on the server without graphics.
-- [ ] Every pad is reachable, and no way ends, proven by a test over the map data
-- [ ] The same seed and the same input lead to the same game
-- [ ] Nobody sees another player's choice of dice before everyone has chosen
+- [x] Every pad is reachable, and no way ends, proven by a test over the map data
+- [x] The same seed and the same input lead to the same game
+- [x] Nobody sees another player's choice of dice before everyone has chosen
+
+The district has only 8 turfs, so a third of all games for two over 8 rounds end without a single one. In a simulation, 18 turfs fix that: four players own about 4.4 of them after 8 rounds. The map gets them as soon as 0.2 is merged, because its picture comparison relies on the old pads.
 
 ### 1.3 Board in the browser (L), after 1.1 and 1.2
 The whole district from the prototype.
