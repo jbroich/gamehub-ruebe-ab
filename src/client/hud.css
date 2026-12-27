@@ -415,6 +415,53 @@ legend {
   }
 }
 
+/* A phone on its side has room next to the figure, but not above it. */
+@media (max-width: 60rem) and (max-height: 34rem) and (orientation: landscape) {
+  .hud {
+    grid-template:
+      "round news map" auto
+      ". question question" 1fr
+      "standings standings standings" auto / auto 1fr auto;
+  }
+  .news {
+    justify-items: center;
+  }
+  .news p:not(:last-child) {
+    display: none;
+  }
+  .standings,
+  .standings:has(li:nth-child(5)) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .standings li {
+    grid-template-columns: auto auto;
+    justify-content: start;
+    column-gap: 5px;
+    padding-right: 4px;
+  }
+  .standings b {
+    grid-column: 1 / -1;
+  }
+  .standings small {
+    display: none;
+  }
+  .waiting,
+  .decision {
+    align-self: end;
+    justify-self: end;
+  }
+  .decision {
+    width: 17rem;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .options button {
+    min-height: 40px;
+  }
+}
+
 /* Labels in the scene. They lie below all panels. */
 .signs {
   position: fixed;
@@ -502,17 +549,22 @@ legend {
   }
 }
 
-/* The gang stands above or next to the final ranking. */
+/* The gang stands above or next to the final ranking, so that has to be small. */
 .ending {
   width: 100%;
   min-height: calc(100dvh - 32px);
   display: grid;
   align-items: end;
+  justify-items: center;
 }
-/* On a small screen, the ranking is short enough to see them above it. */
+.ending main:has(.gang) {
+  width: min(100%, 27rem);
+}
+.ending .gang li {
+  display: block;
+}
 @media (max-width: 60rem) {
-  .ending main {
-    justify-self: center;
+  .ending main:has(.gang) {
     padding: 14px 18px;
     gap: 10px;
   }
@@ -536,9 +588,8 @@ legend {
 }
 @media (min-width: 60rem) {
   .ending {
-    width: auto;
-    justify-self: start;
     align-items: center;
+    justify-items: start;
   }
 }
 
