@@ -1,0 +1,14 @@
+import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+export {THREE};
+let seed = 7;
+export const setSeed = s => { seed = s; };
+export const rnd = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const r = seed / 2147483647; return b === undefined ? r * a : a + r * (b - a); };
+export const pick = list => list[Math.floor(rnd(list.length))];
+export const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent?.add(m); return m; };
+export const group = (x = 0, y = 0, z = 0, parent) => { const g = new THREE.Group(); g.position.set(x, y, z); parent?.add(g); return g; };
+export const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+export const rbox = (w, h, d, r = .1) => new RoundedBoxGeometry(w, h, d, r < .06 ? 1 : 3, r);
+export const sph = (r, a = 40, b = 28) => new THREE.SphereGeometry(r, a, b);
+export const cyl = (a, b, h, s = 40) => new THREE.CylinderGeometry(a, b, h, s);
+export const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 8, 18);

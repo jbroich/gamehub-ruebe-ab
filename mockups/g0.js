@@ -1,0 +1,3 @@
+import {THREE} from './lib.js'; import {lights, inkStage, veg} from './rough.js';
+const scene = new THREE.Scene(); lights(scene, {at: [-6, 7, 10], size: 14, k: 3.1, a: 1.3}); scene.background = new THREE.Color('#fff'); const cam = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, .1, 60); cam.position.set(0, 0, 20);
+[['zwiebel', 1.42, 1.28, 0], ['chili', 2.0, 2.2, 0], ['aubergine', 2.0, 2.24, 0], ['lauch', 1.9, 2.52, .05]].forEach(([k, s, y, dx], i) => { const v = veg(k, {aL: [[0, 0, -1], [0, 0, -1]], aR: [[0, 0, -1], [0, 0, -1]]}); v.scale.setScalar(s * 1.7); v.position.set(-6 + i * 4 + dx, -y * s * 1.7, 0); scene.add(v); }); inkStage({scene, camera: cam, outer: 6, inner: 4.5, hatch: .6});

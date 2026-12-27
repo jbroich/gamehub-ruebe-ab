@@ -1,0 +1,2 @@
+@import url('node_modules/@fontsource/londrina-solid/400.css');@import url('node_modules/@fontsource/londrina-solid/900.css');
+*{box-sizing:border-box;margin:0}body{width:1280px;height:720px;overflow:hidden;font:900 20px 'Londrina Solid',sans-serif;color:#120d18;position:relative;background:#120d18}#stage{position:absolute;inset:0}#stage canvas{display:block}.ui{position:absolute}

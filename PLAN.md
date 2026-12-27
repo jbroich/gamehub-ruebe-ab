@@ -1,0 +1,220 @@
+# Halt die Kresse!: Implementation Plan
+
+Status: **Approved on 2026-12-27** · Look: `mockups/images`, which is binding
+
+A party board game for the GameHub: four rough vegetables walk across a night-time wholesale market, fight over turf and meet in minigames. It is an original game with its own characters, maps, rules, minigames, art and sound. It is a standalone game in its own repository and only knows the hub through the Game Contract v1. The hub is not changed.
+
+## The Game
+
+**Goal:** hold the most turfs when the last round ends. Equal turfs are decided by cash, equal cash shares the placement.
+
+**One round**
+1. **Roll, all at once.** Everyone rolls two dice and secretly picks one of them. Nobody waits for the others to think.
+2. **Walk.** The figures move one after another. At a fork, the player chooses the way.
+3. **Minigame.** Everybody plays. Placement pays 10 / 6 / 3 / 1 cash.
+
+| Pad | Effect |
+|---|---|
+| Kohle (bolt in the mockups, becomes a bundle of cash) | +3 cash |
+| Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner paid. Whoever walks past a foreign turf pays its owner 2 |
+| Duell (controller) | Challenge one player to a ten-second duel for 3 cash |
+| Tausch (arrows) | Swap places with a player of your choice |
+| Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
+
+All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
+
+**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking, which is where the name of the game comes from. She does not take part.
+
+**Figures:** Knarz (onion), Zunder (chili), Baron (aubergine), Splitter (leek). They differ in look and animation only, not in strength.
+
+**The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
+
+**40 minigames for 1.0**, decided by the owner. The kind is drawn each round, no game comes back before all others of its kind had their turn. Duels start on the Duell pad.
+
+| Kind | Games |
+|---|---|
+| Everyone for themselves (18) | Häcksler, Rampensau, Nachtwächter, Schwarzmarkt, Stapelwahn, Pfandjagd, Gurkenglas, Falsche Waage, Kanalratte, Kurzschluss, Inventur, Abrissbirne, Schälmaschine, Glatteis, Falschgeld, Bratfett, Rattenrennen, Letzte Bestellung |
+| Two against two (8) | Staplerfahrer, Kranziehen, Kistenkette, Baumsäge, Fluchtwagen, Rohrbruch, Fasshockey, Schmugglerboot |
+| One against three (8) | Hackbeil, Schrottmagnet, Flutlicht, Saftpresse, Kettenhund, Kartoffelkanone, Schichtleiter, Maulwurf |
+| Duels (6) | Finte, Marktglocke, Palettensumo, Zwiebeltränen, Wackelstapel, Tresorknacker |
+
+Party games as a genre are the model for the size and the mix. Ideas, names, rules and scenes are our own. What each game is about is described on the page of the map.
+
+**How 40 games stay affordable.** They share eight building blocks. A block brings controls, camera, bots and scoring. A game adds its rules and its scene.
+
+| Block | Games built with it |
+|---|---|
+| Arena: walk, jump, shove, carry | Rampensau, Pfandjagd, Gurkenglas, Abrissbirne, Bratfett, Letzte Bestellung, Fasshockey, Hackbeil, Kettenhund, Palettensumo |
+| Track: run towards something, dodge | Häcksler, Kanalratte, Schichtleiter |
+| Vehicle: steer | Rattenrennen, Staplerfahrer, Fluchtwagen, Schmugglerboot |
+| Aim and throw | Glatteis, Kistenkette, Schrottmagnet, Kartoffelkanone |
+| Timing | Nachtwächter, Falsche Waage, Schälmaschine, Kranziehen, Baumsäge, Flutlicht, Saftpresse, Marktglocke |
+| Look and remember | Kurzschluss, Inventur, Falschgeld, Tresorknacker |
+| Bluff | Schwarzmarkt, Maulwurf, Finte, Zwiebeltränen |
+| Stack and connect | Stapelwahn, Rohrbruch, Wackelstapel |
+
+**Length:** the host chooses 5, 8 or 12 rounds. Target: at most 30 seconds from the roll to the last step and 60 seconds per minigame.
+
+## Architecture
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Language and tools | TypeScript, Node.js, Vite, React for menus and HUD, Vitest, Playwright | Same as Quiz Battle, its hub client and pipeline can be taken over |
+| Rules | The server decides everything, browsers only send input | No cheating, one truth after a reload |
+| Transport | WebSocket through `ws`, the only runtime dependency of the server | The quiz uses server-sent events and requests. That is too slow for running and shoving, and Node.js has no WebSocket server of its own |
+| Simulation | Fixed steps, 30 per second, in `src/shared`. The browser predicts its own figure with the same code and smooths the others | Immediate response to keys despite the way to the server |
+| Physics | Circles and boxes on a plane, written by us | The minigames need no more than that. A physics engine adds megabytes |
+| Graphics | three.js, all figures and maps generated from code | The mockups already work this way. No model files, no licences |
+| Randomness and time | Seeded generator and clock are passed in | Every game can be replayed in a test |
+
+```text
+src/server     hub client, web server, session, rounds, bots
+src/shared     messages, map data, movement, minigame rules
+src/client     scene (ink look, figures, maps), HUD, sound
+test           rules with a controlled clock
+e2e            a whole session in several browsers against the mock hub
+mockups        code and images of the approved look, the reference for every change
+prototype      the district in real time, starting point for src/client
+```
+
+**A minigame is a plug-in.** One file with its rules (`create`, `step`, `rank`), one with its scene, one line in a list. The board does not know any of them by name. The same goes for maps: pads, connections and turfs are data.
+
+**What the contract demands here**
+- Health check, one-time codes, `__Host-` cookie, origin check for the WebSocket, heartbeat every 15 seconds, result with retries. All of it exists in Quiz Battle and is adapted.
+- Bots never appear in the result. The placements are recalculated among the participants the hub named, including those who never joined.
+- A bot takes over for whoever loses the connection, until they return. If nobody is there for a minute, the game ends as `ABORTED`.
+- First values for the manifest: 2 to 4 players, `500m`, `256Mi`, 60 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
+
+## Risks
+
+| Risk | Answer |
+|---|---|
+| **The look must stay exactly as in the mockups.** This is a requirement of the owner. The way the still images were rendered is far too slow for a game | The way of rendering changes, the picture does not. A real-time version exists in `prototype`: one pass instead of four, same outlines, hatching and light. Compared with the still image, 0.3 % of the pixels differ noticeably. If a computer is too slow, only the resolution goes down, never the outlines, hatching or light |
+| **The figures cannot move yet.** They are built in one fixed pose | Rebuild as a hierarchy of joints (1.1). The limbs are already rigid parts, so no skinning is needed |
+| **Shoving feels unfair with delay** | 0.3 tests with 100 ms of artificial delay before a minigame is built on it |
+| **Waiting is boring** | Rolling and walking at the same time, short walks, a skip key |
+| **40 games become 40 half-finished games** | Built in waves by block. A game only counts once it passes the list in 2.x. Whatever is not fun on a test evening is replaced, not patched |
+| **The big map costs speed** | Only what the camera sees is drawn. Close up that is about as much as the small market, the overview needs about 230 draw calls |
+| **Speed cannot be measured in the cloud session**, it has no graphics card | The owner checks 0.2 on a real computer, the page shows the frame rate |
+
+## Milestones
+
+| Milestone | After phase | Visible result |
+|---|---|---|
+| M1 | 0 | The market runs smoothly in the browser and looks exactly like the mockup |
+| M2 | 1 | First playable version: the market, four figures, Häcksler, bots, from the waiting room to the result |
+| M3 | 2 | All pads, all 40 minigames, sound |
+| M4 | 3 | Version 1.0 is playable in the GameHub |
+
+Each work package is one pull request and leaves `main` in a working state. Size: **S** small, **M** medium, **L** large.
+
+## Phase 0: Foundation and Risks
+
+### 0.1 Project skeleton (S)
+Repository, tools, hub client, CI and publishing after the example of Quiz Battle.
+- [ ] `npm run check` checks format, types, tests and build
+- [ ] The mock hub's strict check is green in CI with an empty game that ends by itself
+- [ ] The image is public on GHCR for amd64 and arm64
+
+### 0.2 Look in real time (M), after 0.1
+Take over the prototype of the market. The mockup is the reference.
+- [ ] 60 frames per second at 1920 × 1080 on the owner's computer
+- [ ] The owner has compared it with the mockup and approved it
+- [ ] An automatic comparison with the reference image fails the build if the look drifts
+- [ ] Outlines and hatching stay calm while the camera moves
+- [ ] Slow computers get a lower resolution, never simpler graphics. A browser without WebGL 2 gets a clear message
+
+### 0.3 Real-time connection (M), after 0.1
+Four pawns run around on an empty plane.
+- [ ] The WebSocket refuses foreign origins and connections without a valid cookie
+- [ ] Playable with 100 ms delay and fluctuations, checked with an artificial delay
+- [ ] Reloading returns to the same pawn
+- [ ] CPU and memory with four players have been measured
+
+## Phase 1: First Playable Version
+
+### 1.1 Figures in motion (L), after 0.2
+- [ ] All four can stand, walk, run, jump, stagger, shove, fall, cheer and sulk
+- [ ] Each has a gait of its own
+- [ ] The animations come from code and are independent of the frame rate
+
+### 1.2 Board rules (M), after 0.1
+Map data, dice, walking, forks, cash and turfs, on the server without graphics.
+- [ ] Every pad is reachable, and no way ends, proven by a test over the map data
+- [ ] The same seed and the same input lead to the same game
+- [ ] Nobody sees another player's choice of dice before everyone has chosen
+
+### 1.3 Board in the browser (L), after 1.1 and 1.2
+The whole district from the prototype.
+- [ ] Rolling, walking, choosing a way and claiming a turf work with keyboard and mouse
+- [ ] The camera follows the action, an overview of the map is always one key away
+- [ ] Pads differ in symbol and color, not in color alone
+
+### 1.4 Minigame frame and Häcksler (L), after 0.3 and 1.1
+Kresse announces the game and explains the keys.
+- [ ] Explanation with keys, countdown, game, ranking, payout
+- [ ] Häcksler follows its rules for two, three and four players
+- [ ] A test proves that a second minigame can be added without a change to the board
+
+### 1.5 Bots (M), after 1.2 and 1.4
+- [ ] They fill up to four figures and take over for absent players
+- [ ] They play the board and Häcksler without standing still
+- [ ] 1000 games with bots only run through without an error
+
+### 1.6 The whole session (M), after 1.3, 1.4 and 1.5
+Waiting room, choice of figure and rounds, final ranking, result.
+- [ ] Two to four players play a session from the waiting room to the result, also in CI
+- [ ] Players who leave, return or never join are handled as described above
+- [ ] The strict check of the mock hub is green, and the manifest contains measured limits
+
+## Phase 2: The Whole Party
+
+### 2.1 Duell, Tausch and Falle (M), after 1.6
+- [ ] All pads work, the market has its forklift
+
+### 2.2 to 2.9 Minigames in waves, after 1.6
+One package per building block, each with all games of the block. The order brings variety early: 2.2 Arena (L), 2.3 Timing (L), 2.4 Bluff (M), 2.5 Vehicle (L), 2.6 Look and remember (M), 2.7 Aim and throw (M), 2.8 Track (S), 2.9 Stack and connect (M). They can be played in the GameHub after every wave.
+
+For each game:
+- [ ] Rules tested, also with two and three players and bots in the teams
+- [ ] A new player understands it from the explanation alone
+- [ ] Looks like the reference: same outlines, hatching and light
+- [ ] No change to the board or to another minigame
+
+After all waves:
+- [ ] A test counts 40 games in the four kinds and starts each of them once with bots
+
+### 2.10 Sound (M), after 1.6
+- [ ] Effects and original music for the map and one piece per building block, generated by code
+- [ ] Volume and mute are remembered in the browser
+
+## Phase 3: Release
+
+### 3.1 Evening with friends (M), after phase 2
+- [ ] At least two complete sessions with real players, findings recorded and the important ones fixed
+- [ ] Length and payouts adjusted to what was observed
+
+### 3.2 Into the hub (S), after 3.1
+- [ ] Preview image, description and README are finished
+- [ ] Registered, approved and played in the GameHub without a change to the hub
+
+## Later, Not in 1.0
+
+More maps (sewer, canteen kitchen, night train), four more figures for up to eight players, touch controls for phones.
+
+This game does not replace package 6.3 of the hub's plan. That one asks for a very small game in a third language.
+
+## Open Questions
+
+| Question | Assumption until answered | Needed for |
+|---|---|---|
+| How many players? | 2 to 4, bots fill up. Eight would need four more figures and other minigames | 0.3 |
+| Which devices? | Computer with keyboard first, like the hub itself. Phones later | 0.2 |
+| On which computer do we measure? | An ordinary laptop without a graphics card of its own | 0.2 |
+| Name of the repository | Created as `gamehub-ruebe-ab` before the name was decided. GitHub redirects after a rename | 3.2 |
+
+**Decided:** the name is "Halt die Kresse!" with the ID `halt-die-kresse`. A first web search found no game of that name, a trademark search has not been done.
+
+## Rules for the Work
+
+The conventions of the hub's `CLAUDE.md` apply here, too: English in the repository, German in the game, Conventional Commits, the project owner as author, one branch and one pull request per package. Criteria are only ticked off once they have actually been verified.

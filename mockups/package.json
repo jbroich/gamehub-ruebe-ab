@@ -1,0 +1,24 @@
+{
+  "name": "mock",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource/chango": "^6.0.0",
+    "@fontsource/gaegu": "^6.0.0",
+    "@fontsource/grandstander": "^6.0.1",
+    "@fontsource/jersey-10": "^6.0.0",
+    "@fontsource/londrina-solid": "^6.0.0",
+    "@fontsource/outfit": "^6.0.0",
+    "d3-contour": "^4.0.3",
+    "esbuild": "^0.28.2",
+    "three": "^0.180.0"
+  }
+}
