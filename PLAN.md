@@ -112,8 +112,8 @@ Each work package is one pull request and leaves `main` in a working state. Size
 
 ### 0.1 Project skeleton (S)
 Repository, tools, hub client, CI and publishing after the example of Quiz Battle.
-- [ ] `npm run check` checks format, types, tests and build
-- [ ] The mock hub's strict check is green in CI with an empty game that ends by itself
+- [x] `npm run check` checks format, types, tests and build
+- [x] The mock hub's strict check is green in CI with an empty game that ends by itself
 - [ ] The image is public on GHCR for amd64 and arm64
 
 ### 0.2 Look in real time (M), after 0.1
