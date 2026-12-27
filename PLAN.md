@@ -180,7 +180,7 @@ Waiting room, choice of figure and rounds, final ranking, result.
 - [x] Players who leave, return or never join are handled as described above
 - [ ] The strict check of the mock hub is green, and the manifest contains measured limits
 
-A whole session runs in CI, with Häcksler as minigame and duel. Still missing: the board in the scene (1.3), and Häcksler in the approved look instead of its view from above.
+A whole session runs in CI, with Häcksler as minigame and duel, in its own scene for two to six figures. Compared with the mockup, the figures are smaller while running, because crates have to be visible early enough. Still missing: the board in the scene (1.3). How to add a minigame is described in `docs/minigames.md`.
 
 ## Phase 2: The Whole Party
 
