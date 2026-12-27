@@ -144,8 +144,11 @@ export class MinigameContest implements Contest {
       strength: this.#strengthOf(this.#findFigure(position)),
       random: fork(this.#random),
     });
-    return (pawns, step) =>
-      step <= countdownSteps ? idle : steer(pawns, countGameSteps(step));
+    return (pawns, step) => {
+      // Pages stop their players as well, so that the winner can celebrate.
+      const isRunning = step > countdownSteps && !this.#end;
+      return isRunning ? steer(pawns, countGameSteps(step)) : idle;
+    };
   }
 
   #findFigure(position: number): number {

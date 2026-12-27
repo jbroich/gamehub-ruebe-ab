@@ -149,9 +149,21 @@ describe("the frame", () => {
     passSteps(rankingSteps - 1);
     expect(contest.ranking).toBeUndefined();
     passSteps(1);
-    // Others jumped in the meantime, but that was too late.
     expect(contest.ranking).toEqual([[1, 2, 3], [0]]);
     expect(contest.view.remainingMs).toBe(0);
+  });
+
+  test("bots stop once it is over, like everybody else", () => {
+    const { contest, pass, passSteps } = startContest({ bots: [0, 1, 2, 3] });
+    pass(explanationMs + spareMs);
+    // The first bot jumps in step 40, the others wanted to jump right after it.
+    passSteps(countdownSteps + 40);
+    expect(contest.view.phase).toBe("RANKING");
+    for (let step = 0; step < 30; step++) {
+      passSteps(1);
+      const heights = contest.room?.pawns.map(({ y }) => y).slice(1);
+      expect(heights).toEqual([0, 0, 0]);
+    }
   });
 
   test("ends a game that does not end by itself", () => {
