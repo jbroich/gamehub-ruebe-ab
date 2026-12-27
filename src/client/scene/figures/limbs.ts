@@ -28,6 +28,8 @@ export interface FistLook {
   readonly color: string;
   /** The color of a bandage around the hand and wrist. */
   readonly bandage?: string;
+  /** Whoever holds on to something never opens the hands, whatever happens. */
+  readonly isAlwaysClosed?: boolean;
 }
 
 /** Adds a node in which a hand hangs down, with its palm to the front. */

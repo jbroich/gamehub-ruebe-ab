@@ -24,6 +24,9 @@ const trunkJoints = [
   "coatLeft",
   "coatRight",
   "coatBack",
+  "collar",
+  "pendulum",
+  "burst",
 ] as const;
 
 export type JointName = (typeof trunkJoints)[number] | Named<JointOfSide>;

@@ -16,7 +16,7 @@ import {
   treadWith,
   turnBoot,
 } from "./anatomy.ts";
-import type { FigureDesign } from "./design.ts";
+import type { FigureDesign, PendulumPlan } from "./design.ts";
 import { type JointName, jointNames, jointOn } from "./joints.ts";
 import { bootHeight } from "./limbs.ts";
 import type { ArmPose, LegPose, Pose, TrunkPose } from "./pose.ts";
@@ -70,6 +70,7 @@ const ahead = new Vector3();
 const bend = new Vector3();
 const middle = new Vector3();
 const foothold = new Vector3();
+const pivot = new Vector3();
 const direction = new Vector3();
 const tread = { raise: 0, shift: 0 };
 
@@ -117,13 +118,28 @@ export class Rig {
   readonly #bootSize: number;
   readonly #lift: number;
   readonly #trouserSpread: number;
+  readonly #collar?: FigureDesign["collar"];
+  readonly #collarRest: Vector3;
+  readonly #pendulum?: PendulumPlan;
+  /** Compared to the chest */
+  readonly #burstRest: Vector3;
+  /** Compared to the joint that it hangs on */
+  readonly #pendulumRest: Vector3;
+  /** From the hand with the pendulum down to the hips */
+  readonly #carriers: readonly Bone[];
+  readonly #hasClosedHands: boolean;
 
   constructor(design: FigureDesign, anatomy: Anatomy = measureAnatomy(design)) {
     const { waist, crown, coat, hip: hipPlace, body } = design;
+    const { collar, pendulum, fist } = design;
     this.stance = anatomy.stance;
     this.#bootSize = design.boot.size;
     this.#lift = anatomy.lift;
     this.#trouserSpread = design.trousers?.spread ?? 0;
+    this.#collar = collar;
+    this.#collarRest = new Vector3(...(collar ?? crown).at);
+    this.#pendulum = pendulum;
+    this.#hasClosedHands = fist.isAlwaysClosed ?? false;
     this.#hipsRest = new Vector3(0, hipPlace[1], 0);
     const waistHeight = (waist.from + waist.to) / 2;
     const [bendX, bendZ] = body.bendAt(waistHeight);
@@ -147,6 +163,20 @@ export class Rig {
     this.#sides = [anatomy.left, anatomy.right].map((side) =>
       this.#addSide(side, hinge),
     ) as [SideJoints, SideJoints];
+    // Everyone has these joints, so that all skeletons are alike.
+    this.#add("collar", this.#chestNode, this.#collarRest);
+    const burstRest = new Vector3(...(design.burst ?? crown.at));
+    const burst = this.#add("burst", this.#chestNode, burstRest);
+    this.#burstRest = burst.position.clone();
+    const [left] = this.#sides;
+    const { upperArm, forearm, hand } = left;
+    const pendulumJoint = this.#add(
+      "pendulum",
+      pendulum?.hangsOn === "NECK" ? this.#hipsNode : hand,
+      pendulum ? new Vector3(...pendulum.at) : left.rest.arm.end,
+    );
+    this.#pendulumRest = pendulumJoint.position.clone();
+    this.#carriers = [hand, forearm, upperArm, this.#chestNode, this.#hipsNode];
 
     const bones = jointNames.map((name) => this.jointOf(name));
     this.root.updateMatrixWorld(true);
@@ -230,6 +260,9 @@ export class Rig {
     this.#applyLeg(left, pose.leftLeg, pose.trunk.looseFeet);
     this.#applyLeg(right, pose.rightLeg, pose.trunk.looseFeet);
     this.#applyCoat(pose.trunk.coatTrail);
+    this.#applyCollar(pose.trunk);
+    this.#applyPendulum(pose.trunk);
+    this.#applyBurst(pose.burst);
   }
 
   #applyTrunk(trunk: TrunkPose): void {
@@ -274,6 +307,63 @@ export class Rig {
       .sub(parentRest);
   }
 
+  #applyCollar({ crownPitch, crownRoll, coatTrail }: TrunkPose): void {
+    if (!this.#collar) return;
+    const { sway, lift } = this.#collar;
+    const collar = this.jointOf("collar");
+    this.#swellOut(collar, this.#collarRest, this.#chestRest);
+    collar.position.y += lift * coatTrail;
+    collar.quaternion.setFromEuler(
+      angles.set(crownPitch * sway, 0, -crownRoll * sway),
+    );
+  }
+
+  #applyPendulum(trunk: TrunkPose): void {
+    const pendulum = this.#pendulum;
+    if (!pendulum) return;
+    const { pendulumPitch, pendulumRoll } = trunk;
+    const joint = this.jointOf("pendulum");
+    if (pendulum.hangsOn === "NECK") {
+      // It hangs straight down when the body leans forward. When the body leans
+      // back, the belly is in the way.
+      const pitch = Math.max(0, trunk.pitch + pendulumPitch);
+      joint.quaternion.setFromEuler(
+        angles.set(-pitch, 0, trunk.roll + pendulumRoll),
+      );
+      return;
+    }
+    // Follows the arm from the hand to the hips, to find out where the hand is
+    // and how it is turned.
+    pivot.copy(this.#pendulumRest);
+    turn.identity();
+    for (const bone of this.#carriers) {
+      pivot.applyQuaternion(bone.quaternion).add(bone.position);
+      turn.premultiply(bone.quaternion);
+    }
+    undone.copy(turn).invert();
+    joint.quaternion
+      .setFromEuler(
+        angles.set(-pendulumPitch, trunk.turn + trunk.chestTurn, pendulumRoll),
+      )
+      .premultiply(undone);
+    // Whatever touches the ground stays on it, and the hand slides down along
+    // the handle.
+    const reach = Math.cos(pendulumPitch) * Math.cos(pendulumRoll);
+    const lowest = pivot.y - pendulum.length * Math.max(0, reach);
+    const sunk = Math.max(0, -this.#lift - lowest);
+    direction.set(0, sunk, 0).applyQuaternion(undone);
+    joint.position.copy(this.#pendulumRest).add(direction);
+  }
+
+  /** Everything flies apart, rises a little and falls. */
+  #applyBurst(progress: number): void {
+    const burst = this.jointOf("burst");
+    const isFlying = progress > 0 && progress < 1;
+    burst.scale.setScalar(isFlying ? 0.45 + 1.1 * Math.sqrt(progress) : 0);
+    burst.position.copy(this.#burstRest);
+    burst.position.y += 1.2 * progress - 2.2 * progress ** 2;
+  }
+
   #applyArm(joints: SideJoints, pose: ArmPose, hasOpenHands: boolean): void {
     const { rest, arm, upperArm, forearm, hand } = joints;
     this.#swellOut(upperArm, rest.arm.start, this.#chestRest);
@@ -294,8 +384,9 @@ export class Rig {
         ),
       )
       .multiply(joints.handUndone);
-    joints.fist.scale.setScalar(hasOpenHands ? 0 : 1);
-    joints.openHand.scale.setScalar(hasOpenHands ? 1 : 0);
+    const isOpen = hasOpenHands && !this.#hasClosedHands;
+    joints.fist.scale.setScalar(isOpen ? 0 : 1);
+    joints.openHand.scale.setScalar(isOpen ? 1 : 0);
   }
 
   #applyLeg(joints: SideJoints, pose: LegPose, looseFeet: number): void {

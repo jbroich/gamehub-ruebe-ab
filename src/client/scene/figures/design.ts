@@ -18,6 +18,28 @@ export interface Hooks {
   readonly trousers: Object3D;
   /** Hangs down from the waist and swings around the legs. */
   readonly coat: Object3D;
+  /** Leaves around the neck, whose tips have a life of their own. */
+  readonly collar: Object3D;
+  /** Dangles from a hand or around the neck. */
+  readonly pendulum: Object3D;
+  /**
+   * Small things that fly off the head for a moment. They are built where they
+   * are in the middle of their flight.
+   */
+  readonly burst: Object3D;
+}
+
+/** Something that hangs down and swings along, like a bag or a chain. */
+export interface PendulumPlan {
+  /**
+   * A thing in the left hand hangs straight down wherever the arm goes. A thing
+   * around the neck lies on the belly and only comes off it to the front.
+   */
+  readonly hangsOn: "LEFT_HAND" | "NECK";
+  /** Where it hangs in the stance. */
+  readonly at: Position;
+  /** From there to its lowest point */
+  readonly length: number;
 }
 
 /** Everything that makes a member of the gang look and move like nobody else. */
@@ -42,6 +64,22 @@ export interface FigureDesign {
   };
   /** The heights between which a coat swings freely. */
   readonly coat?: { readonly hinge: number; readonly hem: number };
+  /**
+   * Leaves that grow out of the body at a distance of `radius` from its middle
+   * and end `length` further outside.
+   */
+  readonly collar?: {
+    readonly at: Position;
+    readonly radius: number;
+    readonly length: number;
+    /** How much the tips sway, compared to what sways on top of the body. */
+    readonly sway: number;
+    /** How far they fly up when a coat would be blown back all the way. */
+    readonly lift: number;
+  };
+  readonly pendulum?: PendulumPlan;
+  /** Inside of the head, where whatever bursts off it comes from. */
+  readonly burst?: Position;
   readonly face: {
     readonly width: number;
     readonly height: number;
@@ -65,4 +103,6 @@ export interface FigureDesign {
   /** Leaves, clothes and everything else on the body. */
   readonly dress: (hooks: Hooks, body: Body) => void;
   readonly dressArm?: (forearm: Object3D, arm: Limb, side: Side) => void;
+  /** Rings and the like. Is called for the fist and for the open fingers. */
+  readonly dressHand?: (hand: Object3D, side: Side, isOpen: boolean) => void;
 }

@@ -155,6 +155,8 @@ export class Animation {
     const effort = smoothstep(airSeconds, 0.2, jumpSeconds);
     mixArm(target.leftArm, this.stance.leftArm, target.leftArm, effort);
     mixArm(target.rightArm, this.stance.rightArm, target.rightArm, effort);
+    target.trunk.pendulumPitch *= effort;
+    target.trunk.pendulumRoll *= effort;
     if (effort < 0.9) target.expression = "CALM";
   }
 

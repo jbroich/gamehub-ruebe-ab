@@ -43,6 +43,9 @@ export function buildFigure(
     crown: addJointed(gripCrown(design)),
     trousers: addJointed(gripTrousers(design)),
     coat: addJointed(gripCoat(design)),
+    collar: addJointed(gripCollar(design)),
+    pendulum: addJointed(gripPendulum(design)),
+    burst: addJointed(gripFirmly("burst")),
   };
 
   const { face } = design;
@@ -69,8 +72,12 @@ function addLimbs(
   addForearm(forearm, arm, armRadii, armColor);
   design.dressArm?.(forearm, arm, side);
   addPalm(addHand(addTo("Hand"), arm, hand, fist.size), fist);
-  addFingers(addHand(addTo("Fist"), arm, hand, fist.size), fist, false);
-  addFingers(addHand(addTo("OpenHand"), arm, hand, fist.size), fist, true);
+  for (const isOpen of fist.isAlwaysClosed ? [false] : [false, true]) {
+    const joint = addTo(isOpen ? "OpenHand" : "Fist");
+    const fingers = addHand(joint, arm, hand, fist.size);
+    addFingers(fingers, fist, isOpen);
+    design.dressHand?.(fingers, side, isOpen);
+  }
 
   addThigh(addTo("Thigh"), leg, legRadii, legColor);
   const kneeColor = side === 1 ? design.bareKneeColor : undefined;
@@ -106,6 +113,42 @@ function gripCrown({ crown: { at, length } }: FigureDesign): Grip {
       [chest, 1 - loose],
       [crown, loose * (1 - looser)],
       [crownTip, loose * looser],
+    ];
+  };
+}
+
+/** Firm around the neck, loose at the tips of the leaves. */
+function gripCollar(design: FigureDesign): Grip {
+  const { collar, body } = design;
+  const gripBody = gripTrunk(design);
+  if (!collar) return gripBody;
+  return (point) => {
+    const across = point.x - collar.at[0];
+    const forward = (point.z - collar.at[2]) / body.depth;
+    const distance = Math.hypot(across, forward) - collar.radius;
+    const loose = smoothstep(distance, 0, collar.length);
+    return [
+      ...gripBody(point).map(
+        ([joint, share]) => [joint, share * (1 - loose)] as const,
+      ),
+      [jointNumbers.collar, loose],
+    ];
+  };
+}
+
+/** A bag hangs on its handle. A chain lies around the neck, so its ends stay. */
+function gripPendulum(design: FigureDesign): Grip {
+  const { pendulum } = design;
+  const gripBody = gripTrunk(design);
+  if (pendulum?.hangsOn !== "NECK") return () => [[jointNumbers.pendulum, 1]];
+  return (point) => {
+    const depth = pendulum.at[1] - point.y;
+    const loose = smoothstep(depth, 0, pendulum.length * 0.7);
+    return [
+      ...gripBody(point).map(
+        ([joint, share]) => [joint, share * (1 - loose)] as const,
+      ),
+      [jointNumbers.pendulum, loose],
     ];
   };
 }

@@ -19,10 +19,16 @@ export interface BodyShape {
   readonly bendAt: (height: number) => FlatPoint;
   readonly paint: Paint;
   readonly ribs?: { readonly count: number; readonly strength: number };
+  /** How many pieces it consists of. Whoever wears much needs fewer. */
+  readonly detail?: { readonly columns: number; readonly rows: number };
+  /**
+   * Which part of the picture belongs to the body, from the bottom. Clothes can
+   * use the rest, so that both need only one draw call.
+   */
+  readonly drawingShare?: number;
 }
 
-const columnCount = 64;
-const rowCount = 64;
+const usualDetail = { columns: 64, rows: 64 };
 /** Fine enough to follow the bends of the body without sinking into it. */
 const faceSteps = 40;
 
@@ -36,7 +42,8 @@ export class Body {
     const points = shape.profile.map(
       ([radius, height]) => new Vector3(radius, height, 0),
     );
-    this.#outline = new CatmullRomCurve3(points).getPoints(rowCount);
+    const { rows } = shape.detail ?? usualDetail;
+    this.#outline = new CatmullRomCurve3(points).getPoints(rows);
   }
 
   addTo(figure: Object3D): void {
@@ -102,7 +109,8 @@ export class Body {
   }
 
   #createGeometry(): BufferGeometry {
-    const { profile, depth, bendAt, ribs } = this.#shape;
+    const { profile, depth, bendAt, ribs, drawingShare = 1 } = this.#shape;
+    const { columns: columnCount } = this.#shape.detail ?? usualDetail;
     const bottom = profile[0]?.[1] ?? 0;
     const top = profile.at(-1)?.[1] ?? 0;
     const positions: number[] = [];
@@ -120,7 +128,7 @@ export class Body {
         );
         drawingPoints.push(
           column / columnCount,
-          (height - bottom) / (top - bottom),
+          ((height - bottom) / (top - bottom)) * drawingShare,
         );
       }
     }

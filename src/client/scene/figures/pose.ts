@@ -40,8 +40,14 @@ export interface TrunkPose {
   swell: number;
   crownPitch: number;
   crownRoll: number;
-  /** How far a coat is blown back, from 0 to 1. */
+  /** How far a coat is blown back and a collar up, from 0 to 1. */
   coatTrail: number;
+  /**
+   * How far something swings that hangs down, compared to hanging still. With a
+   * pitch of half a turn, a bag flies above the hand.
+   */
+  pendulumPitch: number;
+  pendulumRoll: number;
   /** At 1, the feet turn along with the hips, as in the air. At 0, they stay. */
   looseFeet: number;
 }
@@ -86,6 +92,11 @@ export interface Pose {
   readonly rightLeg: LegPose;
   hasOpenHands: boolean;
   expression: Expression;
+  /**
+   * How far something has flown that burst off the head. At 0 and at 1, there is
+   * nothing to see.
+   */
+  burst: number;
 }
 
 export function createTrunkPose(): TrunkPose {
@@ -104,6 +115,8 @@ export function createTrunkPose(): TrunkPose {
     crownPitch: 0,
     crownRoll: 0,
     coatTrail: 0,
+    pendulumPitch: 0,
+    pendulumRoll: 0,
     looseFeet: 0,
   };
 }
@@ -143,6 +156,7 @@ export function createPose(armLength = 1): Pose {
     rightLeg: { ...leg },
     hasOpenHands: false,
     expression: "CALM",
+    burst: 0,
   };
 }
 
@@ -200,10 +214,12 @@ export function mixPose(target: Pose, from: Pose, to: Pose, share: number) {
   mixArm(target.rightArm, from.rightArm, to.rightArm, share);
   mixLeg(target.leftLeg, from.leftLeg, to.leftLeg, share);
   mixLeg(target.rightLeg, from.rightLeg, to.rightLeg, share);
-  // Hands and faces cannot be halfway, so they change at once.
-  const { hasOpenHands, expression } = share > 0 ? to : from;
+  // Hands and faces cannot be halfway, so they change at once. And nothing that
+  // burst ever flies back.
+  const { hasOpenHands, expression, burst } = share > 0 ? to : from;
   target.hasOpenHands = hasOpenHands;
   target.expression = expression;
+  target.burst = burst;
 }
 
 export function copyPose(target: Pose, source: Pose): void {
@@ -225,6 +241,7 @@ export function arePosesEqual(first: Pose, second: Pose): boolean {
   return (
     first.hasOpenHands === second.hasOpenHands &&
     first.expression === second.expression &&
+    first.burst === second.burst &&
     areNumbersEqual(first.trunk, second.trunk, trunkKeys) &&
     areNumbersEqual(first.leftArm, second.leftArm, armKeys) &&
     areNumbersEqual(first.rightArm, second.rightArm, armKeys) &&

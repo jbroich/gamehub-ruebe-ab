@@ -55,6 +55,7 @@ const restAngle = 0.001;
  */
 const largestDrift = 0.09;
 const longAgo = 1000;
+const fullTurn = Math.PI * 2;
 
 function isResting(action: Action): boolean {
   return action === "STAND" || action === "CHEER" || action === "SULK";
@@ -193,6 +194,11 @@ export class Figure {
     // Between walking and running, the feet never lose their rhythm.
     if (!isStepping || !isGait(moment.action)) {
       copyPose(this.#before, this.#shown);
+      // A bag that went all the way around hangs like one that never did. It
+      // must not go the whole way back now.
+      const { trunk } = this.#before;
+      trunk.pendulumPitch -=
+        fullTurn * Math.round(trunk.pendulumPitch / fullTurn);
       this.#secondsSinceChange = 0;
       moment.haste = action === "WALK" ? 0 : 1;
     }

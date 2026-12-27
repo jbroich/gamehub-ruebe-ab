@@ -58,9 +58,23 @@ export interface GaitNumbers {
   readonly coatTrail: number;
 }
 
+/** How something swings along that hangs down. All angles are in radians. */
+export interface PendulumSwing {
+  /** How far it is left behind. */
+  readonly trail: number;
+  /** Follows the left arm, a little later. */
+  readonly withArm: number;
+  /** Is thrown ahead by every single step. */
+  readonly withStep: number;
+  /** From side to side, together with the weight of the body */
+  readonly sideways: number;
+}
+
 export interface GaitPlan extends GaitNumbers {
   /** The usual speed in meters per second. Slower means smaller steps. */
   readonly speed: number;
+  /** Only for those who have a pendulum, see `FigureDesign`. */
+  readonly pendulum?: PendulumSwing;
   readonly leftArm: ArmSwing;
   readonly rightArm: ArmSwing;
 }
@@ -76,6 +90,14 @@ interface ArmEnds {
 }
 
 const round = Math.PI * 2;
+const hangingStill: PendulumSwing = {
+  trail: 0,
+  withArm: 0,
+  withStep: 0,
+  sideways: 0,
+};
+/** How much later than the arm a bag comes, as a part of two steps. */
+const pendulumDelay = 0.12;
 
 /** A cosine whose way down is shorter than its way up. Both are 1 at 0. */
 function waveAt(phase: number, suddenness: number): number {
@@ -118,7 +140,7 @@ export class Gait {
       right: endsOf(rightArm),
     });
     this.#arms = { walk: armsOf(walk), run: armsOf(run) };
-    const { speed, leftArm, rightArm, ...numbers } = walk;
+    const { speed, pendulum, leftArm, rightArm, ...numbers } = walk;
     this.#now = { ...numbers };
     this.#keys = Object.keys(numbers) as (keyof GaitNumbers)[];
     this.#front = createStraightArm(leftArm.front);
@@ -156,6 +178,7 @@ export class Gait {
     this.#applyLeg(pose.rightLeg, turns, stride, effort);
     this.#applyLeg(pose.leftLeg, turns + 0.5, stride, effort);
     this.#applyTrunk(pose, turns, effort);
+    this.#applyPendulum(pose, turns, haste, effort);
 
     const swing = Math.cos(round * (turns - now.armDelay));
     const { left, right } = this.#arms.walk;
@@ -225,6 +248,27 @@ export class Gait {
     trunk.crownRoll = -now.crownWhip * 0.7 * waveAt(late, 0) * effort;
     trunk.coatTrail = now.coatTrail * effort * (1 + 0.25 * waveAt(late * 2, 0));
     trunk.looseFeet = 0;
+  }
+
+  #applyPendulum(
+    { trunk }: Pose,
+    turns: number,
+    haste: number,
+    effort: number,
+  ): void {
+    const { pendulum: walk = hangingStill } = this.#walk;
+    const { pendulum: run = hangingStill } = this.#run;
+    const now = this.#now;
+    const late = turns - pendulumDelay;
+    const arm = Math.cos(round * (late - now.armDelay));
+    const weight = late - now.contact / 2;
+    trunk.pendulumPitch =
+      effort *
+      (lerp(walk.withArm, run.withArm, haste) * arm +
+        lerp(walk.withStep, run.withStep, haste) * waveAt(weight * 2, 0) -
+        lerp(walk.trail, run.trail, haste));
+    trunk.pendulumRoll =
+      -effort * lerp(walk.sideways, run.sideways, haste) * waveAt(weight, 0);
   }
 
   #applyArm(

@@ -37,9 +37,13 @@ export interface Sketch {
   readonly rightFoot?: Step;
   readonly swell?: number;
   readonly coatTrail?: number;
+  /** Swings a bag or a chain forward and to the right side of the picture. */
+  readonly pendulum?: readonly [pitch: number, roll: number];
   readonly looseFeet?: number;
   readonly hasOpenHands?: boolean;
   readonly expression?: Expression;
+  /** Rises from 0 to 1 while something flies that burst off the head. */
+  readonly burst?: number;
 }
 
 /** `pitch` is positive on the toes and negative on the heel. */
@@ -54,11 +58,13 @@ export function createSketched(stance: Pose, sketch: Sketch): Pose {
   const pose = createPose();
   copyPose(pose, stance);
   const { trunk } = pose;
-  const { hips, tilt, chest, crown, leftArm, rightArm, wrists } = sketch;
+  const { hips, tilt, chest, crown, pendulum } = sketch;
+  const { leftArm, rightArm, wrists } = sketch;
   if (hips) [trunk.sideways, trunk.up, trunk.forward] = hips;
   if (tilt) [trunk.pitch, trunk.turn, trunk.roll] = tilt;
   if (chest) [trunk.chestPitch, trunk.chestTurn, trunk.chestRoll] = chest;
   if (crown) [trunk.crownPitch, trunk.crownRoll] = crown;
+  if (pendulum) [trunk.pendulumPitch, trunk.pendulumRoll] = pendulum;
   trunk.swell = sketch.swell ?? 0;
   trunk.coatTrail = sketch.coatTrail ?? 0;
   trunk.looseFeet = sketch.looseFeet ?? 0;
@@ -81,6 +87,7 @@ export function createSketched(stance: Pose, sketch: Sketch): Pose {
   }
   pose.hasOpenHands = sketch.hasOpenHands ?? false;
   pose.expression = sketch.expression ?? "CALM";
+  pose.burst = sketch.burst ?? 0;
   return pose;
 }
 
@@ -171,6 +178,8 @@ export class Clip {
     mixPose(target, from.pose, to.pose, eased);
     target.hasOpenHands = from.pose.hasOpenHands;
     target.expression = from.pose.expression;
+    const { burst } = from.pose;
+    target.burst = burst + Math.max(0, to.pose.burst - burst) * share;
     const left = 1 - share;
     addPose(target, from.slope, share * left * left * duration);
     addPose(target, to.slope, -share * share * left * duration);

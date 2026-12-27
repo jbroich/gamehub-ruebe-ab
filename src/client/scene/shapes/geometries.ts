@@ -128,8 +128,10 @@ export function createRing(
   radius: number,
   thickness: number,
   sides: number,
+  /** Around the hole. Small rings get along with fewer. */
+  segments = 24,
 ): BufferGeometry {
-  return new TorusGeometry(radius, thickness, sides, 24);
+  return new TorusGeometry(radius, thickness, sides, segments);
 }
 
 export function createPanel(width: number, height: number): BufferGeometry {
