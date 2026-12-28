@@ -17,6 +17,7 @@ import {
 import { drawFrom, type Random } from "../random.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { ShoveWatch } from "./shove-watch.ts";
+import { stumble } from "./stumble.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const loadingRamp = {
@@ -217,8 +218,10 @@ export class Ramp {
         ? this.#return(position, pawns, step)
         : ride(pawn, before, platforms),
     );
+    const { lungeSpeed, lungeSteps } = loadingRamp;
     return movePawns(carried, inputs, arena).map((moved, position) => {
-      const pawn = lunge(moved, pawns[position] as Pawn);
+      const before = pawns[position] as Pawn;
+      const pawn = stumble(moved, before, lungeSpeed, lungeSteps);
       if (pawn.y !== 0) return pawn;
       const platform = findPlatform(pawn, platforms);
       if (!platform) return dropOff(pawn);
@@ -310,22 +313,6 @@ function ride(
     z: round(pawn.z + to.z - from.z),
     velocityX: round(pawn.velocityX * grip),
     velocityZ: round(pawn.velocityZ * grip),
-  };
-}
-
-/** Whoever shoves somebody stumbles after them, so nobody does it at an edge. */
-function lunge(pawn: Pawn, before: Pawn): Pawn {
-  const hasHit =
-    pawn.stopSteps !== undefined &&
-    before.stopSteps === undefined &&
-    pawn.shovedBy === undefined;
-  if (!hasHit || pawn.y !== 0) return pawn;
-  const { lungeSpeed, lungeSteps } = loadingRamp;
-  return {
-    ...pawn,
-    velocityX: round(pawn.facingX * lungeSpeed),
-    velocityZ: round(pawn.facingZ * lungeSpeed),
-    staggerSteps: lungeSteps,
   };
 }
 
