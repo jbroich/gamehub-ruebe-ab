@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { MathUtils, Vector3 } from "three";
 import type { BoardEvent, BoardView } from "../../../shared/board.ts";
 import { district as pads } from "../../../shared/map.ts";
 import { panOf } from "../../sound/speaker.ts";
@@ -20,6 +20,9 @@ import { Trap } from "./trap.ts";
 
 /** Further than what fits into the picture, gliding there would only blur. */
 const longestGlide = 16;
+
+/** In meters. The figure itself must not leave the picture. */
+const mostSideways = 6;
 
 /** In meters, how much of the ground a label in front of a pad covers */
 const labelDepth = 1.9;
@@ -265,11 +268,31 @@ export class BoardShow implements Show {
       return;
     }
     if (before === "MAP") view.turn(0, 0);
-    const focus = this.#gang.focusOf(this.#director, shot);
+    const focus = this.#gang.focusOf(this.#director, shot).clone();
+    if (this.#pointedAt === undefined) focus.x += this.#findSideways(focus);
     const isFarAway = focus.distanceTo(this.#lastFocus) > longestGlide;
     if (isFarAway && before !== undefined && before !== "MAP") view.cut();
     this.#lastFocus.copy(focus);
     view.focusOn(focus, this.#findForeground(focus));
+  }
+
+  /**
+   * How far the camera goes aside, so that all options are to be seen next to
+   * the figure and none of them lies behind the panel on the right.
+   */
+  #findSideways({ x }: Vector3): number {
+    const distances = this.#marks
+      .filter(({ figure }) => figure === undefined)
+      .map(({ pad }) => (pads[pad]?.x ?? x) - x);
+    const left = Math.min(0, ...distances);
+    const right = Math.max(0, ...distances);
+    // Close to the figure, everything is in front of the panel anyway.
+    const panel = Math.max(0, right - 2) * 0.4;
+    return MathUtils.clamp(
+      (left + right) / 2 + panel,
+      -mostSideways,
+      mostSideways,
+    );
   }
 
   /** The nearest option may be closer to the camera than the figure. */
