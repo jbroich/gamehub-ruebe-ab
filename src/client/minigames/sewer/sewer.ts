@@ -11,19 +11,20 @@ import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { formatSpeed, formatTime } from "../frame/numbers.ts";
 import { Outlived } from "../outlived.ts";
+import { sewerDemo } from "./demo.ts";
 import { createFlatSewer } from "./flat-picture.ts";
 import { createSewerSounds } from "./sounds.ts";
 
 export const sewer: Minigame = {
   title: "Kanalratte",
   motto: "Surf auf dem Deckel und zieh die Rübe ein",
-  explanation:
-    "Unterm Markt geht’s abwärts, und zwar immer schneller. Jeder Treffer wirft dich eine Reihe zurück. Nach dem dritten gehst du baden.",
+  goal: "Bleib als Letztes auf deinem Deckel!",
+  demo: sewerDemo,
+  explanation: "Drei Treffer, und du badest. Die Brühe wird immer schneller.",
   keys: [
-    { keys: "A, D oder ←, →", meaning: "Lenken. Kurven tragen dich raus" },
-    { keys: "S oder ↓", meaning: "Ducken, wenn ein Rohr kommt" },
-    { keys: "Leertaste", meaning: "Springen, über Balken und Ratten" },
-    { keys: "Umschalt oder J", meaning: "Schubsen. Am besten ins Fett" },
+    { keys: "WASD oder Pfeile", meaning: "Lenken, ducken" },
+    { keys: "Leertaste", meaning: "Springen" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
   ],
   verdicts: { winner: "Oberste Kanalratte", others: "Baden gegangen" },
 
