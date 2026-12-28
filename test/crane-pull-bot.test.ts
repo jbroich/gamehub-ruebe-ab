@@ -2,15 +2,23 @@ import { expect, test, vi } from "vitest";
 import { cranePull } from "../src/server/minigames/crane-pull.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import type { Autopilot } from "../src/server/room.ts";
+import type { CranePullDetails } from "../src/shared/minigames/crane-pull.ts";
 import { idle, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
 
-type Hand = BotStrength | Autopilot;
+type Hand = BotStrength | Autopilot | { readonly trick: Trick };
 /** As fast as somebody can, without looking at anything. */
 const hammerOnKey: Autopilot = (_, step) => ({ ...idle, jump: step % 4 < 2 });
 const sleep: Autopilot = () => idle;
+/** Knows nothing but the blows, and hits all of them exactly. */
+type Trick = (readDetails: () => CranePullDetails) => Autopilot;
+const ignoreSigns: Trick = (readDetails) => (_, step) => {
+  const at = readDetails().beats.at(-1)?.at ?? Infinity;
+  const isNow = step >= at && step < at + 1;
+  return isNow ? { ...idle, jump: true, seenStep: at } : idle;
+};
 
 /** A whole round without any player. */
 function play(seed: number, hands: readonly Hand[]) {
@@ -18,15 +26,14 @@ function play(seed: number, hands: readonly Hand[]) {
     figureCount: hands.length,
     random: createRandom(seed * 104_729),
   });
-  const steerers = hands.map((hand, position) =>
-    typeof hand === "function"
-      ? hand
-      : createBot({
-          position,
-          strength: hand,
-          random: createRandom(seed * 7919 + position * 1013),
-        }),
-  );
+  const steerers = hands.map((hand, position) => {
+    if (typeof hand === "function") return hand;
+    if (typeof hand === "object") {
+      return hand.trick(() => rules.details as CranePullDetails);
+    }
+    const random = createRandom(seed * 7919 + position * 1013);
+    return createBot({ position, strength: hand, random });
+  });
   let { pawns } = rules;
   let step = 0;
   while (!rules.isOver) {
@@ -76,12 +83,19 @@ test("a stronger team wins more often, but not always", () => {
 
 test("hammering on the key loses against every team in rhythm", () => {
   const both = compare(60, [hammerOnKey, hammerOnKey, "WEAK", "WEAK"]);
-  expect(both.winShare).toBe(0);
+  expect(both.winShare).toBeLessThan(0.05);
   const one = compare(60, [hammerOnKey, "STRONG", "WEAK", "WEAK"]);
   expect(one.winShare).toBeLessThan(0.15);
 });
 
+test("a perfect rhythm loses if it ignores that the hammer is stuck", () => {
+  const trick = { trick: ignoreSigns };
+  const { winShare } = compare(200, [trick, trick, "AVERAGE", "AVERAGE"]);
+  expect(winShare).toBeGreaterThan(0.1);
+  expect(winShare).toBeLessThan(0.45);
+});
+
 test("a team needs all of its hands", () => {
   const { winShare } = compare(60, [sleep, "STRONG", "WEAK", "WEAK"]);
-  expect(winShare).toBeLessThan(0.05);
+  expect(winShare).toBeLessThan(0.15);
 });

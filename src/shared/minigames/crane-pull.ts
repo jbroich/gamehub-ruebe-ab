@@ -45,10 +45,10 @@ export const cranePull = {
   /** A pull may come this much too early or too late. */
   tolerance: 0.18 * stepsPerSecond,
   /** How often the hammer gets stuck, but never at the beginning. */
-  stuckShare: 0.2,
+  stuckShare: 0.26,
   firstStuck: 5,
   /** What a whole team lifts that hits the blow exactly. */
-  lift: 0.25,
+  lift: 0.28,
   /** What is left of it if everybody only just makes it. */
   leastShare: 0.35,
   /** What a crate loses if the whole team misses the blow. */
@@ -57,6 +57,13 @@ export const cranePull = {
   slip: 0.17,
   /** So long, whoever stumbles cannot pull again. */
   stumbleSteps: 14,
+  /**
+   * Both for whoever pulls although the hammer is stuck. Much worse, and the
+   * next blow is lost as well. Otherwise a team in perfect rhythm could simply
+   * ignore the sign.
+   */
+  stuckSlip: 0.6,
+  stuckStumbleSteps: 36,
   /** How long a pull lasts, for everybody who looks at it. */
   pullSteps: 12,
   /** Where they stand: closest to the crane, and from one to the next. */
@@ -177,15 +184,14 @@ export function createCranePullRules({
     step(pawns, inputs, step) {
       const moved = moveAtCrane(pawns, inputs, step);
       if (isOver) return moved;
-      const stumbling = judge.watch(pawns, inputs, step);
+      const stumbles = judge.watch(pawns, inputs, step);
       const heights = findHeights(judge.verdicts);
       isOver =
         Math.max(...heights) >= cranePull.top || step >= cranePull.duration;
-      return moved.map((pawn, position) =>
-        stumbling.has(position)
-          ? { ...pawn, staggerSteps: cranePull.stumbleSteps }
-          : pawn,
-      );
+      return moved.map((pawn, position) => {
+        const staggerSteps = stumbles.get(position);
+        return staggerSteps === undefined ? pawn : { ...pawn, staggerSteps };
+      });
     },
     get isOver() {
       return isOver;
@@ -224,16 +230,18 @@ class Judge {
     this.#raiseHammer(0);
   }
 
-  /** Has to be called for every step. Returns who stumbles from now on. */
+  /** Has to be called for every step. Returns who stumbles now, and how long. */
   watch(
     pawns: readonly Pawn[],
     inputs: readonly Input[],
     step: number,
-  ): ReadonlySet<number> {
+  ): ReadonlyMap<number, number> {
     const latest = this.beats.at(-1);
     if (latest && step >= latest.at) this.#raiseHammer(latest.at);
     this.#sight.update(inputs, step);
-    const stumbling = new Set<number>();
+    const { stumbleSteps, stuckStumbleSteps, slip, stuckSlip } = cranePull;
+    const stumbles = new Map<number, number>();
+    const losses = [0, 0];
     for (const [position, pawn] of pawns.entries()) {
       const input = inputs[position];
       const isNew =
@@ -242,14 +250,19 @@ class Judge {
         pawn.shoveCoolDownSteps === 0 &&
         step > (this.#stumblesUntil[position] ?? 0);
       const seen = this.#sight.of(position);
-      if (isNew && !this.#accept(position, seen)) stumbling.add(position);
+      if (!isNew) continue;
+      const pull = this.#judgePull(position, seen);
+      if (pull === "HIT") continue;
+      const isStuck = pull === "STUCK";
+      const steps = isStuck ? stuckStumbleSteps : stumbleSteps;
+      const team = teamOf(position, this.#figureCount);
+      stumbles.set(position, steps);
+      this.#stumblesUntil[position] = step + steps;
+      losses[team] = (losses[team] ?? 0) - (isStuck ? stuckSlip : slip);
     }
-    for (const position of stumbling) {
-      this.#stumblesUntil[position] = step + cranePull.stumbleSteps;
-    }
-    if (stumbling.size > 0) this.#slip(stumbling, step);
+    if (stumbles.size > 0) this.#slip([...stumbles.keys()], losses, step);
     this.#judgeBlows(step);
-    return stumbling;
+    return stumbles;
   }
 
   #raiseHammer(from: number): void {
@@ -267,16 +280,16 @@ class Judge {
     this.#open.push({ beat: next, pulls: new Map() });
   }
 
-  /** Returns whether there was a blow to pull at. */
-  #accept(position: number, seen: number): boolean {
+  #judgePull(position: number, seen: number): "HIT" | "STUCK" | "MISS" {
     const { tolerance } = cranePull;
     const blow = this.#open.find(
       ({ beat }) => Math.abs(beat.at - seen) <= tolerance,
     );
-    if (!blow || blow.beat.isStuck || blow.pulls.has(position)) return false;
+    if (!blow || blow.pulls.has(position)) return "MISS";
+    if (blow.beat.isStuck) return "STUCK";
     // Nobody can see more than that, and every page has to be told.
     blow.pulls.set(position, Math.round((seen - blow.beat.at) * 10) / 10);
-    return true;
+    return "HIT";
   }
 
   #judgeBlows(step: number): void {
@@ -310,16 +323,17 @@ class Judge {
     }
   }
 
-  #slip(stumbling: ReadonlySet<number>, step: number): void {
+  /** @param losses What each team would lose if it had a single member. */
+  #slip(
+    stumbling: readonly number[],
+    losses: readonly number[],
+    step: number,
+  ): void {
     const teamSize = this.#figureCount / teamCount;
-    const losses = [0, 0];
     const timings: Record<number, Timing> = {};
-    for (const position of stumbling) {
-      const team = teamOf(position, this.#figureCount);
-      losses[team] = (losses[team] ?? 0) - cranePull.slip / teamSize;
-      timings[position] = "SLIPPED";
-    }
-    this.#moveCrates(losses, timings, step);
+    for (const position of stumbling) timings[position] = "SLIPPED";
+    const changes = losses.map((loss) => loss / teamSize);
+    this.#moveCrates(changes, timings, step);
   }
 
   #moveCrates(

@@ -149,7 +149,13 @@ describe("a pull", () => {
     }));
     shift.pass(8);
     expect(shift.heights()[0]).toBe(before[0]);
-    expect(shift.heights()[1]).toBeLessThan(before[1]);
+    const { stuckSlip, slip, stuckStumbleSteps } = cranePull;
+    expect(shift.heights()[1]).toBeCloseTo(before[1] - stuckSlip / 2, 3);
+    expect(stuckSlip).toBeGreaterThan(3 * slip);
+    // The next blow is lost as well, even the slowest one after a sign.
+    expect(shift.pawns()[3]?.staggerSteps).toBeGreaterThan(
+      stuckStumbleSteps - 10,
+    );
   });
 
   test("needs a new press every time", () => {
