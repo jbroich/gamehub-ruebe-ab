@@ -8,6 +8,7 @@ import {
   type SecretiveRules,
 } from "../src/server/minigames/observation.ts";
 import { createContestStarter } from "../src/server/minigames/starter.ts";
+import type { ContestView } from "../src/shared/contest.ts";
 import type { ServerMessage } from "../src/shared/messages.ts";
 import { createPawn, idle } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
@@ -267,13 +268,13 @@ describe("the solo version", () => {
     vi.useFakeTimers({
       toFake: ["setInterval", "clearInterval", "performance"],
     });
-    const seen: unknown[] = [];
+    const seen: ContestView[] = [];
     const server = new LocalServer(
       4,
       (screen: Screen) => {
         if (screen.name !== "GAME") return;
         const { phase } = screen.view;
-        if (phase.name === "PLAYING") seen.push(phase.contest);
+        if (phase.name === "PLAYING" && phase.contest) seen.push(phase.contest);
       },
       createContestStarter({ games: [whisper("EVERYONE")] }),
     );
@@ -291,6 +292,13 @@ describe("the solo version", () => {
       details: { hasWhispered: [true, true, true, true] },
       privateDetails: { own: "0 says salt" },
     });
-    for (const position of [1, 2, 3]) expect(hears(position, seen)).toBe(false);
+    // Now and then a duel comes first, and there the player may be the second.
+    for (const contest of seen) {
+      const own = contest.figures.indexOf(0);
+      const heard = contest.figures.flatMap((_, position) =>
+        hears(position, contest) ? [position] : [],
+      );
+      expect(heard).toEqual(contest.privateDetails ? [own] : []);
+    }
   });
 });
