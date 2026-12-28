@@ -2,6 +2,7 @@ import type { Brawl } from "./brawls/brawl.ts";
 import type { ClipPlan } from "./clip.ts";
 import type { GaitPlan } from "./gait.ts";
 import type { Riding } from "./rides/riding.ts";
+import type { Handling } from "./handling/handling.ts";
 
 /** How a figure moves. Its design says how it looks. */
 export interface Temperament {
@@ -42,4 +43,5 @@ export interface Temperament {
   readonly surf: ClipPlan;
   /** Below something. Gets down at once, and stays there as long as it takes. */
   readonly duck: ClipPlan;
+  readonly handling: Handling;
 }

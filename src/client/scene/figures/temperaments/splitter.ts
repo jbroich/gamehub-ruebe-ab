@@ -1,5 +1,6 @@
 import { splitterBrawl } from "../brawls/splitter.ts";
 import { splitterRiding } from "../rides/splitter.ts";
+import { splitterHandling } from "../handling/splitter.ts";
 import type { LimbPose } from "../pose.ts";
 import { splitterSneak } from "../sneaks/splitter.ts";
 import type { Temperament } from "../temperament.ts";
@@ -740,4 +741,5 @@ export const splitterTemperament: Temperament = {
       ],
     ],
   },
+  handling: splitterHandling,
 };
