@@ -3,13 +3,13 @@ import {
   countPresses,
   findPressX,
   juicePress as rules,
-  type JuicePressDetails,
+  readFlatSteps,
   readPress,
 } from "../../../shared/minigames/juice-press.ts";
-import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
+import type { Pawn } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
-import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
+import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** Oil in thin pipes, and a pump that has had enough. */
@@ -202,18 +202,11 @@ const alarmBeeps: SoundDesign = {
 
 /** From this many plates on, everybody counts along. */
 const lastPlates = 3;
-/** News that come later than this belong to another moment, in steps. */
-const longestDelay = stepsPerSecond;
 /** Slower than this, in meters per second, nobody sees a plate move. */
 const slowest = 0.3;
 
-/** A plate is heard when it is seen, which is later for whoever is below it. */
-export function createJuicePressSounds(
-  readDetails: () => JuicePressDetails,
-): MinigameSounds {
-  /** By position, the last time somebody was heard becoming juice. */
-  const squashedAt = new Map<number, number>();
-
+/** Everything follows from the pawns, so it is heard when it is seen. */
+export function createJuicePressSounds(): MinigameSounds {
   const countLeft = (pawns: readonly Pawn[]): number =>
     pawns
       .slice(0, countPresses(pawns.length))
@@ -231,7 +224,7 @@ export function createJuicePressSounds(
     ],
 
     play(speaker, { now, before, own }) {
-      const { phase, pawns, seenStep } = now;
+      const { phase, pawns } = now;
       if (phase !== "PLAYING" && phase !== "RANKING") return;
       const { length: figureCount } = pawns;
       const pressCount = countPresses(figureCount);
@@ -257,23 +250,16 @@ export function createJuicePressSounds(
         if (state.phase === "DOWN") speaker.play(plateCrashes, { pan });
       }
 
-      for (const [position, step] of readDetails().squashedAt.entries()) {
-        const pawn = pawns[position];
-        if (step === null || !pawn || seenStep < step) continue;
+      for (const [position, pawn] of pawns.entries()) {
+        const last = before.pawns[position];
+        if (!last) continue;
+        const [flat, was] = [readFlatSteps(pawn), readFlatSteps(last)];
         const place = {
           pan: panOf(pawn.x, halfWidth),
           volume: position === own || own < 0 ? 1 : 0.75,
         };
-        if (squashedAt.get(position) !== step) {
-          squashedAt.set(position, step);
-          if (seenStep - step < longestDelay) {
-            speaker.play(juiceSplashes, { ...place, delay: 0.04 });
-          }
-        }
-        const isUpAt = step + rules.flatSteps;
-        if (hasPassed(isUpAt, before.seenStep, seenStep)) {
-          speaker.play(popsUp, place);
-        }
+        if (flat > 0 && was === 0) speaker.play(juiceSplashes, place);
+        if (flat === 0 && was > 0) speaker.play(popsUp, place);
       }
 
       const left = countLeft(pawns);

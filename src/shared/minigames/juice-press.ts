@@ -1,56 +1,72 @@
-// Saftpresse: a huge plate hangs above everybody, and only below its holes it is
-// safe. An operator steers it, drops it, and gets another one for the next time.
-// But there are only a few of them, so every wasted one counts. Whoever is not in a hole becomes juice for a while. If enough juice gets
-// together in time, the operators win.
+// Saftpresse: a huge plate hangs above everybody, and light falls through its
+// holes. Whoever stands in the light survives, everybody else becomes juice for
+// a while. An operator moves the lights and drops the plate. If enough juice gets
+// together before all plates are gone, the operators win.
 //
-// How a slow connection stays fair
+// What everybody sees
 //
-// Every page shows its own figure at once and all others in the past, so a plate
-// arrives a bit later for whoever has a slow connection. Everybody is judged at
-// the moment in which the plate arrives on their own screen, by where they are
-// then. An operator moves the plate without any delay, because it belongs to the
-// own pawn.
+// The plate must never touch anybody who lives, and never miss anybody who does
+// not. So this game is shown like one with vehicles: the plate and all figures at
+// the same moment, that of the own pawn, with a guess what the others do. Who is
+// hit follows from the pawns alone, so every page knows it at once. A slow
+// connection only costs some of the warning before a plate falls, and there is
+// enough of that.
 
 import {
+  bodyRadius,
   createPawn,
   idle,
   movePawns,
   round,
   stepsPerSecond,
+  walkSpeed,
   type Arena,
   type Input,
   type MovePawns,
   type Pawn,
 } from "../movement.ts";
 import type { Random } from "../random.ts";
+import { packKeys, unpackKeys } from "../vehicle.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
-import { Sight } from "./sight.ts";
 import { countSmallerTeam } from "./teams.ts";
 
 /** Every number of the rules. Meters, seconds and steps. */
 export const juicePress = {
-  duration: 40 * stepsPerSecond,
+  duration: 42 * stepsPerSecond,
   /** Half of what a single press covers, alone or with a second one. */
-  halfWidths: { alone: 4.3, both: 3.3 },
-  halfDepth: 2.5,
+  halfWidths: { alone: 4.6, both: 3.6 },
+  halfDepth: 2.9,
   /** How far a plate can be moved to every side. */
-  reach: { x: 1.25, z: 0.75 },
-  speed: 5.2,
-  acceleration: 22,
-  holeRadius: 1,
-  /** Whoever is this close to the middle of a hole is safe. */
-  safeRadius: 0.8,
-  /** Between two holes of a plate. */
-  holeDistance: 2.1,
-  /** It gives a jerk first, and then it falls. Nobody steers it anymore. */
-  fallSteps: 12,
-  downSteps: 13,
-  /** The next plate can be steered already, but not dropped. */
-  riseSteps: 24,
-  /** So long, whoever was hit is as flat as a coaster, */
-  flatSteps: 42,
-  /** and gets this much time to find a hole. */
-  graceSteps: 24,
+  reach: { x: 1.1, z: 0.75 },
+  /** A bit faster than anybody runs, but not for long. */
+  speed: 5.5,
+  acceleration: 30,
+  /**
+   * The light on the floor. Whoever stands in it with the middle is safe, and a
+   * tiny bit further, because nobody argues with that.
+   */
+  lightRadius: 1,
+  safeRadius: 1.05,
+  /** The hole in the steel is wider, so that a whole body fits through. */
+  holeRadius: 1.25,
+  /** Whoever is safe ends up this close to the middle, and all in the hole. */
+  snugRadius: 0.66,
+  /** Between two holes of a plate, and between a hole and its edge. */
+  holeDistance: 2.62,
+  margin: 0.1,
+  /** It hisses and shakes first, and then it falls. Nobody steers it anymore. */
+  shakeSteps: 5,
+  fallSteps: 14,
+  /** Before it is down, it reaches the heads. Then it is decided. */
+  biteStep: 11,
+  downSteps: 12,
+  riseSteps: 18,
+  /** After so many of them, it is above all heads again. */
+  clearStep: 10,
+  /** Everybody gets this much time to see the next plate. */
+  readySteps: 14,
+  /** So long, whoever was hit is as flat as a coaster. */
+  flatSteps: 34,
   /** How many plates an operator has, alone or with a colleague. */
   plateCounts: { alone: 16, both: 13 },
   /**
@@ -62,7 +78,7 @@ export const juicePress = {
   /** How much more or less juice that takes. */
   lead: 0.8,
   /** How much juice the operators need, one against three and two against four. */
-  goals: { alone: 11, both: 12 },
+  goals: { alone: 14, both: 17 },
 } as const;
 
 export interface Spot {
@@ -73,23 +89,12 @@ export interface Spot {
 /** The holes of a plate, seen from its middle. */
 export type Plate = readonly Spot[];
 
-export interface JuicePressNews {
-  readonly step: number;
-  readonly position: number;
-}
-
 export interface JuicePressDetails {
   figureCount: number;
   /** For every press, all plates so far. Never the next one. */
   plates: readonly (readonly Plate[])[];
-  /** By position, when somebody was squashed last. */
-  squashedAt: readonly (number | null)[];
   juice: number;
-  /** Only the latest ones. */
-  news: readonly JuicePressNews[];
 }
-
-const rememberedNews = 8;
 
 export function countPresses(figureCount: number): number {
   return countSmallerTeam(figureCount);
@@ -140,12 +145,13 @@ export interface Press {
   readonly phaseSteps: number;
   /** Which one of the plates of this press hangs there. */
   readonly plate: number;
-  readonly isKeyDown: boolean;
+  /** All keys that are down, see `packKeys`. */
+  readonly keys: number;
 }
 
 export function readPress({ ride }: Pawn): Press {
   const [x = 0, z = 0, velocityX = 0, velocityZ = 0] = ride?.gauges ?? [];
-  const [phase = 0, phaseSteps = 0, plate = 0, key = 0] = ride?.marks ?? [];
+  const [phase = 0, phaseSteps = 0, plate = 0, keys] = ride?.marks ?? [];
   return {
     x,
     z,
@@ -154,24 +160,45 @@ export function readPress({ ride }: Pawn): Press {
     phase: phases[phase] ?? "UP",
     phaseSteps,
     plate,
-    isKeyDown: key === 1,
+    keys: keys ?? packKeys(idle),
   };
 }
 
 function writePress(pawn: Pawn, press: Press): Pawn {
-  const { x, z, velocityX, velocityZ, phase, phaseSteps, plate } = press;
+  const { x, z, velocityX, velocityZ, phase, phaseSteps, plate, keys } = press;
   return {
     ...pawn,
     ride: {
       gauges: [x, z, velocityX, velocityZ].map(round),
-      marks: [
-        phases.indexOf(phase),
-        Math.min(phaseSteps, 999),
-        plate,
-        press.isKeyDown ? 1 : 0,
-      ],
+      marks: [phases.indexOf(phase), Math.min(phaseSteps, 999), plate, keys],
     },
   };
+}
+
+/** For how many steps somebody has been juice, or 0. */
+export function readFlatSteps({ ride }: Pawn): number {
+  return ride?.gauges.length === 0 ? (ride.marks[0] ?? 0) : 0;
+}
+
+function writeFlatSteps(pawn: Pawn, steps: number): Pawn {
+  return { ...pawn, ride: { gauges: [], marks: [steps] } };
+}
+
+/** Whether a plate is so low that nobody gets past it. */
+export function isLow({ phase, phaseSteps }: Press): boolean {
+  const { biteStep, clearStep } = juicePress;
+  if (phase === "FALLING") return phaseSteps >= biteStep;
+  return phase === "DOWN" || (phase === "RISING" && phaseSteps < clearStep);
+}
+
+/** The best guess what somebody does next: the same as just now. */
+export function guessInput(pawn: Pawn): Input {
+  if (pawn.ride && pawn.ride.gauges.length > 0) {
+    return { ...unpackKeys(readPress(pawn).keys), jump: false, shove: false };
+  }
+  if (pawn.staggerSteps > 0) return idle;
+  const { velocityX, velocityZ } = pawn;
+  return { ...idle, x: velocityX / walkSpeed, z: velocityZ / walkSpeed };
 }
 
 /** Where the holes of a press are right now, in the arena. */
@@ -218,11 +245,12 @@ export function createJuicePressPawns(figureCount: number): Pawn[] {
         phase: "UP",
         phaseSteps: 0,
         plate: 0,
-        isKeyDown: false,
+        keys: packKeys(idle),
       });
     }
     const share = (position - pressCount + 0.5) / runnerCount - 0.5;
-    return createPawn(share * 1.3 * halfWidth, 1);
+    const pawn = createPawn(share * 1.3 * halfWidth, 1);
+    return writeFlatSteps(pawn, 0);
   });
 }
 
@@ -254,73 +282,129 @@ export function createJuicePressMove(
       arena,
       [...pawns.keys()].slice(pressCount),
     );
+    const states = presses.map(readPress);
     const moved = [...presses, ...runners];
     return moved.map((pawn, position) => {
       const before = pawns[position];
       if (position < pressCount || !before) return pawn;
       const press = findPressBelow(before.x, figureCount);
-      const holes = findHoles(moved, readPlates(), press);
-      const isDown = readPress(presses[press] as Pawn).phase === "DOWN";
-      return isDown ? keepInHole(before, pawn, holes) : pawn;
+      const state = states[press];
+      const flatSteps = readFlatSteps(before);
+      const isFlat = flatSteps > 0 && flatSteps < juicePress.flatSteps;
+      const next = writeFlatSteps(pawn, isFlat ? flatSteps + 1 : 0);
+      if (isFlat || !state) return next;
+      const met = meetPlate(next, state, findHoles(moved, readPlates(), press));
+      const neighbor = states[1 - press];
+      if (!neighbor || !isLow(neighbor)) return met;
+      return stayOut(met, press === 0 ? -1 : 1);
     });
   };
 }
 
-/** Whoever stands in a hole cannot leave it through the plate around it. */
-function keepInHole(before: Pawn, pawn: Pawn, holes: readonly Spot[]): Pawn {
-  const { safeRadius } = juicePress;
-  const hole = holes.find((one) => findWayToHole(before, [one]) <= safeRadius);
-  if (!hole) return pawn;
+/** What a plate does to somebody who stands below it. */
+function meetPlate(pawn: Pawn, press: Press, holes: readonly Spot[]): Pawn {
+  const { safeRadius, biteStep, flatSteps } = juicePress;
+  const { phase, phaseSteps } = press;
+  const isFalling = phase === "FALLING" && phaseSteps > 0;
+  const isBiting = phase === "FALLING" && phaseSteps === biteStep;
+  if (!isFalling && !isLow(press)) return pawn;
+  const hole = findNearestHole(pawn, holes);
+  const isSafe = hole && findWayToHole(pawn, [hole]) <= safeRadius;
+  // Once it is decided, whoever is left lives, even if others push them.
+  if (hole && (isSafe || (isLow(press) && !isBiting))) {
+    return drawIn(pawn, hole, isLow(press) ? 0.3 : 0.06);
+  }
+  if (!isBiting) return pawn;
+  return {
+    ...writeFlatSteps(pawn, 1),
+    velocityX: 0,
+    velocityZ: 0,
+    staggerSteps: flatSteps,
+  };
+}
+
+function findNearestHole(pawn: Pawn, holes: readonly Spot[]): Spot | undefined {
+  return holes.toSorted(
+    (one, other) => findWayToHole(pawn, [one]) - findWayToHole(pawn, [other]),
+  )[0];
+}
+
+/**
+ * Has the last word about where everybody is shown. Pages let others glide to
+ * where they really are, and nobody must glide through steel.
+ */
+export function arrangeAtPresses(
+  pawns: readonly Pawn[],
+  plates: readonly (readonly Plate[])[],
+): readonly Pawn[] {
+  const { length: figureCount } = pawns;
+  const pressCount = countPresses(figureCount);
+  return pawns.map((pawn, position) => {
+    if (position < pressCount || readFlatSteps(pawn) > 0) return pawn;
+    const press = findPressBelow(pawn.x, figureCount);
+    const operator = pawns[press];
+    if (!operator || !isLow(readPress(operator))) return pawn;
+    const hole = findNearestHole(pawn, findHoles(pawns, plates, press));
+    return hole ? drawIn(pawn, hole, Infinity) : pawn;
+  });
+}
+
+/** Nobody walks into the side of the plate next door. */
+function stayOut(pawn: Pawn, side: number): Pawn {
+  const inside = pawn.x * side;
+  if (inside >= bodyRadius) return pawn;
+  return { ...pawn, x: round(side * Math.min(bodyRadius, inside + 0.3)) };
+}
+
+/** Everybody pulls in their belly, until all of them is inside of the hole. */
+function drawIn(pawn: Pawn, hole: Spot, most: number): Pawn {
+  const { snugRadius } = juicePress;
   const distance = findWayToHole(pawn, [hole]);
-  if (distance <= safeRadius) return pawn;
-  // A bit less, or rounding would push them out.
-  const share = (safeRadius - 0.002) / distance;
+  if (distance <= snugRadius) return pawn;
+  const next = Math.max(snugRadius - 0.002, distance - most);
+  const share = next / distance;
   return {
     ...pawn,
     x: round(hole.x + (pawn.x - hole.x) * share),
     z: round(hole.z + (pawn.z - hole.z) * share),
-    velocityX: 0,
-    velocityZ: 0,
   };
 }
 
 function operate(pawn: Pawn, input: Input, plateCount: number): Pawn {
   const press = readPress(pawn);
-  const { fallSteps, downSteps, riseSteps } = juicePress;
-  const isKeyDown = input.jump || input.shove;
-  const isPressed = isKeyDown && !press.isKeyDown;
+  const { fallSteps, downSteps, riseSteps, readySteps } = juicePress;
+  const keys = packKeys(input);
+  const before = unpackKeys(press.keys);
+  const isPressed =
+    (input.jump || input.shove) && !(before.jump || before.shove);
   const phaseSteps = press.phaseSteps + 1;
-  const enter = (phase: PressPhase, changes: Partial<Press> = {}) =>
-    writePress(pawn, { ...press, isKeyDown, phase, phaseSteps: 0, ...changes });
   const stopped = { velocityX: 0, velocityZ: 0 };
+  const enter = (phase: PressPhase, plate = press.plate) =>
+    writePress(pawn, {
+      ...press,
+      ...stopped,
+      keys,
+      phase,
+      plate,
+      phaseSteps: 0,
+    });
+  const stay = (motion: Partial<Press> = stopped) =>
+    writePress(pawn, { ...press, ...motion, keys, phaseSteps });
   switch (press.phase) {
     case "FALLING":
-      if (phaseSteps >= fallSteps) return enter("DOWN");
-      break;
+      return phaseSteps >= fallSteps ? enter("DOWN") : stay();
     case "DOWN":
-      if (phaseSteps < downSteps) break;
-      return enter("RISING", { plate: press.plate + 1 });
+      return phaseSteps >= downSteps ? enter("RISING") : stay();
     case "RISING":
-      if (phaseSteps >= riseSteps) return enter("UP", steer(press, input));
-      return writePress(pawn, {
-        ...press,
-        ...steer(press, input),
-        isKeyDown,
-        phaseSteps,
-      });
-    case "UP":
+      // Only up there, where nobody stands in its holes, it is replaced.
+      return phaseSteps >= riseSteps ? enter("UP", press.plate + 1) : stay();
+    case "UP": {
       // Nothing is left to drop.
-      if (isPressed && press.plate < plateCount) {
-        return enter("FALLING", stopped);
-      }
-      return writePress(pawn, {
-        ...press,
-        ...steer(press, input),
-        isKeyDown,
-        phaseSteps,
-      });
+      if (press.plate >= plateCount) return stay();
+      if (isPressed && phaseSteps > readySteps) return enter("FALLING");
+      return stay(steer(press, input));
+    }
   }
-  return writePress(pawn, { ...press, ...stopped, isKeyDown, phaseSteps });
 }
 
 type Motion = Pick<Press, "x" | "z" | "velocityX" | "velocityZ">;
@@ -361,9 +445,9 @@ export function drawPlate(
   count: number,
   figureCount: number,
 ): Plate {
-  const { holeDistance, reach, halfDepth, safeRadius } = juicePress;
-  const mostX = findHalfWidth(figureCount) - reach.x - safeRadius;
-  const mostZ = halfDepth - reach.z - safeRadius;
+  const { holeDistance, holeRadius, margin, reach, halfDepth } = juicePress;
+  const mostX = findHalfWidth(figureCount) - reach.x - holeRadius - margin;
+  const mostZ = halfDepth - reach.z - holeRadius - margin;
   let best: readonly Spot[] = [];
   // Whoever begins at the wrong place has no room left for the last hole.
   for (let trial = 0; best.length < count && trial < 200; trial++) {
@@ -393,31 +477,10 @@ export function createJuicePressRules({
       // Everybody has to get to know it first.
       drawPlate(random, juicePress.holes.most, figureCount),
     ]),
-    squashedAt: Array.from({ length: figureCount }, () => null),
     juice: 0,
-    news: [],
   };
   const move = createJuicePressMove(figureCount, () => details.plates);
-  const sight = new Sight(figureCount);
-  /** Plates that somebody still has to see arrive. */
-  let impacts: {
-    readonly press: number;
-    readonly step: number;
-    readonly holes: readonly Spot[];
-    readonly waiting: Set<number>;
-  }[] = [];
   let isOver = false;
-
-  function squash(position: number, step: number): void {
-    details = {
-      ...details,
-      juice: details.juice + 1,
-      squashedAt: details.squashedAt.map((before, at) =>
-        at === position ? step : before,
-      ),
-      news: [...details.news, { step, position }].slice(-rememberedNews),
-    };
-  }
 
   /** How many of all plates are gone, from 0 to 1. */
   function findUsedShare(pawns: readonly Pawn[]): number {
@@ -425,28 +488,6 @@ export function createJuicePressRules({
       .slice(0, pressCount)
       .reduce((sum, pawn) => sum + readPress(pawn).plate, 0);
     return used / (pressCount * plateCount);
-  }
-
-  /** Everybody who sees the plate arrive in this step. Returns who was hit. */
-  function judge(pawns: readonly Pawn[], step: number): Set<number> {
-    const hit = new Set<number>();
-    for (const { press, step: arrival, holes, waiting } of impacts) {
-      for (const position of [...waiting]) {
-        const pawn = pawns[position];
-        if (!pawn || sight.of(position) < arrival) continue;
-        waiting.delete(position);
-        const { flatSteps, graceSteps, safeRadius } = juicePress;
-        const since = step - (details.squashedAt[position] ?? -Infinity);
-        const isSpared = since < flatSteps + graceSteps;
-        const isBelow = findPressBelow(pawn.x, figureCount) === press;
-        const isSafe = findWayToHole(pawn, holes) <= safeRadius;
-        if (isSpared || !isBelow || isSafe) continue;
-        hit.add(position);
-        squash(position, step);
-      }
-    }
-    impacts = impacts.filter(({ waiting }) => waiting.size > 0);
-    return hit;
   }
 
   return {
@@ -457,42 +498,25 @@ export function createJuicePressRules({
     step(pawns, inputs, step) {
       const moved = move(pawns, inputs, step);
       if (isOver) return moved;
-      sight.update(inputs, step);
-      for (let press = 0; press < pressCount; press++) {
-        const { phase, phaseSteps, plate } = readPress(moved[press] as Pawn);
-        if (phaseSteps > 0) continue;
-        if (phase === "DOWN") {
-          const holes = findHoles(moved, details.plates, press);
-          const runners = [...moved.keys()].filter((at) => at >= pressCount);
-          impacts.push({ press, step, holes, waiting: new Set(runners) });
-        } else if (phase === "RISING" && plate < plateCount) {
-          const used = findUsedShare(moved);
-          const holeCount = countHoles(details.juice - goal * used);
-          const next = drawPlate(random, holeCount, figureCount);
-          const plates = details.plates.map((known, at) =>
-            at === press ? [...known, next] : known,
-          );
-          details = { ...details, plates };
-        }
-      }
-      const hit = judge(moved, step);
-      const isEmpty = moved
-        .slice(0, pressCount)
-        .every((pawn) => readPress(pawn).plate >= plateCount);
+      const hits = moved.filter((pawn) => readFlatSteps(pawn) === 1).length;
+      if (hits > 0) details = { ...details, juice: details.juice + hits };
+      const presses = moved.slice(0, pressCount).map(readPress);
+      presses.forEach(({ phase, phaseSteps, plate }, press) => {
+        const isNew = phase === "UP" && phaseSteps === 0 && plate < plateCount;
+        if (!isNew) return;
+        const used = findUsedShare(moved);
+        const holeCount = countHoles(details.juice - goal * used);
+        const next = drawPlate(random, holeCount, figureCount);
+        const plates = details.plates.map((known, at) =>
+          at === press ? [...known, next] : known,
+        );
+        details = { ...details, plates };
+      });
       isOver =
         details.juice >= goal ||
         step >= juicePress.duration ||
-        (isEmpty && impacts.length === 0);
-      return moved.map((pawn, position) =>
-        hit.has(position)
-          ? {
-              ...pawn,
-              velocityX: 0,
-              velocityZ: 0,
-              staggerSteps: juicePress.flatSteps,
-            }
-          : pawn,
-      );
+        presses.every(({ plate }) => plate >= plateCount);
+      return moved;
     },
     get isOver() {
       return isOver;

@@ -6,10 +6,7 @@ import {
   fieldOfView,
 } from "../../src/client/scene/juice-press/juice-press-scenery.ts";
 import { findTankX } from "../../src/client/scene/juice-press/juice.ts";
-import {
-  findDrop,
-  plateY,
-} from "../../src/client/scene/juice-press/measures.ts";
+import { plateY } from "../../src/client/scene/juice-press/measures.ts";
 import {
   countPresses,
   createJuicePressPawns,
@@ -62,15 +59,4 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
       expect(placeOf(x, 0, z).y).toBeLessThan(cardsBegin);
     }
   });
-});
-
-test("a plate gives a jerk before it falls, and arrives in time", () => {
-  const { fallSteps, riseSteps } = juicePress;
-  expect(findDrop("UP", 50)).toBe(0);
-  expect(findDrop("FALLING", 3)).toBeLessThan(0);
-  expect(findDrop("FALLING", fallSteps - 1)).toBeLessThan(0.95);
-  expect(findDrop("FALLING", fallSteps)).toBeCloseTo(1);
-  expect(findDrop("DOWN", 4)).toBe(1);
-  expect(findDrop("RISING", 0)).toBe(1);
-  expect(findDrop("RISING", riseSteps)).toBeCloseTo(0);
 });

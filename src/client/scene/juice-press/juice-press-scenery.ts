@@ -5,13 +5,15 @@ import {
   findGoal,
   findHalfWidth,
   findHoles,
+  findPressBelow,
   findPressX,
   isOperator,
   juicePress,
   type JuicePressDetails,
+  readFlatSteps,
   readPress,
 } from "../../../shared/minigames/juice-press.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
+import type { Pawn } from "../../../shared/movement.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import type { Figure } from "../figures/figure.ts";
 import { followPawn } from "../figures/follow-pawn.ts";
@@ -33,7 +35,13 @@ import {
   createPanel,
 } from "../shapes/geometries.ts";
 import { buildTank, Juice } from "./juice.ts";
-import { findPlateY, plateThickness, plateY } from "./measures.ts";
+import {
+  findOpening,
+  findPlateY,
+  plateThickness,
+  plateY,
+  tallest,
+} from "./measures.ts";
 import { HolePlate } from "./plate.ts";
 import { buildPressHall } from "./press-hall.ts";
 
@@ -42,22 +50,22 @@ export const fieldOfView = 32;
 /** Below the plates, all the way to the back, and the glass on the right. */
 export function createGameShot(figureCount: number): Shot {
   return countPresses(figureCount) > 1
-    ? { position: [0, 7.4, 16.6], target: [0, 1.5, -0.4] }
-    : { position: [0, 6.2, 12.9], target: [0, 1.4, -0.4] };
+    ? { position: [0, 8.2, 18.4], target: [0, 1.3, -0.2] }
+    : { position: [0, 6.8, 14.1], target: [0, 1.25, -0.3] };
 }
 
 /** The same, next to the explanation. */
 export function createIntroShot(figureCount: number): Shot {
   return countPresses(figureCount) > 1
-    ? { position: [-5.6, 11.4, 26.6], target: [-5.6, 1.6, -0.4] }
-    : { position: [-3.9, 8.2, 18.6], target: [-3.9, 1.6, -0.4] };
+    ? { position: [-6.1, 12.2, 29], target: [-6.1, 1.6, -0.4] }
+    : { position: [-4.1, 8.6, 19.7], target: [-4.1, 1.6, -0.4] };
 }
 
 const turnToCamera = 0.5;
 /** As flat as a coaster, and a bit wider for that. */
 const flatness = { height: 0.07, width: 1.3 } as const;
-/** How long somebody needs to pop up again, in seconds. */
-const popSeconds = 0.28;
+/** How long somebody needs to pop up again. */
+const popSteps = 8;
 const stainSeconds = 3.2;
 const topY = 6;
 
@@ -98,16 +106,15 @@ function createScenery(
   pieces.bake(baker, materials);
   const gameShot = createGameShot(figureCount);
   const introShot = createIntroShot(figureCount);
-  /** Where everybody was hit last, and when the page found out about it. */
-  const hits = cast.map(() => ({ step: 0, x: 0, z: 0 }));
+  /** Where everybody was hit last, and how many seconds ago. */
+  const hits = cast.map(() => ({ age: Infinity, x: 0, z: 0, wasFlat: false }));
   /** The size of everybody before anything flattens them. */
   const sizes = new WeakMap<Figure, number>();
 
-  /** Since when somebody is flat, in seconds. Infinity if they are not. */
-  function findFlatSeconds(position: number, { seenStep }: Moment): number {
-    const squashedAt = readDetails().squashedAt[position] ?? null;
-    if (squashedAt === null || seenStep < squashedAt) return Infinity;
-    return (seenStep - squashedAt) / stepsPerSecond;
+  /** How high the plate is above somebody, wherever they stand. */
+  function findPlateAbove({ x }: Pawn, { pawns, step }: Moment): number {
+    const operator = pawns[findPressBelow(x, figureCount)];
+    return operator ? findPlateY(readPress(operator), step) : plateY.up;
   }
 
   function placePiston(piston: Bone, x: number, y: number): void {
@@ -145,20 +152,20 @@ function createScenery(
       sizes.set(figure, size);
       figure.object.scale.setScalar(size);
       const pawn = moment.pawns[position];
-      const seconds = findFlatSeconds(position, moment);
-      const flatSeconds = juicePress.flatSteps / stepsPerSecond;
-      if (!pawn || moment.phase !== "PLAYING" || seconds > flatSeconds) {
-        return false;
-      }
-      const left = (flatSeconds - seconds) / popSeconds;
+      const flatSteps = pawn ? readFlatSteps(pawn) : 0;
+      if (!pawn || moment.phase !== "PLAYING" || flatSteps === 0) return false;
+      const left = (juicePress.flatSteps - flatSteps) / popSteps;
       const share = Math.min(1, Math.max(0, 1 - left));
+      // The steel presses them down, and never goes through them.
+      const pressed =
+        flatSteps < 8 ? Math.min(1, findPlateAbove(pawn, moment) / tallest) : 0;
       // A bit too far at first, like everything that pops up.
       const rise = share + 0.35 * Math.sin(share * Math.PI) * share;
       const { height, width } = flatness;
       const wide = width + (1 - width) * share;
       figure.object.scale.set(
         size * wide,
-        size * (height + (1 - height) * rise),
+        size * Math.max(pressed, height + (1 - height) * rise),
         size * wide,
       );
       followPawn(figure, pawn, turnToCamera, "SHOCK", 0.12);
@@ -178,15 +185,16 @@ function createScenery(
     },
 
     advance(moment, seconds) {
-      const { pawns, seenStep, phase } = moment;
-      const { plates, juice: known, squashedAt } = readDetails();
+      const { pawns, step, phase } = moment;
+      const { plates, juice: known } = readDetails();
       const holes = presses.map((_, press) => findHoles(pawns, plates, press));
       presses.forEach((one, press) => {
         const operator = pawns[press];
         if (!operator) return;
         const state = readPress(operator);
-        const y = findPlateY(state, seenStep);
-        one.plate.show(holes[press] ?? [], y);
+        const y = findPlateY(state, step);
+        const opening = findOpening(state, step);
+        one.plate.show(holes[press] ?? [], y, opening);
         // Without any plate left, only the piston comes back up.
         one.plate.object.visible = (holes[press]?.length ?? 0) > 0;
         one.edge.position.set(one.x, y + plateThickness / 2, 0);
@@ -196,19 +204,23 @@ function createScenery(
         if (isDown && !one.wasDown) camera.shake(0.07);
         one.wasDown = isDown;
       });
-      squashedAt.forEach((step, position) => {
-        const hit = hits[position];
+      hits.forEach((hit, position) => {
         const pawn = pawns[position];
-        if (step === null || !hit || !pawn) return;
-        if (seenStep < step || hit.step === step) return;
-        Object.assign(hit, { step, x: pawn.x, z: pawn.z });
-        if (seenStep - step < stepsPerSecond) juice.splash(position, pawn);
+        if (!pawn) return;
+        hit.age += seconds;
+        const isFlat = readFlatSteps(pawn) > 0;
+        if (isFlat && !hit.wasFlat) {
+          Object.assign(hit, { age: 0, x: pawn.x, z: pawn.z });
+          juice.splash(position, pawn);
+        }
+        hit.wasFlat = isFlat;
       });
-      const stains = hits.map(({ step, x, z }) => {
-        const age = (seenStep - step) / stepsPerSecond;
-        return { x, z, share: step === 0 ? 0 : 1 - age / stainSeconds };
-      });
-      juice.show(pawns, holes, known, goal, stains, seconds);
+      const stains = hits.map(({ age, x, z }) => ({
+        x,
+        z,
+        share: 1 - age / stainSeconds,
+      }));
+      juice.show(moment, holes, known, goal, stains, seconds);
     },
   };
 }

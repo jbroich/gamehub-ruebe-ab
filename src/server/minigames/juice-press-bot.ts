@@ -11,6 +11,7 @@ import {
   type Spot,
 } from "../../shared/minigames/juice-press.ts";
 import { idle, type Input, type Pawn } from "../../shared/movement.ts";
+import { unpackKeys } from "../../shared/vehicle.ts";
 import type { Autopilot } from "../room.ts";
 import type { BotOptions, BotStrength } from "./minigame.ts";
 
@@ -28,56 +29,62 @@ export function createJuicePressBot(
 }
 
 interface OperatorWeaknesses {
-  /** In steps, until it sees where everybody is. */
+  /** In steps, how old everything is that it sees. */
   reaction: number;
-  /** In meters, how far from a hole somebody has to be to be worth a plate. */
+  /** In meters, how far from the light somebody has to be to be worth a plate. */
   care: number;
-  /** How well it uses its plates over time. Below 1, some are left over. */
-  thrift: number;
+  /** How likely it is in every step to use a good moment. */
+  calm: number;
 }
 
 const operatorWeaknesses: Record<BotStrength, OperatorWeaknesses> = {
-  WEAK: { reaction: 9, care: 0, thrift: 0.6 },
-  AVERAGE: { reaction: 5, care: 0.4, thrift: 0.85 },
-  STRONG: { reaction: 2.5, care: 0.6, thrift: 0.95 },
+  WEAK: { reaction: 15, care: 0, calm: 0.05 },
+  AVERAGE: { reaction: 12, care: 0, calm: 0.035 },
+  STRONG: { reaction: 7, care: 0.4, calm: 0.25 },
 };
 
-/** Until the next plate can fall. */
-const cycleSteps =
-  juicePress.fallSteps + juicePress.downSteps + juicePress.riseSteps;
+/** Everything as it was a while ago, because nobody sees faster than that. */
+class Memory {
+  readonly #reaction: number;
+  readonly #seen: (readonly Pawn[])[] = [];
+
+  constructor(reaction: number) {
+    this.#reaction = Math.round(reaction);
+  }
+
+  look(pawns: readonly Pawn[]): readonly Pawn[] {
+    this.#seen.push(pawns);
+    if (this.#seen.length > this.#reaction + 1) this.#seen.shift();
+    return this.#seen[0] ?? pawns;
+  }
+}
 
 function createOperator(
   readDetails: ReadDetails,
   { position, strength, random }: BotOptions,
 ): Autopilot {
-  const { reaction, care, thrift } = operatorWeaknesses[strength];
+  const { reaction, care, calm } = operatorWeaknesses[strength];
   const { figureCount } = readDetails();
   const plateCount = countPlates(figureCount);
-  let looksAt = 0;
+  const memory = new Memory(reaction);
   let turnsAt = 0;
   let direction: Spot = { x: 1, z: 0 };
-  let wantsToDrop = false;
+  /** For how many steps it wants to move this plate before it drops it. */
+  let patience = 0;
+  let known = -1;
 
   return (pawns, step) => {
     const own = pawns[position];
     if (!own) return idle;
     const press = readPress(own);
-    if (press.phase !== "UP") {
-      wantsToDrop = false;
-    } else if (step >= looksAt) {
-      looksAt = step + reaction * (0.7 + 0.6 * random());
-      const { missed, below } = countMissed(pawns);
-      // So long, every plate may take if all of them are to be used.
+    if (press.plate !== known) {
+      known = press.plate;
       const left = juicePress.duration - step;
-      const pace = (thrift * left) / (plateCount - press.plate);
-      const isLate = press.phaseSteps > 0.7 * (pace - cycleSteps);
-      // Everybody at once would be best, but nobody waits for that forever.
-      const isGood = missed > 0 && (missed > below / 2 || isLate);
-      wantsToDrop = isGood || press.phaseSteps > 1.3 * pace;
+      const most = left / Math.max(1, plateCount - known) - cycleSteps;
+      patience = juicePress.readySteps + Math.max(4, most) * random();
     }
     if (step >= turnsAt) {
-      turnsAt = step + 8 + 9 * random();
-      // Away from where most of them run to.
+      turnsAt = step + 12 + 14 * random();
       const angle = Math.floor(random() * 8) * (Math.PI / 4);
       direction = {
         x: Math.round(Math.cos(angle)),
@@ -91,104 +98,96 @@ function createOperator(
     if (Math.abs(press.z) >= reach.z && press.z * direction.z > 0) {
       direction = { ...direction, z: -direction.z };
     }
-    return { ...idle, ...direction, jump: wantsToDrop && !press.isKeyDown };
+    const seen = memory.look(pawns);
+    const { missed, below } = countMissed(seen, pawns);
+    const isGood = missed > 0 && (missed > below / 2 || missed > 1);
+    const isTired = press.phaseSteps > patience && missed > 0;
+    const isDone = press.phaseSteps > patience + 45;
+    const wantsToDrop =
+      press.phase === "UP" &&
+      press.phaseSteps > juicePress.readySteps &&
+      ((isGood && random() < calm) || isTired || isDone);
+    const before = unpackKeys(press.keys);
+    return { ...idle, ...direction, jump: wantsToDrop && !before.jump };
   };
 
-  /** How many would be hit if the plate fell now. */
-  function countMissed(pawns: readonly Pawn[]) {
-    const { plates } = readDetails();
-    const holes = findHoles(pawns, plates, position);
-    const seconds = juicePress.fallSteps / 30;
+  /** How many it would hit, as far as it can see. */
+  function countMissed(seen: readonly Pawn[], pawns: readonly Pawn[]) {
+    const holes = findHoles(pawns, readDetails().plates, position);
     let [missed, below] = [0, 0];
-    pawns.forEach((pawn, runner) => {
+    seen.forEach((pawn, runner) => {
       if (isOperator(runner, figureCount)) return;
       if (findPressBelow(pawn.x, figureCount) !== position) return;
-      if (pawn.staggerSteps > 10) return;
+      if (pawn.staggerSteps > 6) return;
       below++;
-      const place = {
-        x: pawn.x + pawn.velocityX * seconds * 0.6,
-        z: pawn.z + pawn.velocityZ * seconds * 0.6,
-      };
-      // Nobody gets further than that until it is down.
-      const way = findWayToHole(place, holes) - juicePress.safeRadius;
-      if (way > care) missed++;
+      if (findWayToHole(pawn, holes) > juicePress.safeRadius + care) missed++;
     });
     return { missed, below };
   }
 }
 
+/** From one plate to the next, without any time to steer it. */
+const cycleSteps =
+  juicePress.fallSteps + juicePress.downSteps + juicePress.riseSteps;
+
 interface RunnerWeaknesses {
-  /** In steps, until it notices that the plate has turned. */
+  /** In steps, how old everything is that it sees. */
   reaction: number;
   /** In meters, how far from the middle it is satisfied. */
   sloppiness: number;
-  /**
-   * From 0 to 1, how much it waits where the plate usually is, instead of
-   * following every turn.
-   */
-  calm: number;
 }
 
 const runnerWeaknesses: Record<BotStrength, RunnerWeaknesses> = {
-  WEAK: { reaction: 10, sloppiness: 0.48, calm: 0.45 },
-  AVERAGE: { reaction: 8, sloppiness: 0.4, calm: 0.6 },
-  STRONG: { reaction: 6.2, sloppiness: 0.34, calm: 0.65 },
+  WEAK: { reaction: 14, sloppiness: 0.6 },
+  AVERAGE: { reaction: 11, sloppiness: 0.5 },
+  STRONG: { reaction: 7, sloppiness: 0.32 },
 };
 
 function createRunner(
   readDetails: ReadDetails,
   { position, strength, random }: BotOptions,
 ): Autopilot {
-  const { reaction, sloppiness, calm } = runnerWeaknesses[strength];
+  const { reaction, sloppiness } = runnerWeaknesses[strength];
   const { figureCount } = readDetails();
   const pressCount = countPresses(figureCount);
-  let looksAt = 0;
+  const memory = new Memory(reaction);
   let input: Input = idle;
-  /** Where the plates have been lately, on average. */
-  const habits = Array.from({ length: pressCount }, () => ({ x: 0, z: 0 }));
+  let looksAt = 0;
 
   return (pawns, step) => {
     const pawn = pawns[position];
-    habits.forEach((habit, press) => {
-      const operator = pawns[press];
-      if (!operator) return;
-      const { x, z } = readPress(operator);
-      habit.x += (x - habit.x) * 0.06;
-      habit.z += (z - habit.z) * 0.06;
-    });
+    const seen = memory.look(pawns);
     if (!pawn || step < looksAt) return input;
-    looksAt = step + reaction * (0.5 + random());
+    looksAt = step + 1 + 3 * random();
     const { plates } = readDetails();
     const candidates = Array.from({ length: pressCount }, (_, press) =>
-      findHoles(pawns, plates, press).map((hole) => ({ hole, press })),
+      findHoles(seen, plates, press).map((hole) => ({ hole, press })),
     ).flat();
     const costs = candidates.map(({ hole, press }) => {
       const way = findWayToHole(pawn, [hole]);
-      const others = pawns.filter(
+      const others = seen.filter(
         (other, at) =>
           at !== position &&
           !isOperator(at, figureCount) &&
           findWayToHole(other, [hole]) < Math.min(way, 1.1),
       ).length;
       const isElsewhere = press !== findPressBelow(pawn.x, figureCount);
-      // Two fit into a hole, if they like each other.
-      return way + (others > 1 ? 4 : others * 0.7) + (isElsewhere ? 1.5 : 0);
+      // Two fit in there easily, and everybody else has to squeeze in.
+      return way + (others > 1 ? 3 : others * 0.4) + (isElsewhere ? 1.5 : 0);
     });
     const best = candidates[costs.indexOf(Math.min(...costs))];
-    if (!best) return (input = idle);
-    const plate = readPress(pawns[best.press] as Pawn);
-    const habit = habits[best.press] ?? plate;
-    // Once it falls, only the plate itself matters.
-    const trust = plate.phase === "FALLING" ? 0 : calm;
-    const x = best.hole.x + trust * (habit.x - plate.x) - pawn.x;
-    const z = best.hole.z + trust * (habit.z - plate.z) - pawn.z;
-    if (Math.hypot(x, z) < sloppiness) return (input = idle);
-    const angle = Math.round(Math.atan2(z, x) / (Math.PI / 4)) * (Math.PI / 4);
-    input = {
-      ...idle,
-      x: Math.round(Math.cos(angle)),
-      z: Math.round(Math.sin(angle)),
-    };
+    input = best ? walkTo(pawn, best.hole, sloppiness) : idle;
     return input;
+  };
+}
+
+function walkTo(from: Spot, to: Spot, tolerance: number): Input {
+  const [x, z] = [to.x - from.x, to.z - from.z];
+  if (Math.hypot(x, z) < tolerance) return idle;
+  const angle = Math.round(Math.atan2(z, x) / (Math.PI / 4)) * (Math.PI / 4);
+  return {
+    ...idle,
+    x: Math.round(Math.cos(angle)),
+    z: Math.round(Math.sin(angle)),
   };
 }

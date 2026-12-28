@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { juicePress } from "../src/server/minigames/juice-press.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
-import { readPress } from "../src/shared/minigames/juice-press.ts";
 import { idle } from "../src/shared/movement.ts";
 import { playWithBots, type Trick } from "./play-with-bots.ts";
 
@@ -33,9 +32,9 @@ function compare(
 test.each([4, 6])("%i average bots are fair and take long enough", (count) => {
   const result = compare(120, fill(count, "AVERAGE"));
   expect(result.operators).toBeGreaterThan(0.38);
-  expect(result.operators).toBeLessThan(0.7);
+  expect(result.operators).toBeLessThan(0.75);
   expect(result.averageSeconds).toBeGreaterThan(24);
-  expect(result.longestSeconds).toBeLessThan(41);
+  expect(result.longestSeconds).toBeLessThan(43);
 });
 
 test("better runners stay dry more often", () => {
@@ -48,11 +47,7 @@ describe("tricks that must not work", () => {
   const bots = fill(4, "AVERAGE");
 
   test("dropping every plate as soon as possible", () => {
-    const hurry: Trick = () => (pawns) => {
-      const [own] = pawns;
-      const press = own && readPress(own);
-      return { ...idle, jump: press?.phase === "UP" && !press.isKeyDown };
-    };
+    const hurry: Trick = () => (_, step) => ({ ...idle, jump: step % 2 === 0 });
     expect(compare(60, bots, { 0: hurry }).operators).toBeLessThan(0.45);
   });
 
