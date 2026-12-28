@@ -6,6 +6,7 @@ import {
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { Baths } from "./baths.ts";
 import { palletSumoDemo } from "./demo.ts";
 import { createFlatPalletSumo } from "./flat-picture.ts";
 import { createPalletSumoSounds } from "./sounds.ts";
@@ -30,6 +31,7 @@ export const palletSumo: Minigame = {
 
   start(details) {
     const pallet = new Pallet(details as PalletSumoDetails);
+    const baths = new Baths(pallet);
     return {
       move: pallet.move,
       waitingPawns: createPalletSumoPawns(),
@@ -45,6 +47,8 @@ export const palletSumo: Minigame = {
       },
       describePawn: (position, moment) =>
         describePawn(pallet, position, moment),
+      readScore: (position, moment) => baths.readScore(position, moment),
+      findHappenings: (moment, before) => baths.findHappenings(moment, before),
       async loadScenery() {
         const { buildPalletSumoScenery, fieldOfView } =
           await import("../../scene/pallet-sumo/pallet-sumo-scenery.ts");
