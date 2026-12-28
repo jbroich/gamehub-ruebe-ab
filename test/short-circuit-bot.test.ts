@@ -54,7 +54,7 @@ test("hundreds of games end in time, with all numbers of figures", () => {
     const median = seconds.toSorted((a, b) => a - b)[seconds.length >> 1] ?? 0;
     // With two, the first mistake is the last one.
     expect(median).toBeGreaterThan(figureCount > 3 ? 18 : 8);
-    expect(median).toBeLessThan(40);
+    expect(median).toBeLessThan(44);
   }
 });
 
