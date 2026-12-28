@@ -14,6 +14,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatBarrelHockey } from "./flat-picture.ts";
+import { createBarrelHockeySounds } from "./sounds.ts";
 
 const teamNames = ["Eisheilige", "Frostbeulen"] as const;
 /** So long, everybody hears about a goal. */
@@ -73,6 +74,7 @@ export const barrelHockey: Minigame = {
         return { build: buildBarrelHockeyScenery(rink), fieldOfView };
       },
       flatPicture: createFlatBarrelHockey(rink),
+      sounds: createBarrelHockeySounds(rink),
     };
   },
 };
