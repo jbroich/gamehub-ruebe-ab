@@ -53,6 +53,14 @@ export function BoardScreen({
   };
   const hud = useRef<HTMLElement>(null);
   useCover(show, hud, question);
+  // The panel and the pads show the same options, so they light up together.
+  const [aim, setAim] = useState<{ question?: string; option?: number }>({});
+  const aimed = aim.question === question ? aim.option : undefined;
+  const aimAt = (option: number | undefined) =>
+    setAim({
+      ...(question && { question }),
+      ...(option !== undefined && { option }),
+    });
   return (
     <>
       {show && (
@@ -60,6 +68,8 @@ export function BoardScreen({
           board={board}
           players={players}
           show={show}
+          aimed={aimed}
+          aimAt={aimAt}
           choose={choose}
         />
       )}
@@ -83,6 +93,8 @@ export function BoardScreen({
             players={players}
             receivedAt={receivedAt}
             show={show}
+            aimed={aimed}
+            aimAt={aimAt}
             choose={choose}
           />
         ) : (

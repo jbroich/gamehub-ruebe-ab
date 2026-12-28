@@ -17,6 +17,8 @@ export function DecisionPanel({
   players,
   receivedAt,
   show,
+  aimed,
+  aimAt,
   choose,
 }: {
   decision: Decision & { remainingMs: number };
@@ -24,6 +26,9 @@ export function DecisionPanel({
   players: PlayerView[];
   receivedAt: number;
   show: BoardShow | undefined;
+  /** The position of the option that a click would choose. */
+  aimed: number | undefined;
+  aimAt: (option: number | undefined) => void;
   choose: (choice: Choice) => void;
 }) {
   const { title, options, warning } = askPlayer(decision, board, players);
@@ -34,7 +39,8 @@ export function DecisionPanel({
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const isAboutSomeone = ["SWAP", "DUEL", "GLUE"].includes(decision.kind);
   /** Lets the player see whom an option is about. */
-  const pointAt = (choice?: Choice) => {
+  const pointAt = (choice?: Choice, option?: number) => {
+    aimAt(option);
     if (!isAboutSomeone) return;
     show?.pointAt(typeof choice === "number" ? choice : undefined);
   };
@@ -80,10 +86,11 @@ export function DecisionPanel({
           <li key={position}>
             <button
               type="button"
+              className={position === aimed ? "aimed" : undefined}
               onClick={() => choose(choice)}
-              onPointerEnter={() => pointAt(choice)}
+              onPointerEnter={() => pointAt(choice, position)}
               onPointerLeave={() => pointAt()}
-              onFocus={() => pointAt(choice)}
+              onFocus={() => pointAt(choice, position)}
               onBlur={() => pointAt()}
             >
               <kbd>{position + 1}</kbd>

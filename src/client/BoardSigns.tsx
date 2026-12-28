@@ -40,11 +40,16 @@ export function BoardSigns({
   board,
   players,
   show,
+  aimed,
+  aimAt,
   choose,
 }: {
   board: BoardView;
   players: PlayerView[];
   show: BoardShow;
+  /** The position of the option that a click would choose. */
+  aimed: number | undefined;
+  aimAt: (option: number | undefined) => void;
   choose: (choice: Choice) => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -103,12 +108,14 @@ export function BoardSigns({
         <button
           key={`${option} ${pad}`}
           type="button"
-          className="mark"
+          className={option === aimed ? "mark aimed" : "mark"}
           data-mark={pad}
           data-sound="own"
           tabIndex={-1}
           // Nothing that is hidden from screen readers may get the focus.
           onMouseDown={(event) => event.preventDefault()}
+          onPointerEnter={() => aimAt(option)}
+          onPointerLeave={() => aimAt(undefined)}
           onClick={() => choose(choice)}
         >
           <kbd>{option + 1}</kbd>

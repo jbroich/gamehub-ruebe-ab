@@ -55,9 +55,10 @@ button,
   text-decoration: none;
   cursor: pointer;
 }
+/* Yellow is what happens on a click. Whatever gets paler looks switched off. */
 button:hover:enabled,
 .button:hover {
-  background: var(--bone);
+  box-shadow: 0 0 0 4px white;
 }
 button:disabled {
   background: #5c5648;

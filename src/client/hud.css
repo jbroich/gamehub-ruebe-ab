@@ -387,6 +387,27 @@ svg.item {
   font-size: 22px;
   text-align: left;
 }
+/* Only the option that would be chosen is yellow, in the panel and on its pad. */
+.options button,
+.mark {
+  background: var(--bone);
+}
+.options button:is(:hover, :focus-visible, .aimed),
+.mark:is(:hover, .aimed) {
+  background: var(--acid);
+  box-shadow: 0 0 0 4px white;
+}
+.options button:is(:hover, :focus-visible, .aimed) {
+  position: relative;
+  scale: 1.03;
+}
+.mark:is(:hover, .aimed) {
+  z-index: 1;
+}
+.options button:not(:hover, :focus-visible, .aimed) kbd,
+.mark:not(:hover, .aimed) kbd {
+  color: var(--bone);
+}
 .options svg.item {
   display: inline-block;
   width: 30px;
