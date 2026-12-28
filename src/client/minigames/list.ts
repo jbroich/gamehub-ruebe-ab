@@ -1,3 +1,4 @@
+import { blackMarket } from "./black-market/black-market.ts";
 import type { Minigame } from "./minigame.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
 import { counterfeit } from "./counterfeit/counterfeit.ts";
@@ -29,6 +30,7 @@ import { wobblyStack } from "./wobbly-stack/wobbly-stack.ts";
  * and nothing else in the browser.
  */
 export const minigames: Readonly<Record<string, Minigame>> = {
+  "black-market": blackMarket,
   shredder,
   "pallet-sumo": palletSumo,
   "market-bell": marketBell,

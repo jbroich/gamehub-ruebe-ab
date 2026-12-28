@@ -1,5 +1,6 @@
 import type { Minigame } from "./minigame.ts";
 import { blackIce } from "./black-ice.ts";
+import { blackMarket } from "./black-market.ts";
 import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
 import { crateChain } from "./crate-chain.ts";
@@ -50,4 +51,5 @@ export const minigames: readonly Minigame[] = [
   forklift,
   smugglerBoat,
   getaway,
+  blackMarket,
 ];

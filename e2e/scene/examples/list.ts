@@ -1,3 +1,4 @@
+import { blackMarket } from "./black-market.ts";
 import type { Example } from "./example.ts";
 import { blackIce } from "./black-ice.ts";
 import { counterfeit } from "./counterfeit.ts";
@@ -29,6 +30,7 @@ import { wobblyStack } from "./wobbly-stack.ts";
  * and a reference image, see `render-minigame.ts`.
  */
 export const examples: Readonly<Record<string, Example>> = {
+  "black-market": blackMarket,
   shredder,
   "pallet-sumo": palletSumo,
   "market-bell": marketBell,

@@ -1,0 +1,165 @@
+/* Between the crate and the cards. Slots for everything in the crate, and next to
+   them what to do about it. */
+.black-market {
+  bottom: 6.9em;
+  left: 50%;
+  display: flex;
+  gap: 0.5em;
+  transform: translateX(-50%);
+}
+.black-market .slots {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 0.35em;
+}
+.black-market li {
+  position: relative;
+  width: 6.6em;
+  height: 7em;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  padding: 0.3em 0.2em 0.35em;
+  background: var(--bone);
+  color: var(--ink);
+  clip-path: polygon(0 3%, 97% 0, 100% 96%, 3% 100%);
+}
+.black-market li > span {
+  font: 400 1.05em/1 var(--headline);
+  white-space: nowrap;
+}
+.black-market .good {
+  width: 4.5em;
+  height: 4.5em;
+}
+.black-market .value {
+  position: absolute;
+  top: 0.12em;
+  right: 0.2em;
+  padding: 0 0.28em 0.08em;
+  background: var(--ink);
+  color: var(--acid);
+  font: 900 1.55em/1.15 var(--headline);
+}
+.black-market .rubbish .value {
+  background: var(--red);
+  color: var(--bone);
+}
+/* A plank, and nobody knows what is behind it. */
+.black-market .hidden {
+  background: #7d5226;
+  color: var(--bone);
+}
+.black-market .unknown {
+  font: 900 3.4em/1 var(--headline);
+}
+/* Seen through a crack: dark all around, and only this player sees it. */
+.black-market .mine {
+  background: var(--ink);
+  color: var(--acid);
+}
+.black-market .mine .good {
+  padding: 0.35em 0.5em;
+  background: #fff0a8;
+  clip-path: polygon(
+    4% 34%,
+    20% 10%,
+    38% 22%,
+    56% 2%,
+    72% 18%,
+    97% 12%,
+    88% 44%,
+    99% 72%,
+    74% 82%,
+    58% 99%,
+    40% 80%,
+    18% 92%,
+    10% 62%
+  );
+}
+.black-market .public {
+  animation: thing-out 0.22s ease-out;
+}
+@keyframes thing-out {
+  from {
+    transform: translateY(-1.4em) rotate(-6deg) scale(1.25);
+  }
+}
+.black-market .bid,
+.black-market .outcome {
+  width: 15.5em;
+  height: 7em;
+  display: grid;
+  align-content: center;
+  gap: 0.35em;
+  padding: 0.3em 1.1em 0.5em;
+  background: var(--ink);
+  color: var(--bone);
+  clip-path: polygon(0 0, 99% 3%, 100% 97%, 1% 100%);
+}
+.black-market .amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 900 1.9em/1 var(--headline);
+  color: var(--acid);
+}
+.black-market output {
+  font: 900 1.75em/0.9 var(--headline);
+  font-variant-numeric: tabular-nums;
+}
+.black-market kbd {
+  padding: 0.05em 0.42em 0.12em;
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1em/1.1 var(--headline);
+}
+.black-market .hint {
+  text-align: center;
+  font: 400 1.15em/1.1 var(--headline);
+  white-space: nowrap;
+}
+.black-market .done .amount kbd {
+  visibility: hidden;
+}
+.black-market .time-left {
+  height: 0.6em;
+  background: #453a52;
+}
+.black-market .time-left i {
+  display: block;
+  height: 100%;
+  background: var(--acid);
+}
+.black-market .outcome {
+  text-align: center;
+}
+.black-market .outcome b {
+  font: 900 3.1em/0.9 var(--headline);
+  color: var(--acid);
+}
+.black-market .outcome span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 1.25em/1.15 var(--headline);
+}
+.black-market .gain {
+  background: var(--acid);
+  color: var(--ink);
+}
+.black-market .gain b {
+  color: var(--ink);
+}
+.black-market .loss {
+  background: var(--red);
+}
+.black-market .loss b {
+  color: var(--bone);
+}
+@media (prefers-reduced-motion: reduce) {
+  .black-market .public {
+    animation: none;
+  }
+}

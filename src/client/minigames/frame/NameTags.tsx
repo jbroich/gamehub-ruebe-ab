@@ -1,8 +1,9 @@
 import { useCallback, useRef, type RefObject } from "react";
 import type { Contender } from "../contender.ts";
 import { figureStyleOf } from "../../characters.ts";
-import type { Team } from "../minigame.ts";
 import type { ScreenPlace } from "../../scene/minigame/minigame-camera.ts";
+import type { Play } from "./play.ts";
+import { useMoment } from "./use-play.ts";
 
 export type PlaceTag = (position: number, place?: ScreenPlace) => void;
 
@@ -31,14 +32,14 @@ export function useNameTags(): {
 export function NameTags({
   list,
   contenders,
-  own,
-  teams = [],
+  play,
 }: {
   list: RefObject<HTMLUListElement | null>;
   contenders: readonly Contender[];
-  own: number;
-  teams?: readonly Team[];
+  play: Play;
 }) {
+  const { own, round } = play;
+  const { teams = [] } = round;
   // The cards already tell the names to whoever cannot see these.
   return (
     <ul ref={list} className="name-tags" aria-hidden="true">
@@ -51,6 +52,7 @@ export function NameTags({
             team.positions.includes(position),
           )}
         >
+          {round.describeTag && <TagNote play={play} position={position} />}
           <b>
             <span>{position === own ? "Du" : name}</span>
           </b>
@@ -58,4 +60,14 @@ export function NameTags({
       ))}
     </ul>
   );
+}
+
+/** What a game has to say about somebody, right above the name. */
+function TagNote({ play, position }: { play: Play; position: number }) {
+  const text = useMoment(
+    play,
+    (moment) => play.round.describeTag?.(position, moment) ?? "",
+  );
+  // A new element starts its movement from the beginning.
+  return text ? <em key={text}>{text}</em> : null;
 }

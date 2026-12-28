@@ -89,12 +89,7 @@ export function MinigameScreen({
             onReady={() => setPicture("SCENE")}
             onTrouble={() => setPicture("FLAT")}
           />
-          <NameTags
-            list={list}
-            contenders={contenders}
-            own={play.own}
-            teams={play.round.teams}
-          />
+          <NameTags list={list} contenders={contenders} play={play} />
         </>
       )}
       <header className="minigame-title">

@@ -85,6 +85,11 @@ export interface MinigameRound {
   /** A few words about how somebody is doing. */
   describePawn(position: number, moment: Moment): string;
   /**
+   * A few characters above the name of a figure, such as a bid that everybody
+   * may see now. The flat picture has to write them itself.
+   */
+  describeTag?(position: number, moment: Moment): string;
+  /**
    * What was just decided, such as who won a round. Nothing once it is no news
    * anymore. Without it, only those are news who are out.
    */
