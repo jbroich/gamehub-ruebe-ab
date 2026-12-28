@@ -12,6 +12,7 @@ import { placeOn, unpackKeys } from "../../../shared/vehicle.ts";
 import type { Job, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatSmugglerBoat } from "./flat-picture.ts";
+import { createSmugglerBoatSounds } from "./sounds.ts";
 
 export const smugglerBoat: Minigame = {
   title: "Schmugglerboot",
@@ -46,6 +47,7 @@ export const smugglerBoat: Minigame = {
         return { build: buildSmugglerBoatScenery(canal), fieldOfView };
       },
       flatPicture: createFlatSmugglerBoat(canal),
+      sounds: createSmugglerBoatSounds(canal),
     };
   },
 };

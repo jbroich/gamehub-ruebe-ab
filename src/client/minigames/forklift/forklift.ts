@@ -12,6 +12,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { Job, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatForklift } from "./flat-picture.ts";
+import { createForkliftSounds } from "./sounds.ts";
 
 export const forklift: Minigame = {
   title: "Staplerfahrer",
@@ -42,6 +43,7 @@ export const forklift: Minigame = {
         return { build: buildForkliftScenery(yard), fieldOfView };
       },
       flatPicture: createFlatForklift(yard),
+      sounds: createForkliftSounds(yard),
     };
   },
 };

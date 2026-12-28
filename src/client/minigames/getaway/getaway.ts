@@ -14,6 +14,7 @@ import { placeOn, unpackKeys } from "../../../shared/vehicle.ts";
 import type { Job, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatGetaway } from "./flat-picture.ts";
+import { createGetawaySounds } from "./sounds.ts";
 
 export const getaway: Minigame = {
   title: "Fluchtwagen",
@@ -48,6 +49,7 @@ export const getaway: Minigame = {
         return { build: buildGetawayScenery(road), fieldOfView };
       },
       flatPicture: createFlatGetaway(road),
+      sounds: createGetawaySounds(road),
     };
   },
 };
