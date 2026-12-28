@@ -36,7 +36,7 @@ export function buildScrapyard(district: Object3D): void {
   buildMagnetCrane(district);
 }
 
-function addWreck(
+export function addWreck(
   district: Object3D,
   position: Position,
   turn: number,
@@ -57,7 +57,7 @@ function addWreck(
   addPart(wreck, hood, cel("#5a3a22"), [0.75, 0.65, 0.05]).rotation.z = -0.18;
 }
 
-function addTires(
+export function addTires(
   district: Object3D,
   x: number,
   z: number,

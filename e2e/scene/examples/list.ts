@@ -14,6 +14,7 @@ import { potatoCannon } from "./potato-cannon.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
 import { safeCracker } from "./safe-cracker.ts";
+import { scrapMagnet } from "./scrap-magnet.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
@@ -45,4 +46,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "potato-cannon": potatoCannon,
   "black-ice": blackIce,
   "crate-chain": crateChain,
+  "scrap-magnet": scrapMagnet,
 };
