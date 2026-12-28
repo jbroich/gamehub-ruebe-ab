@@ -4,6 +4,7 @@ import { buildColdStore } from "./cold-store.ts";
 import { buildFoodAlley } from "./food-alley.ts";
 import { buildGreenhouse } from "./greenhouse.ts";
 import { buildGround } from "./ground.ts";
+import { buildKiosks } from "./kiosk.ts";
 import { buildMarket } from "./market.ts";
 import { buildPads } from "./pads.ts";
 import { buildPort } from "./port.ts";
@@ -40,6 +41,7 @@ export function buildDistrict(): District {
   buildFoodAlley(root);
   buildGreenhouse(root);
   for (const { x, z } of lamps) addLamp(root, x, z);
+  buildKiosks(root);
   buildPads(root);
   return { root, flames, forklift };
 }

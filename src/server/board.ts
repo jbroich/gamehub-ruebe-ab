@@ -1,7 +1,11 @@
 import {
+  awardKinds,
   districtMap,
+  itemKinds,
   rules,
   watchMs,
+  type AwardKind,
+  type AwardView,
   type BoardEvent,
   type BoardMap,
   type BoardPhase,
@@ -11,6 +15,7 @@ import {
   type DecisionKind,
   type Dice,
   type GameRequest,
+  type ItemKind,
 } from "../shared/board.ts";
 import type { Pad } from "../shared/map.ts";
 import { findPrizes, placementsIn, type Ranking } from "../shared/prizes.ts";
@@ -31,6 +36,11 @@ interface Figure {
   readonly number: number;
   pad: number;
   cash: number;
+  /** Never the same one twice. */
+  readonly items: Set<ItemKind>;
+  /** Glued to its pad until its next turn is over. */
+  isStuck: boolean;
+  readonly tally: Record<AwardKind, number>;
 }
 
 interface Turn {
@@ -43,6 +53,8 @@ interface Turn {
 interface Turf {
   owner: Figure;
   paid: number;
+  /** The last round in which nobody may take it over. 0 without a padlock. */
+  lockedUntil: number;
 }
 
 /**
@@ -75,6 +87,9 @@ export class Board {
       }
     | undefined;
   #placements: readonly number[] | undefined;
+  /** Empty until the last round is over. */
+  readonly #awards: AwardView[] = [];
+  #awarding: AwardKind | undefined;
   #events: BoardEvent[] = [];
 
   constructor(options: {
@@ -104,6 +119,16 @@ export class Board {
       number,
       pad: map.startPad,
       cash: rules.startCash,
+      items: new Set(),
+      isStuck: false,
+      tally: {
+        MINIGAMES_WON: 0,
+        TRAPS: 0,
+        TOLL_PAID: 0,
+        DUELS: 0,
+        STEPS: 0,
+        KIOSK_CASH: 0,
+      },
     }));
     this.#startRound();
   }
@@ -181,13 +206,21 @@ export class Board {
       figures: this.#figures.map((other) => ({
         pad: other.pad,
         cash: other.cash,
+        ...(other.items.size > 0 && { items: [...other.items] }),
+        ...(other.isStuck && { isStuck: true as const }),
         placement: this.#placements?.[other.number],
       })),
       turfs: Array.from(this.#turfs, ([pad, turf]) => ({
         pad,
         owner: turf.owner.number,
         takeoverPrice: turf.paid + rules.takeoverSurcharge,
+        ...(this.#isLocked(turf) && { lockedUntil: turf.lockedUntil }),
       })),
+      ...(this.#awarding && { awarding: this.#awarding }),
+      ...(this.#awards.length > 0 && { awards: [...this.#awards] }),
+      ...(this.#phase === "FINISHED" && {
+        tallies: this.#figures.map(({ tally }) => ({ ...tally })),
+      }),
       decision: open && {
         ...open.decision,
         remainingMs: open.endsAt - this.#schedule.now,
@@ -240,12 +273,184 @@ export class Board {
     };
     this.#turn = turn;
     this.#show({ type: "TURN_STARTED", figure: figure.number }, () =>
+      this.#prepare(turn),
+    );
+  }
+
+  /** Before the dice are rolled, there may be an item to use, or glue. */
+  #prepare(turn: Turn): void {
+    const { figure } = turn;
+    if (figure.isStuck) {
+      figure.isStuck = false;
+      this.#phase = "WALK";
+      turn.stepsLeft = 1;
+      this.#show({ type: "GLUE_FELT", figure: figure.number }, () =>
+        this.#walkOn(turn),
+      );
+      return;
+    }
+    const usable = [...figure.items].filter((item) =>
+      this.#canUse(figure, item),
+    );
+    if (usable.length === 0) {
+      this.#roll(turn);
+      return;
+    }
+    this.#ask(
+      figure,
+      {
+        kind: "ITEM",
+        options: [...usable.map((item) => itemKinds.indexOf(item)), "PASS"],
+        fallback: "PASS",
+      },
+      (choice) => {
+        const item = choice === "PASS" ? undefined : itemKinds[choice];
+        if (item) this.#useItem(turn, item);
+        else this.#roll(turn);
+      },
+    );
+  }
+
+  #canUse(figure: Figure, item: ItemKind): boolean {
+    switch (item) {
+      case "THIRD_DIE":
+        return true;
+      case "PADLOCK":
+        return this.#findTurfsToLock(figure).length > 0;
+      case "HAND_CART":
+        return this.#findRides(figure).length > 0;
+      case "GLUE":
+        return this.#findVictims(figure).length > 0;
+      // Does its work without being asked.
+      case "CROWBAR":
+        return false;
+    }
+  }
+
+  /** Whoever does not know on what keeps the item, and rolls the dice. */
+  #useItem(turn: Turn, item: ItemKind): void {
+    const { figure } = turn;
+    switch (item) {
+      case "THIRD_DIE":
+        figure.items.delete(item);
+        this.#show({ type: "THIRD_DIE_USED", figure: figure.number }, () =>
+          this.#roll(turn, true),
+        );
+        return;
+      case "PADLOCK":
+        return this.#askWhatFor(turn, item, this.#findTurfsToLock(figure));
+      case "HAND_CART":
+        return this.#askWhatFor(turn, item, this.#findRides(figure));
+      case "GLUE":
+        return this.#askWhatFor(turn, item, this.#findVictims(figure));
+      case "CROWBAR":
+        throw new Error("Nobody can choose to use the crowbar");
+    }
+  }
+
+  #askWhatFor(
+    turn: Turn,
+    kind: "PADLOCK" | "HAND_CART" | "GLUE",
+    targets: readonly number[],
+  ): void {
+    const { figure } = turn;
+    this.#ask(
+      figure,
+      { kind, options: [...targets, "PASS"], fallback: "PASS" },
+      (target) => {
+        if (target === "PASS") {
+          this.#roll(turn);
+          return;
+        }
+        figure.items.delete(kind);
+        if (kind === "PADLOCK") this.#lock(turn, target);
+        else if (kind === "HAND_CART") this.#ride(turn, target);
+        else this.#glue(turn, target);
+      },
+    );
+  }
+
+  #findTurfsToLock(figure: Figure): number[] {
+    return Array.from(this.#turfs)
+      .filter(([, turf]) => turf.owner === figure && !this.#isLocked(turf))
+      .map(([pad]) => pad);
+  }
+
+  #lock(turn: Turn, pad: number): void {
+    const until = this.#round + rules.padlockRounds - 1;
+    const turf = this.#turfs.get(pad);
+    if (turf) turf.lockedUntil = until;
+    const { number } = turn.figure;
+    this.#show({ type: "TURF_LOCKED", figure: number, pad, until }, () =>
       this.#roll(turn),
     );
   }
 
-  #roll(turn: Turn): void {
-    const dice: Dice = [this.#rollDie(), this.#rollDie()];
+  /** Everything nearby that the figure may take, and at least one free turf. */
+  #findRides(figure: Figure): number[] {
+    const rides: number[] = [];
+    const known = new Set([figure.pad]);
+    let edge = [figure.pad];
+    for (let distance = 1; edge.length > 0; distance++) {
+      const next = edge.flatMap((pad) => this.#padAt(pad).next);
+      edge = [...new Set(next.map(({ to }) => to))].filter(
+        (pad) => !known.has(pad),
+      );
+      for (const pad of edge) {
+        known.add(pad);
+        if (this.#padAt(pad).kind !== "TURF") continue;
+        const turf = this.#turfs.get(pad);
+        const isInReach = distance <= rules.handCartReach;
+        const canGetIt =
+          turf?.owner !== figure &&
+          !this.#isBarred(figure, turf) &&
+          this.#priceFor(figure, turf) <= figure.cash;
+        if (canGetIt && (isInReach || !turf)) rides.push(pad);
+      }
+      if (
+        distance >= rules.handCartReach &&
+        rides.some((pad) => !this.#turfs.has(pad))
+      ) {
+        break;
+      }
+    }
+    return rides;
+  }
+
+  /** Nobody pays on the way, because the cart does not stop. */
+  #ride(turn: Turn, to: number): void {
+    const { figure } = turn;
+    const from = figure.pad;
+    figure.pad = to;
+    this.#phase = "WALK";
+    this.#show({ type: "CART_RIDDEN", figure: figure.number, from, to }, () =>
+      this.#arrive(figure),
+    );
+  }
+
+  /** Glue is wasted on whoever has no turn left, and does not stick twice. */
+  #findVictims(figure: Figure): number[] {
+    return this.#figures
+      .filter(
+        (other) =>
+          other !== figure &&
+          !other.isStuck &&
+          (this.#round < this.#rounds || this.#upcoming.includes(other)),
+      )
+      .map(({ number }) => number);
+  }
+
+  #glue(turn: Turn, other: number): void {
+    this.#find(other).isStuck = true;
+    const { number } = turn.figure;
+    this.#show({ type: "GLUE_SPILLED", figure: number, other }, () =>
+      this.#roll(turn),
+    );
+  }
+
+  #roll(turn: Turn, hasThirdDie = false): void {
+    const pair = [this.#rollDie(), this.#rollDie()] as const;
+    const dice: Dice = hasThirdDie ? [...pair, this.#rollDie()] : pair;
     turn.dice = dice;
     this.#show({ type: "ROLLED", figure: turn.figure.number, dice }, () =>
       this.#ask(
@@ -291,22 +496,30 @@ export class Board {
     const from = figure.pad;
     figure.pad = to;
     turn.stepsLeft--;
+    figure.tally.STEPS++;
     this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
-      if (turn.stepsLeft > 0) this.#walkOn(turn);
-      else this.#arrive(figure);
+      if (turn.stepsLeft === 0) this.#arrive(figure);
+      else if (this.#padAt(to).kind !== "KIOSK") this.#walkOn(turn);
+      // Nobody has to hear about it if there is nothing to buy.
+      else if (this.#findKioskTrouble(figure)) this.#walkOn(turn);
+      else this.#offerItems(figure, () => this.#walkOn(turn));
     });
     this.#collectToll(figure);
   }
 
   #collectToll(figure: Figure): void {
-    const owner = this.#turfs.get(figure.pad)?.owner;
-    if (!owner || owner === figure) return;
+    const turf = this.#turfs.get(figure.pad);
+    if (!turf || turf.owner === figure) return;
+    const { owner } = turf;
+    const toll = this.#isLocked(turf) ? rules.lockedToll : rules.toll;
+    const amount = transferCash(figure, owner, toll);
+    figure.tally.TOLL_PAID += amount;
     this.#events.push({
       type: "TOLL_PAID",
       figure: figure.number,
       owner: owner.number,
       pad: figure.pad,
-      amount: transferCash(figure, owner, rules.toll),
+      amount,
     });
   }
 
@@ -327,7 +540,64 @@ export class Board {
         return this.#offerDuel(figure);
       case "TRAP":
         return this.#springTrap(figure);
+      case "KIOSK":
+        return this.#stopAtKiosk(figure);
     }
+  }
+
+  #stopAtKiosk(figure: Figure): void {
+    const { number, pad } = figure;
+    const reason = this.#findKioskTrouble(figure);
+    if (reason) {
+      this.#endTurn({ type: "KIOSK_USELESS", figure: number, pad, reason });
+      return;
+    }
+    this.#offerItems(
+      figure,
+      () => this.#startNextTurn(),
+      () => this.#endTurn({ type: "PASSED", figure: number, kind: "KIOSK" }),
+    );
+  }
+
+  #findKioskTrouble(
+    figure: Figure,
+  ): "CLOSED" | "HANDS_FULL" | "BROKE" | undefined {
+    if (this.#round === this.#rounds) return "CLOSED";
+    if (figure.items.size >= rules.mostItems) return "HANDS_FULL";
+    if (listAffordableItems(figure).length === 0) return "BROKE";
+    return undefined;
+  }
+
+  /** @param refuse What happens if the figure buys nothing. */
+  #offerItems(figure: Figure, proceed: () => void, refuse = proceed): void {
+    const stock = listAffordableItems(figure);
+    while (stock.length > rules.itemsOnOffer) {
+      stock.splice(drawInteger(this.#random, 0, stock.length - 1), 1);
+    }
+    this.#ask(
+      figure,
+      {
+        kind: "KIOSK",
+        options: [...stock.map((item) => itemKinds.indexOf(item)), "PASS"],
+        fallback: "PASS",
+      },
+      (choice) => {
+        const item = choice === "PASS" ? undefined : itemKinds[choice];
+        if (!item) {
+          refuse();
+          return;
+        }
+        const price = rules.itemPrices[item];
+        figure.cash -= price;
+        figure.tally.KIOSK_CASH += price;
+        figure.items.add(item);
+        const { number, pad } = figure;
+        this.#show(
+          { type: "ITEM_BOUGHT", figure: number, pad, item, price },
+          proceed,
+        );
+      },
+    );
   }
 
   #findCash(figure: Figure): void {
@@ -340,9 +610,20 @@ export class Board {
   #offerTurf(figure: Figure): void {
     const { number, pad } = figure;
     const turf = this.#turfs.get(pad);
-    const price = turf ? turf.paid + rules.takeoverSurcharge : rules.turfPrice;
+    const price = this.#priceFor(figure, turf);
     if (turf?.owner === figure) {
       this.#endTurn({ type: "OWN_TURF_VISITED", figure: number, pad });
+      return;
+    }
+    if (turf && this.#isBarred(figure, turf)) {
+      const { owner, lockedUntil: until } = turf;
+      this.#endTurn({
+        type: "TURF_BARRED",
+        figure: number,
+        owner: owner.number,
+        pad,
+        until,
+      });
       return;
     }
     if (figure.cash < price) {
@@ -359,19 +640,57 @@ export class Board {
     );
   }
 
+  /** What a turf costs this figure, whether somebody else owns it or not. */
+  #priceFor(figure: Figure, turf: Turf | undefined): number {
+    if (!turf) return rules.turfPrice;
+    const hasCrowbar = figure.items.has("CROWBAR");
+    return turf.paid + (hasCrowbar ? 0 : rules.takeoverSurcharge);
+  }
+
+  #isLocked({ lockedUntil }: Turf): boolean {
+    return lockedUntil >= this.#round;
+  }
+
+  #isBarred(figure: Figure, turf: Turf | undefined): boolean {
+    if (!turf || figure.items.has("CROWBAR")) return false;
+    return this.#isLocked(turf);
+  }
+
   #takeTurf(figure: Figure, pad: number, price: number): void {
-    const previousOwner = this.#turfs.get(pad)?.owner;
-    figure.cash -= price;
-    this.#turfs.set(pad, { owner: figure, paid: price });
-    const taken = { figure: figure.number, pad, price };
-    this.#endTurn(
-      previousOwner
-        ? {
-            type: "TURF_TAKEN_OVER",
-            ...taken,
-            previousOwner: previousOwner.number,
-          }
-        : { type: "TURF_CLAIMED", ...taken },
+    const { number } = figure;
+    const turf = this.#turfs.get(pad);
+    const take = () => {
+      figure.cash -= price;
+      this.#turfs.set(pad, { owner: figure, paid: price, lockedUntil: 0 });
+    };
+    if (!turf) {
+      take();
+      this.#endTurn({ type: "TURF_CLAIMED", figure: number, pad, price });
+      return;
+    }
+    const takeOver = () => {
+      take();
+      this.#endTurn({
+        type: "TURF_TAKEN_OVER",
+        figure: number,
+        pad,
+        price,
+        previousOwner: turf.owner.number,
+      });
+    };
+    if (!figure.items.delete("CROWBAR")) {
+      takeOver();
+      return;
+    }
+    this.#show(
+      {
+        type: "CROWBAR_USED",
+        figure: number,
+        pad,
+        saved: rules.takeoverSurcharge,
+        hasBrokenLock: this.#isLocked(turf),
+      },
+      takeOver,
     );
   }
 
@@ -398,6 +717,8 @@ export class Board {
       challenger: challenger.number,
       opponent: opponent.number,
     };
+    challenger.tally.DUELS++;
+    opponent.tally.DUELS++;
     this.#events.push({ type: "DUEL_STARTED", ...pair });
     this.#game = {
       request: { kind: "DUEL", figures: [pair.challenger, pair.opponent] },
@@ -432,6 +753,7 @@ export class Board {
       ),
     );
     figure.pad = to;
+    figure.tally.TRAPS++;
     this.#endTurn({ type: "TRAPPED", figure: figure.number, from, to });
   }
 
@@ -448,7 +770,9 @@ export class Board {
         const prizes = findPrizes("MINIGAME", ranking, hasTeams);
         for (const [number, placement] of placementsIn(ranking, hasTeams)) {
           const amount = prizes.get(number) ?? 0;
-          this.#find(number).cash += amount;
+          const figure = this.#find(number);
+          figure.cash += amount;
+          if (placement === 1) figure.tally.MINIGAMES_WON++;
           this.#events.push({
             type: "PAID_OUT",
             figure: number,
@@ -458,27 +782,74 @@ export class Board {
         }
         this.#schedule.after(watchMs.PAID_OUT, () => {
           if (this.#round < this.#rounds) this.#startRound();
-          else this.#finish();
+          else this.#handOutAwards();
         });
       },
     };
   }
 
+  #handOutAwards(): void {
+    this.#phase = "AWARDS";
+    const open = this.#listAwards();
+    const drawn: AwardView[] = [];
+    while (open.length > 0 && drawn.length < rules.awardCount) {
+      const award = drawFrom(this.#random, open);
+      open.splice(open.indexOf(award), 1);
+      drawn.push(award);
+    }
+    this.#handOutNext(drawn);
+  }
+
+  /** Nobody deserves anything for what everybody did just as often. */
+  #listAwards(): AwardView[] {
+    return awardKinds
+      .map((award) => {
+        const counts = this.#figures.map(({ tally }) => tally[award]);
+        const count = Math.max(...counts);
+        const figures = [...counts.keys()].filter(
+          (figure) => counts[figure] === count,
+        );
+        return { award, figures, count };
+      })
+      .filter(({ figures }) => figures.length < this.#figures.length);
+  }
+
+  #handOutNext(drawn: readonly AwardView[]): void {
+    const [next, ...others] = drawn;
+    if (!next) {
+      this.#finish();
+      return;
+    }
+    this.#awarding = next.award;
+    this.#show({ type: "AWARD_ANNOUNCED", award: next.award }, () => {
+      this.#awarding = undefined;
+      this.#awards.push(next);
+      this.#show({ type: "AWARD_GIVEN", ...next }, () =>
+        this.#handOutNext(others),
+      );
+    });
+  }
+
   #finish(): void {
     this.#phase = "FINISHED";
-    const scores = this.#figures.map((figure) => ({
-      cash: figure.cash,
-      turfCount: Array.from(this.#turfs.values()).filter(
+    const scores = this.#figures.map((figure) => {
+      const { length: ownCount } = Array.from(this.#turfs.values()).filter(
         ({ owner }) => owner === figure,
-      ).length,
-    }));
+      );
+      const { length: awardCount } = this.#awards.filter(({ figures }) =>
+        figures.includes(figure.number),
+      );
+      return { figure, ownCount, turfCount: ownCount + awardCount };
+    });
     const placements = scores.map(
       (own) =>
         1 +
         scores.filter(
           (other) =>
-            other.turfCount > own.turfCount ||
-            (other.turfCount === own.turfCount && other.cash > own.cash),
+            (other.turfCount - own.turfCount ||
+              // Awards are luck to some extent, turfs had to be paid.
+              other.ownCount - own.ownCount ||
+              other.figure.cash - own.figure.cash) > 0,
         ).length,
     );
     this.#placements = placements;
@@ -541,6 +912,13 @@ export class Board {
     if (!pad) throw new Error(`There is no pad ${number}`);
     return pad;
   }
+}
+
+/** Without what the figure already carries. */
+function listAffordableItems({ cash, items }: Figure): ItemKind[] {
+  return itemKinds.filter(
+    (item) => rules.itemPrices[item] <= cash && !items.has(item),
+  );
 }
 
 /** Nobody can pay more than they have. Returns what was really paid. */

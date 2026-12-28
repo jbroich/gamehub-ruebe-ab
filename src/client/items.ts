@@ -15,7 +15,7 @@ export const itemTexts: Readonly<
   THIRD_DIE: { name: "Dritter Würfel", effect: "Drei Würfel zur Auswahl" },
   PADLOCK: {
     name: "Vorhängeschloss",
-    effect: `${["Null", "Eine", "Zwei", "Drei", "Vier"][rules.padlockRounds]} Runden klaut keiner dein Revier`,
+    effect: `${["Null", "Eine", "Zwei", "Drei", "Vier"][rules.padlockRounds]} Runden sicher, doppelter Wegzoll`,
   },
   CROWBAR: {
     name: "Brecheisen",

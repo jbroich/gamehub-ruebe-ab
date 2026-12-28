@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Result } from "../src/server/hub.ts";
-import { turfScore } from "../src/server/session.ts";
+import { awardScore, mostCash, turfScore } from "../src/server/session.ts";
 import { rules } from "../src/shared/board.ts";
 import type { RoundCount } from "../src/shared/messages.ts";
 import { startLocalSession } from "./local.ts";
@@ -28,11 +28,23 @@ function readBoard(game: ReturnType<typeof startGame>, playerId: string) {
   const { board } = game.phaseFor(playerId, "FINISHED");
   const cash = board.figures[board.you]?.cash ?? NaN;
   const turfs = board.turfs.filter(({ owner }) => owner === board.you);
-  return { cash, turfCount: turfs.length };
+  const awards = (board.awards ?? []).filter(({ figures }) =>
+    figures.includes(board.you),
+  );
+  const ownCount = turfs.length;
+  return { cash, ownCount, turfCount: ownCount + awards.length };
+}
+
+function scoreOf({
+  ownCount,
+  turfCount,
+  cash,
+}: ReturnType<typeof readBoard>): number {
+  return turfScore * ownCount + awardScore * (turfCount - ownCount) + cash;
 }
 
 describe("the result for the hub", () => {
-  test("ranks people by turfs, then by cash, and never names a bot", () => {
+  test("ranks people by turfs with awards, then without, then by cash, and never names a bot", () => {
     let tieCount = 0;
     let bestBotCount = 0;
     for (let seed = 0; seed < 600; seed++) {
@@ -48,13 +60,14 @@ describe("the result for the hub", () => {
         if (!own) throw new Error("Everybody has a figure");
         const better = boards.filter(
           (other) =>
-            other.turfCount > own.turfCount ||
-            (other.turfCount === own.turfCount && other.cash > own.cash),
+            (other.turfCount - own.turfCount ||
+              other.ownCount - own.ownCount ||
+              other.cash - own.cash) > 0,
         );
         expect(player).toEqual({
           playerId: player.playerId,
           placement: 1 + better.length,
-          score: turfScore * own.turfCount + own.cash,
+          score: scoreOf(own),
           finished: true,
         });
       });
@@ -68,13 +81,19 @@ describe("the result for the hub", () => {
     expect(bestBotCount).toBeGreaterThan(0);
   });
 
-  test("a turf is worth more than all the cash a game can hold", () => {
+  test("the score puts nobody before somebody who has the better placement", () => {
     const { mostFigures, startCash, payouts, cashPadGain, roundChoices } =
       rules;
     // If everybody shares the first place, everybody gets the most.
     const perRound = Math.max(...payouts.flat()) + cashPadGain;
     const perFigure = startCash + Math.max(...roundChoices) * perRound;
-    expect(mostFigures * perFigure).toBeLessThan(turfScore);
+    expect(mostFigures * perFigure).toBeLessThan(mostCash);
+    // An award is less than a turf that somebody paid, but two are more than one.
+    expect(turfScore - awardScore).toBeGreaterThanOrEqual(mostCash);
+    const { awardCount } = rules;
+    expect(awardCount * awardScore - (awardCount - 1) * turfScore).toBe(
+      mostCash,
+    );
   });
 
   test.each([
@@ -127,8 +146,7 @@ describe("the result for the hub", () => {
       true,
       true,
     ]);
-    const { turfCount, cash } = readBoard(game, "Jonas");
-    expect(ranked[1]?.score).toBe(turfScore * turfCount + cash);
+    expect(ranked[1]?.score).toBe(scoreOf(readBoard(game, "Jonas")));
     expect(ranked.map(({ placement }) => placement).toSorted()).toEqual([
       1, 2, 3, 4, 5, 6,
     ]);
@@ -195,8 +213,8 @@ describe("the ranking on the screen", () => {
     game.playToTheEnd();
     const { ranking } = game.phaseFor("Jonas", "FINISHED");
     expect(ranking).toHaveLength(4);
-    const scores = ranking.map(
-      ({ turfCount, cash }) => turfScore * turfCount + cash,
+    const scores = ranking.map(({ turfCount, awardCount, cash }) =>
+      scoreOf({ turfCount, ownCount: turfCount - awardCount, cash }),
     );
     expect(scores).toEqual(scores.toSorted((a, b) => b - a));
     for (const { bot, placement } of ranking) {

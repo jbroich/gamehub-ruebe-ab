@@ -15,6 +15,11 @@ import {
   buildHole,
   buildRing,
 } from "../../src/client/scene/board/props.ts";
+import {
+  buildHandCart,
+  buildItem,
+  buildPuddle,
+} from "../../src/client/scene/board/item-props.ts";
 import { padSymbols } from "../../src/client/scene/district/pad-symbols.ts";
 import { buildFigure } from "../../src/client/scene/figures/build-figure.ts";
 import { figureDesigns } from "../../src/client/scene/figures/cast.ts";
@@ -25,6 +30,7 @@ import {
 } from "../../src/client/scene/ink/baker.ts";
 import { Part } from "../../src/client/scene/ink/parts.ts";
 import { View } from "../../src/client/scene/view.ts";
+import { itemKinds } from "../../src/shared/board.ts";
 import { district as pads } from "../../src/shared/map.ts";
 
 let district: District;
@@ -65,7 +71,7 @@ function countVisible(view: View): number {
 
 test("thousands of parts become few draw calls, and fewer close up", () => {
   expect(partsOf(district.root).length).toBeGreaterThan(2000);
-  expect(batches.length).toBeLessThan(140);
+  expect(batches.length).toBeLessThan(150);
   const view = new View();
   view.focusOn(standingPlaceOn(5));
   view.advance();
@@ -102,10 +108,13 @@ test("the numbers are enough for every thing on the board", () => {
   baker.bake(district.forklift);
   // As much as six players need at most, see `BoardShow`.
   for (let player = 0; player < 6; player++) {
-    for (const prop of [buildDie(), buildFlag("#ffffff")]) baker.bake(prop);
+    baker.bake(buildFlag("#ffffff"));
   }
+  for (let die = 0; die < 3; die++) baker.bake(buildDie());
   for (let bundle = 0; bundle < 10; bundle++) baker.bake(buildBundle());
   for (const prop of [buildRing(), buildHole()]) baker.bake(prop);
+  for (const item of itemKinds) baker.bake(buildItem(item));
+  for (const prop of [buildHandCart(), buildPuddle()]) baker.bake(prop);
   expect(baker.thingCount).toBeLessThanOrEqual(mostThings);
 });
 

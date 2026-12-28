@@ -25,10 +25,16 @@ const defaultRounds: RoundCount = 8;
 /**
  * More than all the cash a game can ever hold: 6 × 10 at the beginning and at
  * most 6 × (10 + 3) in each of 12 rounds, if everybody shares the first place of
- * every minigame. So whoever has the higher score has the better placement,
- * because there, cash only counts between equal turfs.
+ * every minigame.
  */
-export const turfScore = 1000;
+export const mostCash = 1000;
+/**
+ * Whoever has the higher score has the better placement: first counts how many
+ * turfs somebody has together with up to two awards, then how many of them are
+ * no awards, and then the cash.
+ */
+export const turfScore = 3 * mostCash;
+export const awardScore = 2 * mostCash;
 
 interface Player extends Participant {
   joined: boolean;
@@ -328,9 +334,9 @@ export class Session {
         const figure = this.#figureOf(playerId);
         const own = ranking.find((ranked) => ranked.figure === figure);
         if (!own) throw new Error(`${playerId} was not ranked`);
-        const { placement = 1, turfCount, cash, joined, finished } = own;
+        const { placement = 1, joined, finished } = own;
         // The turfs of someone who never came were all won by a bot.
-        const score = joined ? turfCount * turfScore + cash : 0;
+        const score = joined ? scoreOf(own) : 0;
         return { playerId, placement, score, finished };
       }),
     });
@@ -352,7 +358,7 @@ export class Session {
         (a, b) =>
           Number(b.joined) - Number(a.joined) || a.placement - b.placement,
       )
-      .map(({ seat, joined, placement, turfCount, cash }) => {
+      .map(({ seat, joined, placement, turfCount, awardCount, cash }) => {
         const { figure, character, player } = seat;
         const better = people.filter(
           (other) => !joined || other.placement < placement,
@@ -363,6 +369,7 @@ export class Session {
           figure,
           character,
           turfCount,
+          awardCount,
           cash,
           joined,
           finished: !player || this.#isPresent(player),
@@ -434,6 +441,15 @@ export class Session {
     if (!player) throw new Error(`${playerId} does not take part`);
     return player;
   }
+}
+
+function scoreOf({
+  turfCount,
+  awardCount,
+  cash,
+}: Pick<Standing, "turfCount" | "awardCount" | "cash">): number {
+  const ownCount = turfCount - awardCount;
+  return ownCount * turfScore + awardCount * awardScore + cash;
 }
 
 function nameOf({ player, character }: Seat): string {

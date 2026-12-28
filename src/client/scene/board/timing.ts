@@ -13,6 +13,14 @@ export const flagDropMs = 260;
 /** A flag that has to go flies away before the next one lands. */
 export const flagRemovalMs = 420;
 
+/** A padlock comes down like a flag, and flies away once it is broken. */
+export const lockDropMs = 260;
+export const lockRemovalMs = 400;
+/** Until the crowbar hits */
+export const crowbarBlowMs = 280;
+/** The bucket is empty by then, as a share of the whole event. */
+export const glueFlightShare = 0.5;
+
 /** How long a bundle of cash is on its way, and how much more for every one. */
 export const cashFlightMs = 620;
 export const cashFlightPerBundleMs = 20;

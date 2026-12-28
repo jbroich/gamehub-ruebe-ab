@@ -20,6 +20,7 @@ export class Ledger {
     switch (event.type) {
       case "STEPPED":
       case "TRAPPED":
+      case "CART_RIDDEN":
         return this.#move(event.figure, event.from, event.to);
       case "SWAPPED":
         this.#move(event.figure, event.from, event.to);
@@ -33,6 +34,8 @@ export class Ledger {
       case "CASH_FOUND":
       case "PAID_OUT":
         return this.#pay(event.figure, event.amount);
+      case "ITEM_BOUGHT":
+        return this.#pay(event.figure, -event.price);
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":
         this.turfs.set(event.pad, event.figure);

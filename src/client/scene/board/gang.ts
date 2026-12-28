@@ -5,6 +5,7 @@ import { type Stage, standingPlaceOn } from "../district-scene.ts";
 import { padHeight } from "../district/pads.ts";
 import type { Figure } from "../figures/figure.ts";
 import { hop, hopSecondsBetween } from "../figures/hop.ts";
+import { Cart } from "./cart.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
 import {
@@ -31,7 +32,7 @@ const highestSwapPeak = 7;
 
 type MovingEvent = Extract<
   BoardEvent,
-  { type: "STEPPED" | "SWAPPED" | "TRAPPED" }
+  { type: "STEPPED" | "SWAPPED" | "TRAPPED" | "CART_RIDDEN" }
 >;
 
 /**
@@ -72,6 +73,7 @@ function headingTowards(from: Vector3, to: Vector3): number {
 export class Gang {
   readonly #actors: readonly Actor[];
   readonly #trap: Trap;
+  readonly #cart: Cart;
   readonly #places = new Map<number, Vector3>();
   readonly #wanted = new Vector3();
   readonly #focus = new Vector3();
@@ -80,8 +82,11 @@ export class Gang {
   #turn: number | undefined;
   #offsets: readonly Offset[] = [];
   readonly #looks: readonly Look[];
-  /** Only in the end, by the number of the figure. */
+  /** Whether everybody has come together, which happens in the end. */
+  #isLinedUp = false;
+  /** Only after the awards, by the number of the figure. */
   #placements: readonly number[] | undefined;
+  /** Who stands where in the line */
   #ranks: readonly number[] = [];
 
   constructor(scene: Stage, looks: readonly Look[], trap: Trap) {
@@ -90,6 +95,7 @@ export class Gang {
       .map((figure) => new Actor(figure));
     this.#looks = looks;
     this.#trap = trap;
+    this.#cart = new Cart(scene);
   }
 
   /** Puts everybody where they belong, without a way there. */
@@ -104,10 +110,19 @@ export class Gang {
     });
   }
 
-  /** Everybody comes together, and it shows who has won. */
-  lineUp(placements: readonly number[]): void {
-    if (this.#placements) return;
+  /**
+   * Everybody comes together, and it shows who has won.
+   * @param placements Missing as long as awards are still handed out.
+   */
+  lineUp(placements?: readonly number[]): void {
     this.#placements = placements;
+    // Whoever already stands there stays in place.
+    if (this.#isLinedUp) return;
+    this.#isLinedUp = true;
+    if (!placements) {
+      this.#ranks = [...this.#actors.keys()];
+      return;
+    }
     this.#ranks = [...placements.keys()].sort(
       (one, other) => (placements[one] ?? 0) - (placements[other] ?? 0),
     );
@@ -120,16 +135,18 @@ export class Gang {
     const isOther = (pad: number, figure: number) => pad !== this.#pads[figure];
     if (turn !== this.#turn || pads.some(isOther)) this.#arrange(pads, turn);
     let isTrapped = false;
+    let isCarted = false;
     let hasChanged = false;
     for (const [figure, actor] of this.#actors.entries()) {
       // Without any movement, somebody simply is on the next pad.
-      const isStill = isCalm || this.#placements !== undefined;
+      const isStill = isCalm || this.#isLinedUp;
       const cue = isStill ? undefined : findMove(director, figure);
       const isNew = cue !== actor.cue;
       actor.cue = cue;
       let elapsed = seconds;
-      if (this.#placements) {
-        this.#standInLine(figure, actor, this.#placements);
+      if (this.#isLinedUp) {
+        this.#standInLine(figure, actor);
+        actor.figure.perform(this.#moodInLine(director, figure));
       } else if (cue) {
         const { event } = cue;
         const progress = director.progressOf(cue);
@@ -141,6 +158,10 @@ export class Gang {
           elapsed = this.#hop(actor, progress, isNew);
         } else if (event.type === "SWAPPED") {
           this.#fly(actor, progress, event.figure === figure);
+        } else if (event.type === "CART_RIDDEN") {
+          isCarted = true;
+          this.#cart.carry(actor.figure, progress, event, actor.from, actor.to);
+          actor.heading = actor.figure.heading * restShare;
         } else {
           isTrapped = true;
           this.#trap.carry(actor.figure, progress, event, actor.from, actor.to);
@@ -151,12 +172,13 @@ export class Gang {
       if (actor.figure.advance(elapsed, isCalm)) hasChanged = true;
     }
     if (!isTrapped && this.#trap.rest()) hasChanged = true;
+    if (!isCarted && this.#cart.rest()) hasChanged = true;
     return hasChanged;
   }
 
   /** What the camera has to show if this figure matters. */
   focusOf(director: Director, figure: number): Vector3 {
-    if (this.#placements) return middleOfLineUp;
+    if (this.#isLinedUp) return middleOfLineUp;
     const actor = this.#actors[figure];
     if (!actor) return middleOfLineUp;
     const { cue } = actor;
@@ -275,11 +297,7 @@ export class Gang {
     actor.figure.perform(moodOf(director.running, figure));
   }
 
-  #standInLine(
-    figure: number,
-    actor: Actor,
-    placements: readonly number[],
-  ): void {
+  #standInLine(figure: number, actor: Actor): void {
     const place = this.#ranks.indexOf(figure);
     const middle = (this.#ranks.length - 1) / 2;
     const { position } = actor.figure;
@@ -288,10 +306,24 @@ export class Gang {
     if (position.x !== x || position.z !== z) {
       actor.figure.place(this.#wanted.set(x, 0, z), usualHeading);
     }
-    const placement = placements[figure] ?? 1;
-    const isLast = placement === Math.max(...placements);
     actor.figure.speed = 0;
-    actor.figure.perform(placement === 1 ? "CHEER" : isLast ? "SULK" : "STAND");
+  }
+
+  #moodInLine(
+    { running }: Director,
+    figure: number,
+  ): "CHEER" | "SULK" | "STAND" {
+    if (!this.#placements) {
+      const hasAward = running.some(
+        ({ event }) =>
+          event.type === "AWARD_GIVEN" && event.figures.includes(figure),
+      );
+      return hasAward ? "CHEER" : "STAND";
+    }
+    const placement = this.#placements[figure] ?? 1;
+    if (placement === 1) return "CHEER";
+    const isLast = placement === Math.max(...this.#placements);
+    return isLast ? "SULK" : "STAND";
   }
 }
 
@@ -312,6 +344,7 @@ function isMoveOf(cue: Cue, figure: number): cue is Cue<MovingEvent> {
   switch (event.type) {
     case "STEPPED":
     case "TRAPPED":
+    case "CART_RIDDEN":
       return event.figure === figure;
     case "SWAPPED":
       return event.figure === figure || event.other === figure;
@@ -340,6 +373,21 @@ export function moodOf(
       case "CASH_FOUND":
       case "TURF_CLAIMED":
         if (event.figure === figure) mood = "CHEER";
+        break;
+      case "ITEM_BOUGHT":
+      case "TURF_LOCKED":
+        if (event.figure === figure) mood = "CHEER";
+        break;
+      case "CROWBAR_USED":
+        if (event.figure === figure) mood = "SHOVE";
+        break;
+      case "GLUE_SPILLED":
+        if (event.figure === figure) mood = "CHEER";
+        if (event.other === figure) mood = "SULK";
+        break;
+      case "GLUE_FELT":
+      case "TURF_BARRED":
+        if (event.figure === figure) mood = "SULK";
         break;
       case "TOLL_PAID":
         if (event.owner === figure && event.amount > 0) mood = "CHEER";

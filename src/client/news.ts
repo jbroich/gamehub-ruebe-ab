@@ -45,6 +45,13 @@ const refusals = {
   KIOSK: `guckt bei ${kioskName} nur. Anfassen kostet.`,
 };
 
+/** Why somebody stops at the kiosk for nothing. */
+const kioskTroubles = {
+  BROKE: "steht am Kiosk und ist blank. Angeschrieben wird nicht.",
+  HANDS_FULL: "hat beide Hände voll. Mehr trägt keiner.",
+  CLOSED: "steht am Kiosk. Der hat schon Feierabend.",
+};
+
 /** Returns nothing for what is only worth looking at. */
 function describeEvent(
   event: BoardEvent,
@@ -85,9 +92,7 @@ function describeEvent(
     case "ITEM_BOUGHT":
       return `${name(event.figure)} kauft bei ${kioskName}: ${itemTexts[event.item].name}, ${event.price} Kohle.`;
     case "KIOSK_USELESS":
-      return event.reason === "BROKE"
-        ? `${name(event.figure)} steht am Kiosk und ist blank. Anschreiben is nich.`
-        : `${name(event.figure)} hat beide Hände voll. Mehr trägt keiner.`;
+      return `${name(event.figure)} ${kioskTroubles[event.reason]}`;
     case "THIRD_DIE_USED":
       return `${name(event.figure)} packt einen dritten Würfel aus.`;
     case "TURF_LOCKED":

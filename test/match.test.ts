@@ -87,10 +87,14 @@ describe("bots among themselves", () => {
         const contests = events.filter(
           ({ type }) => type === "DUEL_STARTED" || type === "MINIGAME_STARTED",
         );
-        lengths.push((length - contests.length * standInMs) / rounds);
+        const awards = events.filter(({ type }) => type === "AWARD_GIVEN");
+        const showMs = watchMs.AWARD_ANNOUNCED + watchMs.AWARD_GIVEN;
+        const turnsMs =
+          length - contests.length * standInMs - awards.length * showMs;
+        lengths.push(turnsMs / rounds);
       }
       // Nobody stands still: not even the slowest game takes more than eight
-      // seconds per figure and round, besides its minigames and duels.
+      // seconds per figure and round, besides its minigames, duels and awards.
       expect(Math.max(...lengths)).toBeLessThan(8000 * figureCount);
       expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
     },
@@ -119,6 +123,8 @@ describe("bots among themselves", () => {
         "OWN_TURF_VISITED",
         "TURF_TOO_EXPENSIVE",
         "PASSED",
+        "ITEM_BOUGHT",
+        "KIOSK_USELESS",
         "SWAPPED",
         "TRAPPED",
         "DUEL_WON",

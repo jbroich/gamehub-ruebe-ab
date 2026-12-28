@@ -4,6 +4,8 @@ import {
   type BoardMap,
   type BoardView,
   type Choice,
+  type ItemKind,
+  itemKinds,
 } from "../shared/board.ts";
 import { drawFrom, type Random } from "../shared/random.ts";
 
@@ -19,6 +21,21 @@ const smallestSwapGain = 1;
 const reserve = rules.turfPrice;
 /** Decides between options that are about equal, so that bots vary. */
 const whim = 0.5;
+
+/** What an item is worth to somebody who can use it well, in cash. */
+const itemWorth: Readonly<Record<ItemKind, number>> = {
+  THIRD_DIE: 5,
+  PADLOCK: 5,
+  CROWBAR: 5,
+  HAND_CART: 8,
+  GLUE: 4.5,
+};
+/** Nice to have, but no reason for a detour. */
+const kioskWorth = 1.5;
+/** Bots do not calculate at the kiosk either, they fancy something. */
+const temptation = 3;
+/** Better than walking by so much, or an item stays in the pocket. */
+const smallestItemGain = 2;
 
 /**
  * Answers the decision of a figure. Sees nothing but the view a person in the
@@ -65,12 +82,27 @@ export function chooseForBot(
     }
     case "DUEL":
       return chooseOpponent(view, random);
-    case "KIOSK":
+    case "KIOSK": {
+      const best = chooseBest(
+        (option) => outlook.rateItem(option) + temptation * random(),
+      );
+      if (best === "PASS") return best;
+      // Doubts come as easily as the temptation.
+      const gain = outlook.rateItem(best) + temptation * (random() - 0.5);
+      return gain > 0 ? best : "PASS";
+    }
     case "ITEM":
+      return (
+        decision.options.find(
+          (option) => option !== "PASS" && outlook.isWorthUsing(option),
+        ) ?? "PASS"
+      );
     case "PADLOCK":
+      return chooseBest((pad) => outlook.rateLock(pad));
     case "HAND_CART":
+      return chooseBest((pad) => outlook.rateRide(pad));
     case "GLUE":
-      return "PASS";
+      return chooseBest((figure) => outlook.rateVictim(figure));
   }
 }
 
@@ -123,6 +155,119 @@ class Outlook {
     return sum / rules.dieFaces;
   }
 
+  /** What the best of so many dice is worth on average. */
+  rateRoll(diceCount: number): number {
+    const { pad = 0, cash = 0 } = this.#figure(this.#view.you);
+    const worths = Array.from({ length: rules.dieFaces }, (_, index) =>
+      this.rateWalk(pad, index + 1, cash),
+    ).sort((one, other) => one - other);
+    let sum = 0;
+    for (const [index, worth] of worths.entries()) {
+      // How likely it is that none of the dice shows anything better.
+      const share = (count: number) => (count / worths.length) ** diceCount;
+      sum += worth * (share(index + 1) - share(index));
+    }
+    return sum;
+  }
+
+  /** What an item is worth on top of its price, for whoever may buy it. */
+  rateItem(option: number): number {
+    const item = itemKinds[option];
+    if (!item) return -Infinity;
+    const { you, turfs } = this.#view;
+    const { cash = 0 } = this.#figure(you);
+    const price = rules.itemPrices[item];
+    const left = cash - price;
+    // Everything else can wait until the next turf is paid.
+    const shortage = Math.max(0, reserve - left);
+    const foreign = turfs.filter(({ owner }) => owner !== you);
+    const isUseful =
+      item === "CROWBAR"
+        ? foreign.length > 2
+        : item === "PADLOCK"
+          ? foreign.length < turfs.length
+          : true;
+    return isUseful ? itemWorth[item] - price - shortage : -Infinity;
+  }
+
+  isWorthUsing(option: number): boolean {
+    const { round, rounds, turfs, you } = this.#view;
+    const isLastChance = round === rounds;
+    switch (itemKinds[option]) {
+      case "THIRD_DIE":
+        return (
+          isLastChance ||
+          this.rateRoll(3) - this.rateRoll(2) >= smallestItemGain
+        );
+      case "PADLOCK":
+        return (
+          rounds - round < rules.padlockRounds ||
+          turfs.some(
+            ({ pad, owner }) => owner === you && this.rateLock(pad) > 1,
+          )
+        );
+      case "HAND_CART": {
+        const best = Math.max(
+          ...this.#map.pads.map((_, pad) => this.rateRide(pad)),
+        );
+        return best - this.rateRoll(2) >= smallestItemGain;
+      }
+      case "GLUE":
+        return (
+          rounds - round < 2 ||
+          this.#view.figures.some(
+            (_, figure) => figure !== you && this.rateVictim(figure) >= 3,
+          )
+        );
+      default:
+        return false;
+    }
+  }
+
+  /** How many of the others may be there in their next turn, and the price. */
+  rateLock(pad: number): number {
+    const threats = this.#view.figures.filter(
+      (figure, number) =>
+        number !== this.#view.you &&
+        this.#canReach(figure.pad, pad, rules.dieFaces),
+    ).length;
+    return threats + (this.#turfOn(pad)?.takeoverPrice ?? 0) / 100;
+  }
+
+  rateRide(pad: number): number {
+    const { cash = 0 } = this.#figure(this.#view.you);
+    return this.#rateStop(pad, cash);
+  }
+
+  /** Hits the leader, or whoever has something nasty in front of the feet. */
+  rateVictim(figure: number): number {
+    const { figures, turfs, you } = this.#view;
+    if (figure === you) return -Infinity;
+    const turfsOf = (number: number) =>
+      turfs.filter(({ owner }) => owner === number).length;
+    const most = Math.max(...figures.map((_, number) => turfsOf(number)));
+    const next = this.#map.pads[this.#figure(figure).pad ?? 0]?.next ?? [];
+    const kinds = next.map(({ to }) => this.#map.pads[to]?.kind);
+    const annoyance = kinds.includes("TRAP")
+      ? 2
+      : kinds.includes("TURF")
+        ? -2
+        : 1;
+    return annoyance + (turfsOf(figure) === most ? 2 : 0);
+  }
+
+  #figure(number: number): Partial<BoardView["figures"][number]> {
+    return this.#view.figures[number] ?? {};
+  }
+
+  #canReach(from: number, to: number, steps: number): boolean {
+    if (steps === 0) return false;
+    const ways = this.#map.pads[from]?.next ?? [];
+    return ways.some(
+      (way) => way.to === to || this.#canReach(way.to, to, steps - 1),
+    );
+  }
+
   /** Whether a turf at this price does not ruin the figure without need. */
   canSpare(price: number, cash: number): boolean {
     const { round, rounds } = this.#view;
@@ -137,6 +282,8 @@ class Outlook {
         return rules.cashPadGain;
       case "TURF":
         return this.#rateTurf(pad, cash);
+      case "KIOSK":
+        return cash > reserve ? kioskWorth : 0;
       default:
         // Swaps, duels and traps are as likely to help as to hurt.
         return 0;
@@ -146,14 +293,18 @@ class Outlook {
   #rateTurf(pad: number, cash: number): number {
     const turf = this.#turfOn(pad);
     if (turf?.owner === this.#view.you) return 0;
-    const price = turf?.takeoverPrice ?? rules.turfPrice;
+    const hasCrowbar = this.#figure(this.#view.you).items?.includes("CROWBAR");
+    if (turf?.lockedUntil !== undefined && !hasCrowbar) return 0;
+    const saved = turf && hasCrowbar ? rules.takeoverSurcharge : 0;
+    const price = (turf?.takeoverPrice ?? rules.turfPrice) - saved;
     if (!this.canSpare(price, cash)) return 0;
     return turfWorth + (turf ? rivalLossWorth : 0) - price;
   }
 
   #tollOn(pad: number): number {
     const turf = this.#turfOn(pad);
-    return turf && turf.owner !== this.#view.you ? rules.toll : 0;
+    if (!turf || turf.owner === this.#view.you) return 0;
+    return turf.lockedUntil === undefined ? rules.toll : rules.lockedToll;
   }
 
   #turfOn(pad: number) {
