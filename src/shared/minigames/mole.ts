@@ -3,9 +3,9 @@
 // other, and only the safe is heavy enough to break it. Everybody pulls it to the
 // left or to the right, and all of them see who pulls where.
 //
-// In front of every gate, exactly one of them sees which side is rotten. Nobody
-// knows who that is, and it may well be the mole. So whoever pulls the safe onto
-// rotten planks may be lying, or may just have followed the wrong one.
+// In front of every gate, half of them see which side is rotten. Nobody knows who
+// that is, and a mole may well be among them. So whoever pulls the safe onto rotten
+// planks may be lying, or may just have followed the wrong one.
 //
 // If the safe arrives, the crew has won. So a mole that never does anything wrong
 // gives itself away to nobody, but does not win either. If it crashed too often, it
@@ -16,7 +16,7 @@
 
 import { createPawn, round, stepsPerSecond } from "../movement.ts";
 import type { Input, MovePawns, Pawn } from "../movement.ts";
-import { drawFrom, drawInteger, type Random } from "../random.ts";
+import { drawFrom, type Random } from "../random.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { countSmallerTeam } from "./teams.ts";
 import { approach } from "../vehicle.ts";
@@ -24,20 +24,21 @@ import { approach } from "../vehicle.ts";
 /** Every number of the rules. Lengths are in meters, times in steps. */
 export const mole = {
   /** How many times the floor is rotten on one side. */
-  gateCount: 7,
+  gateCount: 8,
   /**
    * So many of them come first and do not count. Everybody sees where they are
    * rotten, to learn what breaks them, and when.
    */
   practiceCount: 1,
-  /** Enough to read who you are before the first one. */
-  firstGateSteps: 4.6 * stepsPerSecond,
-  gateSteps: 3.7 * stepsPerSecond,
+  /** Enough to read who you are, and then where to pull, before the first one. */
+  firstGateSteps: 5.6 * stepsPerSecond,
+  /** Time to see who pulls where, to make up your mind, and to get across. */
+  gateSteps: 4.2 * stepsPerSecond,
   /**
    * So long, the safe stands on the planks. Only that breaks them, and everybody
    * can watch it happen. Nobody can pull it away from there anymore.
    */
-  haltSteps: 1.1 * stepsPerSecond,
+  haltSteps: 1.3 * stepsPerSecond,
   /** So often, the planks break before the safe is gone. */
   mostCrashes: 3,
   /**
@@ -50,23 +51,28 @@ export const mole = {
   reach: 1.1,
   /** Closer to the middle than this, one half of it still is on the bad side. */
   margin: 0.22,
-  /** How fast the safe gets if everybody pulls to the same side. */
-  speed: 0.9,
-  acceleration: 4,
+  /**
+   * How fast the safe gets if nobody pulls against it, be it by one or by all of
+   * them. So whoever pulls alone gets from one side to the other in less than two
+   * seconds, and so do three against one.
+   */
+  speed: 1.9,
+  acceleration: 14,
   /** Whoever pulled for less than this part of the time did not take a side. */
   leastPull: 0.15,
   /** After the last crash, before everybody points at somebody. */
   shockSteps: 1.4 * stepsPerSecond,
   accusingSteps: 7 * stepsPerSecond,
-  arrivalSteps: 0.8 * stepsPerSecond,
+  /** Nobody can change anything anymore, and nobody knows yet. */
+  suspenseSteps: 2 * stepsPerSecond,
   /** To see who it was. */
-  finaleSteps: 3.4 * stepsPerSecond,
+  finaleSteps: 4.2 * stepsPerSecond,
   /**
    * All of them walk next to each other, half of them on each side of the safe,
    * so that nobody hides behind somebody else.
    */
-  carrierX: 1.3,
-  carrierGap: 1.08,
+  carrierX: 1.45,
+  carrierGap: 1.18,
 } as const;
 
 /** Left, right, or neither of them, as x points. */
@@ -103,13 +109,23 @@ export interface MolePrivateDetails {
   readonly isMole: boolean;
   /** The other mole, for whoever is one. Two only know each other. */
   readonly partners: readonly number[];
-  /** On which side this player sees the crack in front of a gate, or 0. */
+  /** Which side of a gate is rotten, as far as this player sees it, or 0. */
   readonly crack: { readonly gate: number; readonly side: Side };
+  /**
+   * A mole has dug this tunnel, so it knows every rotten side. Its page only tells
+   * while the own note is open, and nobody else gets this at all.
+   */
+  readonly insight?: Side;
 }
 
 /** In which step the safe is on the planks of a gate. */
 export function findGateStep(gate: number): number {
   return Math.round(mole.firstGateSteps + gate * mole.gateSteps);
+}
+
+/** The last planks have to be behind them before anybody cheers. */
+export function findArrivalStep(): number {
+  return findGateStep(mole.gateCount - 1) + mole.haltSteps;
 }
 
 /** The gate that comes next. After the last one, `gateCount`. */
@@ -164,6 +180,7 @@ export function createMoleMove(
     if (accusingAt === undefined) return carry(pawns, keys, isHalting(step));
     // There is nothing left to pull at.
     if (step < accusingAt) return carry(pawns, [], true);
+    if (step >= accusingAt + mole.accusingSteps) return [...pawns];
     return pawns.map((pawn, position) =>
       point(pawn, position, keys[position] ?? 0, pawns.length),
     );
@@ -191,10 +208,7 @@ function carry(
   isStuck: boolean,
 ): Pawn[] {
   const safe = readSafe(pawns);
-  const sum = isStuck
-    ? 0
-    : pulls.reduce<number>((total, pull) => total + pull, 0);
-  const goal = (sum / pawns.length) * mole.speed;
+  const goal = isStuck ? 0 : findSpeed(pulls);
   const change = mole.acceleration / stepsPerSecond;
   const speed = isStuck ? 0 : approach(safe.speed, goal, change);
   const wanted = safe.x + speed / stepsPerSecond;
@@ -205,6 +219,16 @@ function carry(
     const moved = { ...pawn, x: round(x + place), velocityX };
     return mark(moved, pulls[position] ?? 0, -1);
   });
+}
+
+/**
+ * How fast the safe gets with these pulls. Whoever just walks along does not slow
+ * down anybody, only pulls against each other do.
+ */
+export function findSpeed(pulls: readonly Side[]): number {
+  const sum = pulls.reduce<number>((total, pull) => total + pull, 0);
+  const count = pulls.filter((pull) => pull !== 0).length;
+  return (sum / Math.max(1, count)) * mole.speed;
 }
 
 /** Every press goes on to the next one, in the order of the cards. */
@@ -257,13 +281,18 @@ export function createMoleRules(
   const everybody = Array.from({ length: figureCount }, (_, index) => index);
   const moles =
     example?.moles ??
-    drawMoles(everybody, countSmallerTeam(figureCount), random);
+    // The game draws them itself, and not by the order of the pawns, because that
+    // is known to everybody.
+    drawSome(random, figureCount, countSmallerTeam(figureCount)).toSorted(
+      (one, other) => one - other,
+    );
   const plan = example?.gates ?? planGates(figureCount, random);
   const mostCrashes = example?.mostCrashes ?? mole.mostCrashes;
   const pawns = createMolePawns(figureCount);
   let gates: readonly PassedGate[] = [];
   let accusingAt: number | undefined;
-  let arrivesAt = Infinity;
+  /** When everybody finds out who it was. */
+  let revealsAt = Infinity;
   let verdict: Verdict | undefined;
   let isOver = false;
   /** How long everybody pulled to the right, and less than 0 for the left. */
@@ -284,9 +313,9 @@ export function createMoleRules(
     next++;
     if (countCrashes(gates) >= mostCrashes) {
       accusingAt = step + mole.shockSteps;
+      revealsAt = accusingAt + mole.accusingSteps + mole.suspenseSteps;
     } else if (next >= mole.gateCount) {
-      // The last planks have to be behind them before anybody cheers.
-      arrivesAt = step + mole.arrivalSteps;
+      revealsAt = findArrivalStep() + mole.suspenseSteps;
     }
   }
 
@@ -304,10 +333,12 @@ export function createMoleRules(
     privateDetailsFor(position) {
       const isMole = moles.includes(position);
       const gate = Math.min(next, mole.gateCount - 1);
+      const { rotten = 0, cracks = [] } = plan[gate] ?? {};
       return {
         isMole,
         partners: isMole ? moles.filter((one) => one !== position) : [],
-        crack: { gate, side: plan[gate]?.cracks[position] ?? 0 },
+        crack: { gate, side: cracks[position] ?? 0 },
+        ...(isMole && { insight: rotten }),
       };
     },
     step(before, inputs: readonly Input[], step) {
@@ -316,19 +347,15 @@ export function createMoleRules(
         if (step >= verdict.step + mole.finaleSteps) isOver = true;
         return after;
       }
-      if (step >= arrivesAt) {
-        verdict = { step, moles, accused: [], hasCrewWon: true };
+      if (step >= revealsAt) {
+        const accused = accusingAt === undefined ? [] : after.map(readAccused);
+        const hasCrewWon =
+          accusingAt === undefined ||
+          countHits(accused, moles) >= countNeededFingers(figureCount);
+        verdict = { step, moles, accused, hasCrewWon };
         return after;
       }
-      if (accusingAt !== undefined) {
-        if (step >= accusingAt + mole.accusingSteps) {
-          const accused = after.map(readAccused);
-          const hasCrewWon =
-            countHits(accused, moles) >= countNeededFingers(figureCount);
-          verdict = { step, moles, accused, hasCrewWon };
-        }
-        return after;
-      }
+      if (accusingAt !== undefined || next >= mole.gateCount) return after;
       // Nothing moves while the safe stands still, so nobody is to blame for it.
       efforts = efforts.map((effort, position) => {
         const pawn = after[position];
@@ -376,20 +403,27 @@ export function countHits(
 }
 
 /**
- * The game draws them itself, and not by the order of the pawns, because that is
- * known to everybody.
+ * So many see where the floor is rotten, once it counts. With two of them, nobody
+ * has to watch most of the time, and if they pull against each other, one of them
+ * is lying.
  */
-function drawMoles(
-  everybody: readonly number[],
-  count: number,
+export function countViewers(figureCount: number): number {
+  return figureCount / 2 - 1;
+}
+
+/** Some of all positions, each of them as likely as any other. */
+function drawSome(
   random: Random,
+  figureCount: number,
+  count: number,
 ): readonly number[] {
-  const moles: number[] = [];
-  while (moles.length < count) {
-    const others = everybody.filter((position) => !moles.includes(position));
-    moles.push(drawFrom(random, others));
+  const all = Array.from({ length: figureCount }, (_, position) => position);
+  const drawn: number[] = [];
+  while (drawn.length < count) {
+    const others = all.filter((position) => !drawn.includes(position));
+    drawn.push(drawFrom(random, others));
   }
-  return moles.toSorted((one, other) => one - other);
+  return drawn;
 }
 
 export interface Gate {
@@ -404,10 +438,9 @@ function planGates(figureCount: number, random: Random): readonly Gate[] {
   return Array.from({ length: mole.gateCount }, (_, gate) => {
     if (gate > 0 && random() < change) rotten = rotten === 1 ? -1 : 1;
     const isPractice = gate < mole.practiceCount;
-    // After the practice, exactly one of them sees it, and that may be a mole.
-    const viewer = drawInteger(random, 0, figureCount - 1);
+    const viewers = drawSome(random, figureCount, countViewers(figureCount));
     const cracks = Array.from({ length: figureCount }, (_, position): Side =>
-      isPractice || position === viewer ? rotten : 0,
+      isPractice || viewers.includes(position) ? rotten : 0,
     );
     return { rotten, cracks };
   });
