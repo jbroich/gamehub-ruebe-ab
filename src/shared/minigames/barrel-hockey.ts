@@ -74,6 +74,12 @@ export const lastStep = barrelHockey.seconds * stepsPerSecond;
 export const doubleStep =
   lastStep - barrelHockey.doubleSeconds * stepsPerSecond;
 const overtimeStep = lastStep + barrelHockey.overtimeSeconds * stepsPerSecond;
+/**
+ * A fast barrel is hard to hit, and with a slow connection it is not quite where
+ * a page shows it. So whoever shoves these steps too early or too late still
+ * hits it. In this order, because the present counts most.
+ */
+const kickLeeway = [0, -2, 2, -4, 4];
 /** Nobody has ever seen more goals in one round. */
 const knownDrops = 16;
 
@@ -307,10 +313,15 @@ export class Rink {
         (before[position]?.shoveCoolDownSteps ?? 0) < shoveCoolDown;
       if (!hasShoved || pawn.y > 1) return;
       const { kickReach, kickSpread, kickSpeed, barrel: kind } = barrelHockey;
-      const contact = findContact(kicked, pawn);
-      if (contact.distance > bodyRadius + kind.radius + kickReach) return;
-      const ahead = contact.x * pawn.facingX + contact.z * pawn.facingZ;
-      if (ahead < kickSpread) return;
+      const reach = bodyRadius + kind.radius + kickReach;
+      const contact = kickLeeway
+        .map((steps) => findContact(goOn(kicked, steps), pawn))
+        .find(
+          ({ x, z, distance }) =>
+            distance <= reach &&
+            x * pawn.facingX + z * pawn.facingZ >= kickSpread,
+        );
+      if (!contact) return;
       // Most of it goes to where they look, the rest to where it is.
       const wayX = pawn.facingX * 0.7 + contact.x * 0.3;
       const wayZ = pawn.facingZ * 0.7 + contact.z * 0.3;
@@ -408,6 +419,16 @@ export class Rink {
     const spin = Math.min(fastestTurn, Math.max(-fastestTurn, inside.spin));
     return { ...inside, spin };
   }
+}
+
+/** Where it was or will be a few steps from now, if nobody touches it. */
+function goOn(barrel: Barrel, steps: number): Barrel {
+  const seconds = steps / stepsPerSecond;
+  return {
+    ...barrel,
+    x: barrel.x + barrel.velocityX * seconds,
+    z: barrel.z + barrel.velocityZ * seconds,
+  };
 }
 
 /** Somewhere on the axle. @param at From -1, one end, to 1, the other one. */
