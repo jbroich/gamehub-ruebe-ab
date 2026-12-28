@@ -169,7 +169,7 @@ The whole district from the prototype.
 - [x] The camera follows the figure whose turn it is
 - [x] A turn of a bot takes at most 8 seconds on average, measured
 
-A turn of a bot takes 6.0 s on average with four and with six figures, 95 % take less than 7.9 s. With people who think for 4 s, 8 rounds take 15 minutes for four figures and 19 minutes for six. If six people answer everything at the last moment, 12 rounds take 41 minutes on average, and up to 64 with a duel at every chance, because a duel is a whole Häcksler until 2.1. That is why the manifest allows 90 minutes. Whether the pace feels right is up to the owner.
+A turn of a bot takes 6.0 s on average with four and with six figures, 95 % take less than 7.9 s. With people who think for 4 s, 8 rounds take 15 minutes for four figures and 19 minutes for six. If six people answer everything at the last moment, 12 rounds take 41 minutes on average, and up to 64 with a duel at every chance, because a duel is a whole Häcksler until 2.1. That is why the manifest allows 90 minutes. The owner played it on 2026-12-28 and is fine with the pace.
 
 ### 1.4 Minigame frame and Häcksler (L), after 0.3 and 1.1
 Kresse announces the game and explains the keys.
@@ -193,7 +193,12 @@ Milestone M2 is reached with version 0.2.0. In CI, two people play five rounds a
 ## Phase 2: The Whole Party
 
 ### 2.1 Duell, Tausch and Falle (M), after 1.6
-- [ ] All pads work, the market has its forklift
+The pads themselves work since 1.3b, and the market has its forklift. What is missing are duels worth the name: until now, two figures play a whole Häcksler. The first two also lay the ground for their building blocks, Palettensumo for the arena and Marktglocke for timing.
+- [ ] Palettensumo and Marktglocke are played on the Duell pad, Häcksler is not a duel any more
+- [ ] From the start of a duel to its result, it takes 20 seconds at most on average, with about ten seconds of playing
+- [ ] Somebody who sees a duel for the first time understands it from the explanation alone
+- [ ] Every pad says what happened, even if nothing did, such as on the own turf
+- [ ] The owner has approved the look of both
 
 ### 2.2 to 2.9 Minigames in waves, after 1.6
 One package per building block, each with all games of the block. The order brings variety early: 2.2 Arena (L), 2.3 Timing (L), 2.4 Bluff (M), 2.5 Vehicle (L), 2.6 Look and remember (M), 2.7 Aim and throw (M), 2.8 Track (S), 2.9 Stack and connect (M). They can be played in the GameHub after every wave.
