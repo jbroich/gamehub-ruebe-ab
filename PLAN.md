@@ -212,11 +212,14 @@ Since 2026-12-28, several packages are built at the same time, each on its own b
 | Branch | Package |
 |---|---|
 | `duels` | 2.1: Palettensumo, Marktglocke |
-| `track` | 2.8: Kanalratte, Schichtleiter, drawing the kind, payout for teams |
+| `track` | 2.8: Kanalratte, Schichtleiter |
 | `memory` | 2.6: Kurzschluss, Inventur, Falschgeld, Tresorknacker |
 | `bluff` | 2.4 without Maulwurf, which needs the teams first: Schwarzmarkt, Finte, Zwiebeltränen, and what only one player may know |
 | `stack` | 2.9 without Rohrbruch, for the same reason: Stapelwahn, Wackelstapel |
 | `sound` | 2.10 |
+| `vehicle` | 2.5: Rattenrennen, Staplerfahrer, Fluchtwagen, Schmugglerboot |
+| `throw` | 2.7: Glatteis, Kistenkette, Kartoffelkanone, Schrottmagnet |
+| `timing` | 2.3, first half: Nachtwächter, Falsche Waage, Schälmaschine, Kranziehen |
 
 For each game:
 - [ ] Rules tested, also with two and three players and bots in the teams
