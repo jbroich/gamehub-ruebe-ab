@@ -9,6 +9,9 @@ import type { Play } from "./play.ts";
 import { writeDifference } from "./scores.ts";
 import { useMoment } from "./use-play.ts";
 
+/** Higher up, everybody reads what is new. As a share of the picture. */
+const belowNews = 0.17;
+
 /**
  * Everything that flies up: points on their way into a card, and what a
  * happening has to say. They move in every frame, so nobody waits for React.
@@ -82,7 +85,10 @@ function move(
     const head = places.headOf(flight.position);
     // Above the name, so that both can be read.
     const start = head
-      ? { x: head.x, y: head.y - (flight.isOwn ? 0.085 : 0.05) }
+      ? {
+          x: head.x,
+          y: Math.max(belowNews, head.y - (flight.isOwn ? 0.085 : 0.05)),
+        }
       : aboveCard(goal ?? { x: 0.5, y: 0.95 });
     const pose = poseFlight(flight, now);
     if (!goal) {
