@@ -1,10 +1,12 @@
 import { Group } from "three";
 import { buildCanal } from "./canal.ts";
 import { buildColdStore } from "./cold-store.ts";
+import { buildDetails } from "./details.ts";
 import { buildFoodAlley } from "./food-alley.ts";
 import { buildGreenhouse } from "./greenhouse.ts";
 import { buildGround } from "./ground.ts";
 import { buildMarket } from "./market.ts";
+import type { Mover } from "./life.ts";
 import { buildPads } from "./pads.ts";
 import { buildPort } from "./port.ts";
 import { addLamp } from "./props.ts";
@@ -15,6 +17,8 @@ export interface District {
   /** Part of the root, but they move on their own. */
   readonly flames: Group;
   readonly forklift: Group;
+  /** Stand still as soon as somebody wants a calm picture. */
+  readonly movers: readonly Mover[];
 }
 
 const lamps = [
@@ -32,14 +36,15 @@ const lamps = [
 export function buildDistrict(): District {
   const root = new Group();
   buildGround(root);
-  const { flames, forklift } = buildMarket(root);
+  const { flames, forklift, cleaver } = buildMarket(root);
   buildCanal(root);
-  buildColdStore(root);
+  const fans = buildColdStore(root);
   buildPort(root);
   buildScrapyard(root);
   buildFoodAlley(root);
   buildGreenhouse(root);
   for (const { x, z } of lamps) addLamp(root, x, z);
+  const movers = [cleaver, ...fans, ...buildDetails(root)];
   buildPads(root);
-  return { root, flames, forklift };
+  return { root, flames, forklift, movers };
 }

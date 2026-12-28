@@ -44,7 +44,7 @@ function addAreaColors(district: Object3D): void {
     { x: 20, z: 1.2, width: 16.5, depth: 10.5, color: "#5f7480", seed: 4 },
     { x: 19.5, z: 17.3, width: 18, depth: 9, color: "#8d6f55", seed: 6 },
     { x: 0, z: 17.4, width: 20.5, depth: 9, color: "#6d5c80", seed: 8 },
-    { x: -18.8, z: 17, width: 16.5, depth: 8.6, color: "#7c7a4c", seed: 9 },
+    { x: -18.8, z: 18, width: 16.5, depth: 10.8, color: "#7c7a4c", seed: 9 },
   ];
   const cornerCount = 26;
   for (const { x, z, width, depth, color, seed } of areas) {

@@ -116,10 +116,10 @@ export function buildFoodAlley(district: Object3D): void {
   }
   addLightChain(district, [-10.2, 2.95, 15.5], [-1.9, 2.95, 15.5]);
   addLightChain(district, [3, 2.95, 15.5], [10.2, 2.95, 15.5]);
-  addTable(district, -6.4, 19.9);
-  addTable(district, -1.9, 20.2);
-  addTable(district, 3.4, 20);
-  addTable(district, 7.7, 20.2);
+  addTable(district, -5.45, 20.5);
+  addTable(district, -1.8, 20.7);
+  addTable(district, 4.1, 20.4);
+  addTable(district, 7.75, 20.6);
 }
 
 function addStall(

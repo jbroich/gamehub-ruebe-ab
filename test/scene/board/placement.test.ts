@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { findLooks } from "../../../src/client/scene/board/looks.ts";
+import {
+  boardScale,
+  findLooks,
+} from "../../../src/client/scene/board/looks.ts";
 import {
   alone,
   arrangeDice,
@@ -48,7 +51,7 @@ test.each(groups.map((group) => [group]))(
         const across = Math.abs(first.x - second.x);
         const along = Math.abs(first.z - second.z);
         // Whoever stands behind somebody else must not stand right behind them.
-        const isApart = across > (along < 0.1 ? 0.75 : 0.35);
+        const isApart = across > (along < 0.1 ? 0.75 : 0.35) * boardScale;
         expect(isApart, `${one} and ${other}`).toBe(true);
       }
     }

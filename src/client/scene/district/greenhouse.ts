@@ -36,8 +36,8 @@ export function buildGreenhouse(district: Object3D): void {
 function buildGlassHouse(district: Object3D): void {
   const house = addThing(district, [center.x, 0, center.z]);
   const frame = cel("#d9e6d0");
-  const eaves = { height: 1.75, back: -1.1, front: 1.2 };
-  const ridge = { height: 2.55, z: 0.05 };
+  const eaves = { height: 1.75, back: -1.1, front: 1.4 };
+  const ridge = { height: 2.55, z: 0.15 };
   const frameCount = 6;
   for (let position = 0; position < frameCount; position++) {
     const x = -4.4 + position * 1.76;
@@ -50,7 +50,7 @@ function buildGlassHouse(district: Object3D): void {
     }
     if (position === frameCount - 1) continue;
     addPane(house, 1.7, [x + 0.88, 0.87, eaves.back], 0);
-    addPane(house, 1.4, [x + 0.88, 2.15, -0.52], -0.96);
+    addPane(house, 1.46, [x + 0.88, 2.15, -0.48], -1);
   }
   for (const [y, z] of [
     [eaves.height, eaves.back],
@@ -78,7 +78,7 @@ function addPlant(
   random: Random,
   hasTomato: boolean,
 ): void {
-  const plant = addThing(district, [x, 0, 13.15]);
+  const plant = addThing(district, [x, 0, 13.12]);
   const flowerpot = createCylinder(0.27, 0.2, 0.36, 18);
   addPart(plant, flowerpot, cel("#b8653a"), [0, 0.18, 0]);
   const height = random.between(0.6, 1.15);
@@ -146,7 +146,7 @@ function buildCompostHeap(district: Object3D): void {
 }
 
 function buildWaterTank(district: Object3D): void {
-  const tank = addThing(district, [-11.6, 0, 13.5]);
+  const tank = addThing(district, [-23, 0, 13.25]);
   const body = createCylinder(0.6, 0.6, 1.5, 28);
   addPart(tank, body, cel(palette.teal), [0, 0.95, 0]);
   for (const y of [0.35, 1.55]) {

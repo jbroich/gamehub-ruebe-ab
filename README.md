@@ -39,7 +39,7 @@ The last three commands each need their own terminal. Then open http://localhost
 
 ## The Look
 
-`e2e/scene.spec.ts` compares the scene with reference images rendered by the approved prototype and fails if it drifts. If the prototype itself changes with the owner's consent, `node e2e/scene/render-references.ts` renders new ones.
+`e2e/scene.spec.ts` compares the scene with reference images rendered by the approved prototype and fails if it drifts. If the prototype itself changes with the owner's consent, `node e2e/scene/render-references.ts` renders new ones. `node e2e/scene/render-district.ts <folder>` shows the board as it is now, in every area and with the number of draw calls.
 
 In the game, F2 shows the frame rate and the resolution. A slow computer gets a lower resolution, never a simpler look.
 

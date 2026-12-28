@@ -154,16 +154,16 @@ function addOctagon(
 /** Shines out from below a pad that matters right now. */
 export function buildRing(): Thing {
   const ring = new Thing();
-  addOctagon(ring, 0.98, 0.05, flat(palette.acid), [0, 0.03, 0]);
+  addOctagon(ring, 1.18, 0.05, flat(palette.acid), [0, 0.03, 0]);
   return ring;
 }
 
 /** A pad that swallows people looks like this. */
 export function buildHole(): Thing {
   const hole = new Thing();
-  const edge = createDisc(0.62, 8, Math.PI / 8);
+  const edge = createDisc(0.82, 8, Math.PI / 8);
   layDown(addDecal(hole, edge, flat(palette.red), [0, 0, 0]));
-  const inside = createDisc(0.52, 8, Math.PI / 8);
+  const inside = createDisc(0.7, 8, Math.PI / 8);
   layDown(addDecal(hole, inside, flat(palette.ink), [0, 0.004, 0]));
   return hole;
 }

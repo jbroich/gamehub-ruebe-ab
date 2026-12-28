@@ -20,7 +20,7 @@ const rowDistance = 1;
 /** By how much somebody has to be taller to look over the heads of others. */
 const leastView = 0.25;
 /** Further away from the middle, there is no plate below the feet anymore. */
-const plateReach = 0.55;
+const plateReach = 0.75;
 /** On a bridge, the railing is in the way to both sides. */
 const bridgeShare = { x: 0.5, z: 0.7 };
 
@@ -134,7 +134,7 @@ export function arrangeDice(
 ): Offset[] {
   const place = district[pad];
   // On containers and ramps, and next to the canal, there is little room.
-  const isCramped = !place || place.y > 0 || (place.z > 5.8 && place.z < 13);
+  const isCramped = !place || place.y > 0 || (place.z > 5.15 && place.z < 13);
   const distance = isCramped ? crampedDieDistance : dieDistance;
   const middle = isCramped
     ? { x: MathUtils.clamp(offset.x, -0.1, 0.1), y: padHeight, z: 0.6 }

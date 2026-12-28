@@ -11,17 +11,15 @@ import {
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
-import { createRandom } from "../shapes/random.ts";
 import { plankColorOf } from "./props.ts";
 
 /** Bridges run along z, the pads in `map.ts` follow their arch. */
-const bridge = { back: 6.6, length: 6.4, height: 0.85, width: 1.7 };
+const bridge = { back: 6.75, length: 6.1, height: 0.6, width: 2.15 };
 
 export function buildCanal(district: Object3D): void {
   const water = createPanel(130, 5.6);
   layDown(addPart(district, water, cel(palette.water), [0, -0.95, 9.8]));
   buildQuay(district);
-  addReflections(district);
   for (const x of [-15.4, 6.4, 18.6]) addDrain(district, x);
   for (const x of [-24.7, 1, 25.3]) addBridge(district, x);
   addBarge(district, -12.6, "#8c3a28", [palette.leaf, palette.darkLeaf]);
@@ -42,19 +40,6 @@ function buildQuay(district: Object3D): void {
   }
 }
 
-/** Short stripes of light on the water. */
-function addReflections(district: Object3D): void {
-  const random = createRandom(17);
-  // Most of them are blue, because the same color is in the list twice.
-  const colors = ["#3b7a94", "#3b7a94", palette.sunset, palette.windowLight];
-  for (let stripe = 0; stripe < 90; stripe++) {
-    const shape = createPanel(random.between(0.5, 2.2), 0.07);
-    const color = random.pick(colors);
-    const [x, z] = [random.between(-34, 34), random.between(7.7, 12)];
-    layDown(addDecal(district, shape, flat(color), [x, -0.93, z]));
-  }
-}
-
 function addDrain(district: Object3D, x: number): void {
   const drain = addThing(district, [x, -0.35, 7.35]);
   const pipe = createCylinder(0.42, 0.42, 0.5, 24);
@@ -65,11 +50,12 @@ function addDrain(district: Object3D, x: number): void {
   addPart(drain, slime, cel("#8fb63f"), [0, -0.38, 0.2]);
 }
 
-/** Height of the bridge above the street. */
+/** From -1 at one end of the bridge to 1 at the other one */
+const shareAt = (z: number) => ((z - bridge.back) / bridge.length) * 2 - 1;
+
+/** Height of the bridge above the street. In the middle it is almost flat. */
 function archAt(z: number): number {
-  return (
-    bridge.height * Math.sin((Math.PI * (z - bridge.back)) / bridge.length)
-  );
+  return bridge.height * (1 - shareAt(z) ** 4);
 }
 
 function addBridge(district: Object3D, x: number): void {
@@ -78,16 +64,18 @@ function addBridge(district: Object3D, x: number): void {
   for (let board = 0; board < boardCount; board++) {
     const progress = (board + 0.5) / boardCount;
     const z = bridge.back + progress * bridge.length;
-    const shape = createBox(bridge.width, 0.1, 0.35, 0.02);
+    const shape = createBox(bridge.width, 0.1, 0.36, 0.02);
+    const share = shareAt(z);
+    const slope = (-8 * bridge.height * share ** 3) / bridge.length;
     const part = addPart(thing, shape, cel(plankColorOf(board)), [
       0,
       archAt(z) - 0.02,
       z,
     ]);
-    part.rotation.x = -0.42 * Math.cos(Math.PI * progress);
+    part.rotation.x = -Math.atan(slope);
   }
   for (const side of [-1, 1]) {
-    const railing = [6.7, 8.2, 9.8, 11.4, 12.9].map(
+    const railing = [6.85, 8.3, 9.8, 11.3, 12.75].map(
       (z) => new Vector3(side * bridge.width * 0.52, archAt(z) + 0.62, z),
     );
     railing.forEach((point, position) => {
