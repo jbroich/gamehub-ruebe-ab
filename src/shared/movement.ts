@@ -90,6 +90,8 @@ export interface PawnExtras {
   isDucking?: true;
   /** For how many steps it has been gathering strength, to push or to throw. */
   windUpSteps?: number;
+  /** How far a dial was turned and how fast it turns, in marks. */
+  dial?: { readonly turned: number; readonly spin: number };
   /** Only for whoever sits on something that is steered, see `vehicle.ts`. */
   ride?: Ride;
   /** For whoever stands still and points at something instead of walking. */

@@ -135,6 +135,10 @@ function findPlan(number: number) {
  * not know them either. What nobody can prevent: a page that was changed for
  * this may write down what it saw, instead of leaving that to its player. The
  * same goes for a photo of the screen.
+ *
+ * Our generator only has about four billion states. Whoever tries out all of
+ * them within a few seconds could tell the later rounds from the first ones.
+ * That goes for every game that draws its secrets one after the other.
  */
 export interface ShortCircuitDetails {
   /** Which place on the first mat everybody has, in the order of the pawns. */
