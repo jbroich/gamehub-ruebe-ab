@@ -211,8 +211,8 @@ export function createFloodlightPawns(figureCount: number): Pawn[] {
   const thiefCount = figureCount - guardCount;
   return Array.from({ length: figureCount }, (_, position) => {
     if (position < guardCount) {
-      // Never behind the title, the time or, alone, the news.
-      const x = guardCount === 1 ? 2.6 : position === 0 ? 0.4 : 4;
+      // Between the score in the middle and the time on the right.
+      const x = guardCount === 1 ? 3.9 : position === 0 ? 3.4 : 5.6;
       const pawn = { ...createPawn(x, backZ - 0.8), y: guardY };
       const aside = guardCount === 1 ? 0 : position === 0 ? -3.4 : 3.4;
       const beam = { x: aside, z: -1.8, velocityX: 0, velocityZ: 0 };
