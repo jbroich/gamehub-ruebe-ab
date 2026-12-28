@@ -17,9 +17,9 @@ const plan = [10, 7, 3, 1, 5, 8, 0, 2, 4, 6, 9, 11];
 const thinkingSteps = 44;
 
 export const wobblyStack: Example = {
-  // The last barrel but one is gone, and everything comes down.
-  referenceStep: 313,
-  seed: 8,
+  // The lowest layer has given in, and everything comes down.
+  referenceStep: 253,
+  seed: 6,
   figureCount: 2,
   own: 0,
   createRandom,

@@ -5,7 +5,7 @@ import {
   findFailure,
   findLoad,
   findStrain,
-  foreseeStrain,
+  foreseePull,
   layerCount,
   placeOf,
   settleStack,
@@ -124,20 +124,12 @@ describe("pulling out a barrel", () => {
     expect(worstAway).toBeLessThan(bestTowards);
   });
 
-  test("whoever leaves one barrel in the middle gets a stack that wobbles", () => {
-    const firm = takeCalmly([]);
+  test("shakes a loose stack less, so that the last barrels can be pulled", () => {
     const loose = takeCalmly([3, 5]);
     expect(findFailure(loose)).toBeUndefined();
-    const swingOf = (stack: Stack) => {
-      const pushed = takeBarrel(stack, 10, right);
-      return Math.max(
-        ...range(90).map((steps) =>
-          Math.abs(shapeOfStack(wait(pushed, steps)).top.x),
-        ),
-      );
-    };
-    expect(swingOf(loose)).toBeGreaterThan(1.7 * swingOf(firm));
-    expect(findPeak(takeBarrel(loose, 10, right))).toBeGreaterThan(0.25);
+    const pushOf = (stack: Stack) => takeBarrel(stack, 10, right).swaySpeed;
+    expect(pushOf(loose)).toBeLessThan(pushOf(createStack([])));
+    expect(findPeak(takeBarrel(loose, 10, right))).toBeLessThan(1);
   });
 });
 
@@ -150,26 +142,32 @@ describe("what falls", () => {
     expect(findFailure(other)).toMatchObject({ layer: 0, side: -1 });
   });
 
-  test("is what a careful look has seen coming", () => {
-    // From any stack two figures can leave behind, without a single exception.
-    const visit = (stack: Stack, depth: number) => {
-      for (const slot of stack.barrels.keys()) {
-        if (!stack.barrels[slot]) continue;
-        const foreseen = foreseeStrain(stack, slot);
-        const taken = takeBarrel(stack, slot, right);
-        if (foreseen >= 1.05) {
-          expect(findPeak(taken, 90)).toBeGreaterThanOrEqual(1);
-        } else if (depth > 0) {
-          const calm = wait(taken, 150);
-          if (!findFailure(calm)) visit(calm, depth - 1);
-        }
-        // What looks harmless is harmless, even if everything shakes.
-        if (foreseen < 0.4) expect(findPeak(taken, 90)).toBeLessThan(1);
+  test("is exactly what a careful look has seen coming", () => {
+    let stack = createStack([4]);
+    for (const slot of [10, 0, 7, 2]) {
+      for (const other of listSlotsOf(stack)) {
+        const taken = takeBarrel(stack, other, right);
+        const willFall = foreseePull(stack, other, right) >= 1;
+        expect(findPeak(taken, 75) >= 1).toBe(willFall);
       }
-    };
-    visit(createStack([4]), 1);
+      stack = wait(takeBarrel(stack, slot, left), 12);
+      if (findFailure(stack)) return;
+    }
+  });
+
+  test("never falls from restlessness alone", () => {
+    const stack = { ...createStack([4]), restlessness: 0.2, swaySpeed: 0.01 };
+    expect(findPeak(stack, 300)).toBeLessThan(1);
+    // But it does not come to rest, either.
+    const swings = range(60).map((steps) => wait(stack, 200 + steps).sway);
+    expect(Math.max(...swings)).toBeGreaterThan(0.05);
+    expect(Math.min(...swings)).toBeLessThan(-0.05);
   });
 });
+
+function listSlotsOf({ barrels }: Stack): number[] {
+  return [...barrels.keys()].filter((slot) => barrels[slot]);
+}
 
 test("slots are counted from the lower left", () => {
   expect(range(columnCount).map(placeOf)).toEqual([

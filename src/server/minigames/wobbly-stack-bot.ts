@@ -1,17 +1,15 @@
 import {
   columnCount,
-  findStrain,
-  foreseeStrain,
   layerOf,
   settleStack,
-  takeBarrel,
   type Stack,
 } from "../../shared/minigames/barrel-stack.ts";
 import {
+  findRisk,
+  findTurnSteps,
   handOf,
-  sideOf,
-  wobblyStack,
   type Course,
+  type Situation,
 } from "../../shared/minigames/wobbly-stack.ts";
 import { idle, type Input } from "../../shared/movement.ts";
 import { drawInteger } from "../../shared/random.ts";
@@ -28,40 +26,38 @@ interface Weaknesses {
   pressing: number;
   /** How long it is ready to wait until the stack sways away from it. */
   patience: number;
-  /** How much it cares about what is left for the other one. */
-  cunning: number;
+  /** By how much it misses the moment it has waited for. */
+  slip: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
-    misjudgment: 0.75,
-    thinking: [10, 30],
-    pressing: 9,
+    misjudgment: 0.95,
+    thinking: [16, 40],
+    pressing: 10,
     patience: 0,
-    cunning: 0,
+    slip: 12,
   },
   AVERAGE: {
-    misjudgment: 0.4,
-    thinking: [8, 22],
-    pressing: 7,
-    patience: 9,
-    cunning: 0.4,
+    misjudgment: 0.65,
+    thinking: [14, 34],
+    pressing: 8,
+    patience: 20,
+    slip: 9,
   },
   STRONG: {
-    misjudgment: 0.18,
-    thinking: [8, 22],
-    pressing: 6,
-    patience: 18,
-    cunning: 1,
+    misjudgment: 0.35,
+    thinking: [12, 30],
+    pressing: 7,
+    patience: 40,
+    slip: 5,
   },
 };
 
-/** So far ahead, it imagines what happens after it has pulled. */
-const foresightSteps = 34;
 /** Between two moments it compares while it waits. */
-const waitStep = 9;
+const waitStep = 10;
 /** Up to this strain, a stack that shakes scares no bot. */
-const boldness = 0.55;
+const boldness = 0.75;
 /** Before time is up, it pulls whatever it has. */
 const spareSteps = 6;
 
@@ -76,47 +72,59 @@ export function createWobblyStackBot(
   course: Course,
   { position, strength, random }: BotOptions,
 ): Autopilot {
-  const { misjudgment, thinking, pressing, patience, cunning } =
+  const { misjudgment, thinking, pressing, patience, slip } =
     weaknesses[strength];
   const [shortest, longest] = thinking;
   let turnBegan = -1;
   let plan: Plan | undefined;
   let nextPressAt = 0;
 
-  function makePlan(stack: Stack, slot: number, step: number): Plan {
+  function makePlan(situation: Situation, slot: number, step: number): Plan {
+    const { stack } = situation;
     let best: Plan = { slot, pullsAt: step };
     let leastRegret = Infinity;
     const start = drawInteger(random, shortest, longest);
+    const ahead: Stack[] = [stack];
+    const imagineStack = (steps: number): Stack => {
+      while (ahead.length <= steps) {
+        ahead.push(settleStack(ahead.at(-1) ?? stack));
+      }
+      return ahead[steps] ?? stack;
+    };
     for (const [target, isThere] of stack.barrels.entries()) {
       if (!isThere) continue;
       // Nobody is sure about a barrel, and that does not change by waiting.
       const doubt = misjudgment * (random() + random() - 1);
-      const malice = cunning * findOutlook(stack, target);
       const reachedAt = start + pressing * countKeys(slot, target);
       for (let wait = 0; wait <= patience; wait += waitStep) {
-        const worry = imagine(stack, target, reachedAt + wait, position);
+        const worry = findRisk(
+          { ...situation, stack: imagineStack(reachedAt + wait) },
+          target,
+        );
         // As long as it holds, nobody has to be ashamed of a stack that shakes.
-        const risk = 3 * Math.max(0, worry + doubt - boldness);
-        if (risk - malice >= leastRegret) continue;
-        leastRegret = risk - malice;
+        const regret = Math.max(0, worry + doubt - boldness);
+        if (regret >= leastRegret) continue;
+        leastRegret = regret;
         best = { slot: target, pullsAt: step + reachedAt + wait };
       }
     }
     nextPressAt = step + start;
-    return best;
+    const delay = drawInteger(random, 0, slip);
+    return { ...best, pullsAt: best.pullsAt + delay };
   }
 
   return (pawns, step) => {
-    const { phase, turn, since, stack } = course.at(step - 1);
+    const situation = course.at(step - 1);
+    const { phase, turn, since } = situation;
     const pawn = pawns[position];
     if (!pawn || phase !== "CHOOSING" || turn !== position) return idle;
     const { slot } = handOf(pawn, position);
     if (since !== turnBegan || !plan) {
       turnBegan = since;
-      plan = makePlan(stack, slot, step);
+      plan = makePlan(situation, slot, step);
     }
     if (step < nextPressAt) return idle;
-    const isLate = step - since > wobblyStack.turnSteps - spareSteps;
+    const isLate = step - since > findTurnSteps(situation) - spareSteps;
     if (slot === plan.slot || isLate) {
       return { ...idle, jump: step >= plan.pullsAt || isLate };
     }
@@ -135,35 +143,4 @@ function pointTowards(from: number, to: number): Input {
   // Up is away from the camera, as in every other game.
   if (rows !== 0) return { ...idle, z: -Math.sign(rows) };
   return { ...idle, x: Math.sign(to - from) };
-}
-
-/** The least strain the other one can hope for. The more, the better. */
-function findOutlook(stack: Stack, slot: number): number {
-  const barrels = stack.barrels.map(
-    (isThere, other) => isThere && other !== slot,
-  );
-  const strains = barrels.flatMap((isThere, other) =>
-    isThere ? [foreseeStrain({ ...stack, barrels }, other)] : [],
-  );
-  return Math.min(1, ...strains);
-}
-
-/** The largest strain if somebody pulls out this barrel after some steps. */
-function imagine(
-  stack: Stack,
-  slot: number,
-  steps: number,
-  position: number,
-): number {
-  let current = stack;
-  const pulledAt = steps + wobblyStack.pullSteps;
-  for (let step = 0; step < pulledAt; step++) current = settleStack(current);
-  current = takeBarrel(current, slot, sideOf(position));
-  let worst = 0;
-  for (let step = 0; step < foresightSteps; step++) {
-    worst = Math.max(worst, findStrain(current));
-    if (worst >= 1) return worst;
-    current = settleStack(current);
-  }
-  return worst;
 }

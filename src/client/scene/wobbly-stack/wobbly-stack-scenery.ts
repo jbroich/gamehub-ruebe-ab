@@ -1,5 +1,4 @@
 import { type Bone, Group, MathUtils, Vector3 } from "three";
-import { gang } from "../../../shared/gang.ts";
 import {
   slotCount,
   stackSizes,
@@ -12,19 +11,21 @@ import {
   type Course,
 } from "../../../shared/minigames/wobbly-stack.ts";
 import type { Pawn } from "../../../shared/movement.ts";
-import { colorOf } from "../../characters.ts";
 import {
+  findCurrentRisk,
   findDownfall,
   findGrip,
   findPull,
+  findReturn,
+  riskColors,
   secondsSince,
   viewStack,
   type Downfall,
+  type Risk,
   type StackView,
 } from "../../minigames/wobbly-stack/stack-view.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import type { Fall } from "../../minigames/toppling.ts";
-import type { FigureName } from "../figures/cast.ts";
 import type { Performance } from "../figures/follow-pawn.ts";
 import type {
   BuildScenery,
@@ -87,6 +88,9 @@ const bulks = {
   },
 } as const satisfies Record<string, Bulk>;
 
+const risks = ["HOLDS", "CLOSE", "FALLS"] as const;
+/** How far behind the stack new barrels come from, in meters. */
+const returnDistance = 3.2;
 /** In front of the chest of whoever holds the rope. */
 const gripZ = 0.5;
 /** From when a barrel is pulled until whoever did it stands still again. */
@@ -112,9 +116,11 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   const trayJoint = pieces.add(buildTray);
   const eggs = Array.from({ length: eggCount }, () => pieces.add(buildEgg));
   const splashes = eggs.map(() => pieces.add(buildSplash));
-  const collars = cast.map((name) =>
-    pieces.add((piece) => buildCollar(piece, colorOfName(name))),
-  );
+  /** The barrel somebody points at wears the color of its risk. */
+  const collars = risks.map((risk) => ({
+    risk,
+    joint: pieces.add((piece) => buildCollar(piece, riskColors[risk])),
+  }));
   const ropes = cast.map(() => pieces.add(buildRope));
   const boards = new Boards(workshop);
   pieces.bake(baker, materials);
@@ -125,6 +131,8 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   let thrownAt = -1;
   let shownDownfall: Downfall | undefined;
   let eggsFlyFor = -1;
+  /** While a barrel is on its way out, its last color stays. */
+  let shownRisk: Risk = "HOLDS";
 
   function showStanding(view: StackView, moment: Moment): void {
     const { situation } = view;
@@ -134,9 +142,11 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
       const joint = barrels[slot];
       if (!joint) continue;
       const share = pull?.slot === slot ? pull.share : 0;
-      joint.position.set(seat.x, seat.y, pulledZ * share * share);
+      const isIn = findReturn(situation, slot, moment.step);
+      const z = pulledZ * share * share - returnDistance * (1 - isIn) ** 2;
+      joint.position.set(seat.x, seat.y, z);
       joint.rotation.set(-0.35 * share, 0, -seat.angle);
-      joint.scale.setScalar(1);
+      joint.scale.setScalar(isIn > 0 ? 1 : 0);
     }
     if (!view.tray) return;
     const { x, y, angle } = view.tray;
@@ -159,22 +169,26 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     const isPlaying =
       moment.phase === "PLAYING" || moment.phase === "COUNTDOWN";
     const isChoosing = situation.phase === "CHOOSING" || pull !== undefined;
+    const risk = findCurrentRisk(course, moment);
+    if (risk) shownRisk = risk;
+    for (const { joint } of collars) hidePiece(joint);
+    const collar = collars.find((one) => one.risk === shownRisk)?.joint;
     for (const position of cast.keys()) {
-      const [collar, rope] = [collars[position], ropes[position]];
+      const rope = ropes[position];
       if (!collar || !rope) continue;
       const pawn = moment.pawns[position];
       const isActive = isPlaying && isChoosing && situation.turn === position;
       const slot = pull?.slot ?? (pawn && handOf(pawn, position).slot);
       const target = slot === undefined ? undefined : barrels[slot];
       if (!isActive || !target) {
-        hidePiece(collar);
         hidePiece(rope);
         continue;
       }
       collar.position.copy(target.position);
       collar.rotation.copy(target.rotation);
       // It beats like a heart, so that nobody looks for it.
-      const beat = pull ? 0 : Math.max(0, Math.sin(moment.step * 0.35));
+      const pace = shownRisk === "FALLS" ? 0.9 : 0.35;
+      const beat = pull ? 0 : Math.max(0, Math.sin(moment.step * pace));
       collar.scale.setScalar(1 + 0.05 * beat);
       const { x, y } = findGrip(position);
       stretchRope(rope, x, y, target);
@@ -314,6 +328,8 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
 
     advance(moment, seconds) {
       const view = viewStack(course, moment.step);
+      // Whatever lies around is needed again.
+      if (view.situation.phase === "REFILLING") spill.clear();
       showStanding(view, moment);
       throwPulled(moment);
       const { situation } = view;
@@ -329,10 +345,6 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     performFor: (position, moment) =>
       choosePerformance(course, position, moment),
   };
-}
-
-function colorOfName(name: FigureName): string {
-  return colorOf(gang.findIndex(({ id }) => id === name));
 }
 
 /** Whoever has the turn holds the rope, and stumbles once the barrel gives in. */

@@ -2,25 +2,30 @@ import { findStrain } from "../../../shared/minigames/barrel-stack.ts";
 import {
   Course,
   createDuelists,
+  findTurnSteps,
   moveHand,
-  wobblyStack as rules,
   type WobblyStackDetails,
 } from "../../../shared/minigames/wobbly-stack.ts";
 import { idle, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Meter, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { wobblyStackDemo } from "./demo.ts";
 import { createFlatWobblyStack } from "./flat-picture.ts";
 import { createWobblyStackSounds } from "./sounds.ts";
 import { scary } from "./stack-view.ts";
+import { createWobblyStackNews } from "./news.ts";
+import { createWobblyStackOverlay } from "./WobblyStackOverlay.tsx";
 
 export const wobblyStack: Minigame = {
   title: "Wackelstapel",
   motto: "Zieht abwechselnd ein Fass raus",
+  goal: "Bei wem der Stapel fällt, der verliert",
   explanation:
-    "Bei wem der Stapel fällt, der verliert. Wer trödelt, zieht irgendeins.",
+    "Grün hält, Rot kippt. Wer trödelt, zieht das Fass, auf das er zeigt.",
+  demo: wobblyStackDemo,
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Fass aussuchen" },
-    { keys: "Leertaste", meaning: "Ziehen, am besten wenn er wegschwankt" },
+    { keys: "Leertaste", meaning: "Fass ziehen" },
   ],
   verdicts: { winner: "Ruhige Hand", others: "Rührei" },
   // Nobody is out before it is over.
@@ -44,6 +49,15 @@ export const wobblyStack: Minigame = {
           await import("../../scene/wobbly-stack/wobbly-stack-scenery.ts");
         return { build: buildWobblyStackScenery(course), fieldOfView };
       },
+      // Nobody has to look for whose turn it is.
+      describeTag(position, { phase, seenStep }) {
+        const situation = course.at(Math.floor(seenStep));
+        const isOnTurn =
+          situation.phase === "CHOOSING" && situation.turn === position;
+        return phase === "PLAYING" && isOnTurn ? "Zieh!" : "";
+      },
+      findHappenings: createWobblyStackNews(course),
+      Overlay: createWobblyStackOverlay(course),
       flatPicture: createFlatWobblyStack(course),
       sounds: createWobblyStackSounds(course),
     };
@@ -52,9 +66,11 @@ export const wobblyStack: Minigame = {
 
 /** The time that is left for this turn. */
 function readMeter(course: Course, { step }: Moment): Meter {
-  const { phase, since } = course.at(Math.floor(step));
-  const passed = phase === "CHOOSING" ? step - since : rules.turnSteps;
-  const seconds = Math.max(0, rules.turnSteps - passed) / stepsPerSecond;
+  const situation = course.at(Math.floor(step));
+  const { phase, since } = situation;
+  const passed = phase === "CHOOSING" ? step - since : 0;
+  const seconds =
+    Math.max(0, findTurnSteps(situation) - passed) / stepsPerSecond;
   switch (phase) {
     case "CHOOSING":
       return {
@@ -63,6 +79,8 @@ function readMeter(course: Course, { step }: Moment): Meter {
       };
     case "FALLEN":
       return { value: "Rums!", caption: "Das war’s" };
+    case "REFILLING":
+      return { value: "…", caption: "Nachschub" };
     default:
       return { value: "…", caption: "Luft anhalten" };
   }
@@ -80,6 +98,7 @@ function describePawn(
     return pulled?.by === position ? "ist voll Ei" : "ist fein raus";
   }
   const isScary = findStrain(stack) > scary;
+  if (situation.phase === "REFILLING") return "atmet auf";
   if (turn !== position) return isScary ? "grinst" : "schaut zu";
   if (situation.phase === "CHOOSING") return isScary ? "schwitzt" : "ist dran";
   return situation.phase === "PULLING" ? "zieht" : "hofft";
@@ -95,5 +114,6 @@ function tellNews(
   const situation = course.at(Math.floor(seenStep));
   const { turn, pulled } = situation;
   if (situation.phase === "FALLEN") return `${names[pulled?.by ?? 0]} war’s.`;
+  if (situation.phase === "REFILLING") return "Nichts geht mehr. Nachschub!";
   return situation.phase === "CHOOSING" ? `${names[turn]} ist dran.` : "";
 }

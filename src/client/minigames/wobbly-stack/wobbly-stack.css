@@ -1,0 +1,53 @@
+/* Between both cards, and it leans to whoever has the turn. */
+.wobbly-stack {
+  bottom: 1.4em;
+  left: 50%;
+  width: 21em;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4em 0.8em;
+  align-items: center;
+  padding: 0.5em 1.2em 0.8em;
+  background: var(--ink);
+  color: var(--acid);
+  pointer-events: none;
+  transform: translateX(-50%) rotate(-0.8deg);
+  clip-path: polygon(0 5%, 98.5% 0, 100% 95%, 1.5% 100%);
+}
+.wobbly-stack.left {
+  margin-left: -1.6em;
+}
+.wobbly-stack.right {
+  margin-left: 1.6em;
+}
+.wobbly-stack b {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font: 900 2em/1.1 var(--headline);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wobbly-stack .time-left {
+  height: 1em;
+  background: #453a52;
+}
+.wobbly-stack .time-left i {
+  display: block;
+  height: 100%;
+  background: var(--acid);
+}
+.wobbly-stack em {
+  min-width: 4.6em;
+  padding: 0.15em 0.4em;
+  background: #5fd13a;
+  color: var(--ink);
+  font: 900 1.4em/1 var(--headline);
+  text-align: center;
+}
+.wobbly-stack [data-risk="CLOSE"] {
+  background: #ffd21f;
+}
+.wobbly-stack [data-risk="FALLS"] {
+  background: #ff3b1f;
+}

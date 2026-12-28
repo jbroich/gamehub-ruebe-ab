@@ -13,9 +13,12 @@ import {
   type Projection,
 } from "../frame/flat-picture.ts";
 import {
+  findCurrentRisk,
   findDownfall,
   findGrip,
   findPull,
+  findReturn,
+  riskColors,
   sagAt,
   secondsSince,
   viewStack,
@@ -49,13 +52,19 @@ export function createFlatWobblyStack(course: Course): FlatPicture {
       const isChoosing = situation.phase === "CHOOSING" || pull !== undefined;
       const pawn = pawns[turn];
       const chosen = pull?.slot ?? (pawn && handOf(pawn, turn).slot);
-      const color = colorOf(contenders[turn]?.character ?? 0);
+      const risk = findCurrentRisk(course, moment);
+      const color = risk
+        ? riskColors[risk]
+        : colorOf(contenders[turn]?.character ?? 0);
 
       for (const board of view.boards) drawBoard(paper, board);
       for (const { slot, seat } of view.barrels) {
         const isChosen = isChoosing && slot === chosen;
         // Towards the camera, so it only gets larger.
-        const size = pull?.slot === slot ? 1 + 0.25 * pull.share : 1;
+        const isIn = findReturn(situation, slot, step);
+        if (isIn === 0) continue;
+        const isPulled = pull?.slot === slot;
+        const size = isPulled ? 1 + 0.25 * pull.share : 0.6 + 0.4 * isIn;
         drawBarrel(paper, seat, isChosen ? color : undefined, size);
         if (!isChosen) continue;
         const grip = findGrip(turn);

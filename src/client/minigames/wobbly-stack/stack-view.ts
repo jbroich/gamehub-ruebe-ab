@@ -12,15 +12,72 @@ import {
 import {
   wobblyStack as rules,
   pullLock,
+  findRisk,
+  handOf,
   sideOf,
   type Course,
   type Situation,
 } from "../../../shared/minigames/wobbly-stack.ts";
 import { stepsPerSecond, type Pawn } from "../../../shared/movement.ts";
+import type { Moment } from "../moment.ts";
 import { plungeInto, toppleOver, type Fall } from "../toppling.ts";
 
 /** From here on, everybody sees that it does not take much anymore. */
 export const scary = 0.6;
+/** From here on, somebody who pulls gets away with it, but just so. */
+const close = 0.8;
+/** While new barrels are pushed in: first, the old ones are out of the way. */
+const pushSteps = { from: 9, until: 28 } as const;
+
+/** What would happen if somebody pulled right now. */
+export type Risk = "HOLDS" | "CLOSE" | "FALLS";
+export const riskColors: Readonly<Record<Risk, string>> = {
+  HOLDS: "#5fd13a",
+  CLOSE: "#ffd21f",
+  FALLS: "#ff3b1f",
+};
+
+const knownRisks = new WeakMap<Situation, Map<number, Risk>>();
+
+/** Every frame asks several times, and a step has only one answer. */
+export function judgeRisk(situation: Situation, slot: number): Risk {
+  const risks = knownRisks.get(situation) ?? new Map<number, Risk>();
+  knownRisks.set(situation, risks);
+  const known = risks.get(slot);
+  if (known) return known;
+  const strain = findRisk(situation, slot);
+  const risk = strain >= 1 ? "FALLS" : strain >= close ? "CLOSE" : "HOLDS";
+  risks.set(slot, risk);
+  return risk;
+}
+
+/** The risk of whoever chooses right now. Everybody may see it. */
+export function findCurrentRisk(
+  course: Course,
+  { pawns, step }: Pick<Moment, "pawns" | "step">,
+): Risk | undefined {
+  const situation = course.at(Math.floor(step));
+  const { phase, turn, stack } = situation;
+  const pawn = pawns[turn];
+  if (phase !== "CHOOSING" || !pawn || pawn.staggerSteps > 0) return undefined;
+  const { slot } = handOf(pawn, turn);
+  return stack.barrels[slot] ? judgeRisk(situation, slot) : undefined;
+}
+
+/**
+ * How far a barrel is in that is being pushed back into the stack, from 0 to 1.
+ * All the others are at 1.
+ */
+export function findReturn(
+  { phase, since, returned }: Situation,
+  slot: number,
+  step: number,
+): number {
+  if (phase !== "REFILLING" || !returned?.includes(slot)) return 1;
+  const { from, until } = pushSteps;
+  return Math.min(1, Math.max(0, (step - since - from) / (until - from)));
+}
+
 /** How deep a board sags in the middle of a gap before it snaps, in meters. */
 const deepestSag = 0.17;
 
