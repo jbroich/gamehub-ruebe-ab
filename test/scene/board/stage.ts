@@ -9,6 +9,7 @@ import {
 import { Figure } from "../../../src/client/scene/figures/figure.ts";
 import { Baker } from "../../../src/client/scene/ink/baker.ts";
 import { InkMaterials } from "../../../src/client/scene/ink/ink-materials.ts";
+import type { Pieces } from "../../../src/client/scene/minigame/pieces.ts";
 import { View } from "../../../src/client/scene/view.ts";
 import type { BoardEvent, BoardView } from "../../../src/shared/board.ts";
 import { createRandom } from "../../../src/shared/random.ts";
@@ -19,6 +20,8 @@ export class TestStage implements Stage {
   readonly forklift = new Group();
   readonly figures: Figure[] = [];
   readonly props: Group[] = [];
+  /** Of every throw, in the order of the figures. */
+  readonly pieces: Group[] = [];
   show: Show | undefined;
   readonly #baker = new Baker();
   readonly #materials = new InkMaterials();
@@ -42,6 +45,11 @@ export class TestStage implements Stage {
     const copy = prop.clone();
     this.props.push(copy);
     return copy;
+  }
+
+  addPieces(pieces: Pieces): void {
+    pieces.bake(this.#baker, this.#materials);
+    this.pieces.push(pieces.object);
   }
 
   /** One frame, as the district would do it. */

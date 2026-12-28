@@ -30,6 +30,7 @@ export const turnLimits = {
 
 /** Closer than this to its goal, the camera stands still. */
 const restDistance = 0.0002;
+const shakeSeconds = 0.45;
 
 /** What stays visible of the ground in front of the feet, as a share. */
 const leastGround = 0.05;
@@ -96,6 +97,8 @@ export class View {
   #shift = 0;
   #cover: Cover = { left: 0, bottom: 0 };
   #isCut = false;
+  #shakeStrength = 0;
+  #shakeAge = shakeSeconds;
   readonly #shown = new Matrix4();
   readonly #shownOffset = { lift: 0, shift: 0 };
   /** Reused, because the camera moves with every frame. */
@@ -143,6 +146,12 @@ export class View {
   /** Moves whatever is important out from behind something that covers it. */
   keepClear(cover: Cover): void {
     this.#cover = cover;
+  }
+
+  /** `strength` is about how many meters the picture jumps. */
+  shake(strength: number): void {
+    this.#shakeStrength = strength;
+    this.#shakeAge = 0;
   }
 
   /** Turns the camera further, compared to where it is going. */
@@ -201,6 +210,13 @@ export class View {
     const offset = this.#offset.setFromSpherical(arm);
     this.camera.position.copy(offset).add(this.#target);
     this.camera.lookAt(this.#target);
+    this.#shakeAge += passed;
+    const left = Math.max(0, 1 - this.#shakeAge / shakeSeconds);
+    if (left > 0) {
+      const strength = this.#shakeStrength * left ** 2;
+      this.camera.translateX(strength * Math.sin(this.#shakeAge * 71));
+      this.camera.translateY(strength * Math.sin(this.#shakeAge * 93));
+    }
     this.camera.updateMatrixWorld();
     const isMovedAside = this.#movePicture(passed);
 

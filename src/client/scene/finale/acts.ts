@@ -3,16 +3,19 @@ import { beats } from "../../minigames/finale/plan.ts";
 import type { FigureName } from "../figures/cast.ts";
 import type { Figure } from "../figures/figure.ts";
 import { placeOn } from "../figures/wear.ts";
-import { cel, flat } from "../ink/paint.ts";
+import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart } from "../ink/parts.ts";
 import { buildCrate } from "../minigame/goods.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
+import { createBlock, createCylinder } from "../shapes/geometries.ts";
 import {
-  createBall,
-  createBlock,
-  createCylinder,
-} from "../shapes/geometries.ts";
+  buildCoin,
+  createPopcorn,
+  createSmoke,
+  createSplinters,
+  FlameJet,
+} from "./effects.ts";
 import { Bursts } from "./particles.ts";
 
 /** What belongs to the entrance of a winner, besides the winner. */
@@ -60,20 +63,7 @@ function findFront({ object }: Figure, target: Vector3): Vector3 {
 const createKnarzAct: CreateAct = (pieces, shake) => {
   const size = { halfWidth: 0.3, halfDepth: 0.24, height: 0.42 };
   const crate = pieces.add((thing) => buildCrate(thing, size));
-  const splinters = new Bursts(pieces, {
-    count: 34,
-    shapes: [
-      [0.42, 0.07, 0.03],
-      [0.24, 0.09, 0.03],
-      [0.32, 0.05, 0.04],
-    ].map(([width = 0, height = 0, depth = 0], index) => (part) => {
-      const color = index % 2 ? palette.palePlank : palette.plank;
-      addPart(part, createBlock(width, height, depth), cel(color));
-    }),
-    gravity: 11,
-    seconds: 1.5,
-    seed: 5,
-  });
+  const splinters = createSplinters(pieces, { count: 34, seed: 5 });
   const { crushes } = beats.KNARZ;
   return {
     show(figure, seconds, before) {
@@ -104,52 +94,17 @@ const createKnarzAct: CreateAct = (pieces, shake) => {
   };
 };
 
-const flameColors = [palette.neonOrange, palette.fire, palette.neonYellow];
-
 const createZunderAct: CreateAct = (pieces, shake) => {
-  const flames = pieces.addLinked(
-    Array.from({ length: 18 }, (_, index) => (flame) => {
-      const color = flameColors[index % 3] ?? palette.fire;
-      const ball = createBall(0.16, 9, 6);
-      const body = addPart(flame, ball, flat(color));
-      body.scale.set(1, 1.35, 1);
-      body.castShadow = false;
-    }),
-  );
-  const smoke = new Bursts(pieces, {
-    count: 8,
-    shapes: [0.11, 0.08, 0.14].map((radius) => (puff) => {
-      addPart(puff, createBall(radius, 10, 7), cel("#6a6470"));
-    }),
-    gravity: -1.6,
-    seconds: 1.3,
-    seed: 9,
-  });
+  const flames = new FlameJet(pieces, { count: 18, seconds: 0.42, reach: 2.3 });
+  const smoke = createSmoke(pieces, { count: 8, seed: 9 });
   const { spitsFrom, spitsUntil } = beats.ZUNDER;
-  const jetSeconds = 0.42;
   return {
     show(figure, seconds, before) {
       if (isDue(spitsFrom, before, seconds)) shake(0.05);
       const mouth = findPlace(figure, [0.02, 1.98, 0.5], left);
       const direction = findFront(figure, ahead).setY(0.95).normalize();
-      flames.forEach((flame, index) => {
-        const cycle = seconds / jetSeconds + index / flames.length;
-        const share = cycle % 1;
-        const leftMouthAt = seconds - share * jetSeconds;
-        if (leftMouthAt < spitsFrom || leftMouthAt > spitsUntil) {
-          hidePiece(flame);
-          return;
-        }
-        const round = Math.floor(cycle) * 7 + index * 3;
-        const reach = 0.12 + share * 2.3;
-        flame.position.copy(mouth).addScaledVector(direction, reach);
-        const wobble = share * 0.34;
-        flame.position.x += wobble * Math.sin(round);
-        flame.position.y += wobble * Math.cos(round * 1.7);
-        flame.quaternion.setFromUnitVectors(across.set(0, 1, 0), direction);
-        const size = (0.35 + 2.1 * share) * Math.min(1, (1 - share) * 3.4);
-        flame.scale.setScalar(size);
-      });
+      const spitting = { from: spitsFrom, until: spitsUntil };
+      flames.show(seconds, spitting, mouth, direction);
       for (const puff of [0.08, 0.3, 0.55]) {
         if (isDue(spitsUntil + puff, before, seconds)) {
           smoke.burst(mouth, { count: 2, spread: 0.25, rise: 0.5 });
@@ -158,19 +113,11 @@ const createZunderAct: CreateAct = (pieces, shake) => {
       smoke.advance(seconds - before);
     },
     hide() {
-      flames.forEach(hidePiece);
+      flames.hide();
       smoke.hide();
     },
   };
 };
-
-function buildCoin(parent: Parameters<typeof addPart>[0], radius: number) {
-  const gold = cel(palette.acid);
-  const coin = addPart(parent, createCylinder(radius, radius, 0.03, 14), gold);
-  coin.rotation.x = Math.PI / 2;
-  const inner = createCylinder(radius * 0.62, radius * 0.62, 0.036, 10);
-  addPart(parent, inner, cel("#d9a514")).rotation.x = Math.PI / 2;
-}
 
 const createBaronAct: CreateAct = (pieces) => {
   const coin = pieces.add((thing) => buildCoin(thing, 0.095));
@@ -251,23 +198,7 @@ const createLockeAct: CreateAct = (pieces, shake) => {
 };
 
 const createKolbenAct: CreateAct = (pieces, shake) => {
-  const popcorn = new Bursts(pieces, {
-    count: 44,
-    shapes: [0.05, 0.065, 0.045].map((radius) => (part) => {
-      const paint = cel("#fff6dc");
-      for (const [x, y, z] of [
-        [0, 0, 0],
-        [radius, radius * 0.5, 0],
-        [-radius * 0.6, radius * 0.8, radius * 0.4],
-        [0, radius * 0.3, -radius],
-      ] as const) {
-        addPart(part, createBall(radius, 7, 5), paint, [x, y, z]);
-      }
-    }),
-    gravity: 8,
-    seconds: 1.9,
-    seed: 13,
-  });
+  const popcorn = createPopcorn(pieces, { count: 44, seed: 13 });
   const { pops } = beats.KOLBEN;
   return {
     show(figure, seconds, before) {

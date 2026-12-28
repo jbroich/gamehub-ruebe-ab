@@ -9,6 +9,7 @@ import { Backdrop } from "./ink/backdrop.ts";
 import { Baker } from "./ink/baker.ts";
 import { InkMaterials } from "./ink/ink-materials.ts";
 import { type FrameStatistics, InkRenderer } from "./ink/ink-renderer.ts";
+import type { Pieces } from "./minigame/pieces.ts";
 import { View } from "./view.ts";
 
 /** Splits the map into cells, so that a close view leaves out the rest. */
@@ -40,7 +41,7 @@ export interface Show {
 /** Everything a show needs. Tests bring one that draws nothing. */
 export type Stage = Pick<
   DistrictScene,
-  "view" | "forklift" | "show" | "gather" | "addProp" | "addCopy"
+  "view" | "forklift" | "show" | "gather" | "addProp" | "addCopy" | "addPieces"
 >;
 
 /**
@@ -141,6 +142,12 @@ export class DistrictScene {
     const copy = prop.clone();
     this.#renderer.add(copy);
     return copy;
+  }
+
+  /** Adds many small things at once, see `Pieces`. */
+  addPieces(pieces: Pieces): void {
+    pieces.bake(this.#baker, this.#materials);
+    this.#renderer.add(pieces.object);
   }
 
   /** Loads the shaders, so that the first frame does not block the page. */
