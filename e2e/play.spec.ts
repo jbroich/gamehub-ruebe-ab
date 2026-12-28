@@ -1,58 +1,76 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ServerMessage } from "../src/shared/messages.ts";
 import { startPrivateGame } from "./private-game.ts";
 
 const phone = { viewport: { width: 360, height: 740 } };
 const question = "Welcher Würfel darf es sein?";
 
-/** Presses the first option of every question until all pages show a heading. */
-async function answerUntil(pages: Page[], heading: RegExp): Promise<void> {
-  const reachHeading = async (page: Page) => {
-    if (await page.getByRole("heading", { name: heading }).isVisible()) {
-      return true;
+/** For pages that draw the scene, which keeps a slow computer busy. */
+const slowPage = { timeout: 60_000 };
+
+/**
+ * Presses the first option of every question until all goals are to be seen. A
+ * page whose goal is reached does nothing more.
+ */
+async function answerUntil(pages: Page[], goals: Locator[]): Promise<void> {
+  const reachGoals = async () => {
+    const reached: Page[] = [];
+    for (const goal of goals) {
+      if (await goal.isVisible()) reached.push(goal.page());
     }
+    if (reached.length === goals.length) return true;
+    const others = pages.filter((page) => !reached.includes(page));
     // Without a question, the key does nothing.
-    await page.keyboard.press("1");
+    await Promise.all(others.map((page) => page.keyboard.press("1")));
     return false;
   };
   await expect
-    .poll(() => Promise.all(pages.map(reachHeading)), {
-      intervals: [100],
-      timeout: 360_000,
-    })
-    .toEqual(pages.map(() => true));
+    .poll(reachGoals, { intervals: [100], timeout: 360_000 })
+    .toBe(true);
 }
 
-/** Listens to the server. Returns on which pads it last saw the figures. */
-function listenForPads(page: Page): () => string | undefined {
-  let pads: string | undefined;
+const findHeading = (page: Page, name: RegExp | string) =>
+  page.getByRole("heading", { name });
+
+/** Listens to the server. */
+function listen(page: Page) {
+  const heard = {
+    /** On which pads the figures are. */
+    pads: undefined as string | undefined,
+    /** The dice that somebody picked, by the number of the figure. */
+    dice: new Map<number, number>(),
+  };
   page.on("websocket", (socket) => {
     socket.on("framereceived", ({ payload }) => {
       const message = JSON.parse(String(payload)) as ServerMessage;
       if (message.type !== "VIEW" || !("board" in message.view.phase)) return;
       const { figures } = message.view.phase.board;
-      pads = figures.map(({ pad }) => pad).join(" ");
+      heard.pads = figures.map(({ pad }) => pad).join(" ");
+      for (const event of message.events) {
+        if (event.type === "PICKED") heard.dice.set(event.figure, event.die);
+      }
     });
   });
-  return () => pads;
+  return heard;
 }
 
 /**
  * The scene has to show the same as the server knows, however slowly this
- * computer draws it. Works as long as nobody decides anything.
+ * computer draws it. Works whenever the board waits for somebody, because
+ * nothing moves until they decide or their time is up.
  */
 async function expectSceneToMatch(
   page: Page,
-  findPads: () => string | undefined,
+  heard: ReturnType<typeof listen>,
 ): Promise<void> {
   const compare = async () => {
     // Empty until all figures have arrived.
     const standings = await page
       .locator(".signs")
       .getAttribute("data-standings");
-    return standings !== "" && standings === findPads();
+    return standings !== "" && standings === heard.pads;
   };
-  await expect.poll(compare, { timeout: 60_000 }).toBe(true);
+  await expect.poll(compare, { timeout: 90_000 }).toBe(true);
 }
 
 /**
@@ -72,6 +90,13 @@ async function takeGraphicsAway(page: Page): Promise<void> {
   });
 }
 
+/** What the player gets for this option of the first question. */
+async function readDie(page: Page, option: number): Promise<number> {
+  const name = new RegExp(`^${option} ?Die \\d`);
+  const text = await page.getByRole("button", { name }).innerText();
+  return Number(/Die (\d)/.exec(text)?.[1]);
+}
+
 const widthOf = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -82,7 +107,7 @@ test("two players go from the waiting room to the result", async ({
   // Separate cookies, like two people on their own devices.
   const mia = await (await browser.newContext()).newPage();
   const jonas = await (await browser.newContext(phone)).newPage();
-  const findPads = listenForPads(mia);
+  const heard = listen(mia);
   // The phone plays the whole game without the scene.
   await takeGraphicsAway(jonas);
   const errors: string[] = [];
@@ -123,35 +148,50 @@ test("two players go from the waiting room to the result", async ({
 
   await start.focus();
   await mia.keyboard.press("Enter");
-  for (const page of [mia, jonas]) {
-    await expect(page.getByRole("heading", { name: question })).toBeVisible();
-  }
+  // Mia has the first turn. Jonas sees that, and that he is next.
+  await expect(jonas.getByText("Mia überlegt: die")).toBeVisible();
+  await expect(jonas.getByText("Danach bist du dran!")).toBeVisible();
+  await expect(findHeading(jonas, question)).toBeHidden();
+  const cards = jonas.getByRole("list", { name: "Wer wann dran ist" });
+  const current = cards.locator("[aria-current]");
+  await expect(current).toContainText("Mia");
   expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
 
-  // Mia uses the number of the option, Jonas goes there with the tab key.
-  const secondDie = mia.getByRole("button", { name: /^2 ?Die \d/ });
-  const picked = /Die (\d)/.exec(await secondDie.innerText())?.[1];
-  await mia.keyboard.press("2");
-  await expect(mia.getByRole("heading", { name: question })).toBeHidden();
+  // Mia draws the scene, so nobody knows whether they answer in time.
+  await expect(findHeading(mia, /^Runde 1 von 5$/)).toBeVisible(slowPage);
+  await answerUntil([mia], [findHeading(jonas, question)]);
+  await expect(current).toContainText("Jonas");
   // A reload leads back into the running game, with the question still open.
   await jonas.reload();
-  await expect(jonas.getByRole("heading", { name: question })).toBeVisible();
+  await expect(findHeading(jonas, question)).toBeVisible();
+  const firstDie = await readDie(jonas, 1);
   await jonas.keyboard.press("Tab");
   await jonas.keyboard.press("Enter");
-  await expect(mia.getByRole("log")).toContainText(
-    new RegExp(`Gewürfelt: .*Mia ${picked}`),
-  );
+  await expect.poll(() => heard.dice.get(1), slowPage).toBe(firstDie);
 
-  await answerUntil([mia, jonas], /^Runde [2-5] von 5$/);
-  // Now everybody thinks about the dice.
-  await expectSceneToMatch(mia, findPads);
-  expect(findPads()).not.toBe("0 0 0 0");
+  const nextRound = /^Runde [2-5] von 5$/;
+  await answerUntil(
+    [mia, jonas],
+    [findHeading(mia, nextRound), findHeading(jonas, nextRound)],
+  );
+  await expectSceneToMatch(mia, heard);
+  expect(heard.pads).not.toBe("0 0 0 0");
   expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
 
   // The first round proved the scene, the other ones are about the game.
   await takeGraphicsAway(mia);
   await mia.reload();
-  await answerUntil([mia, jonas], /^Feierabend!$/);
+  // Whoever knows the number of an option does not need to go there.
+  await answerUntil([mia, jonas], [findHeading(jonas, question)]);
+  const secondDie = await readDie(jonas, 2);
+  heard.dice.clear();
+  await jonas.keyboard.press("2");
+  await expect.poll(() => heard.dice.get(1)).toBe(secondDie);
+
+  await answerUntil(
+    [mia, jonas],
+    [findHeading(mia, "Feierabend!"), findHeading(jonas, "Feierabend!")],
+  );
   for (const page of [mia, jonas]) {
     await expect(page.getByRole("listitem")).toHaveCount(4);
     for (const name of ["Mia", "Jonas"]) {
@@ -176,7 +216,7 @@ test("six people play a round", async ({ browser }) => {
   try {
     const mia = await (await browser.newContext()).newPage();
     const jonas = await (await browser.newContext(phone)).newPage();
-    const findPads = listenForPads(mia);
+    const heard = listen(mia);
     const errors: string[] = [];
     for (const [player, page] of [mia, jonas].entries()) {
       page.on("pageerror", (error) => errors.push(error.message));
@@ -190,17 +230,22 @@ test("six people play a round", async ({ browser }) => {
     await mia.getByRole("button", { name: "Spiel starten" }).click();
 
     for (const page of [mia, jonas]) {
-      await expect(page.getByRole("heading", { name: question })).toBeVisible();
-      const cards = page.getByRole("list", { name: "Wer was hat" });
+      await expect(findHeading(page, /^Runde \d von/)).toBeVisible(slowPage);
+      const cards = page.getByRole("list", { name: "Wer wann dran ist" });
       await expect(cards.getByRole("listitem")).toHaveCount(6);
       for (const name of names) await expect(cards).toContainText(name);
-      await expect(page.locator(".name")).toHaveCount(6, { timeout: 60_000 });
+      await expect(page.locator(".name")).toHaveCount(6, slowPage);
     }
     expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
 
-    await answerUntil([mia, jonas], /^Runde 2 von/);
-    await expectSceneToMatch(mia, findPads);
-    expect(findPads()?.split(" ")).toHaveLength(6);
+    // The board does not wait for slow pages, so it may be a later round.
+    const nextRound = /^Runde [2-8] von/;
+    await answerUntil(
+      [mia, jonas],
+      [findHeading(mia, nextRound), findHeading(jonas, nextRound)],
+    );
+    await expectSceneToMatch(mia, heard);
+    expect(heard.pads?.split(" ")).toHaveLength(6);
     expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
     expect(errors).toEqual([]);
   } finally {
