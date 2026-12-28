@@ -29,6 +29,7 @@ import { shredder } from "./shredder.ts";
 import { smugglerBoat } from "./smuggler-boat.ts";
 import { stocktaking } from "./stocktaking.ts";
 import { wobblyStack } from "./wobbly-stack.ts";
+import { wreckingBall } from "./wrecking-ball.ts";
 
 /**
  * By the same names as on the server. A new minigame needs one more line here
@@ -65,4 +66,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "guard-dog": guardDog,
   "pickle-jar": pickleJar,
   "loading-ramp": loadingRamp,
+  "wrecking-ball": wreckingBall,
 };

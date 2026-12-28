@@ -29,6 +29,7 @@ import { shredder } from "./shredder.ts";
 import { smugglerBoat } from "./smuggler-boat.ts";
 import { stocktaking } from "./stocktaking.ts";
 import { wobblyStack } from "./wobbly-stack.ts";
+import { wreckingBall } from "./wrecking-ball.ts";
 
 /** A new minigame needs one more line here, and nothing else on the server. */
 export const minigames: readonly Minigame[] = [
@@ -62,4 +63,5 @@ export const minigames: readonly Minigame[] = [
   guardDog,
   pickleJar,
   loadingRamp,
+  wreckingBall,
 ];
