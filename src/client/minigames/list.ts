@@ -1,5 +1,5 @@
-import { crateCraze } from "./crate-craze/crate-craze.ts";
 import type { Minigame } from "./minigame.ts";
+import { crateCraze } from "./crate-craze/crate-craze.ts";
 import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
@@ -8,6 +8,7 @@ import { ratRace } from "./rat-race/rat-race.ts";
 import { sewer } from "./sewer/sewer.ts";
 import { shortCircuit } from "./short-circuit/short-circuit.ts";
 import { shredder } from "./shredder/shredder.ts";
+import { stocktaking } from "./stocktaking/stocktaking.ts";
 import { wobblyStack } from "./wobbly-stack/wobbly-stack.ts";
 
 /**
@@ -25,4 +26,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "rat-race": ratRace,
   "crate-craze": crateCraze,
   "wobbly-stack": wobblyStack,
+  stocktaking,
 };
