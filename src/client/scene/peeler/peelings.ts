@@ -19,7 +19,7 @@ const stripCount = 8;
 const gravity = 7;
 const flashSeconds = 0.32;
 /** A bundle of cash for so much that somebody has earned. */
-const worthPerBundle = 14;
+const worthPerBundle = 10;
 const mostBundles = 14;
 
 interface Strip {

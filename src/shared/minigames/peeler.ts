@@ -26,23 +26,42 @@ import { Sight } from "./sight.ts";
 
 /** Every number of the rules. Distances are shares of the way, times steps. */
 export const peeler = {
-  roundCount: 5,
+  roundCount: 6,
   /** Until all hands are in the machine and it starts. */
   loading: 1.1 * stepsPerSecond,
   /** To see who got what, and what is left of the others. */
   reveal: 1.7 * stepsPerSecond,
-  /** The roller strikes at some moment between these two. */
-  strike: { least: 1.5 * stepsPerSecond, most: 6.2 * stepsPerSecond },
+  /** At the latest, the roller strikes after so many steps. */
+  longest: 6.5 * stepsPerSecond,
+  /**
+   * How often it strikes instead of doing something else. The same at any time,
+   * so that nobody can count to a moment that is usually safe.
+   */
+  strikeShare: 0.11,
+  /** The same after a feint, when it is closer to the hands. */
+  strikeShareAfterFeint: 0.36,
   /** As fast it comes down when it strikes, and also for a feint. */
   strikeSpeed: 1 / 14,
-  feint: { least: 3, most: 5 },
+  /**
+   * Nobody reacts within the shortest one, and whoever waits until the longest
+   * one is over cannot save the hand anymore if it was none.
+   */
+  feint: { least: 3, most: 11 },
+  feintShare: 0.24,
+  /** How it goes back up after a feint, unless it strikes. */
+  recover: { least: 5, most: 18 },
   creepSpeed: { least: 0.003, most: 0.008 },
   creep: { least: 8, most: 26 },
   hold: { least: 7, most: 22 },
-  /** Closer than this, it only creeps up again or strikes. */
+  /** Closer than this, it only goes back up or strikes. */
   closest: 0.5,
-  /** What a second is worth, and that it is worth more every second. */
-  worth: { perSecond: 3, perSquare: 1.5 },
+  /** So close it gets without touching anybody. */
+  nearest: 0.16,
+  /**
+   * What a second is worth, and that it is worth more every second. Only a bit
+   * more, otherwise a single lucky round decides about all of them.
+   */
+  worth: { perSecond: 5, perSquare: 0.3 },
   /** For whoever comes out last, and still in time. */
   lastFactor: 2,
   /** Between two figures, in meters. */
@@ -253,49 +272,62 @@ class Roller {
   moves: readonly RollerMove[];
   readonly #random: Random;
   readonly #startsAt: number;
-  readonly #strikesAt: number;
   #mood: RollerMood = "HOLD";
   #changesAt: number;
 
   constructor(random: Random, from: number) {
     this.#random = random;
     this.#startsAt = from + peeler.loading;
-    this.#strikesAt = this.#startsAt + this.#draw(peeler.strike);
-    this.#changesAt = this.#startsAt;
+    // Nobody has to react in the very moment in which it starts.
+    this.#changesAt = this.#startsAt + this.#draw(peeler.hold);
     this.moves = [{ step: from, height: 1, speed: 0 }];
   }
 
   advance(step: number, isUseless: boolean): void {
     if (this.#mood === "STRIKE" || step <= this.#startsAt) return;
-    if (step >= this.#strikesAt || isUseless) return this.#strike(step);
+    const { longest, creep, hold, recover, creepSpeed, strikeSpeed } = peeler;
+    if (isUseless || step >= this.#startsAt + longest) {
+      return this.#strike(step);
+    }
     if (step < this.#changesAt) return;
-    this.#mood = this.#chooseMood(findRoller(this.moves, step));
-    const { creep, hold, feint, creepSpeed, strikeSpeed } = peeler;
+    const height = findRoller(this.moves, step);
+    this.#mood = this.#chooseMood(height);
     switch (this.#mood) {
+      case "STRIKE":
+        return this.#strike(step);
       case "CREEP": {
         const { least, most } = creepSpeed;
         const speed = least + this.#random() * (most - least);
         return this.#begin(step, -speed, this.#draw(creep));
       }
       case "FEINT":
-        return this.#begin(step, -strikeSpeed, this.#draw(feint));
+        return this.#begin(step, -strikeSpeed, this.#drawFeint(height));
       case "RECOVER":
-        return this.#begin(step, strikeSpeed / 3, this.#draw(hold));
+        return this.#begin(step, strikeSpeed / 3, this.#draw(recover));
       default:
         return this.#begin(step, 0, this.#draw(hold));
     }
   }
 
   #chooseMood(height: number): RollerMood {
-    const { closest, feint, strikeSpeed } = peeler;
-    if (height <= closest) return "RECOVER";
+    const { closest, strikeShare, strikeShareAfterFeint, feintShare } = peeler;
+    const wasFeint = this.#mood === "FEINT";
+    const wasClose = wasFeint || this.#mood === "RECOVER";
+    const isStriking =
+      this.#random() < (wasClose ? strikeShareAfterFeint : strikeShare);
+    if (isStriking) return "STRIKE";
     // Whoever has just been frightened needs a moment to feel ashamed.
-    if (this.#mood === "FEINT") return "RECOVER";
-    const canFeint = height - feint.most * strikeSpeed > 0.34;
+    if (wasFeint || height <= closest) return "RECOVER";
     const lot = this.#random();
-    if (canFeint && lot < 0.28) return "FEINT";
+    if (lot < feintShare) return "FEINT";
     if (this.#mood !== "HOLD" && lot < 0.6) return "HOLD";
     return "CREEP";
+  }
+
+  #drawFeint(height: number): number {
+    const { feint, nearest, strikeSpeed } = peeler;
+    const room = Math.floor((height - nearest) / strikeSpeed);
+    return this.#draw({ ...feint, most: Math.min(feint.most, room) });
   }
 
   #strike(step: number): void {

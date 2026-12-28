@@ -2,6 +2,7 @@ import type {
   BotStrength,
   Minigame,
 } from "../src/server/minigames/minigame.ts";
+import type { Autopilot } from "../src/server/room.ts";
 import type { MinigameRules } from "../src/shared/minigames/rules.ts";
 import {
   stepsPerSecond,
@@ -18,6 +19,9 @@ export interface PlayedRound {
   readonly seconds: number;
 }
 
+/** What a clever player might try, with everything their page knows. */
+export type Trick = (rules: MinigameRules) => Autopilot;
+
 /** No game may last longer, see `longestGameSteps`. */
 const longestRound = 60 * stepsPerSecond;
 
@@ -29,7 +33,7 @@ export function playWithBots(
   game: Minigame,
   seed: number,
   strengths: readonly BotStrength[],
-  inputs: Readonly<Record<number, Input>> = {},
+  inputs: Readonly<Record<number, Input | Trick>> = {},
 ): PlayedRound {
   const { rules, createBot } = game.create({
     figureCount: strengths.length,
@@ -37,6 +41,7 @@ export function playWithBots(
   });
   const bots = strengths.map((strength, position) => {
     const input = inputs[position];
+    if (typeof input === "function") return input(rules);
     if (input) return () => input;
     const random = createRandom(1000 * seed + position);
     return createBot({ position, strength, random });

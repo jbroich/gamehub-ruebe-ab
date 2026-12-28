@@ -1,11 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
-import { peeler } from "../src/server/minigames/peeler.ts";
+import { peeler as peelerGame } from "../src/server/minigames/peeler.ts";
 import { riggedScales } from "../src/server/minigames/rigged-scales.ts";
-import type { PeelerDetails } from "../src/shared/minigames/peeler.ts";
+import { peeler, type PeelerDetails } from "../src/shared/minigames/peeler.ts";
 import type { RiggedScalesDetails } from "../src/shared/minigames/rigged-scales.ts";
-import { idle } from "../src/shared/movement.ts";
-import { playWithBots } from "./play-with-bots.ts";
+import type { MinigameRules } from "../src/shared/minigames/rules.ts";
+import { idle, stepsPerSecond } from "../src/shared/movement.ts";
+import { playWithBots, type Trick } from "./play-with-bots.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -19,7 +20,7 @@ const seedOf = (round: number) => (round + 1) * 104_729;
 const average = (values: readonly number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
-describe.each([riggedScales, peeler])("$id", (minigame) => {
+describe.each([riggedScales, peelerGame])("$id", (minigame) => {
   test("takes about half a minute with every number of bots", () => {
     for (const figureCount of [2, 3, 4, 5, 6]) {
       const rounds = range(30).map((seed) =>
@@ -31,8 +32,8 @@ describe.each([riggedScales, peeler])("$id", (minigame) => {
       );
       const seconds = rounds.map((round) => round.seconds);
       expect(average(seconds)).toBeGreaterThan(26);
-      expect(average(seconds)).toBeLessThan(35);
-      expect(Math.max(...seconds)).toBeLessThan(42);
+      expect(average(seconds)).toBeLessThan(37);
+      expect(Math.max(...seconds)).toBeLessThan(48);
       for (const { rules } of rounds) {
         expect(rules.rank().flat().toSorted()).toEqual(range(figureCount));
       }
@@ -77,6 +78,47 @@ describe.each([riggedScales, peeler])("$id", (minigame) => {
   });
 });
 
+describe("tricks that would make Schälmaschine boring", () => {
+  const readDetails = (rules: MinigameRules) => rules.details as PeelerDetails;
+
+  /** Against three average bots, so that a quarter is fair. */
+  function measureWins(trick: Trick): number {
+    const count = 200;
+    const bots = Array<BotStrength>(4).fill("AVERAGE");
+    let wins = 0;
+    for (const seed of range(count)) {
+      const own = seed % 4;
+      const { rules } = playWithBots(peelerGame, seedOf(seed), bots, {
+        [own]: trick,
+      });
+      const [winners = []] = rules.rank();
+      if (winners.includes(own)) wins += 1 / winners.length;
+    }
+    return wins / count;
+  }
+
+  test.each([1.5, 3, 4.5])("always pulling after %d s", (seconds) => {
+    const trick: Trick = (rules) => (_, step) => {
+      const { from = 0 } = readDetails(rules).rounds.at(-1) ?? {};
+      const start = from + peeler.loading;
+      return { ...idle, jump: step > start + seconds * stepsPerSecond };
+    };
+    expect(measureWins(trick)).toBeLessThan(0.3);
+  });
+
+  test("reacting to every strike, but never to a feint", () => {
+    const reaction = 9;
+    const trick: Trick = (rules) => (_, step) => {
+      const latest = readDetails(rules).moves.at(-1);
+      const isStriking = latest?.speed === -peeler.strikeSpeed;
+      return { ...idle, jump: isStriking && step >= latest.step + reaction };
+    };
+    const wins = measureWins(trick);
+    expect(wins).toBeGreaterThan(0.12);
+    expect(wins).toBeLessThan(0.4);
+  });
+});
+
 test("bots miss the weight like people, but rarely tip over", () => {
   const misses: number[] = [];
   let collapsed = 0;
@@ -99,7 +141,7 @@ test("bots lose some skin, and nobody gets away with sleeping", () => {
   let peeled = 0;
   let hands = 0;
   for (const seed of range(60)) {
-    const { rules } = playWithBots(peeler, seedOf(seed), strengths);
+    const { rules } = playWithBots(peelerGame, seedOf(seed), strengths);
     for (const result of (rules.details as PeelerDetails).results) {
       hands += result.gains.length;
       peeled += result.peeled.length;
@@ -108,6 +150,6 @@ test("bots lose some skin, and nobody gets away with sleeping", () => {
   expect(peeled / hands).toBeGreaterThan(0.05);
   expect(peeled / hands).toBeLessThan(0.3);
   const sleeper = { 0: idle };
-  const { rules } = playWithBots(peeler, 1, strengths, sleeper);
+  const { rules } = playWithBots(peelerGame, 1, strengths, sleeper);
   expect(rules.rank().at(-1)).toEqual([0]);
 });

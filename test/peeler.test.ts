@@ -88,16 +88,18 @@ describe("the roller", () => {
     expect(rushes.feints).toBeGreaterThan(rushes.strikes * 0.6);
   });
 
-  test("strikes at uneven times, and never gets close without a break", () => {
+  test("strikes at uneven times, early or late", () => {
     const lengths = new Set<number>();
     for (const seed of range(20)) {
       const machine = startMachine({ seed });
       const { from } = machine.round();
       machine.passRound();
       const impact = findImpact(machine.details().moves, machine.now());
-      lengths.add(Math.round((impact - from - peeler.loading) / 15));
-      expect(impact - from).toBeGreaterThan(peeler.strike.least);
-      expect(impact - from).toBeLessThan(peeler.strike.most + 60);
+      const length = impact - from - peeler.loading;
+      lengths.add(Math.round(length / 15));
+      // Nobody has to react in the very moment in which it starts.
+      expect(length).toBeGreaterThan(peeler.hold.least);
+      expect(length).toBeLessThan(peeler.longest + 1 / peeler.strikeSpeed);
     }
     expect(lengths.size).toBeGreaterThan(5);
   });
@@ -200,6 +202,9 @@ test("the roller is where its last movement leads", () => {
 });
 
 describe("with a slow connection", () => {
+  // Without messages that get lost: if that happens to the very one with the
+  // key, the server rather believes its own measurements, see `Eyesight`.
+  const slowConnection: Conditions = { ...badConnection, slowShare: 0 };
   const goodConnection: Conditions = {
     delayMs: 8,
     jitterMs: 3,
@@ -222,7 +227,7 @@ describe("with a slow connection", () => {
         server: rules.step,
         page: () => createPeelerMove(() => rules.details.rounds),
       },
-      conditions: [goodConnection, badConnection],
+      conditions: [goodConnection, slowConnection],
       seed,
     });
     const pullsAt = [Infinity, Infinity];
@@ -234,7 +239,7 @@ describe("with a slow connection", () => {
         findRoller(moves, others) - findRoller(moves, others + 0.5) > 0.02;
       const left = (height / peeler.strikeSpeed) * (1000 / 30);
       // A feint never gets this far down.
-      if (height > 0.3 || !isRushing) {
+      if (height >= peeler.nearest || !isRushing) {
         if (height > 0.5) pullsAt[player] = Infinity;
       } else if (pullsAt[player] === Infinity) {
         pullsAt[player] = world.now + left - beforeMs;
@@ -259,7 +264,7 @@ describe("with a slow connection", () => {
     );
 
   test("whoever pulled in time on their own screen is safe", () => {
-    const counts = range(6).map((seed) => playOverNetwork(seed + 1, 60));
+    const counts = range(10).map((seed) => playOverNetwork(seed + 1, 40));
     expect(sum(counts)).toEqual([0, 0]);
   });
 

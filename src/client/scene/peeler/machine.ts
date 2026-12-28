@@ -30,7 +30,7 @@ const postHeight = rollerY + rollerLift + 0.75;
 const bladeDistance = 0.42;
 const bladesPerRing = 3;
 /** One lamp for so much that is at stake. */
-export const worthPerLamp = 5;
+export const worthPerLamp = 2.5;
 const mostLamps = 18;
 
 /** A steel table with a hollow for every hand, and two posts for the roller. */

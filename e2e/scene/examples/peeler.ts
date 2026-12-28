@@ -11,8 +11,8 @@ const patience = [150, 95, Infinity, 120, 80, 135];
 
 export const peeler: Example = {
   // The roller has got one hand, and peel flies while the others watch.
-  referenceStep: 193,
-  seed: 3,
+  referenceStep: 208,
+  seed: 26,
   figureCount: 4,
   own: 1,
   createRandom,
