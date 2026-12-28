@@ -6,6 +6,10 @@ import {
   type Ramp,
 } from "../../../shared/minigames/loading-ramp.ts";
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
+import {
+  findRoof,
+  findTruckOffset,
+} from "../../minigames/loading-ramp/truck-ways.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -16,7 +20,7 @@ import type {
 import { Pieces } from "../minigame/pieces.ts";
 import { cabZ, roadY, roofY } from "./measures.ts";
 import { Platforms } from "./platforms.ts";
-import { findRoof, findTruckOffset, Trucks } from "./trucks.ts";
+import { Trucks } from "./trucks.ts";
 import { buildBeam, buildYard, Gates, Signals } from "./yard.ts";
 
 export const fieldOfView = 34;

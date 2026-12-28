@@ -4,13 +4,13 @@ import {
   loadingRamp,
   rideAlong,
 } from "../src/client/minigames/loading-ramp/loading-ramp.ts";
+import { findTruckOffset } from "../src/client/minigames/loading-ramp/truck-ways.ts";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import {
   createGameShot,
   fieldOfView,
   findSlip,
 } from "../src/client/scene/loading-ramp/loading-ramp-scenery.ts";
-import { findTruckOffset } from "../src/client/scene/loading-ramp/trucks.ts";
 import { MinigameCamera } from "../src/client/scene/minigame/minigame-camera.ts";
 import {
   backZ,

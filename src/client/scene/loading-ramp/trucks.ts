@@ -1,10 +1,6 @@
 import { type Bone } from "three";
-import {
-  type Haul,
-  loadingRamp,
-  type Ramp,
-} from "../../../shared/minigames/loading-ramp.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
+import type { Ramp } from "../../../shared/minigames/loading-ramp.ts";
+import { findTruckOffset } from "../../minigames/loading-ramp/truck-ways.ts";
 import { addWheel } from "../district/props.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -32,41 +28,12 @@ const paints = [
   { body: "#2f7f92", dark: "#1f5a6c" },
   { body: "#d9a21c", dark: "#a87410" },
 ] as const;
-/** So long before it leaves, a truck is already below its platform. */
-const waitingSteps = 26;
-/** So long after it has brought one, it still stands there. */
-const unloadingSteps = 16;
-/** With the truck so far away, somebody still lands on its roof. */
-const largestRoofOffset = 1;
 /** Further away than this, nobody sees it. */
 const outOfSight = 13;
 
 interface Truck {
   readonly body: Bone;
   readonly beacon: Bone;
-}
-
-/** Where a truck is during a step, in front of the place of its platform. */
-export function findTruckOffset(haul: Haul, step: number): number {
-  const isComing = step < haul.step;
-  const early = haul.kind === "LEAVE" ? waitingSteps : 0;
-  const late = haul.kind === "ARRIVE" ? unloadingSteps : 0;
-  const steps = isComing ? haul.step - early - step : step - haul.step - late;
-  const seconds = Math.max(0, steps) / stepsPerSecond;
-  return (loadingRamp.truckAcceleration * seconds ** 2) / 2;
-}
-
-/** The truck whose roof is below somebody who falls off the front edge. */
-export function findRoof(
-  ramp: Ramp,
-  x: number,
-  step: number,
-): Haul | undefined {
-  return ramp.details.hauls.findLast(
-    (haul) =>
-      Math.abs(ramp.findBayX(haul.bay) - x) < loadingRamp.bayWidth / 2 &&
-      findTruckOffset(haul, step) < largestRoofOffset,
-  );
 }
 
 /** They come backwards, and nobody has ever seen a driver get out. */

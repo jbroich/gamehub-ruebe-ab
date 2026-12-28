@@ -11,6 +11,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatLoadingRamp } from "./flat-picture.ts";
+import { createLoadingRampSounds } from "./sounds.ts";
 
 /** For so many steps, a loss is news. */
 const newsSteps = 1.6 * stepsPerSecond;
@@ -53,6 +54,7 @@ export const loadingRamp: Minigame = {
         return { build: buildLoadingRampScenery(ramp), fieldOfView };
       },
       flatPicture: createFlatLoadingRamp(ramp),
+      sounds: createLoadingRampSounds(ramp),
     };
   },
 };
