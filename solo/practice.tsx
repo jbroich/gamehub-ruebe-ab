@@ -101,7 +101,7 @@ function Rounds({
   return (
     <>
       <Round look={look} server={server} {...shown} />
-      <p className="solo-choice">
+      <p className="practice-bar">
         <button type="button" onClick={leave}>
           Andere Spiele
         </button>

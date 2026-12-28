@@ -50,6 +50,22 @@
 .practice li button:hover small {
   color: inherit;
 }
-.solo-choice .practice-skip {
+/* Below the large number, where no game says anything. */
+.practice-bar {
+  position: fixed;
+  z-index: 2;
+  top: 120px;
+  right: 20px;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+.practice-bar button {
+  min-height: 44px;
+  padding: 4px 14px 6px;
+  font-size: 20px;
+  background: var(--bone);
+}
+.practice-bar .practice-skip {
   background: var(--acid);
 }
