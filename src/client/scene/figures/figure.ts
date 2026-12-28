@@ -40,6 +40,8 @@ const transitionSeconds: Record<Action, number> = {
   DRIVE: 0.25,
   ROW: 0.2,
   LISTEN: 0.3,
+  STARE: 0.3,
+  WEEP: 0.18,
   SNEAK: 0.16,
   BRACE: 0.16,
   READY: 0.14,

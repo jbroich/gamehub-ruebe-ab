@@ -1,6 +1,6 @@
-import { blackMarket } from "./black-market.ts";
 import type { Example } from "./example.ts";
 import { blackIce } from "./black-ice.ts";
+import { blackMarket } from "./black-market.ts";
 import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
 import { crateChain } from "./crate-chain.ts";
@@ -11,6 +11,7 @@ import { forklift } from "./forklift.ts";
 import { getaway } from "./getaway.ts";
 import { marketBell } from "./market-bell.ts";
 import { nightWatchman } from "./night-watchman.ts";
+import { onionTears } from "./onion-tears.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { peeler } from "./peeler.ts";
 import { potatoCannon } from "./potato-cannon.ts";
@@ -55,4 +56,5 @@ export const examples: Readonly<Record<string, Example>> = {
   forklift,
   "smuggler-boat": smugglerBoat,
   getaway,
+  "onion-tears": onionTears,
 };

@@ -1,6 +1,6 @@
-import { blackMarket } from "./black-market/black-market.ts";
 import type { Minigame } from "./minigame.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
+import { blackMarket } from "./black-market/black-market.ts";
 import { counterfeit } from "./counterfeit/counterfeit.ts";
 import { cranePull } from "./crane-pull/crane-pull.ts";
 import { crateChain } from "./crate-chain/crate-chain.ts";
@@ -11,6 +11,7 @@ import { forklift } from "./forklift/forklift.ts";
 import { getaway } from "./getaway/getaway.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { nightWatchman } from "./night-watchman/night-watchman.ts";
+import { onionTears } from "./onion-tears/onion-tears.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
 import { peeler } from "./peeler/peeler.ts";
 import { potatoCannon } from "./potato-cannon/potato-cannon.ts";
@@ -55,4 +56,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   forklift,
   "smuggler-boat": smugglerBoat,
   getaway,
+  "onion-tears": onionTears,
 };

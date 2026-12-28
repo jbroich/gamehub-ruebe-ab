@@ -7,6 +7,7 @@ import { listenClip } from "./listen.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
 import { shockClip } from "./shock.ts";
+import { stareClip, weepClip } from "./tears.ts";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
@@ -30,6 +31,8 @@ export const actions = [
   "DRIVE",
   "ROW",
   "LISTEN",
+  "STARE",
+  "WEEP",
   "SNEAK",
   "BRACE",
   "READY",
@@ -93,6 +96,8 @@ export class Animation {
     | "duck"
     | "shock"
     | "listen"
+    | "stare"
+    | "weep"
     | "brace"
     | "ready"
     | "carry"
@@ -133,6 +138,8 @@ export class Animation {
       drive: createClip(temperament.riding.drive),
       row: createClip(temperament.riding.row),
       listen: createClip(listenClip),
+      stare: createClip(stareClip),
+      weep: createClip(weepClip),
       brace: createClip(temperament.handling.brace),
       ready: createClip(temperament.handling.ready),
       carry: createClip(temperament.handling.carry),
@@ -173,6 +180,12 @@ export class Animation {
         return;
       case "LISTEN":
         this.#repeat(target, this.#clips.listen, moment);
+        break;
+      case "STARE":
+        this.#repeat(target, this.#clips.stare, moment);
+        break;
+      case "WEEP":
+        this.#repeat(target, this.#clips.weep, moment);
         break;
       case "CHEER":
         this.#repeat(target, this.#clips.cheer, moment);

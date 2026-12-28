@@ -1,0 +1,179 @@
+/* The middle of the picture belongs to two faces. */
+.onion-tears {
+  inset: 0;
+  pointer-events: none;
+}
+.onion-tears .tissues {
+  position: absolute;
+  bottom: 6.6em;
+  display: flex;
+  gap: 0.4em;
+}
+.onion-tears .left {
+  left: 1.7em;
+}
+.onion-tears .right {
+  right: 1.7em;
+}
+.onion-tears .tissues svg {
+  width: 3.6em;
+  height: 3.2em;
+  overflow: visible;
+}
+.onion-tears .tissues path {
+  fill: #fffdf4;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.onion-tears .tissues .pack {
+  fill: #2c93b8;
+}
+.onion-tears .tissues .gone {
+  animation: tissue-gone 0.5s ease-out;
+}
+.onion-tears .tissues .gone path {
+  fill: #120d18a0;
+  stroke-width: 2;
+}
+@keyframes tissue-gone {
+  from {
+    transform: translateY(-1.4em) rotate(20deg) scale(1.4);
+  }
+}
+/* Nobody but the player sees the world like this. */
+.onion-tears .haze {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    transparent 48%,
+    #e5341c50 78%,
+    #c9180ca0 100%
+  );
+}
+.own-eyes {
+  position: absolute;
+  bottom: 1.3em;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+  width: 32em;
+  padding: 0.7em 1.4em 0.8em 1.6em;
+  background: var(--ink);
+  color: var(--bone);
+  transform: translateX(-50%);
+  clip-path: polygon(0 4%, 99% 0, 100% 96%, 1% 100%);
+}
+.own-eyes > div:last-child {
+  flex: 1;
+  display: grid;
+  gap: 0.4em;
+}
+.own-eyes .burn {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font: 900 1.6em/1 var(--headline);
+}
+.own-eyes output {
+  color: var(--acid);
+  font-variant-numeric: tabular-nums;
+}
+.own-eyes [data-stage="2"] output {
+  color: #ff9a1f;
+}
+.own-eyes [data-stage="3"] output {
+  color: #ff5a3c;
+  font-size: 1.25em;
+}
+/* The last fifth is where most people regret it. */
+.own-eyes .gauge {
+  height: 1.1em;
+  background: linear-gradient(90deg, #453a52 78%, #7a2218 78%);
+}
+.own-eyes .gauge i {
+  display: block;
+  height: 100%;
+  background: var(--acid);
+  transition: width 0.12s ease-out;
+}
+.own-eyes [data-stage="2"] + .gauge i {
+  background: #ff9a1f;
+}
+.own-eyes [data-stage="3"] + .gauge i {
+  background: #ff5a3c;
+}
+.own-eyes .hint {
+  font: 400 1.15em/1.1 var(--headline);
+  white-space: nowrap;
+}
+.own-eyes kbd {
+  padding: 0.05em 0.42em 0.12em;
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1em/1.1 var(--headline);
+}
+.own-eyes .timing {
+  position: relative;
+  width: 3.9em;
+  height: 3.9em;
+  display: grid;
+  place-items: center;
+}
+.own-eyes .timing kbd {
+  display: grid;
+  place-items: center;
+  width: 1.9em;
+  height: 1.9em;
+  padding: 0 0 0.08em;
+  border-radius: 50%;
+  font-size: 1.5em;
+}
+.own-eyes .timing .now {
+  background: var(--acid);
+}
+.own-eyes .ring {
+  position: absolute;
+  width: 2.95em;
+  height: 2.95em;
+  border: 0.3em solid var(--acid);
+  border-radius: 50%;
+  transform: scale(var(--ring));
+}
+.own-eyes .away {
+  visibility: hidden;
+}
+.own-eyes .timing em {
+  position: absolute;
+  bottom: -0.35em;
+  padding: 0.02em 0.4em 0.1em;
+  background: var(--acid);
+  color: var(--ink);
+  font: 900 1.15em/1.05 var(--headline);
+  white-space: nowrap;
+  animation: grip-told 0.6s forwards;
+}
+.own-eyes .timing .missed {
+  background: var(--red);
+  color: var(--bone);
+}
+@keyframes grip-told {
+  from {
+    transform: scale(1.5) rotate(-5deg);
+  }
+  25%,
+  75% {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onion-tears .tissues .gone {
+    animation: none;
+  }
+}
