@@ -52,6 +52,7 @@ const transitionSeconds: Record<Action, number> = {
   SAW: 0.1,
   TUG: 0.14,
   PADDLE: 0.16,
+  BALANCE: 0.14,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */

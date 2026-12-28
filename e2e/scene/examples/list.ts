@@ -1,6 +1,7 @@
 import type { Example } from "./example.ts";
 import { blackIce } from "./black-ice.ts";
 import { blackMarket } from "./black-market.ts";
+import { bottleHunt } from "./bottle-hunt.ts";
 import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
 import { crateChain } from "./crate-chain.ts";
@@ -67,4 +68,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "pickle-jar": pickleJar,
   "loading-ramp": loadingRamp,
   "wrecking-ball": wreckingBall,
+  "bottle-hunt": bottleHunt,
 };

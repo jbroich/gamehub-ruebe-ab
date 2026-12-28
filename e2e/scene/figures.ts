@@ -209,6 +209,8 @@ function momentsOf(name: FigureName, action: Action): number[] {
       return spread(0.3, 0.3 + (handling.carry.loopSeconds ?? 0));
     case "THROW":
       return spread(0, 0.6);
+    case "BALANCE":
+      return spread(0.2, 1.3);
     case "PADDLE":
       return spread(0.2, 0.9);
   }

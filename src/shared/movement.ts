@@ -112,6 +112,8 @@ export interface PawnExtras {
   sourness?: number;
   /** Only in the pickle jar, from falling in until they stand on a slice. */
   isWet?: true;
+  /** How many bottles somebody carries, in the game that is about them. */
+  load?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */
