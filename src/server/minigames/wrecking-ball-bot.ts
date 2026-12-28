@@ -6,7 +6,6 @@ import {
   laneHalfWidth,
   type Packet,
   type Swing,
-  wreckingBall,
 } from "../../shared/minigames/wrecking-ball.ts";
 import {
   bodyRadius,
@@ -35,9 +34,15 @@ interface Weaknesses {
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
-  WEAK: { reserve: 7, spread: 10, malice: 0.07, greed: 0.02, reaction: 17 },
-  AVERAGE: { reserve: 5.5, spread: 8, malice: 0.14, greed: 0.04, reaction: 12 },
-  STRONG: { reserve: 5, spread: 4, malice: 0.3, greed: 0.07, reaction: 7 },
+  WEAK: { reserve: 5, spread: 14, malice: 0.015, greed: 0.003, reaction: 22 },
+  AVERAGE: {
+    reserve: 5.5,
+    spread: 8,
+    malice: 0.03,
+    greed: 0.006,
+    reaction: 12,
+  },
+  STRONG: { reserve: 5, spread: 4, malice: 0.06, greed: 0.012, reaction: 7 },
 };
 
 /** A bit less than a shove reaches, because nobody estimates that perfectly. */
@@ -62,6 +67,8 @@ export function createWreckingBallBot(
 ): Autopilot {
   const weakness = weaknesses[strength];
   let plan: Plan | undefined;
+  /** Which of the packets it is after. */
+  let goalX: number | undefined;
 
   function makePlan({ number }: Swing, step: number): Plan {
     const spread = (random() + random() - 1) * weakness.spread;
@@ -79,13 +86,40 @@ export function createWreckingBallBot(
     const closer = aside < 0 ? -1 : 1;
     const exit = findExit(me, lane, closer);
     const isRoomy =
-      Math.abs(exit.z) < wreckingBall.roofHalfDepth - bodyRadius &&
+      Math.abs(exit.z) < ball.halfDepth - bodyRadius &&
       Math.abs(exit.x) < ball.halfWidth - bodyRadius;
     return isRoomy ? closer : (-closer as 1 | -1);
   }
 
   const isReady = (me: Pawn) =>
     me.shoveCoolDownSteps === 0 && me.staggerSteps === 0;
+
+  /** The packet it can still get, and that nobody else seems to be closer to. */
+  function choosePacket(
+    me: Pawn,
+    pawns: readonly Pawn[],
+    { number }: Swing,
+    step: number,
+  ): Packet | undefined {
+    const rate = (packet: Packet) => {
+      const way = findDistance(me, packet);
+      const rivals = pawns.filter(
+        (pawn, index) =>
+          index !== position &&
+          !hasFallen(pawn) &&
+          findDistance(pawn, packet) < way,
+      ).length;
+      // It rather stays with what it has chosen.
+      return way + 2.5 * rivals - (packet.x === goalX ? 1.2 : 0);
+    };
+    const [best] = ball.details.packets
+      .filter(({ swing, taken, smashedAt }) => {
+        return swing === number && !taken && step < smashedAt - 8;
+      })
+      .toSorted((one, other) => rate(one) - rate(other));
+    goalX = best?.x;
+    return best;
+  }
 
   /** Whoever it can shove in front of the ball right now. */
   function findVictim(
@@ -122,8 +156,7 @@ export function createWreckingBallBot(
     if (!isReady(me)) return undefined;
     const victim = findVictim(me, pawns, shadow, step);
     if (victim && random() < weakness.malice) return shoveAt(me, victim);
-    const isLanding =
-      packet && !packet.taken && Math.abs(packet.landsAt - step) < 12;
+    const isLanding = packet && Math.abs(packet.landsAt - step) < 12;
     if (!isLanding || random() > weakness.greed * 3) return undefined;
     const rival = pawns.find(
       (pawn, index) =>
@@ -163,8 +196,7 @@ export function createWreckingBallBot(
     const { swing, lane } = shadow;
     const current = plan?.swing === swing.number ? plan : makePlan(swing, step);
     if (step < current.noticesAt) return idle;
-    const { packet: known } = ball.details;
-    const packet = known?.swing === swing.number ? known : undefined;
+    const packet = choosePacket(me, pawns, swing, step);
     const { along, aside } = findPlaceInLane(me, lane);
     const left = findArrivalStep(ball, swing, along) - step;
     const push = findShove(me, pawns, shadow, packet, step);
@@ -175,8 +207,7 @@ export function createWreckingBallBot(
     const escapeSteps = (missing / walkSpeed) * stepsPerSecond + 2;
     const mustLeave = left > 0 && left < escapeSteps + current.nerve;
     if (isInside && mustLeave) return walkTo(findExit(me, lane, side), me);
-    const isWorthIt = packet && !packet.taken && step < packet.smashedAt - 8;
-    if (isWorthIt) return mustLeave ? idle : walkTo(packet, me, 0.35);
+    if (packet) return mustLeave ? idle : walkTo(packet, me, 0.35);
     // Nothing left to grab, so somebody else has to go in there.
     const ambush = left > 0 ? findAmbush(me, pawns, lane) : undefined;
     if (!ambush) return isInside ? walkTo(findExit(me, lane, side), me) : idle;

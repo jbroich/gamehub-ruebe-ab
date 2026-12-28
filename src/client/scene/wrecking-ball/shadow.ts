@@ -4,7 +4,6 @@ import {
   findPlaceInLane,
   laneHalfWidth,
   type Lane,
-  wreckingBall,
 } from "../../../shared/minigames/wrecking-ball.ts";
 import { flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -22,6 +21,8 @@ interface Stroke {
 /** How quickly a shadow runs across the roof, in meters per step. */
 const pace = 1.3;
 const borderCount = 2;
+/** Everything that moves in one drawing has a limit. */
+const mostStrokes = 230;
 
 /**
  * Where the ball comes through, drawn as in every comic: with strokes. They are
@@ -32,18 +33,28 @@ export class Shadow {
   readonly #strokes: readonly Stroke[];
   readonly #borders: readonly Bone[];
   readonly #halfWidth: number;
+  readonly #halfDepth: number;
 
-  constructor(pieces: Pieces, halfWidth: number) {
+  constructor(
+    pieces: Pieces,
+    { halfWidth, halfDepth }: { halfWidth: number; halfDepth: number },
+  ) {
     this.#halfWidth = halfWidth;
-    const { roofHalfDepth } = wreckingBall;
-    const columns = Math.floor((2 * halfWidth - 0.4) / strokeDistance);
-    const rows = Math.floor((2 * roofHalfDepth - 0.3) / strokeDistance);
+    this.#halfDepth = halfDepth;
+    const [wide, deep] = [2 * halfWidth - 0.4, 2 * halfDepth - 0.3];
+    // On a larger roof, they are a bit further apart, but not more of them.
+    const distance = Math.max(
+      strokeDistance,
+      Math.sqrt((wide * deep) / mostStrokes),
+    );
+    const columns = Math.floor(wide / distance);
+    const rows = Math.floor(deep / distance);
     const strokes: Stroke[] = [];
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < columns; column++) {
         const joint = pieces.add((piece) => {
           const ink = flat("#2a141a", { isPulledForward: true });
-          const long = strokeDistance * 0.74;
+          const long = distance * 0.74;
           const shape = createCutout([
             [-long / 2 - 0.12, -long / 2],
             [-long / 2 + 0.12, -long / 2],
@@ -52,8 +63,8 @@ export class Shadow {
           ]);
           layDown(addDecal(piece, shape, ink));
         });
-        const x = (column - (columns - 1) / 2) * strokeDistance;
-        const z = (row - (rows - 1) / 2) * strokeDistance;
+        const x = (column - (columns - 1) / 2) * distance;
+        const z = (row - (rows - 1) / 2) * distance;
         joint.position.set(x, 0.05, z);
         strokes.push({ joint, x, z });
       }
@@ -77,8 +88,7 @@ export class Shadow {
     }
     const { lane } = shadow;
     // It comes from where the ball will come from.
-    const front =
-      wreckingBall.turnX - this.#halfWidth + (step - clearStep) * pace;
+    const front = ball.turnX - this.#halfWidth + (step - clearStep) * pace;
     const isFlying = step >= shadow.swing.from;
     const passed = isFlying
       ? findPlaceInLane(ball.placeAt(step), lane).along
@@ -107,10 +117,7 @@ export class Shadow {
     const length = Math.hypot(to.x - from.x, to.z - from.z);
     const way = { x: (to.x - from.x) / length, z: (to.z - from.z) / length };
     const corner = { x: from.x + way.z * aside, z: from.z - way.x * aside };
-    const [limitX, limitZ] = [
-      this.#halfWidth - 0.1,
-      wreckingBall.roofHalfDepth - 0.1,
-    ];
+    const [limitX, limitZ] = [this.#halfWidth - 0.1, this.#halfDepth - 0.1];
     const cut = (value: number, slope: number, limit: number) => {
       if (Math.abs(slope) < 0.001) {
         return Math.abs(value) < limit ? [-Infinity, Infinity] : [1, 0];

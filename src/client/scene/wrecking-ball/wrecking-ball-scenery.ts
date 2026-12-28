@@ -1,6 +1,7 @@
-import { Group, MathUtils, Vector3 } from "three";
+import { Group, Vector3 } from "three";
 import {
   type Ball,
+  countPackets,
   findClearStep,
   findSwing,
   swings,
@@ -15,6 +16,7 @@ import type {
   Workshop,
 } from "../minigame/minigame-scene.ts";
 import { Pieces } from "../minigame/pieces.ts";
+import { stopTumbling, tumble } from "../minigame/tumble.ts";
 import { Iron } from "./iron.ts";
 import { yardY } from "./measures.ts";
 import { PayPacket } from "./pay-packet.ts";
@@ -32,15 +34,37 @@ export function createGameShot(halfWidth: number): Shot {
   };
 }
 
-/** How somebody flies: sideways and up, in meters per second. */
-const flight = { along: 5.5, up: 9, gravity: 17, spin: 11 } as const;
+/** Up in a bow, as fast as everything that flies, in meters per second. */
+const flight = { up: 12, gravity: 30, spin: 13 } as const;
+/** After so many seconds, they are as high as the roof again. */
+const crossing = (2 * flight.up) / flight.gravity;
+/** Until then, they have to be further out than its edge. */
+const clearance = 1.1;
+/** Nobody flies faster than this to the side, but over the front edge instead. */
+const fastest = 13;
 
 interface Flight {
   readonly x: number;
   readonly z: number;
+  /** Per second */
   readonly wayX: number;
   readonly wayZ: number;
   readonly heading: number;
+}
+
+/**
+ * Where the ball sends somebody: along with it over the side of the roof, or over
+ * the front if that is too far away. Nobody ever falls through the roof.
+ */
+export function findFlight(
+  { x, z }: { x: number; z: number },
+  /** To the right with 1, to the left with -1. */
+  side: number,
+  { halfWidth, halfDepth }: { halfWidth: number; halfDepth: number },
+): { x: number; z: number } {
+  const across = (halfWidth + clearance - x * side) / crossing;
+  if (across <= fastest) return { x: across * side, z: 0.8 };
+  return { x: 5 * side, z: (halfDepth + clearance - z) / crossing };
 }
 
 /** Abrissbirne: a container on a building site, and nobody at the controls. */
@@ -49,15 +73,18 @@ export function buildWreckingBallScenery(ball: Ball): BuildScenery {
 }
 
 function createScenery(workshop: Workshop, ball: Ball): Scenery {
-  const { baker, materials, camera } = workshop;
+  const { baker, materials, camera, cast } = workshop;
   const site = new Group();
-  buildSite(site, ball.halfWidth);
+  buildSite(site, ball);
   const strokes = new Pieces();
-  const shadow = new Shadow(strokes, ball.halfWidth);
+  const shadow = new Shadow(strokes, ball);
   strokes.bake(baker, materials);
   const pieces = new Pieces();
   const iron = new Iron(pieces);
-  const payPacket = new PayPacket(pieces);
+  const mostPackets = countPackets(cast.length, swings.length - 1);
+  const payPackets = Array.from({ length: mostPackets }, () => {
+    return new PayPacket(pieces);
+  });
   const dust = new Debris(pieces, {
     shapes: [
       cloud(0.2, "#d8cdb8"),
@@ -75,23 +102,19 @@ function createScenery(workshop: Workshop, ball: Ball): Scenery {
   const gameShot = createGameShot(ball.halfWidth);
   /** By position, how everybody flies who was hit. */
   const flights = new Map<number, Flight>();
+  const middle = new Vector3();
   let shownStep = 0;
 
   function startFlight(position: number, pawn: Pawn): void {
     const place = ball.placeAt(shownStep);
-    const lane = ball.findLane(findSwing(shownStep));
-    const way = lane
-      ? { x: lane.to.x - lane.from.x, z: lane.to.z - lane.from.z }
-      : { x: 1, z: 0 };
-    const length = Math.hypot(way.x, way.z);
-    const heading = Math.atan2(pawn.facingX, pawn.facingZ);
+    const side = findSwing(shownStep).number % 2 === 0 ? 1 : -1;
+    const way = findFlight(pawn, side, ball);
     flights.set(position, {
       x: pawn.x,
       z: pawn.z,
-      wayX: way.x / length,
-      // To the front, nobody would see where they went.
-      wayZ: Math.min(0.1, way.z / length),
-      heading,
+      wayX: way.x,
+      wayZ: way.z,
+      heading: Math.atan2(way.x, way.z),
     });
     const isThere = Math.abs(place.x - pawn.x) < 5;
     // Behind them, so that everybody sees who it was.
@@ -142,8 +165,10 @@ function createScenery(workshop: Workshop, ball: Ball): Scenery {
       shadow.show(ball, step, before ? findClearStep(before) : -30);
       iron.show(ball, step, seconds);
       dust.advance(seconds);
-      const { packet } = ball.details;
-      payPacket.show(packet, pawns, { step, seconds, isCalm });
+      payPackets.forEach((payPacket, index) => {
+        const packet = ball.details.packets[index];
+        payPacket.show(packet, pawns, { step, seconds, isCalm });
+      });
     },
 
     takeOut({ figure, position, pawn, seconds }: Exit) {
@@ -153,16 +178,22 @@ function createScenery(workshop: Workshop, ball: Ball): Scenery {
         figure.object.visible = false;
         return;
       }
-      const { along, up, gravity, spin } = flight;
+      const { up, gravity, spin } = flight;
       const y = up * seconds - (gravity / 2) * seconds ** 2;
       figure.object.visible = y > yardY;
-      figure.position.set(
-        way.x + way.wayX * along * seconds,
-        y,
-        way.z + way.wayZ * along * seconds,
+      figure.speed = 0;
+      figure.perform("FALL");
+      middle.set(
+        way.x + way.wayX * seconds,
+        y + 0.85,
+        way.z + way.wayZ * seconds,
       );
-      const angle = way.heading + spin * seconds;
-      figure.place(figure.position, MathUtils.euclideanModulo(angle, 6.2832));
+      tumble(figure, middle, way.heading, spin * seconds);
+    },
+
+    dress(figure, position, { pawns }) {
+      const pawn = pawns[position];
+      if (pawn && !hasFallen(pawn)) stopTumbling(figure);
     },
   };
 }

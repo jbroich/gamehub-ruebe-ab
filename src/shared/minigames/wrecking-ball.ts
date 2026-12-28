@@ -1,8 +1,8 @@
 // Abrissbirne: a wrecking ball swings across the roof of a container, back and
 // forth, and never the same way twice. Its shadow shows where it comes through,
-// and somebody always drops a pay packet right there, just before it does. So
-// everybody has to get in, and nobody wants the others to get out: whoever shoves
-// somebody in front of the ball gets twice as much as the packet is worth.
+// and somebody always drops the wages right there, just before it does. So
+// everybody has to get in, and out again in time. Whoever is hit flies, and loses
+// one of their pay packets.
 
 import {
   bodyRadius,
@@ -16,13 +16,15 @@ import {
   type Pawn,
 } from "../movement.ts";
 import { findDistance, type Place } from "./circle.ts";
+import { findGrowth, growField } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { ShoveWatch } from "./shove-watch.ts";
+import { stumble } from "./stumble.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const wreckingBall = {
   ballRadius: 0.95,
-  /** From the middle of the roof to where the ball turns around. */
+  /** From the middle of the roof of four to where the ball turns around. */
   turnX: 10,
   /** The turns are so far away from the middle at most, to the back or front. */
   turnZ: 3.4,
@@ -32,7 +34,8 @@ export const wreckingBall = {
   riseHeight: 4,
   /** Below its lowest point. Nobody fits in there, not even lying down. */
   gap: 0.12,
-  roofHalfDepth: 2.9,
+  /** Until then, the ball hangs still, and everybody may look around. */
+  firstStep: 0.9 * stepsPerSecond,
   /** How long the first swing takes from one side to the other, and the last. */
   firstSwingSteps: 3 * stepsPerSecond,
   lastSwingSteps: 1.6 * stepsPerSecond,
@@ -40,24 +43,26 @@ export const wreckingBall = {
   swingRatio: 0.955,
   /** After so many swings, it is over. */
   swingCount: 16,
+  /** In so many of the last ones, more packets fall. */
+  richSwings: 5,
   /** So long before the ball passes there, the packet lands, first and last. */
   firstScramble: 1.15 * stepsPerSecond,
   lastScramble: 0.85 * stepsPerSecond,
-  /** Whoever is so close to it grabs it. */
-  grabDistance: 0.85,
-  /** What the packet is worth, and what a shove in front of the ball. */
-  packetWorth: 1,
-  shoveWorth: 2,
+  /** Whoever is so close to it grabs it. A bit more than it looks. */
+  grabDistance: 1,
   /** So long after a shove, a hit is the fault of whoever shoved. */
   creditSeconds: 1.2,
-  /** The first ones with this number and above count double. */
-  firstDouble: 12,
+  /** How whoever has shoved somebody stumbles after them. */
+  lungeSpeed: 9,
+  lungeSteps: 13,
+  /** From up there, whoever was hit drops back onto the roof. */
+  returnHeight: 4,
   /** The ball has left the roof after this share of a swing. */
   clearShare: 0.7,
   /** How tall somebody is whom the ball has to hit. */
   bodyHeight: 1.7,
   /** So close, the ball really touches somebody, and not just their collar. */
-  leniency: 0.12,
+  leniency: 0.18,
 } as const;
 
 /** From the middle of the shadow, whoever is closer than this gets hit. */
@@ -77,7 +82,7 @@ export interface Swing {
   readonly to: number;
 }
 
-/** The pay packet of a swing. Everybody sees from the start where it lands. */
+/** One of the pay packets of a swing. Everybody sees at once where it lands. */
 export interface Packet {
   /** To which swing it belongs. */
   readonly swing: number;
@@ -106,24 +111,35 @@ export interface WreckingBallDetails {
    * added once its shadow can be seen.
    */
   readonly turns: readonly number[];
-  /** By the position of the pawns. */
+  /** How many pay packets everybody has, by the position of the pawns. */
   readonly points: readonly number[];
-  readonly packet?: Packet;
+  /** Those of the shadow that can be seen, from left to right. */
+  readonly packets: readonly Packet[];
   readonly lastHit?: Hit;
   readonly isOver?: true;
 }
 
-export function findRoofHalfWidth(figureCount: number): number {
-  return 4.2 + 0.3 * figureCount;
+export function findRoof(figureCount: number) {
+  return growField({ halfWidth: 5.4, halfDepth: 2.9 }, figureCount);
 }
 
-/** The first swing begins with the game, as if the ball had just been let go. */
+/**
+ * With only one for everybody, most of them would never have a chance. In the
+ * last swings, there is one more, so that nothing is decided too early.
+ */
+export function countPackets(figureCount: number, swing: number): number {
+  const { swingCount, richSwings } = wreckingBall;
+  const isRich = swing >= swingCount - richSwings;
+  return Math.ceil(figureCount / 2) + (isRich ? 1 : 0);
+}
+
+/** Everything the ball does, for a whole game. */
 export const swings: readonly Swing[] = planSwings();
 
 function planSwings(): Swing[] {
   const { firstSwingSteps, lastSwingSteps, swingRatio, swingCount } =
     wreckingBall;
-  let from = 0;
+  let from: number = wreckingBall.firstStep;
   let length: number = firstSwingSteps;
   return Array.from({ length: swingCount }, (_, number) => {
     const to = from + Math.round(length);
@@ -147,11 +163,6 @@ export function findClearStep({ from, to }: Swing): number {
   return Math.round(from + (to - from) * wreckingBall.clearShare);
 }
 
-/** By how much everything is worth more in this swing. */
-export function findFactor(number: number): number {
-  return number >= wreckingBall.firstDouble ? 2 : 1;
-}
-
 /** The straight line the ball follows during a swing, seen from above. */
 export interface Lane {
   readonly from: Place;
@@ -163,16 +174,19 @@ export class Ball {
   /** Whatever the server says from now on, this is what counts. */
   details: WreckingBallDetails;
   readonly halfWidth: number;
+  readonly halfDepth: number;
+  /** As far behind the edge of every roof, so that nobody is ever surprised. */
+  readonly turnX: number;
   readonly #arena: Arena;
 
   constructor(details: WreckingBallDetails) {
     this.details = details;
-    this.halfWidth = findRoofHalfWidth(details.figureCount);
-    this.#arena = {
-      halfWidth: this.halfWidth,
-      halfDepth: wreckingBall.roofHalfDepth,
-      edge: "WALL",
-    };
+    const roof = findRoof(details.figureCount);
+    this.halfWidth = roof.halfWidth;
+    this.halfDepth = roof.halfDepth;
+    const { width } = findGrowth(details.figureCount);
+    this.turnX = round(wreckingBall.turnX * width);
+    this.#arena = { ...roof, edge: "WALL" };
   }
 
   /** Nothing as long as nobody can see it yet. */
@@ -186,7 +200,7 @@ export class Ball {
     const z = this.details.turns[number];
     if (z === undefined) return undefined;
     return {
-      x: number % 2 === 0 ? -wreckingBall.turnX : wreckingBall.turnX,
+      x: number % 2 === 0 ? -this.turnX : this.turnX,
       z,
     };
   }
@@ -216,8 +230,8 @@ export class Ball {
     const swing = findSwing(step);
     const lane = this.findLane(swing);
     const { ballRadius, gap, riseHeight } = wreckingBall;
-    if (!lane) return { x: -wreckingBall.turnX, y: riseHeight, z: 0 };
-    const progress = (step - swing.from) / (swing.to - swing.from);
+    if (!lane) return { x: -this.turnX, y: riseHeight, z: 0 };
+    const progress = Math.max(0, (step - swing.from) / (swing.to - swing.from));
     // Slow at the turns and fast in the middle, like every pendulum.
     const share = (1 - Math.cos(Math.PI * Math.min(1, progress))) / 2;
     const { from, to } = lane;
@@ -233,14 +247,18 @@ export class Ball {
       pawn.y <= lowestHeight ? this.#return(position, pawns, step) : pawn,
     );
     const ball = this.placeAt(step);
-    return movePawns(returned, inputs, this.#arena).map((pawn) =>
-      !this.details.isOver && isHit(pawn, ball) ? strike(pawn) : pawn,
-    );
+    const { lungeSpeed, lungeSteps } = wreckingBall;
+    return movePawns(returned, inputs, this.#arena).map((moved, position) => {
+      const before = pawns[position] as Pawn;
+      const pawn = stumble(moved, before, lungeSpeed, lungeSteps);
+      const isGone = !this.details.isOver && isHit(pawn, ball);
+      return isGone ? strike(pawn) : pawn;
+    });
   };
 
-  /** Climbs up at the back, where neither the ball nor anybody else is. */
+  /** Drops from above at the back, where neither the ball nor anybody else is. */
   #return(position: number, pawns: readonly Pawn[], step: number): Pawn {
-    const z = bodyRadius - wreckingBall.roofHalfDepth;
+    const z = bodyRadius - this.halfDepth;
     const shadow = this.findShadow(step);
     const rate = (x: number) => {
       const distances = pawns
@@ -257,7 +275,7 @@ export class Ball {
       (best, next) => (rate(next) > rate(best) ? next : best),
       first,
     );
-    return createPawn(x, z);
+    return { ...createPawn(x, z), y: wreckingBall.returnHeight };
   }
 }
 
@@ -293,7 +311,7 @@ function strike(pawn: Pawn): Pawn {
 
 /** In two rows, so that nobody is closer to the first shadow by chance. */
 export function createWreckingBallPawns(figureCount: number): Pawn[] {
-  const width = 2 * findRoofHalfWidth(figureCount) - 2;
+  const width = 2 * findRoof(figureCount).halfWidth - 2;
   return Array.from({ length: figureCount }, (_, position) =>
     createPawn(
       ((position + 0.5) / figureCount - 0.5) * width,
@@ -314,9 +332,10 @@ export function createWreckingBallRules({
     figureCount,
     turns: [drawTurn(), drawTurn()],
     points: everybody.map(() => 0),
+    packets: [],
   });
   const shoves = new ShoveWatch(wreckingBall.creditSeconds);
-  dropPacket(swings[0] as Swing);
+  dropPackets(swings[0] as Swing);
 
   function drawTurn(before?: number): number {
     const { turnZ, leastChange } = wreckingBall;
@@ -326,24 +345,29 @@ export function createWreckingBallRules({
     }
   }
 
-  /** Somewhere in the shadow, but never where a fence is in the way. */
-  function dropPacket(swing: Swing): void {
+  /** All over the shadow, but never where a fence is in the way. */
+  function dropPackets(swing: Swing): void {
     const lane = ball.findLane(swing);
     if (!lane) return;
-    const { roofHalfDepth, firstScramble, lastScramble, swingCount } =
-      wreckingBall;
+    const { firstScramble, lastScramble, swingCount } = wreckingBall;
     const slope = (lane.to.z - lane.from.z) / (lane.to.x - lane.from.x);
-    const [mostX, mostZ] = [ball.halfWidth - 1.6, roofHalfDepth - 0.7];
-    const limit = (value: number) => Math.min(mostZ, Math.max(-mostZ, value));
-    const x = round((2 * random() - 1) * mostX);
-    const middleZ = lane.from.z + (x - lane.from.x) * slope;
-    const z = round(limit(middleZ + (random() - 0.5) * 0.8));
-    const smashedAt = ball.findArrival(swing, { x, z });
+    const [mostX, mostZ] = [ball.halfWidth - 1.2, ball.halfDepth - 0.7];
     const share = swing.number / (swingCount - 1);
     const scramble = firstScramble + (lastScramble - firstScramble) * share;
-    const landsAt = smashedAt - Math.round(scramble);
-    const packet = { swing: swing.number, x, z, landsAt, smashedAt };
-    ball.details = { ...ball.details, packet };
+    const count = countPackets(figureCount, swing.number);
+    // Everyone has a part of the roof of its own, with some air in between.
+    const part = (2 * mostX) / count;
+    const packets = Array.from({ length: count }, (_, index): Packet => {
+      const reach = count > 1 ? 0.3 + 0.4 * random() : random();
+      const x = round((index + reach) * part - mostX);
+      const middleZ = lane.from.z + (x - lane.from.x) * slope;
+      const aside = middleZ + (random() - 0.5) * 0.8;
+      const z = round(Math.min(mostZ, Math.max(-mostZ, aside)));
+      const smashedAt = ball.findArrival(swing, { x, z });
+      const landsAt = smashedAt - Math.round(scramble);
+      return { swing: swing.number, x, z, landsAt, smashedAt };
+    });
+    ball.details = { ...ball.details, packets };
   }
 
   /** The next shadow appears as soon as the ball has left the roof. */
@@ -353,7 +377,7 @@ export function createWreckingBallRules({
     if (!next || turns.length > next.number + 1) return;
     const turn = drawTurn(turns[swing.number]);
     ball.details = { ...ball.details, turns: [...turns, turn] };
-    dropPacket(next);
+    dropPackets(next);
   }
 
   function addPoints(position: number, gain: number): void {
@@ -364,38 +388,30 @@ export function createWreckingBallRules({
   }
 
   /** The closest one gets it, unless they have just been shoved. */
-  function grab(pawns: readonly Pawn[], step: number): void {
-    const { packet } = ball.details;
+  function grab(pawns: readonly Pawn[], index: number, step: number): void {
+    const packet = ball.details.packets[index];
     if (!packet || packet.taken) return;
     if (step < packet.landsAt || step >= packet.smashedAt) return;
+    const wayTo = (position: number) =>
+      findDistance(pawns[position] as Pawn, packet);
     const [closest] = everybody
       .filter((position) => {
         const pawn = pawns[position] as Pawn;
-        return (
-          pawn.staggerSteps === 0 &&
-          !hasFallen(pawn) &&
-          findDistance(pawn, packet) < wreckingBall.grabDistance
-        );
+        const isAble = pawn.staggerSteps === 0 && !hasFallen(pawn);
+        return isAble && wayTo(position) < wreckingBall.grabDistance;
       })
-      .toSorted(
-        (one, other) =>
-          findDistance(pawns[one] as Pawn, packet) -
-          findDistance(pawns[other] as Pawn, packet),
-      );
+      .toSorted((one, other) => wayTo(one) - wayTo(other));
     if (closest === undefined) return;
-    const taken = { by: closest, step };
-    ball.details = { ...ball.details, packet: { ...packet, taken } };
-    addPoints(closest, wreckingBall.packetWorth * findFactor(packet.swing));
+    const packets = ball.details.packets.map((one, at) =>
+      at === index ? { ...one, taken: { by: closest, step } } : one,
+    );
+    ball.details = { ...ball.details, packets };
+    addPoints(closest, 1);
   }
 
-  /** Whoever flies pays, and whoever is to blame for it earns. */
   function countHit(position: number, step: number): void {
     const by = shoves.takeCulprit(position, step);
     addPoints(position, -1);
-    if (by !== undefined) {
-      const factor = findFactor(findSwing(step).number);
-      addPoints(by, wreckingBall.shoveWorth * factor);
-    }
     const lastHit = { step, position, ...(by !== undefined && { by }) };
     ball.details = { ...ball.details, lastHit };
   }
@@ -416,7 +432,9 @@ export function createWreckingBallRules({
           countHit(position, step);
         }
       }
-      grab(moved, step);
+      for (const index of ball.details.packets.keys()) {
+        grab(moved, index, step);
+      }
       const swing = findSwing(step);
       if (step === findClearStep(swing)) {
         announce(swing);

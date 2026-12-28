@@ -41,14 +41,18 @@ function act(
 ): Input {
   const me = pawns[position];
   const shadow = ball.findShadow(step);
-  const { packet } = ball.details;
-  if (!me || !shadow || !packet) return idle;
+  if (!me || !shadow) return idle;
   const { lane, swing } = shadow;
   const walkTo = (x: number, z: number): Input => {
     const direction = (missing: number) =>
       Math.abs(missing) < 0.25 ? 0 : Math.sign(missing);
     return { ...idle, x: direction(x - me.x), z: direction(z - me.z) };
   };
+  // Everybody after another one, as long as there are enough.
+  const { packets } = ball.details;
+  const packet =
+    packets[Math.floor(position / 2) % Math.max(1, packets.length)];
+  if (!packet) return idle;
   if (position % 2 === 0) {
     if (!packet.taken) return walkTo(packet.x, packet.z);
     // Out to the back, if anybody lets them.

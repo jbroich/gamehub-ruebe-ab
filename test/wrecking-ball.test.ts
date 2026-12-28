@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   Ball,
+  countPackets,
   createWreckingBallRules,
   findClearStep,
-  findFactor,
   findSwing,
   isInLane,
   laneHalfWidth,
@@ -82,7 +82,7 @@ describe("the ball", () => {
       steps++;
     }
     expect(steps / stepsPerSecond).toBeGreaterThan(30);
-    expect(steps / stepsPerSecond).toBeLessThan(38);
+    expect(steps / stepsPerSecond).toBeLessThan(39);
     expect(steps).toBeLessThanOrEqual(lastStep);
   });
 
@@ -134,9 +134,7 @@ describe("the ball", () => {
       game.place(0, { ...place, ...still });
       while (!hasFallen(game.pawnOf(0))) {
         game.pass(1);
-        expect(game.now(), String(along)).toBeLessThan(
-          wreckingBall.firstSwingSteps,
-        );
+        expect(game.now(), String(along)).toBeLessThan(swings[0]?.to ?? 0);
       }
     }
   });
@@ -168,16 +166,24 @@ describe("the pay packet", () => {
         const game = startGame(figureCount, seed + 1);
         const seen = new Set<number>();
         while (!game.rules.isOver) {
-          const { packet } = game.details();
-          if (packet && !seen.has(packet.swing)) {
-            seen.add(packet.swing);
+          const { packets } = game.details();
+          expect(packets).toHaveLength(
+            countPackets(figureCount, packets[0]?.swing ?? 0),
+          );
+          packets.slice(1).forEach(({ x }, index) => {
+            // Far enough apart that nobody gets two of them at once.
+            expect(x - (packets[index]?.x ?? 0)).toBeGreaterThan(1.5);
+          });
+          for (const packet of packets) {
+            if (seen.has(packet.swing * 100 + packet.x)) continue;
+            seen.add(packet.swing * 100 + packet.x);
             const swing = swings[packet.swing] as (typeof swings)[number];
             const lane = game.ball.findLane(swing);
             const { halfWidth } = game.ball;
             expect(lane && isInLane(packet, lane)).toBe(true);
             expect(Math.abs(packet.x)).toBeLessThan(halfWidth - bodyRadius);
             expect(Math.abs(packet.z)).toBeLessThan(
-              wreckingBall.roofHalfDepth - bodyRadius,
+              game.ball.halfDepth - bodyRadius,
             );
             // Enough time to grab it and to get out, but not much more.
             const seconds =
@@ -188,7 +194,12 @@ describe("the pay packet", () => {
           }
           game.pass(1);
         }
-        expect(seen.size).toBe(wreckingBall.swingCount);
+        expect(seen.size).toBe(
+          swings.reduce(
+            (sum, { number }) => sum + countPackets(figureCount, number),
+            0,
+          ),
+        );
       }
     }
   });
@@ -196,14 +207,14 @@ describe("the pay packet", () => {
   test("belongs to whoever is the closest when it lands", () => {
     const game = startGame();
     clearTheWay(game);
-    const { packet } = game.details();
+    const [packet] = game.details().packets;
     if (!packet) throw new Error("There is no packet");
     while (game.now() < packet.landsAt - 1) game.pass(1);
     game.place(0, { x: packet.x + 0.7, z: packet.z, ...still });
     game.place(1, { x: packet.x - 0.4, z: packet.z, ...still });
     expect(game.details().points).toEqual([0, 0, 0, 0]);
     game.pass(1);
-    expect(game.details().packet?.taken).toEqual({
+    expect(game.details().packets[0]?.taken).toEqual({
       by: 1,
       step: packet.landsAt,
     });
@@ -213,27 +224,27 @@ describe("the pay packet", () => {
   test("is no use to anybody who has just been shoved", () => {
     const game = startGame();
     clearTheWay(game);
-    const { packet } = game.details();
+    const [packet] = game.details().packets;
     if (!packet) throw new Error("There is no packet");
     while (game.now() < packet.landsAt - 1) game.pass(1);
     game.place(1, { x: packet.x, z: packet.z, ...still, staggerSteps: 9 });
     game.pass(3);
-    expect(game.details().packet?.taken).toBeUndefined();
+    expect(game.details().packets[0]?.taken).toBeUndefined();
   });
 });
 
 describe("a shove in front of the ball", () => {
-  /** Lets the first one shove the second one into the middle of the shadow. */
-  function shoveIn(stepsBefore: number) {
+  test("costs a pay packet, and is worth nothing to whoever shoved", () => {
     const game = startGame();
     clearTheWay(game);
-    // Nothing else may bring a point here.
-    const { packet: _, ...others } = game.details();
-    game.ball.details = others;
+    game.ball.details = {
+      ...game.details(),
+      packets: [],
+      points: [0, 3, 0, 0],
+    };
     const swing = findSwing(0);
-    const place = findPlace(game.ball, 10, 0);
-    const arrival = game.ball.findArrival(swing, place);
-    while (game.now() < arrival - stepsBefore) game.pass(1);
+    const arrival = game.ball.findArrival(swing, findPlace(game.ball, 10, 0));
+    while (game.now() < arrival - 12) game.pass(1);
     const edge = findPlace(game.ball, 10, laneHalfWidth + 0.1);
     game.place(1, { ...edge, ...still });
     game.place(0, {
@@ -245,42 +256,34 @@ describe("a shove in front of the ball", () => {
     });
     game.pass(1, [{ shove: true }]);
     while (!hasFallen(game.pawnOf(1)) && game.now() < swing.to) game.pass(1);
-    return game;
-  }
-
-  test("is worth more than the packet, for whoever shoved", () => {
-    const game = shoveIn(12);
     expect(hasFallen(game.pawnOf(1))).toBe(true);
-    expect(hasFallen(game.pawnOf(0))).toBe(false);
     expect(game.details().lastHit).toMatchObject({ position: 1, by: 0 });
-    expect(game.details().points).toEqual([wreckingBall.shoveWorth, 0, 0, 0]);
-    expect(wreckingBall.shoveWorth).toBeGreaterThan(wreckingBall.packetWorth);
+    expect(game.details().points).toEqual([0, 2, 0, 0]);
   });
 
-  test("is worth nothing if somebody just runs into the ball", () => {
+  test("makes whoever shoved stumble after them", () => {
     const game = startGame();
     clearTheWay(game);
-    const { packet: _, ...others } = game.details();
-    game.ball.details = others;
+    const looks = { ...still, x: 0, facingX: 0, facingZ: 1 };
+    game.place(0, { ...looks, z: -2 });
+    game.place(1, { ...looks, z: -0.9 });
+    game.pass(1, [{ shove: true }]);
+    game.pass(18);
+    expect(game.pawnOf(0).z).toBeGreaterThan(-1.2);
+    expect(game.pawnOf(1).z - game.pawnOf(0).z).toBeGreaterThan(1.1);
+  });
+
+  test("is nobody's fault if somebody just runs into the ball", () => {
+    const game = startGame();
+    clearTheWay(game);
     game.place(1, { ...findPlace(game.ball, 10, 0), ...still });
     while (!hasFallen(game.pawnOf(1))) game.pass(1);
     expect(game.details().lastHit?.by).toBeUndefined();
-    expect(game.details().points).toEqual([0, 0, 0, 0]);
   });
 });
 
-test("everything counts double in the end", () => {
-  const factors = swings.map(({ number }) => findFactor(number));
-  expect(factors[0]).toBe(1);
-  expect(factors.at(-1)).toBe(2);
-  // Enough of them to catch up, and not so many that the rest is a warm-up.
-  const doubles = factors.filter((factor) => factor === 2).length;
-  expect(doubles).toBeGreaterThan(2);
-  expect(doubles).toBeLessThan(swings.length / 2);
-});
-
 describe("whoever gets hit", () => {
-  test("pays a point and is back before long, away from the next shadow", () => {
+  test("loses a packet and is back before long, away from the next shadow", () => {
     for (const seed of range(8)) {
       const game = startGame(4, seed + 1);
       game.place(0, { ...findPlace(game.ball, 10, 0.2), ...still });
@@ -292,6 +295,8 @@ describe("whoever gets hit", () => {
       const { x, z } = game.pawnOf(0);
       expect(Math.abs(x)).toBeLessThan(game.ball.halfWidth);
       expect(z).toBeLessThan(0);
+      // They come from above, so that everybody sees where.
+      expect(game.pawnOf(0).y).toBeGreaterThan(2);
     }
   });
 
@@ -310,7 +315,7 @@ test.each([2, 3, 4, 5, 6])(
     const game = startGame(count);
     for (const { x, z } of game.rules.pawns) {
       expect(Math.abs(x)).toBeLessThan(game.ball.halfWidth - bodyRadius);
-      expect(Math.abs(z)).toBeLessThan(wreckingBall.roofHalfDepth - bodyRadius);
+      expect(Math.abs(z)).toBeLessThan(game.ball.halfDepth - bodyRadius);
     }
     game.pass(lastStep);
     expect(game.rules.isOver).toBe(true);

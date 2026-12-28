@@ -1,5 +1,4 @@
 import { type Object3D, Vector3 } from "three";
-import { wreckingBall } from "../../../shared/minigames/wrecking-ball.ts";
 import { addCrate, addLamp } from "../district/props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -23,7 +22,6 @@ import {
 import { createRandom } from "../shapes/random.ts";
 import { yardY } from "./measures.ts";
 
-const { roofHalfDepth } = wreckingBall;
 const containerHeight = 2.6;
 const houseZ = -9.5;
 const floorHeight = 3;
@@ -61,7 +59,10 @@ const nightSky: Drawing = {
 };
 
 /** What is left of a house, and what it stood on. */
-export function buildSite(plan: Object3D, halfWidth: number): void {
+export function buildSite(
+  plan: Object3D,
+  { halfWidth, halfDepth }: { halfWidth: number; halfDepth: number },
+): void {
   const sky = createPanel(130, 44);
   addPart(
     plan,
@@ -81,8 +82,8 @@ export function buildSite(plan: Object3D, halfWidth: number): void {
   addCrate(crates, [0, 0, 0], 1.5, 0.3);
   addCrate(crates, [1.7, 0, -0.5], 1.3, -0.2, palette.palePlank);
   addCrate(crates, [0.4, 1.5, -0.1], 1.1, 0.7);
-  buildContainers(plan, halfWidth);
-  buildBarrier(plan, halfWidth);
+  buildContainers(plan, halfWidth, halfDepth);
+  buildBarrier(plan, halfWidth, halfDepth);
 }
 
 const rooms = [
@@ -270,7 +271,11 @@ function buildCrane(plan: Object3D): void {
 }
 
 /** Two containers next to each other, and two more below them. */
-function buildContainers(plan: Object3D, halfWidth: number): void {
+function buildContainers(
+  plan: Object3D,
+  halfWidth: number,
+  roofHalfDepth: number,
+): void {
   const looks = [
     { z: -roofHalfDepth / 2, roof: "#3b8794", wall: "#2f7f92", rib: "#1f5a6c" },
     { z: roofHalfDepth / 2, roof: "#d9693a", wall: "#c9502a", rib: "#9a3a1c" },
@@ -321,7 +326,11 @@ const tapeStripes: Drawing = {
 };
 
 /** Barrier tape. Nobody has ever been stopped by it, but it looks official. */
-function buildBarrier(plan: Object3D, halfWidth: number): void {
+function buildBarrier(
+  plan: Object3D,
+  halfWidth: number,
+  roofHalfDepth: number,
+): void {
   const barrier = addThing(plan);
   const [x, z] = [halfWidth - 0.06, roofHalfDepth - 0.06];
   const height = 0.78;
