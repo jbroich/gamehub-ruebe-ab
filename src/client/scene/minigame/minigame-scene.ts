@@ -27,6 +27,7 @@ import {
 import type { StageScene } from "../stage.ts";
 import { Answers, type SceneFeedback } from "./answers.ts";
 import type { Team } from "../../minigames/minigame.ts";
+import { needsTeamRings } from "../../minigames/team-looks.ts";
 import { Blows } from "./blows.ts";
 import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
@@ -235,7 +236,8 @@ export class MinigameScene implements StageScene {
     this.#secondsOut = cast.map(() => undefined);
     const ownColor = colorOf(options.characters[options.own] ?? 0);
     const { teams } = options;
-    this.#marker = buildMarker(workshop, ownColor, teams !== undefined);
+    const hasTeamRings = teams !== undefined && needsTeamRings(teams);
+    this.#marker = buildMarker(workshop, ownColor, hasTeamRings);
     this.#marker.visible = false;
     this.#blows = new Blows(workshop, cast);
     const { markerSize = 1 } = this.#scenery;
@@ -248,7 +250,9 @@ export class MinigameScene implements StageScene {
       this.#teamSigns = new TeamSigns(workshop, teamOf, {
         hasScarves: !hasOwnTeamWear,
         ringSizeOf: (position) =>
-          this.#scenery.hasOwnTeamRings?.(position) ? 0 : markerSize,
+          !hasTeamRings || this.#scenery.hasOwnTeamRings?.(position)
+            ? 0
+            : markerSize,
       });
       this.#everything.add(this.#teamSigns.object);
     }

@@ -26,7 +26,7 @@ function drawEverybody(teams?: readonly Team[]): number[][][] {
       set: () => true,
     },
   ) as CanvasRenderingContext2D;
-  const pawns = [0, 1, 2].map((x) => createPawn(x, 0));
+  const pawns = [0, 1, 2, 3].map((x) => createPawn(x, 0));
   const contenders = pawns.map((_, character) => ({ character, name: "Mia" }));
   const moment = { pawns, contenders, own: 0, teams } as unknown as FlatMoment;
   return pawns.map((_, position) => {
@@ -36,10 +36,16 @@ function drawEverybody(teams?: readonly Team[]): number[][][] {
   });
 }
 
+const teamOf = (...positions: number[]) => ({ positions }) as unknown as Team;
+
 test("the second team has dashes on paper, too", () => {
-  const teamOf = (...positions: number[]) => ({ positions }) as unknown as Team;
-  const drawn = drawEverybody([teamOf(0, 2), teamOf(1)]);
-  expect(drawn.map((dashes) => dashes.length)).toEqual([0, 1, 0]);
+  const drawn = drawEverybody([teamOf(0, 2), teamOf(1, 3)]);
+  expect(drawn.map((dashes) => dashes.length)).toEqual([0, 1, 0, 1]);
+});
+
+test("one against all others needs no rings", () => {
+  const drawn = drawEverybody([teamOf(0), teamOf(1, 2, 3)]);
+  expect(drawn.flat()).toEqual([]);
 });
 
 test("nothing shows as long as nobody knows of any teams", () => {

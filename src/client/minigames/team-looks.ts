@@ -16,3 +16,15 @@ export const teamLooks: readonly [TeamLook, TeamLook] = [
 export function findTeamLook(team: number): TeamLook | undefined {
   return teamLooks[team];
 }
+
+/**
+ * Whether it takes rings on the ground to tell the teams apart. If a few play
+ * against all others, they do something else anyway, and a red ring below
+ * everybody would only look like a warning.
+ */
+export function needsTeamRings(
+  teams: readonly { readonly positions: readonly number[] }[],
+): boolean {
+  const [one, other] = teams;
+  return one?.positions.length === other?.positions.length;
+}

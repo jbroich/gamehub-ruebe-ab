@@ -4,7 +4,7 @@ import type { Contender } from "../contender.ts";
 import { colorOf } from "../../characters.ts";
 import type { Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
-import { findTeamLook, type TeamLook } from "../team-looks.ts";
+import { findTeamLook, needsTeamRings, type TeamLook } from "../team-looks.ts";
 
 /** Everything a flat picture shows. */
 export interface FlatMoment extends Moment {
@@ -101,7 +101,7 @@ export function drawFlatPawn(
     drawCircle(paper, handX, handY, radius / 2, flatBone);
   }
   const team = teams.findIndex(({ positions }) => positions.includes(position));
-  const look = findTeamLook(team);
+  const look = needsTeamRings(teams) ? findTeamLook(team) : undefined;
   const isOwn = position === own;
   if (isOwn) {
     // Twice around, so that nobody has to look for it.
