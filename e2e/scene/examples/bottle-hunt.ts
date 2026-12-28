@@ -3,7 +3,10 @@ import {
   findLoad,
   findMachines,
 } from "../../../src/shared/minigames/bottle-hunt.ts";
-import { findDistance } from "../../../src/shared/minigames/circle.ts";
+import {
+  findDistance,
+  type Place,
+} from "../../../src/shared/minigames/circle.ts";
 import { idle } from "../../../src/shared/movement.ts";
 import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
@@ -18,7 +21,7 @@ export const bottleHunt: Example = {
   own: 1,
   createRandom,
 
-  /** Everybody collects, and brings it to the closest machine. */
+  /** Everybody collects, and brings it to a machine nobody else is at. */
   steer(rules) {
     const isBringing = new Set<number>();
     return (pawns, step) => {
@@ -31,9 +34,11 @@ export const bottleHunt: Example = {
         const goals = isBringing.has(position)
           ? counters
           : bottles.filter((bottle) => bottle.step <= step + 12);
-        const [goal] = goals.toSorted(
-          (one, other) => findDistance(one, pawn) - findDistance(other, pawn),
-        );
+        const others = pawns.filter((other) => other !== pawn);
+        const rate = (goal: Place) =>
+          findDistance(goal, pawn) +
+          4 * others.filter((other) => findDistance(goal, other) < 2).length;
+        const [goal] = goals.toSorted((one, other) => rate(one) - rate(other));
         if (!goal) return idle;
         const reach = isBringing.has(position) ? 0.5 : 0.15;
         const direction = (missing: number) =>

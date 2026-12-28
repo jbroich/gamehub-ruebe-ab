@@ -33,9 +33,8 @@ export const bottleHunt: Minigame = {
   explanation: "Jede Flasche bringt 25 Cent. Wer viele schleppt, wird langsam.",
   demo: bottleHuntDemo,
   keys: [
-    { keys: "WASD oder Pfeile", meaning: "Laufen. Einsammeln geht von allein" },
-    { keys: "Umschalt oder J", meaning: "Schubsen, dann fallen Flaschen" },
-    { keys: "Leertaste", meaning: "Springen" },
+    { keys: "WASD oder Pfeile", meaning: "Laufen" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
   ],
   verdicts: { winner: "Schwimmt in Kleingeld", others: "Leergut" },
 

@@ -11,7 +11,9 @@ import type { Demo } from "../minigame.ts";
 const seed = 33;
 /** The second time, the star sets off when it is already too late. */
 const lateWave = 1;
-const lateSteps = 14;
+const lateSteps = 30;
+/** Then it wants the place of somebody else, right before it glows. */
+const shoveSteps = 12;
 
 /** Safe, too late, safe again, while somebody else learns nothing at all. */
 export const fryingPanDemo: Demo = {
@@ -33,7 +35,10 @@ export const fryingPanDemo: Demo = {
       length: last.glowsAt + 62,
       captions: [
         { from: 0, text: "Gleich glüht alles. Nur Blau bleibt kühl." },
-        { from: late.from, text: "Zu spät? Dann wirst du angebraten." },
+        {
+          from: late.from,
+          text: "Wer schubst, rutscht selbst zurück. Autsch!",
+        },
         { from: last.from, text: "Beim dritten Mal bist du durch." },
       ],
       steer(pawns, step) {
@@ -54,7 +59,20 @@ export const fryingPanDemo: Demo = {
           // The star may choose, and the others take what is left.
           const rank = (position - star + figureCount) % figureCount;
           const place = places[Math.max(0, rank - 1)];
-          return place ? walkTo(place, pawn) : idle;
+          if (!place) return idle;
+          const walk = walkTo(place, pawn);
+          if (position !== star || wave?.number !== lateWave) return walk;
+          // Everything is taken, so it makes some room.
+          const [victim] = pawns
+            .filter((other) => other !== pawn && !hasFallen(other))
+            .toSorted(
+              (one, other) =>
+                findDistance(one, pawn) - findDistance(other, pawn),
+            );
+          const isTime =
+            step >= wave.glowsAt - shoveSteps && step < wave.glowsAt;
+          if (!victim || !isTime) return walk;
+          return { ...walkTo(victim, pawn), shove: true };
         });
       },
     };

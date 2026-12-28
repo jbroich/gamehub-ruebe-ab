@@ -15,13 +15,17 @@ import { createRandom } from "../../../shared/random.ts";
 import type { Demo } from "../minigame.ts";
 
 const seed = 7;
+/** A bit less than a shove reaches. */
+const shoveRange = 1.5;
 /** So many bottles the star brings to a machine, */
 const firstLoad = 5;
 /** and with so many of the next tower, somebody else comes along. */
 const secondLoad = 4;
-const length = 9.5 * stepsPerSecond;
+const length = 10.5 * stepsPerSecond;
+/** So long after it was shoved, the star has had enough. */
+const patience = 24;
 
-/** Collects, delivers, gets paid, and then meets somebody. */
+/** Collects, delivers, gets paid, is shoved, and shoves back. */
 export const bottleHuntDemo: Demo = {
   start(figureCount, own) {
     const rules = createBottleHuntRules({
@@ -34,8 +38,15 @@ export const bottleHuntDemo: Demo = {
     let isBringing = false;
     let hasDelivered = false;
     let isHunting = false;
+    let shovedAt = Infinity;
+    let hasShovedBack = false;
 
-    const steerStar = (me: Pawn): Input => {
+    const steerStar = (me: Pawn, target: Pawn, step: number): Input => {
+      if (me.staggerSteps > 0) shovedAt = Math.min(shovedAt, step);
+      if (!hasShovedBack && step > shovedAt + patience) {
+        hasShovedBack = findDistance(me, target) < shoveRange;
+        return { ...walkTo(target, me), shove: hasShovedBack };
+      }
       const { bottles } = rules.details as BottleHuntDetails;
       const load = findLoad(me);
       if (!hasDelivered && load >= firstLoad) isBringing = true;
@@ -50,7 +61,7 @@ export const bottleHuntDemo: Demo = {
       );
       if (isBringing && counter) return walkTo(counter, me, 0.5);
       // Whoever stands still for a moment is easier to shove.
-      if (isHunting) return idle;
+      if (isHunting && !hasShovedBack) return idle;
       const [bottle] = sortByWay(bottles, me);
       return bottle ? walkTo(bottle, me) : idle;
     };
@@ -58,7 +69,8 @@ export const bottleHuntDemo: Demo = {
     const steerRival = (me: Pawn, target: Pawn): Input => {
       const isFollowing = hasDelivered && findDistance(me, target) > 2.6;
       if (!isHunting) return isFollowing ? walkTo(target, me) : idle;
-      const isClose = findDistance(me, target) < 1.5;
+      if (shovedAt < Infinity) return idle;
+      const isClose = findDistance(me, target) < shoveRange;
       return { ...walkTo(target, me), shove: isClose };
     };
 
@@ -70,14 +82,15 @@ export const bottleHuntDemo: Demo = {
         { from: 0, text: "Lauf einfach über die Flaschen." },
         { from: 55, text: "Bleib vor einem Automaten stehen." },
         { from: 115, text: "Fertig? Dann rollt das Geld." },
-        { from: 180, text: "Nach einem Schubs liegen ein paar da." },
+        { from: 180, text: "Wer geschubst wird, verliert ein paar." },
       ],
-      steer: (pawns) =>
-        pawns.map((pawn, position) => {
-          if (position === star) return steerStar(pawn);
-          if (position !== rival) return idle;
-          return steerRival(pawn, pawns[star] as Pawn);
-        }),
+      steer(pawns, step) {
+        const [me, other] = [pawns[star], pawns[rival]] as [Pawn, Pawn];
+        return pawns.map((_, position) => {
+          if (position === star) return steerStar(me, other, step);
+          return position === rival ? steerRival(other, me) : idle;
+        });
+      },
     };
   },
 };

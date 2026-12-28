@@ -26,9 +26,8 @@ export const fryingPan: Minigame = {
     "Gleich glüht alles, nur die blauen Stellen nicht. Nach dreimal Verbrennen bist du durch.",
   demo: fryingPanDemo,
   keys: [
-    { keys: "WASD oder Pfeile", meaning: "Laufen. Die Pfanne steht schief" },
-    { keys: "Umschalt oder J", meaning: "Schubsen. Im Fett rutscht ihr beide" },
-    { keys: "Leertaste", meaning: "Springen" },
+    { keys: "WASD oder Pfeile", meaning: "Laufen" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
   ],
   verdicts: { winner: "Noch saftig", others: "Gut durch" },
 
