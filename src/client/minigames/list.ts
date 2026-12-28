@@ -15,6 +15,7 @@ import { forklift } from "./forklift/forklift.ts";
 import { fryingPan } from "./frying-pan/frying-pan.ts";
 import { getaway } from "./getaway/getaway.ts";
 import { guardDog } from "./guard-dog/guard-dog.ts";
+import { lastOrder } from "./last-order/last-order.ts";
 import { loadingRamp } from "./loading-ramp/loading-ramp.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { nightWatchman } from "./night-watchman/night-watchman.ts";
@@ -77,4 +78,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "pipe-burst": pipeBurst,
   floodlight,
   "barrel-hockey": barrelHockey,
+  "last-order": lastOrder,
 };

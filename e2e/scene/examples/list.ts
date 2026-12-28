@@ -15,6 +15,7 @@ import { forklift } from "./forklift.ts";
 import { fryingPan } from "./frying-pan.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
+import { lastOrder } from "./last-order.ts";
 import { loadingRamp } from "./loading-ramp.ts";
 import { marketBell } from "./market-bell.ts";
 import { nightWatchman } from "./night-watchman.ts";
@@ -77,4 +78,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "pipe-burst": pipeBurst,
   floodlight,
   "barrel-hockey": barrelHockey,
+  "last-order": lastOrder,
 };
