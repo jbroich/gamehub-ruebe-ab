@@ -11,7 +11,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **One round**
 1. **Turns, one after another.** Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
-3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four.
+3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four. With teams, everybody of the winning side gets 8 and everybody of the losing one 2, however large they are.
 
 | Pad | Effect |
 |---|---|
@@ -196,11 +196,13 @@ Milestone M2 is reached with version 0.2.0. In CI, two people play five rounds a
 
 ### 2.1 Duell, Tausch and Falle (M), after 1.6
 The pads themselves work since 1.3b, and the market has its forklift. What is missing are duels worth the name: until now, two figures play a whole Häcksler. The first two also lay the ground for their building blocks, Palettensumo for the arena and Marktglocke for timing.
-- [ ] Palettensumo and Marktglocke are played on the Duell pad, Häcksler is not a duel any more
-- [ ] From the start of a duel to its result, it takes 20 seconds at most on average, with about ten seconds of playing
+- [x] Palettensumo and Marktglocke are played on the Duell pad, Häcksler is not a duel any more
+- [x] From the start of a duel to its result, it takes 20 seconds at most on average, with about ten seconds of playing
 - [ ] Somebody who sees a duel for the first time understands it from the explanation alone
-- [ ] Every pad says what happened, even if nothing did, such as on the own turf
-- [ ] The owner has approved the look of both
+- [x] Every pad says what happened, even if nothing did, such as on the own turf
+- [x] The owner has approved the look of both
+
+Measured between bots: Palettensumo takes 7 s of playing on average and Marktglocke 8 s, and the left side wins 50 to 51 % of both. From the start to the result, it is 17 to 19 s. With people, that depends on how fast they are ready. Whether newcomers understand both from the explanation alone, only people can say.
 
 ### 2.2 to 2.9 Minigames in waves, after 1.6
 One package per building block, each with all games of the block. The order brings variety early: 2.2 Arena (L), 2.3 Timing (L), 2.4 Bluff (M), 2.5 Vehicle (L), 2.6 Look and remember (M), 2.7 Aim and throw (M), 2.8 Track (S), 2.9 Stack and connect (M). They can be played in the GameHub after every wave.
@@ -211,8 +213,6 @@ Since 2026-12-28, several packages are built at the same time, each on its own b
 
 | Branch | Package |
 |---|---|
-| `duels` | 2.1: Palettensumo, Marktglocke |
-| `track` | 2.8: Kanalratte, Schichtleiter |
 | `memory` | 2.6: Kurzschluss, Inventur, Falschgeld, Tresorknacker |
 | `bluff` | 2.4 without Maulwurf, which needs the teams first: Schwarzmarkt, Finte, Zwiebeltränen, and what only one player may know |
 | `stack` | 2.9 without Rohrbruch, for the same reason: Stapelwahn, Wackelstapel |
