@@ -51,6 +51,11 @@ export interface Scenery {
   readonly framing: Framing;
   /** What the camera shows, and as a rate, how quickly it goes there. */
   shotFor(moment: Moment, own: number): Shot & { readonly pace: number };
+  /**
+   * By up to this angle, figures turn their faces to the camera while they look
+   * to the side. Without it, two who face each other are only profiles.
+   */
+  readonly turnToCamera?: number;
   /** Moves everything except the figures. Is called for every frame. */
   advance(moment: Moment, seconds: number, isCalm: boolean): void;
   /** How high the ground is below a pawn, in case it is not flat. */
@@ -178,7 +183,7 @@ export class MinigameScene implements StageScene {
       figure.heading = 0;
       figure.speed = 0;
       figure.perform(moment.winners.includes(position) ? "CHEER" : "SULK");
-    } else followPawn(figure, pawn);
+    } else followPawn(figure, pawn, this.#scenery.turnToCamera);
     if (hasFallen(pawn)) {
       const before = this.#secondsOut[position];
       const now = before ?? (pawn.y < longGone ? Infinity : 0);

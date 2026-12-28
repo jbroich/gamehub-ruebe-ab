@@ -71,7 +71,7 @@ export function drawFlatPawn(
   const isOwn = position === own;
   const label = isOwn ? `${name} (du)` : name;
   const textColor = isOwn ? flatAcid : flatBone;
-  write(paper, label, { x, y: y - radius - 8, size: 24, color: textColor });
+  writeFlat(paper, label, { x, y: y - radius - 8, size: 24, color: textColor });
 }
 
 /** What is left. The deeper the pawn has fallen, the further it flies. */
@@ -98,7 +98,7 @@ function drawChips(
   }
 }
 
-function write(
+export function writeFlat(
   paper: CanvasRenderingContext2D,
   text: string,
   { x, y, size, color }: { x: number; y: number; size: number; color: string },

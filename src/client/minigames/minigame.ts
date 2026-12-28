@@ -47,6 +47,11 @@ export interface MinigameRound {
   readonly teams?: readonly Team[];
   /** A few words about how somebody is doing. */
   describePawn(position: number, moment: Moment): string;
+  /**
+   * What was just decided, such as who won a round. Nothing once it is no news
+   * anymore. Without it, only those are news who are out.
+   */
+  tellNews?(moment: Moment, names: readonly string[]): string;
   /** Scenes are large, so they are only loaded when their game begins. */
   loadScenery(): Promise<SceneryPlan>;
   /** For browsers and computers that cannot show the scene. */

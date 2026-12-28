@@ -6,7 +6,13 @@ Two to six figures take part. Never assume a number: there are as many pawns as 
 
 ## Rules: `src/shared/minigames/<game>.ts`
 
-A function that takes `{ figureCount, random }` and returns `MinigameRules`: where the pawns wait, `step` to move them, `isOver` and `rank()`. Browsers run the same `step` ahead of the server. So whatever moves by itself follows from the number of the step and from `details`, which every page gets. Put a seed in there instead of positions, and nothing a player must not know. Whoever is out falls below 0, then every page knows without a message.
+A function that takes `{ figureCount, random }` and returns `MinigameRules`: where the pawns wait, `step` to move them, `isOver` and `rank()`. Browsers run the same `step` ahead of the server. So whatever moves by itself follows from the number of the step and from `details`, which every page gets. Put a seed in there instead of positions, and nothing a player must not know. Whoever is out falls below 0, then every page knows without a message. Somebody may also come back.
+
+`details` may change at any time. Pages get them before the pawns of the same step, so an entry with a step in it appears exactly then. Only add it once it may be known: whatever is sent early can be read early.
+
+**Reactions:** who was faster must not depend on the connection. Show a signal when `moment.seenStep` reaches its step, not `moment.step`. In the rules, `input.seenStep` says what was on the screen when the key went down, with fractions, and the server has already checked that it is plausible. Compare those instead of the steps in which the inputs arrive, and wait with a decision until both have seen enough. Bots have no `seenStep`, unless they set it to be more exact than a step. Marktglocke shows how.
+
+**Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation, countdown and ranking, so one sentence and the keys have to be enough. Aim for ten seconds of playing.
 
 **Teams:** put them into `details`, as lists of positions. Their sizes follow from `figureCount`: two against two or three against three for `EVEN_TEAMS`, one against three or two against four for `UNEVEN_TEAMS`. `rank()` returns one group per team. The larger team must not win just because of its size, so let the bots play a few hundred rounds.
 
@@ -16,7 +22,7 @@ The `id`, the `kind` (`EVERYONE`, `EVEN_TEAMS`, `UNEVEN_TEAMS` or `DUEL`), the `
 
 ## Texts: `src/client/minigames/<game>/<game>.ts`
 
-A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details` and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any, which puts the cards of both sides next to each other. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details` and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any, which puts the cards of both sides next to each other. If a game is decided in rounds, `tellNews` says who won the last one. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
 
 It also needs a `flatPicture`, drawn from above on a simple canvas. Computers without a graphics card get it automatically. `drawFlatPawn` draws the figures.
 
@@ -31,6 +37,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `advance` | Moves everything for the current `Moment`. Use `moment.step`, never a clock of your own |
 | `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
+| `turnToCamera` | By which angle everybody turns the face to the camera while looking to the side. 0.6 is a good value for two who face each other |
 
 - `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.
 - `minigameScale` makes everybody about as wide as their body in the rules, half a meter around the center. Never show a figure in another size, or hits look wrong.
@@ -39,7 +46,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 
 ## Try It
 
-`npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `figures`, `seed`, `skip` and `teams` are explained in `e2e/scene/minigame.tsx`.
+`npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `you=-1` only watches, like everybody else during a duel. All the others, such as `characters`, `seed`, `skip` and `teams`, are explained in `e2e/scene/minigame.tsx`.
 
 **The reference picture:** describe a round that always runs the same way in `e2e/scene/examples/<game>.ts`, add one line in `list.ts` next to it, and `e2e/scene.spec.ts` compares it from then on. `node e2e/scene/render-minigame.ts <game>` renders the reference, the same command with a folder, a size and some steps shows any other moment.
 

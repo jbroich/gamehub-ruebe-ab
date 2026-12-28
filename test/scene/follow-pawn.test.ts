@@ -56,6 +56,29 @@ test("a pawn starts, runs and stops", () => {
   expect(running && headingOf(running)).toBeCloseTo(Math.PI / 2);
 });
 
+test("whoever looks to the side can turn the face to the camera", () => {
+  const figure = new Figure(figureDesigns.KNARZ);
+  const lookTo = (angle: number, turnToCamera: number) => {
+    const [facingX, facingZ] = [Math.sin(angle), Math.cos(angle)];
+    followPawn(figure, { ...createPawn(0, 0), facingX, facingZ }, turnToCamera);
+    return figure.heading;
+  };
+  const side = Math.PI / 2;
+  expect(lookTo(side, 0)).toBeCloseTo(side);
+  expect(lookTo(side, 0.6)).toBeCloseTo(side - 0.6);
+  expect(lookTo(-side, 0.6)).toBeCloseTo(0.6 - side);
+  // Straight ahead and straight away, there is nothing to turn.
+  expect(lookTo(0, 0.6)).toBeCloseTo(0);
+  expect(Math.abs(lookTo(Math.PI, 0.6))).toBeCloseTo(Math.PI);
+  // Whoever turns around never jumps from one side to the other.
+  let previous = lookTo(-3, 0.6);
+  for (let angle = -3; angle < 3; angle += 0.05) {
+    const heading = lookTo(angle, 0.6);
+    expect(Math.abs(heading - previous)).toBeLessThan(0.1);
+    previous = heading;
+  }
+});
+
 test("the jump of a figure lasts exactly as long as the one of its pawn", () => {
   const states = play([createPawn(0, 0)], 30, (step) => [
     { ...idle, jump: step === 0 },

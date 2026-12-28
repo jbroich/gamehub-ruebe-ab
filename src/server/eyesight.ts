@@ -2,6 +2,12 @@
 export const longestLag = 15;
 /** One message may take so many steps longer than most of them. */
 const tolerance = 4;
+/**
+ * How much more than the round trip an honest page may be behind. It shows the
+ * others two steps late, so that there always is a next one to move towards, and
+ * a bit more if messages arrive unevenly.
+ */
+const longestBuffer = 8;
 /** One and a half seconds, because pages send one input for every step. */
 const rememberedLags = 45;
 /** Before that, nobody knows what is usual for a connection. */
@@ -17,20 +23,28 @@ const fewestLags = 10;
  *   claims an early moment has said before that this moment is over.
  * - It is about as far behind as usual. Holding back a message until there is
  *   something to react to gains no more than the tolerance.
+ * - It is not much further behind than the connection explains. Browsers answer
+ *   the pings of a server on their own, so no page can slow them down.
  *
- * What remains: a page that pretends from the beginning to have a slow connection
- * gets the time this would cost, up to `longestLag`. Nobody can tell it from an
- * honest one.
+ * What remains: a page that pretends from the beginning to need the largest
+ * buffer gains the steps it does not need.
  */
 export class Eyesight {
   readonly #lags: number[] = [];
   #latest = 0;
 
-  /** @param present The last step that is over on the server. */
-  judge(claimed: number, present: number): number {
+  /**
+   * @param present The last step that is over on the server.
+   * @param roundTrip In steps, if anybody has measured it.
+   */
+  judge(claimed: number, present: number, roundTrip = Infinity): number {
     const lag = present - claimed;
-    const oldest =
-      present - Math.min(longestLag, this.#findUsual() + tolerance);
+    const longest = Math.min(
+      longestLag,
+      roundTrip + longestBuffer,
+      this.#findUsual() + tolerance,
+    );
+    const oldest = present - longest;
     this.#lags.push(lag);
     if (this.#lags.length > rememberedLags) this.#lags.shift();
     const plausible = Math.min(present, Math.max(claimed, oldest));

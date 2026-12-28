@@ -179,6 +179,39 @@ describe("the frame", () => {
     expect(contest.view.ranking).toEqual([[0, 1, 2, 3]]);
   });
 
+  test("lets bots say when exactly they pressed a key", () => {
+    const heard: (number | undefined)[] = [];
+    const game: Minigame = {
+      id: "reaction",
+      kind: "EVERYONE",
+      figureCounts: [4],
+      create: () => ({
+        rules: {
+          pawns: [0, 1, 2, 3].map((position) => createPawn(2 * position, 0)),
+          details: undefined,
+          step: (pawns, inputs) => {
+            heard.push(inputs[0]?.seenStep);
+            return [...pawns];
+          },
+          isOver: false,
+          rank: () => [[0, 1, 2, 3]],
+        },
+        createBot: () => (_, step) =>
+          step === 3 ? { ...idle, seenStep: 2.4 } : idle,
+      }),
+    };
+    const { pass, passSteps } = startContest({ games: [game], bots: [0] });
+    pass(explanationMs + spareMs);
+    passSteps(countdownSteps + 4);
+    // In the steps of the game, like everything the rules get to know.
+    expect(heard.map((seen) => seen?.toFixed(1))).toEqual([
+      undefined,
+      undefined,
+      "2.4",
+      undefined,
+    ]);
+  });
+
   test("lets nobody move before the start", () => {
     const { contest, pass, passSteps } = startContest();
     pass(explanationMs + spareMs);
@@ -411,7 +444,7 @@ describe("drawing a game", () => {
   });
 
   test("without duels, two figures play a game for everyone", () => {
-    expect(draw(minigames, [duel, forAll])).toEqual(["shredder", "shredder"]);
+    expect(draw(everyone.slice(0, 1), [duel, forAll])).toEqual(["a", "a"]);
   });
 
   test("only games for that many figures come into question", () => {

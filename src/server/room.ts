@@ -145,7 +145,8 @@ export class Controls {
     this.close = close;
   }
 
-  receive(wish: Wish): void {
+  /** @param roundTrip See `Eyesight`. */
+  receive(wish: Wish, roundTrip?: number): void {
     const { step } = wish;
     // Whoever changes their mind about a step is too late.
     if (step <= this.#newestStep) return;
@@ -155,7 +156,8 @@ export class Controls {
     }
     if (spare > furthestAhead) return;
     this.#newestStep = step;
-    const seenStep = this.#eyesight.judge(wish.seenStep, this.room.step);
+    const { step: present } = this.room;
+    const seenStep = this.#eyesight.judge(wish.seenStep, present, roundTrip);
     this.#waiting.push({ ...wish, seenStep });
   }
 

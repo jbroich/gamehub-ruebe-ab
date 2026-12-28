@@ -77,9 +77,11 @@ export interface Pawn {
 }
 
 export interface Arena {
-  /** The plane reaches from -halfWidth to halfWidth in x, */
+  /** Where the middle of the plane is. Without it, x and z are 0 there. */
+  center?: { readonly x: number; readonly z: number };
+  /** The plane reaches so far to both sides of its middle in x, */
   halfWidth: number;
-  /** and from -halfDepth to halfDepth in z. */
+  /** and so far in z. */
   halfDepth: number;
   /** Whether a wall surrounds the plane, or pawns fall off. */
   edge: "WALL" | "DROP";
@@ -173,9 +175,7 @@ function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
   const z = pawn.z + velocityZ / stepsPerSecond;
   let y = pawn.y + velocityY / stepsPerSecond;
   const isAboveGround =
-    !hasFallen(pawn) &&
-    (arena.edge === "WALL" ||
-      (Math.abs(x) <= arena.halfWidth && Math.abs(z) <= arena.halfDepth));
+    !hasFallen(pawn) && (arena.edge === "WALL" || isAbove(arena, x, z));
   const ground = findGround(x, z, pawn.y, arena);
   if (isAboveGround && y <= ground) {
     y = ground;
@@ -202,6 +202,15 @@ function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
       pawn.shoveCoolDownSteps - 1,
     ),
   };
+}
+
+const origin = { x: 0, z: 0 };
+
+function isAbove(arena: Arena, x: number, z: number): boolean {
+  const { center = origin, halfWidth, halfDepth } = arena;
+  return (
+    Math.abs(x - center.x) <= halfWidth && Math.abs(z - center.z) <= halfDepth
+  );
 }
 
 /** The highest surface at a place that is not above the pawn. */
@@ -288,14 +297,15 @@ function keepApart(pawn: Pawn, other: Pawn): void {
 }
 
 function keepInside(pawn: Pawn, arena: Arena): void {
+  const { center = origin } = arena;
   const limitX = arena.halfWidth - bodyRadius;
   const limitZ = arena.halfDepth - bodyRadius;
-  if (Math.abs(pawn.x) > limitX) {
-    pawn.x = pawn.x > 0 ? limitX : -limitX;
+  if (Math.abs(pawn.x - center.x) > limitX) {
+    pawn.x = center.x + (pawn.x > center.x ? limitX : -limitX);
     pawn.velocityX = 0;
   }
-  if (Math.abs(pawn.z) > limitZ) {
-    pawn.z = pawn.z > 0 ? limitZ : -limitZ;
+  if (Math.abs(pawn.z - center.z) > limitZ) {
+    pawn.z = center.z + (pawn.z > center.z ? limitZ : -limitZ);
     pawn.velocityZ = 0;
   }
 }

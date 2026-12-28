@@ -17,6 +17,7 @@ import {
   type ServerMessage,
   type View,
 } from "../shared/messages.ts";
+import { stepMs } from "../shared/movement.ts";
 import type { Config } from "./config.ts";
 import type { Hub, Participant } from "./hub.ts";
 import { Onlooker } from "./onlooker.ts";
@@ -41,6 +42,9 @@ const contentTypes: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+/** For about half a minute, because connections do not stay as they are. */
+const rememberedRoundTrips = 8;
+
 /** An open page of a player. */
 interface Page {
   playerId: string;
@@ -48,6 +52,9 @@ interface Page {
   /** What the page already knows, to send only news. */
   sent: string;
   lastHeard: number;
+  /** When the last ping left, and how long the latest ones took. */
+  pingedAt: number;
+  roundTrips: number[];
   /** How many more messages it may send right now, and since when. */
   allowance: { messages: number; since: number };
   /** Its place in the current room, if there is one. */
@@ -217,6 +224,8 @@ export function createWebServer(options: {
       socket,
       sent: "",
       lastHeard: Date.now(),
+      pingedAt: performance.now(),
+      roundTrips: [],
       allowance: { messages: largestBurst, since: performance.now() },
     };
     session.connect(playerId);
@@ -224,7 +233,14 @@ export function createWebServer(options: {
     // for the pages that are already open.
     update();
     pages.add(page);
-    socket.on("pong", () => (page.lastHeard = Date.now()));
+    ping(page);
+    socket.on("pong", () => {
+      page.lastHeard = Date.now();
+      page.roundTrips.push(performance.now() - page.pingedAt);
+      if (page.roundTrips.length > rememberedRoundTrips) {
+        page.roundTrips.shift();
+      }
+    });
     socket.on("message", (data) => {
       page.lastHeard = Date.now();
       if (!mayContinue(page)) return socket.close(1008, "Too many messages");
@@ -245,7 +261,7 @@ export function createWebServer(options: {
           return update();
         case "INPUT":
           // The last ones still arrive after the room is closed.
-          return page.place?.receive(message);
+          return page.place?.receive(message, roundTripOf(page));
         default:
           return socket.close(1008, "Unknown message");
       }
@@ -308,11 +324,12 @@ export function createWebServer(options: {
 
   const signsOfLife = setInterval(
     () => {
-      for (const { socket, lastHeard } of pages) {
+      for (const page of pages) {
+        const { socket, lastHeard } = page;
         // A device without reception does not close its connection.
         if (Date.now() - lastHeard > options.silenceMs) socket.terminate();
         else {
-          socket.ping();
+          ping(page);
           send(socket, { type: "ALIVE" });
         }
       }
@@ -338,6 +355,17 @@ export function createWebServer(options: {
         server.closeAllConnections();
       }),
   };
+}
+
+function ping(page: Page): void {
+  page.pingedAt = performance.now();
+  page.socket.ping();
+}
+
+/** The slowest of the latest ones, in steps. Unknown before the first pong. */
+function roundTripOf({ roundTrips }: Page): number | undefined {
+  if (roundTrips.length === 0) return undefined;
+  return Math.max(...roundTrips) / stepMs;
 }
 
 /** Counts one more message of a page. */

@@ -52,6 +52,26 @@ export function Exits({
   );
 }
 
+/** Tells what the game itself has to say, in the same place. */
+export function RoundNews({
+  play,
+  contenders,
+}: {
+  play: Play;
+  contenders: readonly Contender[];
+}) {
+  const names = contenders.map(({ name }) => name);
+  const text = useMoment(
+    play,
+    (moment) => play.round.tellNews?.(moment, names) ?? "",
+  );
+  return (
+    <p className="exit-news" role="status">
+      {text && <span key={text}>{text}</span>}
+    </p>
+  );
+}
+
 /** A text, because React compares those by their content. */
 function listFallen({ pawns }: Moment): string {
   return pawns

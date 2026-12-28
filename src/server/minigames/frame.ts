@@ -191,7 +191,11 @@ export class MinigameContest implements Contest {
       // Pages stop their players as well, so that the winner can celebrate.
       const isRunning = step > countdownSteps && !this.#end;
       const gameStep = countGameSteps(step, countdownSteps);
-      return isRunning ? steer(pawns, gameStep) : idle;
+      if (!isRunning) return idle;
+      const input = steer(pawns, gameStep);
+      if (input.seenStep === undefined) return input;
+      // Bots count from the start signal, but a room does not.
+      return { ...input, seenStep: input.seenStep + countdownSteps };
     };
   }
 

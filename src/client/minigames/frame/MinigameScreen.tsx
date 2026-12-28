@@ -6,7 +6,7 @@ import type { MinigameScene } from "../../scene/minigame/minigame-scene.ts";
 import type { CreateScene } from "../../scene/stage.ts";
 import type { Contender } from "../contender.ts";
 import type { Minigame } from "../minigame.ts";
-import { Countdown, Exits } from "./Announcements.tsx";
+import { Countdown, Exits, RoundNews } from "./Announcements.tsx";
 import { FlatView } from "./FlatView.tsx";
 import "./minigame.css";
 import { NameTags, useNameTags } from "./NameTags.tsx";
@@ -117,6 +117,7 @@ export function MinigameScreen({
         contenders={contenders}
         describe={(names) => minigame.describeExit(names)}
       />
+      <RoundNews play={play} contenders={contenders} />
       <p className="for-ears" role="status">
         {announcePhase(contest, contenders)}
       </p>

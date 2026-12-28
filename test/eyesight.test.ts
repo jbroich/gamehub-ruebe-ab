@@ -37,6 +37,21 @@ describe("what a page claims to have seen", () => {
     expect(eyesight.judge(now - 40, now)).toBe(now - longestLag);
   });
 
+  test("cannot be much later than the connection explains", () => {
+    const pretend = (roundTrip: number) => {
+      const eyesight = new Eyesight();
+      const lag = 14;
+      let seen = 0;
+      for (let step = lag; step < 90; step++) {
+        seen = eyesight.judge(step - lag, step, roundTrip);
+      }
+      return 89 - seen;
+    };
+    // On a slow connection, that is just how it is.
+    expect(pretend(9)).toBe(14);
+    expect(pretend(1)).toBe(9);
+  });
+
   test("is never the future", () => {
     const { eyesight, now } = watch(3);
     expect(eyesight.judge(now + 20, now)).toBe(now);

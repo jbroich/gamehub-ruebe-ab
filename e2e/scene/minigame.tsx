@@ -4,7 +4,8 @@
  * understands in its address:
  *
  *     game=shredder  which one, as on the server
- *     figures=4      how many take part, from two to six
+ *     figures=4      how many take part, from two to six, unless it is a duel
+ *     characters=5,2 who they are, by the position in `gang`
  *     you=1          the own figure, or -1 to watch
  *     seed=1         the same one leads to the same round
  *     skip=9         begins so many seconds later
@@ -27,6 +28,7 @@ import { DistrictStage } from "../../src/client/scene/DistrictStage.tsx";
 import type { Contest } from "../../src/server/contest.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
 import { createContestStarter } from "../../src/server/minigames/starter.ts";
+import { Onlooker } from "../../src/server/onlooker.ts";
 import type { Controls } from "../../src/server/room.ts";
 import type { ContestView } from "../../src/shared/contest.ts";
 import type { ClientMessage, Snapshot } from "../../src/shared/messages.ts";
@@ -49,7 +51,10 @@ declare global {
 const query = new URLSearchParams(location.search);
 const game = query.get("game") ?? "shredder";
 const you = Number(query.get("you") ?? 1);
-const figureCount = Number(query.get("figures") ?? 4);
+const isDuel = minigames.some(({ id, kind }) => id === game && kind === "DUEL");
+const kind = isDuel ? "DUEL" : "MINIGAME";
+const figureCount = isDuel ? 2 : Number(query.get("figures") ?? 4);
+const characters = query.get("characters")?.split(",").map(Number);
 const teamSize = Number(query.get("teams") ?? 0);
 const skippedMs = Number(query.get("skip") ?? 0) * 1000;
 const names = ["Mia", "Jonas", "Lena", "Tom", "Annegret", "Ben"];
@@ -63,7 +68,7 @@ class LocalGame {
   readonly #random = createRandom(Number(query.get("seed") ?? 1));
   readonly #listeners = new Set<() => void>();
   #contest: Contest | undefined;
-  #controls: Controls | undefined;
+  #place: Controls | Onlooker | undefined;
   #showSnapshot: ((snapshot: Snapshot) => void) | undefined;
   /** The server is so much ahead of the page. */
   #lead = 0;
@@ -76,7 +81,7 @@ class LocalGame {
 
   open(now: number): void {
     this.#contest = this.#start({
-      request: { kind: "MINIGAME", figures },
+      request: { kind, figures },
       contestants: figures.map((figure) => ({
         figure,
         playerId: figure === you ? "you" : undefined,
@@ -85,7 +90,7 @@ class LocalGame {
       now: now + this.#lead,
     });
     this.#lead += skippedMs;
-    this.#controls = undefined;
+    this.#place = undefined;
     this.advance(now);
   }
 
@@ -103,16 +108,17 @@ class LocalGame {
     if (!contest) return;
     contest.advance(now + this.#lead);
     if (contest.ranking) return this.open(now);
-    if (contest.room && you >= 0) this.#controls ??= contest.room.open("you");
-    const snapshot = this.#controls?.takeSnapshot();
-    if (snapshot) this.#showSnapshot?.(snapshot);
-    const { view } = contest;
+    const { room, view } = contest;
     const before = this.shown?.view;
     const isNews =
       !before ||
       view.phase !== before.phase ||
       JSON.stringify(view.details) !== JSON.stringify(before.details);
     if (isNews) this.#show({ view, receivedAt: now });
+    if (!room) return;
+    this.#place ??= you >= 0 ? room.open("you") : new Onlooker(room);
+    const snapshot = this.#place.takeSnapshot();
+    if (snapshot) this.#showSnapshot?.(snapshot);
   }
 
   #show(shown: LocalGame["shown"]): void {
@@ -121,7 +127,7 @@ class LocalGame {
   }
 
   send(message: ClientMessage): void {
-    if (message.type === "INPUT") this.#controls?.receive(message);
+    if (message.type === "INPUT") this.#place?.receive(message);
   }
 
   onSnapshot(showSnapshot: (snapshot: Snapshot) => void): () => void {
@@ -172,7 +178,7 @@ function Round({ view, receivedAt }: NonNullable<LocalGame["shown"]>) {
       contenders={view.figures.map((figure) => ({
         figure,
         name: names[figure] ?? "",
-        character: figure,
+        character: characters?.[figure] ?? figure,
       }))}
       you={you}
       connection={local}

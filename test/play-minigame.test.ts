@@ -173,6 +173,16 @@ describe("a running minigame", () => {
   });
 });
 
+test("knows which step of the others is on the screen", () => {
+  const { play, passSteps } = startPlay();
+  play.update({ ...contest, phase: "PLAYING" });
+  passSteps(countdownSteps + 30);
+  const { step, seenStep } = play.moment;
+  // They are shown a bit in the past.
+  expect(seenStep).toBeLessThan(step);
+  expect(seenStep).toBeGreaterThan(step - 15);
+});
+
 test("another contest is recognized even without the board in between", () => {
   const ranking: ContestView = { ...contest, phase: "RANKING" };
   expect(isNextContest(contest, ranking)).toBe(false);

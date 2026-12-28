@@ -163,6 +163,18 @@ describe("the borders", () => {
     expect(largestOverlap).toBeLessThan(0.05);
   });
 
+  test("lie around the middle of the plane, wherever that is", () => {
+    const center = { x: 10, z: -4 };
+    const walled: Arena = { ...narrow, center, edge: "WALL" };
+    const [inside] = lastOf(run([createPawn(10, -4)], [right], 60, walled));
+    expect(inside).toMatchObject({ x: 13 - bodyRadius, z: -4, velocityX: 0 });
+    const open: Arena = { ...walled, edge: "DROP" };
+    const beside = [createPawn(12.9, -4), createPawn(13.1, -4)];
+    const [first, second] = lastOf(run(beside, [], 1, open));
+    expect(first?.y).toBe(0);
+    expect(second?.y).toBeLessThan(0);
+  });
+
   test("without a wall, pawns fall off and do not come back", () => {
     const arena: Arena = { ...narrow, edge: "DROP" };
     const falling = run([createPawn(2, 0)], [right], 15, arena);
