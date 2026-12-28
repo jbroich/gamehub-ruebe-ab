@@ -116,6 +116,18 @@ describe("silence", () => {
     expect(context.sources).toHaveLength(1);
   });
 
+  test("whoever muted it the last time does not hear a single tone", async () => {
+    const isMuted = true;
+    const { mixer, context, pass } = await open({
+      volumes: { ...loud, isMuted },
+    });
+    await pass(1);
+    expect(context.state).toBe("suspended");
+    mixer.play(knock);
+    await pass(1);
+    expect(context.sources).toHaveLength(0);
+  });
+
   test("a hidden page sleeps and goes on afterwards", async () => {
     const { mixer, context, pass } = await open();
     mixer.play(knock);

@@ -42,6 +42,8 @@ interface Desk {
   readonly music: GainNode;
   /** Goes down while something important sounds. */
   readonly duck: GainNode;
+  /** Whether it can be heard. A new one runs before anybody has decided that. */
+  isAwake?: boolean;
 }
 
 /**
@@ -203,16 +205,19 @@ export class Mixer implements Speaker {
     const desk = this.#desk;
     if (!desk) return;
     const { context, master } = desk;
-    const now = context.currentTime;
+    const shouldRun = this.#shouldRun;
     // The browser may refuse until the player presses something else.
     const ignore = () => {};
-    master.gain.cancelScheduledValues(now);
-    if (this.#shouldRun) {
-      if (context.state !== "running") context.resume().catch(ignore);
-      master.gain.setTargetAtTime(1, now, 0.01);
-      return;
+    if (shouldRun && context.state !== "running") {
+      context.resume().catch(ignore);
     }
-    master.gain.setTargetAtTime(0, now, 0.01);
+    // Every key comes along here, but only a change is worth the effort.
+    if (shouldRun === desk.isAwake) return;
+    desk.isAwake = shouldRun;
+    const now = context.currentTime;
+    master.gain.cancelScheduledValues(now);
+    master.gain.setTargetAtTime(shouldRun ? 1 : 0, now, 0.01);
+    if (shouldRun) return;
     setTimeout(() => {
       if (!this.#shouldRun) context.suspend().catch(ignore);
     }, sleepDelayMs);

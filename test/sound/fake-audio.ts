@@ -152,7 +152,8 @@ export class FakeAudioContext {
   readonly destination = new FakeNode();
   readonly sources: FakeSource[] = [];
   currentTime = 0;
-  state: "suspended" | "running" = "suspended";
+  /** After the player pressed something, browsers start a new one at once. */
+  state: "suspended" | "running" = "running";
   readonly #now = () => this.currentTime;
 
   async resume(): Promise<void> {
