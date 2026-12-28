@@ -9,18 +9,18 @@ import {
 } from "../../../shared/minigames/market-bell.ts";
 import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { marketBellDemo } from "./demo.ts";
 import { createFlatMarketBell } from "./flat-picture.ts";
 import { createMarketBellSounds } from "./sounds.ts";
 
 export const marketBell: Minigame = {
   title: "Marktglocke",
   motto: "Schlag zu, sobald die Glocke läutet",
+  goal: "Wer bei der Glocke zuerst zuschlägt, kriegt den Punkt",
   explanation:
-    "Wer zuerst trifft, kriegt den Punkt, und wer ohne Glocke zuckt, verschenkt ihn.",
-  keys: [
-    { keys: "Leertaste", meaning: "Zuschlagen, aber nur bei DONG!" },
-    { keys: "KLONK, TRÖT", meaning: "Pfanne und Hupe. Finger weg!" },
-  ],
+    "Pfanne und Hupe zählen nicht. Wer da zuckt, verschenkt den Punkt.",
+  demo: marketBellDemo,
+  keys: [{ keys: "Leertaste", meaning: "Zuschlagen bei DONG!" }],
   verdicts: {
     winner: "Hellwach",
     others: "Hat Beulen",
