@@ -6,7 +6,7 @@ import {
   outstandingThing,
 } from "../../src/client/scene/ink/baker.ts";
 import { Jointed } from "../../src/client/scene/ink/joints.ts";
-import { cel, flat } from "../../src/client/scene/ink/paint.ts";
+import { cel, flat, light } from "../../src/client/scene/ink/paint.ts";
 import {
   addDecal,
   addPart,
@@ -141,4 +141,15 @@ test("whoever has to stand out has a number that nobody else ever gets", () => {
   expect(everybodyElse).not.toContain(outstandingThing);
   const [batch] = baker.bake(own, { isOutstanding: true });
   expect(thingNumbersIn(batch as Batch)).toEqual([outstandingThing]);
+});
+
+test("lights of any color and strength are drawn together, but not with paint", () => {
+  const root = new Group();
+  const pool = createPanel(1, 1);
+  addDecal(root, pool, light("#ffff00", 0.5));
+  addDecal(root, pool, light("#00ffff", 0.2));
+  addDecal(root, pool, flat("#ffff00"));
+
+  const batches = new Baker().bake(root);
+  expect(batches.map(({ paint }) => paint.isLight)).toEqual([true, false]);
 });
