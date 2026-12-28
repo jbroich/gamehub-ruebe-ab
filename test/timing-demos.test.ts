@@ -1,15 +1,24 @@
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
+import { floodlight } from "../src/client/minigames/floodlight/floodlight.ts";
 import { juicePress } from "../src/client/minigames/juice-press/juice-press.ts";
-import type { Demo, Minigame } from "../src/client/minigames/minigame.ts";
+import type { Demo } from "../src/client/minigames/minigame.ts";
+import {
+  countGuards,
+  type FloodlightDetails,
+  readThief,
+} from "../src/shared/minigames/floodlight.ts";
 import {
   type JuicePressDetails,
   readFlatSteps,
 } from "../src/shared/minigames/juice-press.ts";
 import type { MinigameRules } from "../src/shared/minigames/rules.ts";
-import { type Pawn, stepsPerSecond } from "../src/shared/movement.ts";
+import type { Pawn } from "../src/shared/movement.ts";
+
+// What every demo has to be like is in demos.test.ts. Here is what these want to
+// tell.
 
 /** Runs a demo from its beginning to its end. */
-export function playDemo(
+function playDemo(
   demo: Demo,
   figureCount: number,
   own: number,
@@ -23,40 +32,6 @@ export function playDemo(
   }
   return round;
 }
-
-const games: readonly (readonly [Minigame, readonly number[]])[] = [
-  [juicePress, [4, 6]],
-];
-
-describe.each(games)("$title", (game, figureCounts) => {
-  test("says how to win in a few words", () => {
-    expect(game.goal?.length).toBeGreaterThan(10);
-    expect(game.goal?.length).toBeLessThanOrEqual(60);
-    expect(game.explanation.split(/[.!?] /).length).toBeLessThanOrEqual(2);
-  });
-
-  test("shows it in eight to fifteen seconds, to everybody", () => {
-    for (const figureCount of figureCounts) {
-      for (let own = -1; own < figureCount; own++) {
-        const round = playDemo(game.demo as Demo, figureCount, own, () => {});
-        expect(round.length).toBeGreaterThanOrEqual(8 * stepsPerSecond);
-        expect(round.length).toBeLessThanOrEqual(15 * stepsPerSecond);
-        // It only begins again, and never ends in between.
-        expect(round.rules.isOver).toBe(false);
-        if (own >= 0) expect(round.star).toBe(own);
-        expect(round.captions.length).toBeGreaterThanOrEqual(2);
-        expect(round.captions.length).toBeLessThanOrEqual(4);
-        expect(round.captions[0]?.from).toBe(0);
-        round.captions.forEach(({ from, text }, index) => {
-          expect(text.length).toBeLessThanOrEqual(45);
-          const next = round.captions[index + 1]?.from ?? round.length;
-          // Long enough to read it.
-          expect(next - from).toBeGreaterThan(1.8 * stepsPerSecond);
-        });
-      }
-    }
-  });
-});
 
 test("Saftpresse shows how somebody survives, and how not", () => {
   for (const figureCount of [4, 6]) {
@@ -80,6 +55,29 @@ test("Saftpresse shows how somebody survives, and how not", () => {
       // Whoever runs survives the first plate, and not the second one.
       if (!isOperator) expect(firstHit).toBeGreaterThan(200);
       if (!isOperator) expect(flat.has(star)).toBe(true);
+    }
+  }
+});
+
+test("Flutlicht shows a crate that gets away, and somebody who does not", () => {
+  for (const figureCount of [4, 5, 6]) {
+    for (let own = 0; own < figureCount; own++) {
+      const demo = floodlight.demo as Demo;
+      const { star } = demo.start(figureCount, own);
+      const isGuard = star < countGuards(figureCount);
+      const story: string[] = [];
+      let details: FloodlightDetails | undefined;
+      playDemo(demo, figureCount, own, (pawns, _, rules) => {
+        details = rules.details as FloodlightDetails;
+        const { hasLoot, caughtSteps } = readThief(pawns[star] as Pawn);
+        const now = caughtSteps > 0 ? "CAUGHT" : hasLoot ? "LOADED" : "FREE";
+        if (!isGuard && story.at(-1) !== now) story.push(now);
+      });
+      expect(details?.caught).toBeGreaterThan(0);
+      expect(details?.stolen).toBeGreaterThan(0);
+      if (!isGuard) {
+        expect(story.slice(0, 4)).toEqual(["FREE", "LOADED", "FREE", "CAUGHT"]);
+      }
     }
   }
 });

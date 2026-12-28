@@ -1,7 +1,10 @@
 import type { Bone, Object3D } from "three";
 import {
+  countGuards,
+  findYard,
   floodlight,
-  type FloodlightDetails,
+  isDazed,
+  readThief,
 } from "../../../shared/minigames/floodlight.ts";
 import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import { headingOf } from "../figures/follow-pawn.ts";
@@ -11,6 +14,7 @@ import { addPart, addThing, type Position, type Thing } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import {
   createBall,
+  createBlock,
   createBox,
   createCutout,
   type FlatPoint,
@@ -18,8 +22,10 @@ import {
 
 const size = { width: 0.56, height: 0.36, depth: 0.42 };
 /** The middle of the cart, and how high its bed is. */
-export const cartPlace = { x: 7.75, y: 0.42, z: 0.6 } as const;
-const cratesPerLayer = 4;
+export const cartPlace = { away: 1.25, y: 0.42, z: 0.6 } as const;
+const cratesPerLayer = 6;
+/** The ring below somebody consists of so many pieces. */
+const ringParts = 14;
 const starsPerHead = 3;
 /** How long the flash lasts, in seconds. */
 const flashSeconds = 0.4;
@@ -49,71 +55,68 @@ function buildCrate(crate: Thing): void {
   }
 }
 
-/** Everything that thieves carry, have already got, and see when it hurts. */
+/** What thieves carry, have already got, and see when it hurts. */
 export class Truffles {
   readonly #carried: readonly Bone[];
   readonly #safe: readonly Bone[];
   readonly #stars: readonly (readonly Bone[])[];
   readonly #flashes: readonly Bone[];
+  readonly #danger: readonly (readonly Bone[])[];
+  readonly #lifting: readonly (readonly Bone[])[];
+  readonly #guardCount: number;
+  readonly #cartX: number;
 
-  constructor(pieces: Pieces, figureCount: number, goal: number) {
-    this.#carried = Array.from({ length: figureCount }, () =>
+  constructor(pieces: Pieces, figureCount: number) {
+    const { goals, halfWidth } = findYard(figureCount);
+    this.#guardCount = countGuards(figureCount);
+    this.#cartX = halfWidth + cartPlace.away;
+    const thiefCount = figureCount - this.#guardCount;
+    const forThieves = <Kind>(create: () => Kind) =>
+      Array.from({ length: thiefCount }, create);
+    this.#carried = forThieves(() => pieces.add(buildCrate));
+    // Two may arrive in the same step.
+    this.#safe = Array.from({ length: goals.stolen + 1 }, () =>
       pieces.add(buildCrate),
     );
-    // Two may arrive in the same step.
-    this.#safe = Array.from({ length: goal + 1 }, () => pieces.add(buildCrate));
-    this.#stars = Array.from({ length: figureCount }, () =>
+    this.#stars = forThieves(() =>
       Array.from({ length: starsPerHead }, () => pieces.add(buildStar)),
     );
-    this.#flashes = Array.from({ length: figureCount }, () =>
-      pieces.add(buildFlash),
-    );
+    this.#flashes = forThieves(() => pieces.add(buildFlash));
+    const buildRing = (color: string) => () =>
+      Array.from({ length: ringParts }, () =>
+        pieces.add((part) => {
+          const block = createBlock(0.2, 0.05, 0.13);
+          addPart(part, block, flat(color)).castShadow = false;
+        }),
+      );
+    this.#danger = forThieves(buildRing("#e8321e"));
+    this.#lifting = forThieves(buildRing(palette.acid));
   }
 
-  /** @param seenStep Everybody finds out about it when they see it. */
   show(
-    { thieves, stolen }: FloodlightDetails,
     pawns: readonly Pawn[],
-    seenStep: number,
+    stolen: number,
     time: number,
     turnToCamera: number,
   ): void {
-    this.#carried.forEach((crate, position) => {
-      const pawn = pawns[position];
-      if (!pawn || !thieves[position]?.hasLoot) return hidePiece(crate);
-      const heading = headingOf(pawn);
-      const seen = heading - turnToCamera * Math.sin(heading);
-      const speed = Math.hypot(pawn.velocityX, pawn.velocityZ);
-      const swing = 0.05 * Math.min(1, speed / 3) * Math.sin(time * 13);
-      crate.position.set(
-        pawn.x - Math.sin(seen) * 0.5,
-        pawn.y + 0.72 + swing,
-        pawn.z - Math.cos(seen) * 0.5,
+    pawns.slice(this.#guardCount).forEach((pawn, index) => {
+      const thief = readThief(pawn);
+      const { hasLoot, litSteps, liftSteps, caughtSteps } = thief;
+      this.#showCarried(
+        this.#carried[index],
+        pawn,
+        hasLoot,
+        time,
+        turnToCamera,
       );
-      crate.rotation.set(-0.2, seen, swing);
-      crate.scale.setScalar(1);
-    });
-    this.#safe.forEach((crate, index) => {
-      if (index >= stolen) return hidePiece(crate);
-      const layer = Math.floor(index / cratesPerLayer);
-      const place = index % cratesPerLayer;
-      crate.position.set(
-        cartPlace.x + (place % 2 === 0 ? -0.33 : 0.33),
-        cartPlace.y + layer * 0.4,
-        cartPlace.z + (place < 2 ? -0.24 : 0.24),
-      );
-      crate.scale.setScalar(1);
-    });
-    this.#stars.forEach((stars, position) => {
-      const pawn = pawns[position];
-      const { blindedAt = -Infinity } = thieves[position] ?? {};
-      const age = (seenStep - blindedAt) / stepsPerSecond;
-      const isDazed = age >= 0 && age < floodlight.dazedSteps / stepsPerSecond;
-      const flash = this.#flashes[position];
-      if (flash) this.#showFlash(flash, isDazed ? age : Infinity, pawn);
-      stars.forEach((star, index) => {
-        if (!pawn || !isDazed) return hidePiece(star);
-        const angle = time * 5 + (index / starsPerHead) * Math.PI * 2;
+      const { catchSteps, liftSteps: whole } = floodlight;
+      showRing(this.#danger[index], pawn, 0.78, litSteps / catchSteps);
+      showRing(this.#lifting[index], pawn, 0.6, liftSteps / whole);
+      const age = caughtSteps / stepsPerSecond;
+      this.#showFlash(this.#flashes[index], caughtSteps > 0 ? age : 1, pawn);
+      this.#stars[index]?.forEach((star, number) => {
+        if (!isDazed(thief)) return hidePiece(star);
+        const angle = time * 5 + (number / starsPerHead) * Math.PI * 2;
         const [aside, ahead] = [Math.cos(angle), Math.sin(angle)];
         star.position.set(
           pawn.x + aside * 0.52,
@@ -124,15 +127,70 @@ export class Truffles {
         star.scale.setScalar(1);
       });
     });
+    this.#safe.forEach((crate, index) => {
+      if (index >= stolen) return hidePiece(crate);
+      const layer = Math.floor(index / cratesPerLayer);
+      const place = index % cratesPerLayer;
+      crate.position.set(
+        this.#cartX + ((place % 3) - 1) * 0.6,
+        cartPlace.y + layer * 0.4,
+        cartPlace.z + (place < 3 ? -0.24 : 0.24),
+      );
+      crate.scale.setScalar(1);
+    });
   }
 
-  #showFlash(flash: Bone, age: number, pawn: Pawn | undefined): void {
-    if (!pawn || age > flashSeconds) return hidePiece(flash);
+  #showCarried(
+    crate: Bone | undefined,
+    pawn: Pawn,
+    hasLoot: boolean,
+    time: number,
+    turnToCamera: number,
+  ): void {
+    if (!crate) return;
+    if (!hasLoot) return hidePiece(crate);
+    const heading = headingOf(pawn);
+    const seen = heading - turnToCamera * Math.sin(heading);
+    const speed = Math.hypot(pawn.velocityX, pawn.velocityZ);
+    const swing = 0.05 * Math.min(1, speed / 3) * Math.sin(time * 13);
+    // High on the back, so that it can be seen from every side.
+    crate.position.set(
+      pawn.x - Math.sin(seen) * 0.48,
+      pawn.y + 1.02 + swing,
+      pawn.z - Math.cos(seen) * 0.48,
+    );
+    crate.rotation.set(-0.2, seen, swing);
+    crate.scale.setScalar(1.25);
+  }
+
+  #showFlash(flash: Bone | undefined, age: number, pawn: Pawn): void {
+    if (!flash) return;
+    if (age > flashSeconds) return hidePiece(flash);
     const share = age / flashSeconds;
     flash.position.set(pawn.x, 1.2, pawn.z + 0.7);
     flash.scale.setScalar(0.5 + 0.7 * Math.sqrt(share));
     flash.rotation.z = share * 0.4;
   }
+}
+
+/** Fills up around the feet, beginning in the front. */
+function showRing(
+  parts: readonly Bone[] | undefined,
+  { x, y, z }: Pawn,
+  radius: number,
+  share: number,
+): void {
+  parts?.forEach((part, index) => {
+    if (index >= share * ringParts) return hidePiece(part);
+    const angle = (index / ringParts) * Math.PI * 2;
+    part.position.set(
+      x + Math.sin(angle) * radius,
+      y + 0.05,
+      z + Math.cos(angle) * radius,
+    );
+    part.rotation.y = angle;
+    part.scale.setScalar(1);
+  });
 }
 
 function createStar(

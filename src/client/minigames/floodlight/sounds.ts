@@ -1,27 +1,13 @@
 import {
   countGuards,
-  findGlare,
-  findSpots,
   floodlight as rules,
-  type FloodlightDetails,
-  readBeams,
+  readBeam,
+  readThief,
 } from "../../../shared/minigames/floodlight.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
-import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
+import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
-
-/** A switch as large as a hand, somewhere on the wall. */
-const lampSwitches: SoundDesign = {
-  name: "Flutlicht switch",
-  seconds: 0.32,
-  level: "EVENT",
-  build(studio) {
-    studio.strike(materials.iron, { pitch: 270, force: 1, ringing: 0.3 });
-    studio.strike(materials.sheet, { pitch: 350, force: 0.6, ringing: 0.25 });
-    studio.strike(materials.wood, { at: 0.05, pitch: 200, force: 0.8 });
-  },
-};
 
 /** A motor below the lamp, and the lamp itself. */
 const lampTurns: SoundDesign = {
@@ -147,94 +133,52 @@ const halfWidth = 8;
 /** Slower than this, in meters per second, a light stands still. */
 const slowest = 0.4;
 /** Whoever only runs through the edge of a light does not hear it. In steps. */
-const leastGlare = 1.5;
+const leastLit = 2;
 
-/**
- * Everybody sees who stands in which light, and since when. So the page counts
- * along like the server does, with the lights that it shows.
- */
-export function createFloodlightSounds(
-  readDetails: () => FloodlightDetails,
-): MinigameSounds {
-  const glares = new Map<number, number>();
-  let knownLoot = readDetails().thieves.map(({ hasLoot }) => hasLoot);
-
+/** Everything follows from the pawns, so it is heard when it is seen. */
+export function createFloodlightSounds(): MinigameSounds {
   return {
-    designs: [
-      lampSwitches,
-      lampTurns,
-      lightBurns,
-      blinds,
-      picksCrate,
-      crateIsSafe,
-    ],
+    designs: [lampTurns, lightBurns, blinds, picksCrate, crateIsSafe],
 
     play(speaker, { now, before, own }) {
-      const { phase, pawns, step, seenStep } = now;
+      const { phase, pawns } = now;
       if (phase !== "PLAYING") return;
-      const { thieves, news } = readDetails();
-      const { length: figureCount } = pawns;
-      const placeOf = (position: number) => ({
-        pan: panOf(pawns[position]?.x ?? 0, halfWidth),
-        volume: position === own || own < 0 ? 1 : 0.4,
-      });
-
-      const guardCount = countGuards(figureCount);
-      for (const [guard, pawn] of pawns.slice(0, guardCount).entries()) {
-        const last = before.pawns[guard];
-        if (!last) continue;
-        const { active, spots, velocityX, velocityZ } = readBeams(pawn);
-        const pan = panOf(spots[active]?.x ?? 0, halfWidth);
-        if (active !== readBeams(last).active) {
-          speaker.play(lampSwitches, { pan });
-        }
-        const speed = Math.hypot(velocityX, velocityZ);
-        if (speed < slowest) continue;
-        const share = Math.min(1, speed / rules.light.speed);
-        speaker.keep(lampTurns, {
-          pan,
-          volume: 0.4 + 0.6 * share,
-          pitch: 0.8 + 0.3 * share,
-          voice: guard,
-        });
-      }
-
-      const spots = findSpots(pawns, figureCount);
-      const passed = Math.max(0, step - before.step);
-      const { dazedSteps, graceSteps, blindSteps, recovery } = rules;
+      const guardCount = countGuards(pawns.length);
       for (const [position, pawn] of pawns.entries()) {
-        if (position < guardCount) continue;
-        const { blindedAt = -Infinity } = thieves[position] ?? {};
-        const isSpared =
-          pawn.staggerSteps > 0 ||
-          seenStep - blindedAt <= dazedSteps + graceSteps;
-        const isLit = !isSpared && findGlare(pawn, spots) > 0;
-        const known = isSpared ? 0 : (glares.get(position) ?? 0);
-        const change = isLit ? passed : -recovery * passed;
-        const glare = Math.max(0, known + change);
-        glares.set(position, glare);
-        if (!isLit || glare < leastGlare) continue;
-        const share = Math.min(1, glare / blindSteps);
-        const { pan, volume } = placeOf(position);
-        speaker.keep(lightBurns, {
-          pan,
-          volume: volume * (0.4 + 0.6 * share),
-          pitch: 0.7 + 1.1 * share,
-          voice: position,
-        });
-      }
-
-      const loot = thieves.map(({ hasLoot }) => hasLoot);
-      for (const [position, hasLoot] of loot.entries()) {
-        if (!hasLoot || knownLoot[position]) continue;
-        speaker.play(picksCrate, placeOf(position));
-      }
-      knownLoot = loot;
-      for (const { kind, position, step: at } of news) {
-        if (!hasPassed(at, before.seenStep, seenStep)) continue;
-        const { pan, volume } = placeOf(position);
-        const design = kind === "BLINDED" ? blinds : crateIsSafe;
-        speaker.play(design, { pan, volume: Math.max(0.65, volume) });
+        const last = before.pawns[position];
+        if (!last) continue;
+        if (position < guardCount) {
+          const { x, velocityX, velocityZ } = readBeam(pawn);
+          const speed = Math.hypot(velocityX, velocityZ);
+          if (speed < slowest) continue;
+          const share = Math.min(1, speed / rules.light.speed);
+          speaker.keep(lampTurns, {
+            pan: panOf(x, halfWidth),
+            volume: 0.4 + 0.6 * share,
+            pitch: 0.8 + 0.3 * share,
+            voice: position,
+          });
+          continue;
+        }
+        const [thief, was] = [readThief(pawn), readThief(last)];
+        const pan = panOf(pawn.x, halfWidth);
+        const volume = position === own || own < 0 ? 1 : 0.4;
+        if (thief.litSteps >= leastLit) {
+          const share = Math.min(1, thief.litSteps / rules.catchSteps);
+          speaker.keep(lightBurns, {
+            pan,
+            volume: volume * (0.4 + 0.6 * share),
+            pitch: 0.7 + 1.1 * share,
+            voice: position,
+          });
+        }
+        const isCaught = thief.caughtSteps > 0 && was.caughtSteps === 0;
+        const loud = { pan, volume: Math.max(0.65, volume) };
+        if (isCaught) speaker.play(blinds, loud);
+        else if (was.hasLoot && !thief.hasLoot) speaker.play(crateIsSafe, loud);
+        if (thief.hasLoot && !was.hasLoot) {
+          speaker.play(picksCrate, { pan, volume });
+        }
       }
     },
   };

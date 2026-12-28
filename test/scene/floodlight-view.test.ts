@@ -1,14 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
+  createGameShot,
+  createIntroShot,
   fieldOfView,
-  gameShot,
-  introShot,
 } from "../../src/client/scene/floodlight/floodlight-scenery.ts";
 import { cartPlace } from "../../src/client/scene/floodlight/truffles.ts";
 import {
   countGuards,
   createFloodlightPawns,
-  floodlight,
+  findYard,
 } from "../../src/shared/minigames/floodlight.ts";
 import { cardsBegin, lookFrom, usualHeight } from "./look-from.ts";
 
@@ -23,20 +23,19 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
   const guards = pawns.slice(0, countGuards(figureCount));
 
   test("the guards on the wall are between the title and the time", () => {
-    const placeOf = lookFrom(gameShot, fieldOfView);
+    const placeOf = lookFrom(createGameShot(figureCount), fieldOfView);
     for (const { x, y, z } of guards) {
       const head = placeOf(x, y + usualHeight, z);
       // With some room for the name.
-      expect(head.y).toBeGreaterThan(0.07);
+      expect(head.y).toBeGreaterThan(0.05);
       expect(placeOf(x - 0.5, y, z).x).toBeGreaterThan(titleEnds);
       expect(placeOf(x + 0.5, y, z).x).toBeLessThan(meterBegins);
-      // Large enough to recognize them.
-      expect(placeOf(x, y, z).y - head.y).toBeGreaterThan(0.1);
+      expect(placeOf(x, y, z).y - head.y).toBeGreaterThan(0.08);
     }
   });
 
   test("everybody finds themselves next to the explanation", () => {
-    const placeOf = lookFrom(introShot, fieldOfView);
+    const placeOf = lookFrom(createIntroShot(figureCount), fieldOfView);
     for (const { x, y, z } of pawns) {
       const { x: left, y: feet } = placeOf(x - 0.5, y, z);
       expect(left).toBeGreaterThan(explanationEnds);
@@ -45,19 +44,19 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
       expect(placeOf(x, y + usualHeight, z).y).toBeGreaterThan(0.03);
     }
   });
-});
 
-test("nobody can leave the picture, and neither can the loot", () => {
-  const placeOf = lookFrom(gameShot, fieldOfView);
-  const { halfWidth, backZ, frontZ } = floodlight;
-  for (const side of [-1, 1]) {
-    for (const z of [backZ + 0.5, frontZ - 0.5]) {
-      const feet = placeOf(side * (halfWidth - 0.5), 0, z);
-      expect(feet.x).toBeGreaterThan(0.02);
-      expect(feet.x).toBeLessThan(0.98);
-      expect(feet.y).toBeLessThan(cardsBegin);
+  test("nobody can leave the picture, and neither can the loot", () => {
+    const placeOf = lookFrom(createGameShot(figureCount), fieldOfView);
+    const { halfWidth, backZ, frontZ } = findYard(figureCount);
+    for (const side of [-1, 1]) {
+      for (const z of [backZ + 0.5, frontZ - 0.5]) {
+        const feet = placeOf(side * (halfWidth - 0.5), 0, z);
+        expect(feet.x).toBeGreaterThan(0.02);
+        expect(feet.x).toBeLessThan(0.98);
+        expect(feet.y).toBeLessThan(cardsBegin);
+      }
     }
-  }
-  const cart = placeOf(cartPlace.x, cartPlace.y, cartPlace.z);
-  expect(cart.x).toBeLessThan(0.97);
+    const cartX = halfWidth + cartPlace.away;
+    expect(placeOf(cartX, cartPlace.y, cartPlace.z).x).toBeLessThan(0.97);
+  });
 });

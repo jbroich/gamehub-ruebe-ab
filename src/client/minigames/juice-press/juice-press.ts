@@ -46,12 +46,12 @@ export const juicePress: Minigame = {
     const teams: Team[] = [
       {
         name: "Pressmeister",
-        task: `Presst ${goal} Portionen Saft heraus.`,
+        task: `Presst ${goal} Portionen Saft heraus, mit je ${plateCount} Platten.`,
         keys: [
           { keys: "WASD oder Pfeile", meaning: "Lichter verschieben" },
           {
             keys: "Leertaste",
-            meaning: `Platte fallen lassen. Du hast ${plateCount}`,
+            meaning: "Platte fallen lassen",
           },
         ],
         positions: positions.slice(0, pressCount),

@@ -1,11 +1,11 @@
 import { Group, Vector3 } from "three";
 import {
   countGuards,
-  findGoal,
   type FloodlightDetails,
-  floodlight,
-  guardPlace,
+  guardY,
+  isDazed,
   isGuard,
+  readThief,
 } from "../../../shared/minigames/floodlight.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
@@ -22,15 +22,17 @@ import { buildYard } from "./yard.ts";
 export const fieldOfView = 34;
 
 /** The whole yard, from the guards on the wall down to the street. */
-export const gameShot: Shot = {
-  position: [0, 11.6, 12.4],
-  target: [0, 0.65, -1.2],
-};
+export function createGameShot(figureCount: number): Shot {
+  return countGuards(figureCount) > 1
+    ? { position: [0, 13.6, 14.9], target: [0, 0.5, -1.3] }
+    : { position: [0, 11.6, 12.2], target: [0, 0.65, -0.95] };
+}
 /** The same, next to the explanation. */
-export const introShot: Shot = {
-  position: [-4.3, 14, 14.4],
-  target: [-4.3, 0.5, -0.9],
-};
+export function createIntroShot(figureCount: number): Shot {
+  return countGuards(figureCount) > 1
+    ? { position: [-5.2, 17.4, 18.6], target: [-5.2, 0.5, -1.3] }
+    : { position: [-4.2, 14, 14.8], target: [-4.2, 0.5, -0.9] };
+}
 
 const turnToCamera = 0.5;
 /** After that, whoever is blind only feels sorry for themselves. */
@@ -52,11 +54,12 @@ function createScenery(
   buildYard(yard, figureCount);
   const pieces = new Pieces();
   const lamps = new Lamps(pieces, figureCount);
-  const truffles = new Truffles(pieces, figureCount, findGoal(figureCount));
+  const truffles = new Truffles(pieces, figureCount);
   pieces.bake(baker, materials);
   let time = 0;
-  /** What shook the picture last. */
-  let latestCatch = 0;
+  const gameShot = createGameShot(figureCount);
+  const introShot = createIntroShot(figureCount);
+  let caught = 0;
 
   return {
     objects: [materials.createGroup(baker.bake(yard)), pieces.object],
@@ -68,7 +71,7 @@ function createScenery(
     turnToCamera,
     markerSize: 1,
 
-    performFor(position, { phase, pawns, seenStep, winners }) {
+    performFor(position, { phase, pawns, winners }) {
       const pawn = pawns[position];
       if (!pawn) return undefined;
       if (phase === "RANKING") {
@@ -76,16 +79,15 @@ function createScenery(
         return { action, heading: 0 };
       }
       if (isGuard(position, figureCount)) return { action: "STAND" };
-      const { blindedAt = -Infinity } = readDetails().thieves[position] ?? {};
-      const age = seenStep - blindedAt;
-      if (age < 0 || age >= floodlight.dazedSteps) return undefined;
-      const seconds = age / stepsPerSecond;
+      const thief = readThief(pawn);
+      if (!isDazed(thief)) return undefined;
+      const seconds = thief.caughtSteps / stepsPerSecond;
       if (seconds > shockSeconds) return { action: "SULK" };
       return { action: "SHOCK", seconds };
     },
 
-    groundBelow(pawn) {
-      return pawn.z < floodlight.backZ ? guardPlace.y : 0;
+    groundBelow(pawn, { pawns }) {
+      return isGuard(pawns.indexOf(pawn), figureCount) ? guardY : 0;
     },
 
     shotFor({ phase, winners, pawns }) {
@@ -93,10 +95,10 @@ function createScenery(
       if (phase !== "RANKING") return { ...gameShot, pace: 2.6 };
       // The ranking covers the left side, so the winners stand on the right.
       if (winners.length === countGuards(figureCount)) {
-        const x = pawns[winners[0] ?? 0]?.x ?? 0;
+        const { x = 0, z = 0 } = pawns[winners[0] ?? 0] ?? {};
         return {
-          position: [x - 1.4, 4.2, 3.4],
-          target: [x - 2, 3, guardPlace.z],
+          position: [x - 1.4, 3.8, z + 8.6],
+          target: [x - 2, 2.6, z],
           pace: 2.8,
         };
       }
@@ -107,18 +109,13 @@ function createScenery(
       };
     },
 
-    advance({ pawns, seenStep }, seconds) {
+    advance({ pawns }, seconds) {
       time += seconds;
       const details = readDetails();
       lamps.show(pawns);
-      truffles.show(details, pawns, seenStep, time, turnToCamera);
-      for (const { kind, step } of details.news) {
-        if (kind !== "BLINDED" || step <= latestCatch || step > seenStep) {
-          continue;
-        }
-        latestCatch = step;
-        camera.shake(0.03);
-      }
+      truffles.show(pawns, details.stolen, time, turnToCamera);
+      if (details.caught > caught) camera.shake(0.03);
+      caught = details.caught;
     },
   };
 }
