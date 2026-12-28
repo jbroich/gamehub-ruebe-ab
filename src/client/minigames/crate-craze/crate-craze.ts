@@ -11,16 +11,18 @@ import {
 import { shapeOf } from "../../../shared/minigames/crate-tower.ts";
 import { idle, stepsPerSecond } from "../../../shared/movement.ts";
 import { formatTime } from "../frame/numbers.ts";
-import type { Meter, Minigame } from "../minigame.ts";
+import type { Happening, Meter, Minigame, Score } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { crateCrazeDemo } from "./demo.ts";
 import { createFlatCrateCraze } from "./flat-picture.ts";
 
 export const crateCraze: Minigame = {
   title: "Stapelwahn",
   motto: "Bau den höchsten Kistenturm, bevor er kippt",
-  explanation:
-    "Du fährst auf der Kiste mit. Lass los, wenn sie über deinem Turm hängt. Früh loslassen spart Zeit, abwarten beruhigt das Pendel. Gemessen wird erst nach dem Sturm.",
-  keys: [{ keys: "Leertaste", meaning: "Kiste loslassen. Zurück geht nicht" }],
+  goal: "Wer nach dem Sturm den höchsten Turm hat, gewinnt",
+  explanation: "Je länger eine Kiste hängt, desto ruhiger pendelt sie.",
+  demo: crateCrazeDemo,
+  keys: [{ keys: "Leertaste", meaning: "Kiste loslassen" }],
   verdicts: { winner: "Turmhoch überlegen", others: "Zu kurz geraten" },
   // Nobody is ever out, they only lose their towers.
   describeExit: () => "",
@@ -28,7 +30,11 @@ export const crateCraze: Minigame = {
   start(details, figureCount) {
     const yard = new Yard(figureCount);
     yard.learn(details as CrateCrazeDetails);
+    const scale = new Scale(yard);
     return {
+      join: (own) => scale.join(own),
+      readScore: (position, moment) => scale.read(position, moment),
+      findHappenings: (moment, before) => scale.findFalls(moment, before),
       move: (pawns, inputs, step) =>
         pawns.map((pawn, position) =>
           movePawn(yard, position, pawn, inputs[position] ?? idle, step),
@@ -65,6 +71,58 @@ function readMeter({ gusts }: Yard, { step }: Moment): Meter {
   }
   const speed = (windAt(gusts, Math.round(step)) / strongestWind) * worstStorm;
   return { value: speed.toFixed(0), caption: "km/h Sturm" };
+}
+
+/** Measures all towers, and notices when one of them breaks. */
+class Scale {
+  readonly #yard: Yard;
+  #own = -1;
+  /** What is written, by the position, and for how many crates. */
+  readonly #known = new Map<number, { count: number; height: number }>();
+
+  constructor(yard: Yard) {
+    this.#yard = yard;
+  }
+
+  join(own: number): void {
+    this.#own = own;
+  }
+
+  /**
+   * Only new when a crate lands or falls, because a tower that settles changes by
+   * a centimeter again and again.
+   */
+  read(position: number, moment: Moment): Score {
+    const { tower } = this.#yard.siteAt(
+      position,
+      this.#stepOf(position, moment),
+    );
+    const count = tower.crates.length;
+    let known = this.#known.get(position);
+    if (known?.count !== count || moment.step >= lastStep) {
+      known = { count, height: measureTower(tower) };
+      this.#known.set(position, known);
+    }
+    return { value: known.height, text: formatHeight(known.height) };
+  }
+
+  findFalls(moment: Moment, before: Moment): Happening[] {
+    if (moment.phase !== "PLAYING") return [];
+    return moment.pawns.flatMap((_, position): Happening[] => {
+      const [now, last] = [moment, before].map(
+        (one) =>
+          this.#yard.siteAt(position, this.#stepOf(position, one)).collapse,
+      );
+      const isNew = now !== undefined && now.step !== last?.step;
+      return isNew ? [{ kind: "LOSE", position, text: "Kippt!" }] : [];
+    });
+  }
+
+  /** The own tower is shown ahead of the others. */
+  #stepOf(position: number, { step, seenStep }: Moment): number {
+    const shown = position === this.#own ? step : seenStep;
+    return Math.min(lastStep, Math.max(0, Math.floor(shown)));
+  }
 }
 
 /** So long, everybody laughs about a tower that is gone. */
