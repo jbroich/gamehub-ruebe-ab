@@ -13,7 +13,7 @@ import {
   Jar,
   pickleJar as numbers,
 } from "../src/shared/minigames/pickle-jar.ts";
-import { bodyRadius } from "../src/shared/movement.ts";
+import { bodyRadius, type Pawn } from "../src/shared/movement.ts";
 
 const details = createPickleJarDetails(77, 3);
 const jar = new Jar(details);
@@ -63,6 +63,56 @@ describe("what the page says", () => {
     expect(tell(numbers.firstLossStep)).toBe("Wieder eine Scheibe weniger.");
     expect(tell(numbers.firstLossStep + 60)).toBe("");
     expect(tell(numbers.lastStep - 30)).toBe("Gleich ist das Glas voll!");
+  });
+});
+
+describe("what helps to find the way", () => {
+  const index = jar.startSlices[0] ?? 0;
+  const soakOf = (soak: number) => ({
+    ...details,
+    loads: details.loads.map((load, at) =>
+      at === index ? { ...load, step: 10, soak } : load,
+    ),
+  });
+  const at = (step: number, changes: Partial<Pawn> = {}): Moment => ({
+    ...moment,
+    step,
+    pawns: pawns.map((pawn, position) =>
+      position === 0 ? { ...pawn, ...changes } : pawn,
+    ),
+  });
+  const standOn = (soak: number): Moment => {
+    const { x, z, height } = new Jar(soakOf(soak)).sliceAt(index, 11);
+    return at(11, { x, z, y: height });
+  };
+
+  test("warns once before a slice goes down, and shows the next one", () => {
+    const dry = pickleJar.start(soakOf(0.2), 3);
+    expect(dry.findTarget?.(0, standOn(0.2))).toBeUndefined();
+    const game = pickleJar.start(soakOf(0.8), 3);
+    game.join?.(0);
+    const now = standOn(0.8);
+    expect(game.findTarget?.(0, now)).toBeDefined();
+    expect(game.findHappenings?.(now, now)).toEqual([
+      { kind: "WARN", position: 0, text: "Spring!" },
+    ]);
+    expect(game.findHappenings?.(now, now)).toEqual([]);
+  });
+
+  test("tells who falls in, but not who hops in the vinegar", () => {
+    const game = pickleJar.start(details, 3);
+    const splash = [{ kind: "HIT", position: 0, text: "Platsch!" }];
+    const wet = at(12, { y: 0, isWet: true });
+    expect(game.findHappenings?.(wet, at(11, { y: 0.2 }))).toEqual(splash);
+    const hop = at(11, { y: 0.2, isWet: true });
+    expect(game.findHappenings?.(wet, hop)).toEqual([]);
+  });
+
+  test("counts in steps that somebody can read", () => {
+    const game = pickleJar.start(details, 3);
+    const read = (sourness: number) =>
+      game.readScore?.(0, at(9, { sourness }))?.text;
+    expect([0, 4.9, 5, 13].map(read)).toEqual(["0 %", "0 %", "5 %", "10 %"]);
   });
 });
 

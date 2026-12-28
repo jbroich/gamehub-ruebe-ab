@@ -18,7 +18,9 @@ import {
 } from "../movement.ts";
 import { createRandom, drawInteger, type Random } from "../random.ts";
 import { findDistance, keepInCircle, middle, type Place } from "./circle.ts";
+import { findGrowth } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
+import { stumble } from "./stumble.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const pickleJar = {
@@ -51,6 +53,9 @@ export const pickleJar = {
   paddling: 0.5,
   /** How fast somebody at the edge slides off a slice that tilts. */
   slideSpeed: 1.2,
+  /** How whoever has shoved somebody stumbles after them. */
+  lungeSpeed: 8,
+  lungeSteps: 10,
   /** How sour a second in the vinegar makes, in percent. It gets stronger. */
   firstSourness: 2,
   lastSourness: 6,
@@ -66,7 +71,8 @@ export function findSourness(step: number): number {
 
 /** From its middle to the glass. */
 export function findJarRadius(figureCount: number): number {
-  return round(3.7 + 0.42 * figureCount);
+  const { radius } = findGrowth(figureCount);
+  return round((3.7 + 0.42 * Math.min(4, figureCount)) * radius);
 }
 
 /** How much vinegar is in the jar, from 0 to 1. */
@@ -146,6 +152,8 @@ export class Jar {
   readonly radii: readonly number[];
   /** After this step, a slice is gone. Infinity for those that stay. */
   readonly lossSteps: readonly number[];
+  /** Who begins on which slice, by lot: some have closer neighbors. */
+  readonly startSlices: readonly number[];
   readonly #drifts: (readonly Drift[])[];
   readonly #random: Random;
   /** Where every slice wants to go besides turning around the middle. */
@@ -159,6 +167,7 @@ export class Jar {
     const count = countSlices(figureCount);
     this.radii = drawRadii(this.#random, count, figureCount);
     this.lossSteps = planLosses(this.#random, count, figureCount);
+    this.startSlices = drawOrder(this.#random, figureCount);
     const start = placeSlices(count, figureCount, this.radius);
     // Until there is room for all of them, whatever their size.
     for (let push = 0; push < 20; push++) this.#bump(start, 0);
@@ -286,7 +295,7 @@ export class Jar {
   }
 
   readonly move: MovePawns = (pawns, inputs, step) => {
-    const before = this.slicesAt(step - 1);
+    const slicesBefore = this.slicesAt(step - 1);
     const slices = this.slicesAt(step);
     const arena: Arena = {
       halfWidth: this.radius,
@@ -296,12 +305,15 @@ export class Jar {
         .filter(({ isUnder }) => !isUnder)
         .flatMap(createObstacles),
     };
-    const carried = carry(pawns, before, slices);
+    const carried = carry(pawns, slicesBefore, slices);
     const wishes = pawns.map((pawn, position) =>
       paddle(pawn, inputs[position] ?? idle),
     );
     const { end } = this.details;
-    return movePawns(carried, wishes, arena).map((pawn, position) => {
+    const { lungeSpeed, lungeSteps } = pickleJar;
+    return movePawns(carried, wishes, arena).map((moved, position) => {
+      const before = pawns[position] as Pawn;
+      const pawn = stumble(moved, before, lungeSpeed, lungeSteps);
       // Hopping in the vinegar does not help, only a slice does.
       const isWet =
         isLying(pawn) ||
@@ -324,6 +336,14 @@ export class Jar {
 
 function countSlices(figureCount: number): number {
   return figureCount + pickleJar.spareSlices;
+}
+
+function drawOrder(random: Random, count: number): number[] {
+  const left = Array.from({ length: count }, (_, index) => index);
+  return Array.from({ length: count }, () => {
+    const [drawn = 0] = left.splice(drawInteger(random, 0, left.length - 1), 1);
+    return drawn;
+  });
 }
 
 /** Never enough for everybody. */
@@ -526,7 +546,7 @@ function createObstacles({ x, z, radius, height }: Slice): Obstacle[] {
 export function createPickleJarPawns(jar: Jar): Pawn[] {
   const { figureCount } = jar.details;
   return Array.from({ length: figureCount }, (_, position) => {
-    const { x, z, height } = jar.sliceAt(position, 0);
+    const { x, z, height } = jar.sliceAt(jar.startSlices[position] ?? 0, 0);
     const distance = findDistance({ x, z }, middle);
     return {
       ...createPawn(x, z),

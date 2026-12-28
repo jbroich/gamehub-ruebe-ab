@@ -17,7 +17,8 @@ export function stumble(
     before.stopSteps === undefined &&
     // Whoever was hit at the same time already flies.
     pawn.shovedBy === undefined;
-  if (!hasHit || pawn.y !== 0) return pawn;
+  // In the air, nobody can stumble.
+  if (!hasHit || pawn.velocityY !== 0) return pawn;
   return {
     ...pawn,
     velocityX: round(pawn.facingX * speed),
