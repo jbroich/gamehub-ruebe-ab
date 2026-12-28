@@ -282,6 +282,9 @@ export function createWebServer(options: {
         case "DECIDE":
           session.decide(playerId, message.kind, message.choice);
           return update();
+        case "READY":
+          session.setReady(playerId);
+          return update();
         case "INPUT":
           // The last ones still arrive after the room is closed.
           return page.place?.receive(message, roundTripOf(page));

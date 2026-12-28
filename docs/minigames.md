@@ -14,6 +14,8 @@ A function that takes `{ figureCount, random }` and returns `MinigameRules`: whe
 
 **Secrets:** what only one player may know comes from `privateDetailsFor(position)`. It reaches nobody but that page, whoever watches gets nothing. Everything else is public, and so is its timing: `details` may say *that* somebody has decided, but it has to look the same whatever they decided, until everything is revealed. The same goes for the pawns, so nobody may move because of a secret. Write a test that plays the same round with different secrets and compares what the others get, as in `test/private-details.test.ts`. Nothing public may come from the same `random` as a secret that is still to be drawn, because whoever tries out all of its states finds the rest.
 
+**The start:** the frame explains the game until all players have pressed that they are ready. A game does not have to care, it begins with step 1 for everybody at the same time.
+
 **Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation, countdown and ranking, so one sentence and the keys have to be enough. Aim for ten seconds of playing.
 
 **Teams:** the order of the pawns decides. For `UNEVEN_TEAMS`, the first `countSmallerTeam(figureCount)` positions are the smaller team: one against three, or two against four. For `EVEN_TEAMS`, the first half plays against the second one. Who gets which position is not up to the game: the starter changes it, so that everybody gets into the smaller team over a session. `rank()` returns one group per team, the winners first, or a single group for a draw.

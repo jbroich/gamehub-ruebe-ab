@@ -112,6 +112,8 @@ export type ClientMessage =
   | { type: "SET_ROUNDS"; rounds: RoundCount }
   /** Answers `BoardView.decision` with one of its options. */
   | { type: "DECIDE"; kind: DecisionKind; choice: Choice }
+  /** The player has read what the next contest is about. */
+  | { type: "READY" }
   | InputMessage;
 
 /** What the player does during one step. Pages send one for every step. */
@@ -201,6 +203,8 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
   switch (fields["type"]) {
     case "START":
       return fieldCount === 1 ? { type: "START" } : undefined;
+    case "READY":
+      return fieldCount === 1 ? { type: "READY" } : undefined;
     case "PICK_CHARACTER": {
       const { character } = fields;
       const isValid =

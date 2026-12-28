@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Countdown } from "../../Countdown.tsx";
 import type { Contender } from "../contender.ts";
 import type { KeyHelp, Minigame, Team } from "../minigame.ts";
 import { findTeamNumber } from "./teams.ts";
@@ -9,15 +8,14 @@ export function Explanation({
   minigame: { explanation, keys },
   teams,
   own,
-  remainingMs,
-  receivedAt,
+  children,
 }: {
   minigame: Minigame;
   teams?: readonly Team[];
   /** The position of the own pawn, or -1 for whoever only watches. */
   own: number;
-  remainingMs: number;
-  receivedAt: number;
+  /** What it still takes until it begins. */
+  children: ReactNode;
 }) {
   const isWatching = own < 0;
   return (
@@ -34,14 +32,7 @@ export function Explanation({
       })}
       {isWatching && <p>Du schaust diesmal nur zu.</p>}
       {!isWatching && <KeyList keys={keys} />}
-      <div className="starts-in">
-        <span>Los geht’s in</span>
-        <Countdown
-          remainingMs={remainingMs}
-          receivedAt={receivedAt}
-          className="seconds"
-        />
-      </div>
+      {children}
     </section>
   );
 }

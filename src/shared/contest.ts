@@ -8,6 +8,11 @@ export interface ContestView {
   phase: ContestPhase;
   /** Until the next phase begins, at the latest. */
   remainingMs: number;
+  /**
+   * During the explanation, the figures of players who have not said yet that
+   * they are ready. Nobody waits for bots.
+   */
+  unready?: readonly number[];
   /** For so many steps of the room, everybody waits for the start signal. */
   countdownSteps: number;
   /** The figures that take part, in the order of the pawns of the room. */

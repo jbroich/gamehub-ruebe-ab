@@ -86,7 +86,12 @@ export async function startPrivateGame(names: readonly string[]) {
       const message = JSON.parse(String(data)) as ServerMessage;
       if (message.type !== "VIEW") return;
       const { phase } = message.view;
-      if (phase.name !== "PLAYING" || !phase.board.decision) return;
+      if (phase.name !== "PLAYING") return;
+      if (phase.contest?.unready?.includes(phase.board.you)) {
+        const ready: ClientMessage = { type: "READY" };
+        socket.send(JSON.stringify(ready));
+      }
+      if (!phase.board.decision) return;
       const { kind, fallback } = phase.board.decision;
       const answer: ClientMessage = { type: "DECIDE", kind, choice: fallback };
       socket.send(JSON.stringify(answer));

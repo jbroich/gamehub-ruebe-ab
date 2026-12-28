@@ -22,14 +22,20 @@ import type {
 
 /** How long everything around a minigame takes. */
 export interface Durations {
-  /** Time to read the explanation. */
+  /** Time to read the explanation, if only bots take part and others watch. */
   readonly explanationMs: number;
+  /**
+   * Players say themselves when they are ready. Whoever does not is only waited
+   * for so long.
+   */
+  readonly patienceMs: number;
   readonly countdownSteps: number;
   readonly rankingSteps: number;
 }
 
 const usualDurations: Durations = {
   explanationMs: 12_000,
+  patienceMs: 45_000,
   countdownSteps: 3 * stepsPerSecond,
   rankingSteps: 5 * stepsPerSecond,
 };
@@ -40,13 +46,14 @@ const usualDurations: Durations = {
  */
 const duelDurations: Durations = {
   explanationMs: 7000,
+  patienceMs: 20_000,
   countdownSteps: 2 * stepsPerSecond,
   rankingSteps: 2.5 * stepsPerSecond,
 };
-/** Whoever has already played it only has to see which one it is. */
+/** Whoever has already seen it only has to see which one it is. */
 const knownDuelMs = 3800;
 
-/** @param isKnown Whether everybody who takes part has already played it. */
+/** @param isKnown Whether it was already played in this session. */
 export function findDurations(kind: MinigameKind, isKnown: boolean): Durations {
   if (kind !== "DUEL") return usualDurations;
   if (!isKnown) return duelDurations;
@@ -75,7 +82,11 @@ export class MinigameContest implements Contest {
   /** By the position of the pawns. */
   readonly #isBot: boolean[];
   readonly #durations: Durations;
-  readonly #explainedAt: number;
+  /** The positions of players who want to begin. */
+  readonly #ready = new Set<number>();
+  readonly #openedAt: number;
+  /** Until then it is explained. Changes as long as there is no room. */
+  #explainedAt = 0;
   readonly #moveAfterStart: MovePawns;
   #now: number;
   #room: Room | undefined;
@@ -86,7 +97,7 @@ export class MinigameContest implements Contest {
     game: Minigame;
     contestants: readonly Contestant[];
     strengthOf: (figure: number) => BotStrength;
-    /** Whether everybody has already played it, see `findDurations`. */
+    /** Whether it was already played, see `findDurations`. */
     isKnown: boolean;
     random: Random;
     now: number;
@@ -106,10 +117,10 @@ export class MinigameContest implements Contest {
       random: this.#random,
     });
     this.#durations = findDurations(game.kind, options.isKnown);
-    const { explanationMs, countdownSteps } = this.#durations;
+    const { countdownSteps } = this.#durations;
     this.#moveAfterStart = waitForStart(this.#round.rules.step, countdownSteps);
-    this.#now = options.now;
-    this.#explainedAt = options.now + explanationMs;
+    this.#now = this.#openedAt = options.now;
+    this.#updateStart();
   }
 
   get room(): Room | undefined {
@@ -121,6 +132,7 @@ export class MinigameContest implements Contest {
       game: this.#game.id,
       ...this.#findPhase(),
       countdownSteps: this.#durations.countdownSteps,
+      ...(!this.#room && { unready: this.#findUnready() }),
       figures: this.#figures,
       details: this.#round.rules.details,
       ...(this.#end && { ranking: this.#end.ranking }),
@@ -151,13 +163,40 @@ export class MinigameContest implements Contest {
     this.#room.advance(this.#now);
   }
 
+  setReady(figure: number): void {
+    const position = this.#figures.indexOf(figure);
+    if (position < 0) return;
+    this.#ready.add(position);
+    this.#updateStart();
+  }
+
   assign({ figure, playerId }: Contestant): void {
     const position = this.#figures.indexOf(figure);
     const isBot = playerId === undefined;
     // Whoever leaves while two others are in a duel changes nothing here.
     if (position < 0 || this.#isBot[position] === isBot) return;
     this.#isBot[position] = isBot;
+    this.#updateStart();
     this.#room?.setAutopilot(position, this.#createAutopilot(position));
+  }
+
+  #findUnready(): number[] {
+    return this.#figures.filter(
+      (_, position) => !this.#isBot[position] && !this.#ready.has(position),
+    );
+  }
+
+  /** Begins as soon as the last player is ready, or has left. */
+  #updateStart(): void {
+    if (this.#room) return;
+    const { explanationMs, patienceMs } = this.#durations;
+    if (this.#isBot.every(Boolean)) {
+      this.#explainedAt = this.#openedAt + explanationMs;
+    } else if (this.#findUnready().length > 0) {
+      this.#explainedAt = this.#openedAt + patienceMs;
+    } else this.#explainedAt = this.#now;
+    // Whoever watches two bots has already waited for the player who left.
+    this.#explainedAt = Math.max(this.#explainedAt, this.#now);
   }
 
   #openRoom(): Room {

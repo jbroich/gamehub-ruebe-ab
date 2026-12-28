@@ -108,6 +108,10 @@ describe("a session in which two people fight", () => {
     );
     const figures = mia.playing()?.contest?.figures ?? [];
     const isOver = () => mia.playing()?.contest === undefined;
+    for (const figure of figures) {
+      pages[figure]?.send({ type: "READY" });
+      await pages[figure]?.sync();
+    }
     return { ...game, pages, mia, figures, isOver };
   }
 

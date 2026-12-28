@@ -15,8 +15,6 @@ import {
 export const ownFigure = 0;
 /** More often than pawns take steps, like on the server. */
 const tickMs = 10;
-/** Whoever skips the explanation still sees that something begins. */
-const leastExplanationMs = 400;
 
 export interface PracticeView {
   readonly view: ContestView;
@@ -35,8 +33,6 @@ export class PracticeServer {
   #place: Controls | Onlooker | undefined;
   #showSnapshot: ((snapshot: Snapshot) => void) | undefined;
   #shown = "";
-  /** The clock is ahead by whatever the player skipped. */
-  #skippedMs = 0;
 
   constructor(
     game: Minigame,
@@ -55,15 +51,8 @@ export class PracticeServer {
     clearInterval(this.#ticks);
   }
 
-  /** Whoever knows the game does not want to read about it again. */
-  skipExplanation(): void {
-    const { phase, remainingMs } = this.#contest.view;
-    if (phase !== "EXPLAINING") return;
-    this.#skippedMs += Math.max(0, remainingMs - leastExplanationMs);
-    this.#shown = "";
-  }
-
   send(message: ClientMessage): void {
+    if (message.type === "READY") this.#contest.setReady?.(ownFigure);
     if (message.type === "INPUT") this.#place?.receive(message);
   }
 
@@ -72,10 +61,6 @@ export class PracticeServer {
     return () => {
       if (this.#showSnapshot === showSnapshot) this.#showSnapshot = undefined;
     };
-  }
-
-  get #now(): number {
-    return performance.now() + this.#skippedMs;
   }
 
   #open(): Contest {
@@ -93,17 +78,17 @@ export class PracticeServer {
         playerId: figure === ownFigure ? "you" : undefined,
       })),
       random: this.#random,
-      now: this.#now,
+      now: performance.now(),
     });
   }
 
   #advance(): void {
-    this.#contest.advance(this.#now);
+    this.#contest.advance(performance.now());
     if (this.#contest.ranking) this.#contest = this.#open();
     const { room, view } = this.#contest;
     const privateDetails = this.#contest.privateDetailsFor?.(ownFigure);
-    const { phase, details } = view;
-    const content = JSON.stringify([phase, details, privateDetails]);
+    const { phase, unready, details } = view;
+    const content = JSON.stringify([phase, unready, details, privateDetails]);
     if (content !== this.#shown) {
       this.#shown = content;
       this.#show({

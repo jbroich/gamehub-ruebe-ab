@@ -105,15 +105,6 @@ function Rounds({
         <button type="button" onClick={leave}>
           Andere Spiele
         </button>
-        {shown.view.phase === "EXPLAINING" && (
-          <button
-            type="button"
-            className="practice-skip"
-            onClick={() => server.skipExplanation()}
-          >
-            Kenn ich, los!
-          </button>
-        )}
       </p>
     </>
   );
@@ -131,7 +122,6 @@ function Round({
       key={number}
       minigame={look}
       contest={view}
-      heading={look.title}
       receivedAt={receivedAt}
       contenders={view.figures.map((figure) => ({
         figure,

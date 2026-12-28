@@ -13,6 +13,7 @@ import { NameTags, useNameTags } from "./NameTags.tsx";
 import { Explanation, Ranking } from "./Panels.tsx";
 import type { Play } from "./play.ts";
 import { PlayerCards } from "./PlayerCards.tsx";
+import { ReadyCheck } from "./ReadyCheck.tsx";
 import { useGlance, usePlay } from "./use-play.ts";
 
 export interface MinigameScreenProps {
@@ -47,6 +48,10 @@ export function MinigameScreen({
     contenders.map(({ character }) => character),
   );
 
+  const confirm = useCallback(
+    () => connection.send({ type: "READY" }),
+    [connection],
+  );
   const loadScene = useCallback(async (): Promise<
     CreateScene<MinigameScene>
   > => {
@@ -98,9 +103,15 @@ export function MinigameScreen({
           minigame={minigame}
           teams={play.round.teams}
           own={play.own}
-          remainingMs={contest.remainingMs}
-          receivedAt={receivedAt}
-        />
+        >
+          <ReadyCheck
+            contest={contest}
+            receivedAt={receivedAt}
+            contenders={contenders}
+            you={you}
+            confirm={confirm}
+          />
+        </Explanation>
       )}
       {phase === "RANKING" && (
         <Ranking
@@ -120,7 +131,11 @@ export function MinigameScreen({
       <p className="for-ears" role="status">
         {announcePhase(contest, contenders)}
       </p>
-      <PlayerCards play={play} contenders={contenders} />
+      <PlayerCards
+        play={play}
+        contenders={contenders}
+        unready={phase === "EXPLAINING" ? contest.unready : undefined}
+      />
     </main>
   );
 }

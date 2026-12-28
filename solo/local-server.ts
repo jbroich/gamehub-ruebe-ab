@@ -69,6 +69,9 @@ export class LocalServer {
       case "DECIDE":
         this.#session.decide(you, message.kind, message.choice);
         break;
+      case "READY":
+        this.#session.setReady(you);
+        break;
       case "INPUT":
         return this.#place?.receive(message);
     }

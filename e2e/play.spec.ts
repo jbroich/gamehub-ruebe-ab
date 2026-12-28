@@ -20,8 +20,13 @@ async function answerUntil(pages: Page[], goals: Locator[]): Promise<void> {
     }
     if (reached.length === goals.length) return true;
     const others = pages.filter((page) => !reached.includes(page));
-    // Without a question, the key does nothing.
-    await Promise.all(others.map((page) => page.keyboard.press("1")));
+    // Without a question or an explanation, the keys do nothing.
+    await Promise.all(
+      others.map(async (page) => {
+        await page.keyboard.press("1");
+        await page.keyboard.press("Enter");
+      }),
+    );
     return false;
   };
   await expect

@@ -11,7 +11,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **One round**
 1. **Turns, one after another.** Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
-3. **Minigame.** Everybody plays. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four.
+3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four.
 
 | Pad | Effect |
 |---|---|

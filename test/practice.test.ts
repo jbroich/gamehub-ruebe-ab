@@ -24,7 +24,7 @@ test.each(minigames.map((game) => [game.id, game] as const))(
       shown.push(view),
     );
     vi.advanceTimersByTime(100);
-    server.skipExplanation();
+    server.send({ type: "READY" });
     vi.advanceTimersByTime(1000);
     expect(shown.at(-1)?.view.phase).toBe("COUNTDOWN");
     for (let second = 0; second < 180; second++) {

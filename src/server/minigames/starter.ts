@@ -26,8 +26,6 @@ export function createContestStarter({
   strengthOf?: (figure: number) => BotStrength;
 } = {}): StartContest {
   const played: Minigame[] = [];
-  /** Who took part in which game. */
-  const players = new Map<Minigame, Set<string>>();
   const teams = new TeamDraw();
 
   function drawGame(request: GameRequest, random: Random): Minigame {
@@ -71,26 +69,15 @@ export function createContestStarter({
     return drawFrom(random, lots);
   }
 
-  /** Whether nobody of them needs the time to read what it is about. */
-  function remember(
-    game: Minigame,
-    contestants: readonly Contestant[],
-  ): boolean {
-    const known = players.get(game);
-    const people = contestants.flatMap(({ playerId }) => playerId ?? []);
-    players.set(game, new Set([...(known ?? []), ...people]));
-    // Two bots know it anyway, but whoever watches them does not at first.
-    return known !== undefined && people.every((person) => known.has(person));
-  }
-
   return ({ request, contestants, random, now }) => {
+    const seenBefore = new Set(played);
     const game = drawGame(request, random);
     const figures = teams.arrange(request.figures, game.kind, random);
     return new MinigameContest({
       game,
       contestants: figures.map((figure) => findContestant(contestants, figure)),
       strengthOf,
-      isKnown: remember(game, contestants),
+      isKnown: seenBefore.has(game),
       random,
       now,
     });

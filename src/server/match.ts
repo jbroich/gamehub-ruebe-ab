@@ -141,6 +141,11 @@ export class Match {
     return this.#board.decide(figure, kind, choice);
   }
 
+  /** Somebody wants the current contest to begin, if they take part in it. */
+  setReady(figure: number): void {
+    this.#contest?.game.setReady?.(figure);
+  }
+
   viewFor(figure: number): { board: BoardView; contest?: ContestView } {
     const board = this.#board.viewFor(figure);
     if (!this.#contest) return { board };

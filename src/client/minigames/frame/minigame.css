@@ -315,6 +315,32 @@
 .team-task .team-name {
   margin-right: 0.3em;
 }
+.ready-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6em 1.2em;
+}
+.ready-check button {
+  min-height: 44px;
+  padding: 0.35em 0.9em 0.5em;
+  font-size: 1.5em;
+}
+.ready-check kbd {
+  display: inline-block;
+  margin-right: 0.3em;
+  padding: 0.15em 0.5em;
+  background: var(--ink);
+  color: var(--acid);
+  font:
+    700 0.6em/1.2 "Outfit Variable",
+    system-ui,
+    sans-serif;
+  vertical-align: 0.2em;
+}
+.ready-check .starts-in {
+  font-size: 1em;
+}
 .starts-in {
   display: flex;
   align-items: baseline;

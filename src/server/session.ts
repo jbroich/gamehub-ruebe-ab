@@ -189,6 +189,12 @@ export class Session {
     return this.#phase.match.decide(this.#figureOf(playerId), kind, choice);
   }
 
+  setReady(playerId: string): void {
+    this.advance();
+    if (this.#phase.name !== "PLAYING") return;
+    this.#phase.match.setReady(this.#figureOf(playerId));
+  }
+
   /** Lets time pass. Has to be called regularly. */
   advance(): void {
     const now = this.#now();

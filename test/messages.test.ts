@@ -31,6 +31,7 @@ test("a pawn arrives as it was sent, whether it ducks or not", () => {
 test("accepts what pages send", () => {
   for (const message of [
     { type: "START" },
+    { type: "READY" },
     { type: "PICK_CHARACTER", character: 0 },
     { type: "PICK_CHARACTER", character: 5 },
     { type: "SET_ROUNDS", rounds: 12 },

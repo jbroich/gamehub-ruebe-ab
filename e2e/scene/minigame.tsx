@@ -57,6 +57,7 @@ const figureCount = isDuel ? 2 : Number(query.get("figures") ?? 4);
 const characters = query.get("characters")?.split(",").map(Number);
 const teamSize = Number(query.get("teams") ?? 0);
 const skippedMs = Number(query.get("skip") ?? 0) * 1000;
+const readyAfterMs = 12_000;
 const names = ["Mia", "Jonas", "Lena", "Tom", "Annegret", "Ben"];
 const figures = Array.from({ length: figureCount }, (_, index) => index);
 
@@ -72,6 +73,7 @@ class LocalGame {
   #showSnapshot: ((snapshot: Snapshot) => void) | undefined;
   /** The server is so much ahead of the page. */
   #lead = 0;
+  #readyAt = Infinity;
   shown: { view: ContestView; receivedAt: number } | undefined;
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -89,6 +91,7 @@ class LocalGame {
       random: this.#random,
       now: now + this.#lead,
     });
+    this.#readyAt = now + this.#lead + readyAfterMs;
     this.#lead += skippedMs;
     this.#place = undefined;
     this.advance(now);
@@ -107,6 +110,8 @@ class LocalGame {
     const contest = this.#contest;
     if (!contest) return;
     contest.advance(now + this.#lead);
+    // Nobody presses a key in most of the tests and pictures.
+    if (now + this.#lead > this.#readyAt) contest.setReady?.(you);
     if (contest.ranking) return this.open(now);
     const { room } = contest;
     const privateDetails = contest.privateDetailsFor?.(you);
@@ -126,6 +131,7 @@ class LocalGame {
   }
 
   send(message: ClientMessage): void {
+    if (message.type === "READY") this.#contest?.setReady?.(you);
     if (message.type === "INPUT") this.#place?.receive(message);
   }
 
@@ -138,8 +144,9 @@ class LocalGame {
 }
 
 /** Everything that changes, except for the time. */
-function describe({ phase, details, privateDetails }: ContestView): string {
-  return JSON.stringify([phase, details, privateDetails]);
+function describe(view: ContestView): string {
+  const { phase, unready, details, privateDetails } = view;
+  return JSON.stringify([phase, unready, details, privateDetails]);
 }
 
 const local = new LocalGame();

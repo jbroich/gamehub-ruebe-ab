@@ -16,9 +16,12 @@ const mostWideCards = 4;
 export function PlayerCards({
   play,
   contenders,
+  unready,
 }: {
   play: Play;
   contenders: readonly Contender[];
+  /** The figures everybody waits for. Only during the explanation. */
+  unready: readonly number[] | undefined;
 }) {
   const { teams } = play.round;
   const isNarrow = contenders.length > mostWideCards;
@@ -32,6 +35,7 @@ export function PlayerCards({
           play={play}
           contender={contender}
           position={position}
+          isUnready={unready?.includes(contender.figure)}
         />
       );
     });
@@ -60,10 +64,13 @@ function PlayerCard({
   play,
   contender: { character, name },
   position,
+  isUnready,
 }: {
   play: Play;
   contender: Contender;
   position: number;
+  /** Missing once the game has begun. */
+  isUnready: boolean | undefined;
 }) {
   const isOut = useMoment(play, ({ pawns }) => {
     const pawn = pawns[position];
@@ -72,6 +79,7 @@ function PlayerCard({
   const text = useGlance(play, (moment) =>
     play.round.describePawn(position, moment),
   );
+  const readiness = isUnready ? "liest noch" : "ist bereit";
   const isOwn = position === play.own;
   const classes = [isOwn && "own", isOut && "out"].filter(Boolean).join(" ");
   return (
@@ -80,7 +88,7 @@ function PlayerCard({
       <div>
         <b>{name}</b>
         {isOwn && <span className="for-ears"> (du)</span>}
-        <p>{text}</p>
+        <p>{isUnready === undefined ? text : readiness}</p>
       </div>
     </li>
   );

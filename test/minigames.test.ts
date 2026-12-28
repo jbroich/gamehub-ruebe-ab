@@ -80,6 +80,8 @@ function startContest({
   kind = "MINIGAME" as GameRequest["kind"],
   seed = 1,
   bots = [] as number[],
+  /** Without it, all players are ready after the usual time. */
+  hasReaders = false,
 } = {}) {
   const contestants = figures.map((figure): Contestant => ({
     figure,
@@ -95,6 +97,11 @@ function startContest({
   return {
     contest,
     pass(ms: number) {
+      const readyAt = 5000 + explanationMs;
+      if (!hasReaders && now < readyAt && now + ms >= readyAt) {
+        contest.advance(readyAt);
+        for (const figure of figures) contest.setReady?.(figure);
+      }
       now += ms;
       contest.advance(now);
     },
@@ -121,6 +128,7 @@ describe("the frame", () => {
       phase: "EXPLAINING",
       remainingMs: explanationMs,
       countdownSteps,
+      unready: [],
       figures: [0, 1, 2, 3],
       details: { mood: expect.any(Number) as number, isTense: true },
     });
@@ -249,6 +257,60 @@ describe("the frame", () => {
   });
 });
 
+describe("the explanation", () => {
+  const { patienceMs } = findDurations("EVERYONE", false);
+
+  test("ends as soon as the last player is ready", () => {
+    const { contest, pass } = startContest({ bots: [2], hasReaders: true });
+    expect(contest.view.unready).toEqual([0, 1, 3]);
+    pass(explanationMs);
+    for (const figure of [0, 3, 0, 2]) contest.setReady?.(figure);
+    pass(1000);
+    expect(contest.view).toMatchObject({ phase: "EXPLAINING", unready: [1] });
+    expect(contest.view.remainingMs).toBe(patienceMs - explanationMs - 1000);
+    contest.setReady?.(1);
+    pass(1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+    expect(contest.view).not.toHaveProperty("unready");
+  });
+
+  test("does not wait forever for somebody who sleeps", () => {
+    const { contest, pass } = startContest({ hasReaders: true });
+    for (const figure of [0, 1, 2]) contest.setReady?.(figure);
+    pass(patienceMs - 1);
+    expect(contest.view.phase).toBe("EXPLAINING");
+    pass(1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+  });
+
+  test("waits neither for bots nor for players who leave", () => {
+    const { contest, pass } = startContest({ bots: [2, 3], hasReaders: true });
+    contest.setReady?.(0);
+    pass(500);
+    expect(contest.view.phase).toBe("EXPLAINING");
+    contest.assign({ figure: 1, playerId: undefined });
+    pass(1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+  });
+
+  test("gives whoever watches the time to read, if only bots are left", () => {
+    const { contest, pass } = startContest({ bots: [1, 2, 3] });
+    pass(1000);
+    contest.assign({ figure: 0, playerId: undefined });
+    expect(contest.view.remainingMs).toBe(explanationMs - 1000);
+  });
+
+  test("does not end for somebody who does not take part", () => {
+    const { contest, pass } = startContest({
+      figures: [0, 1],
+      hasReaders: true,
+    });
+    contest.setReady?.(3);
+    pass(1);
+    expect(contest.view.unready).toEqual([0, 1]);
+  });
+});
+
 describe("a duel takes less time", () => {
   const everyone = [createStaringContest()];
   const duels = [createStaringContest("duel", "DUEL", [2])];
@@ -277,27 +339,13 @@ describe("a duel takes less time", () => {
     expect(known.explanationMs).toBeLessThan(first.explanationMs);
   });
 
-  test("and even less once both have played it", () => {
+  test("and two bots only take long until everybody has seen it", () => {
     const first = findDurations("DUEL", false).explanationMs;
     const known = findDurations("DUEL", true).explanationMs;
     const starter = createContestStarter({ games: [...everyone, ...duels] });
-    expect(start(starter, pair).remainingMs).toBe(first);
-    expect(start(starter, pair).remainingMs).toBe(known);
-    const lena = { figure: 2, playerId: "lena" };
-    expect(start(starter, [pair[0] as Contestant, lena]).remainingMs).toBe(
-      first,
-    );
-    expect(start(starter, [pair[1] as Contestant, lena]).remainingMs).toBe(
-      known,
-    );
-    // Bots know everything, and by now, everybody has seen this one.
+    expect(start(starter, bots).remainingMs).toBe(first);
     expect(start(starter, bots).remainingMs).toBe(known);
-  });
-
-  test("but nobody knows the first one of two bots", () => {
-    const starter = createContestStarter({ games: duels });
-    const { explanationMs } = findDurations("DUEL", false);
-    expect(start(starter, bots).remainingMs).toBe(explanationMs);
+    expect(start(starter, bots).remainingMs).toBe(known);
   });
 
   test("and every page learns how long the countdown is", () => {
