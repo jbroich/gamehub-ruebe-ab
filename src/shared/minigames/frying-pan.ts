@@ -6,12 +6,10 @@
 import {
   bodyRadius,
   createPawn,
-  idle,
   movePawns,
   round,
   stepsPerSecond,
   type Arena,
-  type Input,
   type MovePawns,
   type Pawn,
 } from "../movement.ts";
@@ -180,39 +178,17 @@ export class Pan {
     );
     const isHot = isGlowing(step) && !this.details.isOver;
     const spots = this.spotsAt(step);
-    return movePawnsFairly(slid, inputs, this.#arena, step).map(
-      (moved, position) => {
-        const { blisters = 0, burntAt } = pawns[position] as Pawn;
-        const pawn = {
-          ...keepInCircle(moved, this.radius - bodyRadius),
-          blisters,
-          ...(burntAt !== undefined && { burntAt }),
-        };
-        const isBurnt = isHot && pawn.y === 0 && !isCool(pawn, spots);
-        return isBurnt ? scream(pawn, blisters, step) : pawn;
-      },
-    );
+    return movePawns(slid, inputs, this.#arena).map((moved, position) => {
+      const { blisters = 0, burntAt } = pawns[position] as Pawn;
+      const pawn = {
+        ...keepInCircle(moved, this.radius - bodyRadius),
+        blisters,
+        ...(burntAt !== undefined && { burntAt }),
+      };
+      const isBurnt = isHot && pawn.y === 0 && !isCool(pawn, spots);
+      return isBurnt ? scream(pawn, blisters, step) : pawn;
+    });
   };
-}
-
-/**
- * Whoever comes first in the list has it a tiny bit easier in a crowd, because
- * bodies are pushed apart one after the other. In here, a crowd is what it is all
- * about, so every second step begins at the other end.
- */
-function movePawnsFairly(
-  pawns: readonly Pawn[],
-  inputs: readonly Input[],
-  arena: Arena,
-  step: number,
-): Pawn[] {
-  if (step % 2 === 0) return movePawns(pawns, inputs, arena);
-  const backwards = pawns.map((_, position) => inputs[position] ?? idle);
-  return movePawns(
-    pawns.toReversed(),
-    backwards.toReversed(),
-    arena,
-  ).toReversed();
 }
 
 export function isCool(place: Place, spots: readonly Spot[]): boolean {
