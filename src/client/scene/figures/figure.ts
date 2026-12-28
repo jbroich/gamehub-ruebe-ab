@@ -54,6 +54,8 @@ const transitionSeconds: Record<Action, number> = {
   TUG: 0.14,
   PADDLE: 0.16,
   BALANCE: 0.14,
+  HEAVE: 0.2,
+  ACCUSE: 0.14,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */
@@ -116,6 +118,11 @@ function approach(value: number, goal: number, distance: number): number {
 
 function isGait(action: Action): boolean {
   return action === "WALK" || action === "RUN";
+}
+
+/** Nobody runs with something heavy. */
+function isSlow(action: Action): boolean {
+  return action === "WALK" || action === "HEAVE";
 }
 
 function isInAir(action: Action): boolean {
@@ -235,7 +242,7 @@ export class Figure {
       this.#secondsSinceChange = 0;
       this.#leastChangeSeconds =
         moment.action === "DUCK" ? gettingUpSeconds : 0;
-      moment.haste = action === "WALK" ? 0 : 1;
+      moment.haste = isSlow(action) ? 0 : 1;
     }
     if ((isStepping || action === "SNEAK") && moment.action === "STAND") {
       // One foot is already below the body, so the other one goes ahead.
@@ -319,8 +326,8 @@ export class Figure {
   #takeSteps(seconds: number): void {
     const moment = this.#moment;
     const gait = this.#animation.gaitOf(moment.action);
-    const hasteGoal = moment.action === "WALK" ? 0 : 1;
     const turnsBefore = moment.turns;
+    const hasteGoal = isSlow(moment.action) ? 0 : 1;
     let left = seconds;
     while (left > 0) {
       const isSteady =

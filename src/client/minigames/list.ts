@@ -20,6 +20,7 @@ import { juicePress } from "./juice-press/juice-press.ts";
 import { lastOrder } from "./last-order/last-order.ts";
 import { loadingRamp } from "./loading-ramp/loading-ramp.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
+import { mole } from "./mole/mole.ts";
 import { nightWatchman } from "./night-watchman/night-watchman.ts";
 import { onionTears } from "./onion-tears/onion-tears.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
@@ -83,4 +84,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "last-order": lastOrder,
   "juice-press": juicePress,
   cleaver,
+  mole,
 };

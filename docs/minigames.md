@@ -30,6 +30,8 @@ What several games need is already there: `track.ts` has something that gets fas
 
 **Teams:** the order of the pawns decides. For `UNEVEN_TEAMS`, the first `countSmallerTeam(figureCount)` positions are the smaller team: one against three, or two against four. For `EVEN_TEAMS`, the first half plays against the second one. Who gets which position is not up to the game: the starter changes it, so that everybody gets into the smaller team over a session. `rank()` returns one group per team, the winners first, or a single group for a draw.
 
+**Secret teams:** everybody sees the order of the pawns, so a game in which nobody may know who is on which side draws the teams itself and says `hasSecretTeams` on the server. Then the order is just the one at the board. Tell the own side in the private details, make the page look the same for both, and leave out `teams` of the round until it is over, because cards, names and ranking show them. Maulwurf does all of that, and its tests play the same round with somebody else as the mole and compare everything that is public.
+
 Everybody of the winning team gets 8 cash and everybody of the losing one 2, whatever their size. So it is only fair if both sides win about equally often: let the bots play a few hundred rounds, the smaller team has to win between 40 and 60 % of them. A session only ever has four or six figures, because bots fill up. A game with teams may leave out all other numbers, there are enough games for everyone.
 
 ## Server: `src/server/minigames/<game>.ts`

@@ -227,14 +227,16 @@ test("another contest is recognized even without the board in between", () => {
 
 test("every minigame of the server has a scene and texts in the browser", () => {
   for (const game of minigames) {
-    const { id, kind, figureCounts } = game;
+    const { id, kind, figureCounts, hasSecretTeams = false } = game;
     const look = looks[id];
     if (!look) throw new Error(`Nobody can see ${id}`);
     expect(look.title, id).toBeTruthy();
     const figureCount = Math.max(...figureCounts);
     const { rules } = game.create({ figureCount, random: createRandom(1) });
     const { teams = [] } = look.start(rules.details, figureCount);
-    const hasTeams = kind === "EVEN_TEAMS" || kind === "UNEVEN_TEAMS";
+    // Whoever may not know the teams does not get to see any, either.
+    const hasTeams =
+      !hasSecretTeams && (kind === "EVEN_TEAMS" || kind === "UNEVEN_TEAMS");
     expect(teams, id).toHaveLength(hasTeams ? 2 : 0);
     // Whoever plays has to know the keys, from either of these two places.
     if (!hasTeams) expect(look.keys.length, id).toBeGreaterThan(0);

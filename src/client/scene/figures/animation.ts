@@ -6,6 +6,7 @@ import { Gait } from "./gait.ts";
 import { balanceClip } from "./balance.ts";
 import { listenClip } from "./listen.ts";
 import { paddleClip } from "./paddle.ts";
+import { accuseClip, heaveClip } from "./porters.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
 import { pushClip } from "./push.ts";
@@ -49,6 +50,8 @@ export const actions = [
   "TUG",
   "PADDLE",
   "BALANCE",
+  "HEAVE",
+  "ACCUSE",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -116,7 +119,9 @@ export class Animation {
     | "reach"
     | "saw"
     | "paddle"
-    | "balance",
+    | "balance"
+    | "heave"
+    | "accuse",
     Clip
   > &
     Record<keyof Brawl | keyof Riding | keyof Tugging, Clip>;
@@ -162,6 +167,8 @@ export class Animation {
       carry: createClip(temperament.handling.carry),
       throwOn: createClip(temperament.handling.throwOn),
       tug: createClip(temperament.tugging.tug),
+      heave: createClip(heaveClip),
+      accuse: createClip(accuseClip),
     };
   }
 
@@ -275,6 +282,12 @@ export class Animation {
       case "THROW":
         this.#clips.throwOn.sample(target, moment.seconds);
         break;
+      case "HEAVE":
+        this.#heave(target, moment);
+        break;
+      case "ACCUSE":
+        this.#repeat(target, this.#clips.accuse, moment);
+        break;
     }
     this.#land(target, moment.secondsSinceLanding);
   }
@@ -314,6 +327,18 @@ export class Animation {
     trunk.chestRoll -= stillness * wobble.roll * 1.4 * Math.sin(angle - 0.8);
     trunk.crownRoll += stillness * wobble.roll * 2 * Math.sin(angle - 1.4);
     this.#breathe(target, seconds);
+  }
+
+  /** Walks slowly while the arms are full. */
+  #heave(target: Pose, moment: Moment): void {
+    this.#repeat(target, this.#clips.heave, moment);
+    const walking = this.#walking;
+    copyPose(walking, this.stance);
+    this.#gait.apply(walking, moment.turns, moment.speed, moment.haste);
+    mixLeg(target.leftLeg, target.leftLeg, walking.leftLeg, 1);
+    mixLeg(target.rightLeg, target.rightLeg, walking.rightLeg, 1);
+    target.trunk.up += walking.trunk.up;
+    target.trunk.roll += walking.trunk.roll;
   }
 
   /** In calm times, a movement that never ends stops after one round. */

@@ -1,0 +1,85 @@
+import type { ClipPlan } from "./clip.ts";
+import type { LimbPose } from "./pose.ts";
+
+// What several of them do with something that is too heavy for one.
+
+/** Straight down, with both fists around a beam in front of the knees. */
+const lifting: LimbPose = [
+  [0.2, -0.95, 0.42],
+  [-0.06, -0.95, 0.36],
+];
+
+/** Only the upper half counts. The legs go on walking. */
+export const heaveClip: ClipPlan = {
+  loopSeconds: 1.1,
+  keys: [
+    [
+      0,
+      {
+        hips: [0, -0.07, -0.04],
+        tilt: [0.05, 0, 0.02],
+        chest: [0.03, 0, 0],
+        leftArm: lifting,
+        rightArm: lifting,
+        crown: [0.06, 0.04],
+        expression: "STRAINED",
+      },
+    ],
+    [
+      0.55,
+      {
+        hips: [0, -0.1, -0.04],
+        tilt: [0.08, 0, -0.02],
+        chest: [0.01, 0, 0],
+        leftArm: lifting,
+        rightArm: lifting,
+        crown: [0, -0.04],
+        expression: "STRAINED",
+      },
+    ],
+  ],
+};
+
+const fistOnHip: LimbPose = [
+  [0.85, -0.5, -0.2],
+  [-0.8, -0.35, 0.3],
+];
+
+/** With the whole arm, so that nobody can say they did not mean it. */
+export const accuseClip: ClipPlan = {
+  loopSeconds: 0.7,
+  keys: [
+    [
+      0,
+      {
+        hips: [0, -0.04, 0.05],
+        tilt: [0.1, 0, 0],
+        chest: [0.02, 0.1, 0],
+        leftArm: fistOnHip,
+        rightArm: [
+          [0.16, 0.06, 1],
+          [-0.04, 0.1, 1],
+        ],
+        rightFoot: [0.32, 0, 0.26, 0],
+        crown: [0.06, 0],
+        expression: "STRAINED",
+      },
+    ],
+    [
+      0.35,
+      {
+        hips: [0, -0.06, 0.08],
+        tilt: [0.14, 0, 0],
+        chest: [0.04, 0.14, 0],
+        leftArm: fistOnHip,
+        rightArm: [
+          [0.14, 0.12, 1],
+          [-0.04, 0.02, 1],
+        ],
+        rightFoot: [0.32, 0, 0.26, 0],
+        crown: [-0.04, 0],
+        expression: "STRAINED",
+      },
+    ],
+  ],
+};

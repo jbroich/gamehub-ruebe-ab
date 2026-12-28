@@ -72,7 +72,10 @@ export function createContestStarter({
   return ({ request, contestants, random, now }) => {
     const seenBefore = new Set(played);
     const game = drawGame(request, random);
-    const figures = teams.arrange(request.figures, game.kind, random);
+    // If nobody may know who is in the smaller team, it does not count as a turn.
+    const figures = game.hasSecretTeams
+      ? request.figures
+      : teams.arrange(request.figures, game.kind, random);
     return new MinigameContest({
       game,
       contestants: figures.map((figure) => findContestant(contestants, figure)),

@@ -20,6 +20,7 @@ import { juicePress } from "./juice-press.ts";
 import { lastOrder } from "./last-order.ts";
 import { loadingRamp } from "./loading-ramp.ts";
 import { marketBell } from "./market-bell.ts";
+import { mole } from "./mole.ts";
 import { nightWatchman } from "./night-watchman.ts";
 import { onionTears } from "./onion-tears.ts";
 import { palletSumo } from "./pallet-sumo.ts";
@@ -80,4 +81,5 @@ export const minigames: readonly Minigame[] = [
   lastOrder,
   juicePress,
   cleaver,
+  mole,
 ];
