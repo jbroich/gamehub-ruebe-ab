@@ -1,0 +1,281 @@
+import {
+  type BoardEvent,
+  type BoardView,
+  watchMs,
+} from "../../shared/board.ts";
+import { district } from "../../shared/map.ts";
+import { characterNameOf } from "../characters.ts";
+import { type Cue, Director } from "../scene/board/director.ts";
+import {
+  cashDelayMs,
+  cashFlightMs,
+  cashFlightPerBundleMs,
+  countBundles,
+  flagDropMs,
+  flagRemovalMs,
+  secondThrowMs,
+  throwBounces,
+  throwMs,
+  trapTimes,
+} from "../scene/board/timing.ts";
+import type { SoundDesign } from "./design.ts";
+import * as board from "./effects/board.ts";
+import * as house from "./effects/house.ts";
+import { steps } from "./effects/steps.ts";
+import type { PlayOptions, Speaker } from "./speaker.ts";
+
+/** On the board, only one of them walks, and everybody watches. */
+const stepVolume = 1.7;
+/** Whatever happens to others is a bit quieter than the same for yourself. */
+const othersVolume = 0.7;
+/** A sound that comes later than this does not fit the picture any longer. */
+const latestMs = 250;
+
+/** What sounds during an event, in milliseconds after it began. */
+export interface PlannedSound extends PlayOptions {
+  readonly at: number;
+  readonly design: SoundDesign;
+  /** Who it comes from. Sounds from where this figure stands. */
+  readonly figure?: number;
+}
+
+/** Everything the board can play, to record it before the first turn. */
+export const boardDesigns: readonly SoundDesign[] = [
+  ...Object.values(house),
+  ...Object.values(steps),
+  ...Object.values(board),
+];
+
+/** Who listens, and who of the gang everybody is. */
+export interface Seats {
+  /** The own figure */
+  readonly you: number;
+  /** The position in `gang`, by the number of the figure. */
+  readonly characters: readonly number[];
+}
+
+/** When a thrown die touches the ground, and how hard. */
+function listDieHits(delayMs: number, pitch: number): PlannedSound[] {
+  const bounces = Array.from(
+    { length: Math.floor(throwBounces) },
+    (_, index) => (index + 1) / throwBounces,
+  );
+  // At the end, it lies there, and that can be heard as well.
+  return [...bounces, 1].map((share, index) => ({
+    at: delayMs + share * throwMs,
+    design: board.dieHit,
+    volume: 0.95 * 0.6 ** index,
+    pitch: pitch * (1 + index * 0.07),
+  }));
+}
+
+/** Somebody gets cash, bundle by bundle. */
+function listCatches(figure: number, amount: number, from = 0): PlannedSound[] {
+  const count = countBundles(amount);
+  const flightMs = cashFlightMs + count * cashFlightPerBundleMs;
+  return Array.from({ length: count }, (_, index) => ({
+    at: from + index * cashDelayMs + flightMs,
+    design: board.cashCaught,
+    figure,
+    pitch: 1 + index * 0.06,
+  }));
+}
+
+/** Everybody hears the same events, because everybody sees them. */
+export function planSounds(
+  event: BoardEvent,
+  { you, characters }: Seats,
+): readonly PlannedSound[] {
+  const volumeFor = (...figures: number[]) =>
+    figures.includes(you) ? 1 : othersVolume;
+  switch (event.type) {
+    case "TURN_STARTED": {
+      const isOwn = event.figure === you;
+      return [{ at: 0, design: isOwn ? board.ownTurn : board.otherTurn }];
+    }
+    case "ROLLED":
+      return [...listDieHits(0, 1), ...listDieHits(secondThrowMs, 1.13)];
+    case "PICKED":
+      return [
+        { at: 0, design: board.diePicked },
+        { at: 60, design: board.dieRejected },
+      ];
+    case "STEPPED": {
+      const name = characterNameOf(characters[event.figure] ?? 0);
+      const { figure } = event;
+      return [
+        {
+          at: watchMs.STEPPED,
+          design: steps[name],
+          figure,
+          volume: stepVolume,
+        },
+      ];
+    }
+    case "CASH_FOUND": {
+      const { figure, amount } = event;
+      const volume = volumeFor(figure);
+      return [
+        { at: 0, design: board.cashFlies, figure, volume },
+        ...listCatches(figure, amount).map((one) => ({ ...one, volume })),
+      ];
+    }
+    case "TOLL_PAID": {
+      const { figure, owner, amount } = event;
+      if (amount === 0) return [];
+      const volume = volumeFor(figure, owner);
+      return [
+        { at: 0, design: board.cashPaid, figure, volume },
+        ...listCatches(owner, amount).map((one) => ({ ...one, volume })),
+      ];
+    }
+    case "TURF_CLAIMED": {
+      const { figure } = event;
+      return [
+        { at: 0, design: board.cashPaid, figure, volume: 0.6 },
+        { at: 0, design: board.flagFalls, figure },
+        { at: flagDropMs, design: board.flagSticks, figure },
+      ];
+    }
+    case "TURF_TAKEN_OVER": {
+      const { figure } = event;
+      return [
+        { at: 0, design: board.flagTorn, figure },
+        { at: flagRemovalMs, design: board.flagFalls, figure },
+        { at: flagRemovalMs + flagDropMs, design: board.flagSticks, figure },
+        { at: flagRemovalMs + flagDropMs + 170, design: board.takeover },
+      ];
+    }
+    case "OWN_TURF_VISITED":
+      return [{ at: 0, design: board.ownTurf, figure: event.figure }];
+    case "TURF_TOO_EXPENSIVE":
+      return [{ at: 0, design: board.denied, figure: event.figure }];
+    case "SWAPPED": {
+      const landing = { at: watchMs.SWAPPED, design: board.crash, volume: 0.6 };
+      return [
+        { at: 0, design: board.swap, pan: -0.6 },
+        { at: 40, design: board.swap, pan: 0.6, pitch: 1.12, volume: 0.8 },
+        { ...landing, figure: event.figure },
+        { ...landing, at: watchMs.SWAPPED - 30, pitch: 1.2, volume: 0.45 },
+      ];
+    }
+    case "TRAPPED":
+      return planTrap(event.from);
+    case "PASSED":
+      return [{ at: 0, design: board.shrug, figure: event.figure }];
+    case "DUEL_STARTED":
+      return [{ at: 0, design: board.duelStarts }];
+    case "DUEL_WON":
+      return [
+        { at: 0, design: board.pounding },
+        ...listCatches(event.winner, event.amount),
+      ];
+    case "DUEL_DRAWN":
+      return [{ at: 0, design: board.letdown }];
+    case "MINIGAME_STARTED":
+      return [{ at: 0, design: board.assembly }];
+    case "PAID_OUT": {
+      // Everybody gets paid at once, so only the winner brings the bucket.
+      const { figure, amount, placement } = event;
+      const volume = figure === you ? 1 : 0.45;
+      return [
+        ...(placement === 1 ? [{ at: 0, design: board.payday }] : []),
+        ...listCatches(figure, amount).map((one) => ({ ...one, volume })),
+      ];
+    }
+    // Both are over in no time, whatever follows them has a sound.
+    case "ROUND_STARTED":
+    case "FINISHED":
+      return [];
+  }
+}
+
+/** The forklift only drives in the market, all other pads have a trapdoor. */
+function planTrap(from: number): PlannedSound[] {
+  const wholeMs = watchMs.TRAPPED;
+  const turnMs = trapTimes.turn * wholeMs;
+  const restMs = wholeMs - turnMs;
+  if (district[from]?.area === "MARKET") {
+    return [
+      { at: 0, design: board.forklift },
+      { at: turnMs, design: board.plunge },
+      { at: turnMs + trapTimes.dropped * restMs, design: board.crash },
+    ];
+  }
+  return [
+    { at: 0, design: board.trapdoor },
+    { at: turnMs, design: board.spitOut },
+    { at: turnMs + trapTimes.spatOut * restMs, design: board.crash },
+  ];
+}
+
+/**
+ * Plays what belongs to the events of the board, in the moment in which the
+ * scene shows it. Follows the director, like everything else on the board.
+ */
+export class BoardSounds {
+  readonly #speaker: Speaker;
+  readonly #seats: Seats;
+  /** What is still to come of each event */
+  readonly #plans = new Map<Cue, PlannedSound[]>();
+  readonly #known = new WeakSet<Cue>();
+
+  constructor(speaker: Speaker, seats: Seats) {
+    this.#speaker = speaker;
+    this.#seats = seats;
+  }
+
+  /**
+   * Has to be called for every frame.
+   * @param findPan From -1 to 1, where a figure is to be seen
+   */
+  follow(
+    director: Pick<Director, "running" | "ageOf">,
+    findPan: (figure: number) => number = () => 0,
+  ): void {
+    for (const cue of director.running) {
+      if (this.#known.has(cue)) continue;
+      this.#known.add(cue);
+      const sounds = planSounds(cue.event, this.#seats);
+      this.#plans.set(
+        cue,
+        sounds.toSorted((one, other) => one.at - other.at),
+      );
+    }
+    /** Two winners are paid at once, but there is only one bucket of change. */
+    const played = new Set<SoundDesign>();
+    // Some sounds belong to the very end of an event that is over by now.
+    for (const [cue, sounds] of this.#plans) {
+      const age = director.ageOf(cue);
+      while (sounds[0] && sounds[0].at <= age) {
+        const { at, design, figure, ...options } = sounds[0];
+        sounds.shift();
+        if (age - at > latestMs || played.has(design)) continue;
+        if (design.isImportant) played.add(design);
+        const pan = figure === undefined ? 0 : findPan(figure);
+        this.#speaker.play(design, { pan, ...options });
+      }
+      if (sounds.length === 0) this.#plans.delete(cue);
+    }
+  }
+}
+
+/** Takes the place of the scene for whoever cannot see it. */
+export class BlindShow {
+  readonly #director: Director;
+  readonly #sounds: BoardSounds;
+
+  constructor(sounds: BoardSounds, board: BoardView, now: number) {
+    this.#sounds = sounds;
+    this.#director = new Director(board, now);
+  }
+
+  receive(board: BoardView, events: readonly BoardEvent[], now: number): void {
+    this.#director.receive(board, events, now);
+  }
+
+  advance(now: number): void {
+    this.#director.advance(now);
+    this.#sounds.follow(this.#director);
+  }
+}

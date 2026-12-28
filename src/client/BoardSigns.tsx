@@ -98,6 +98,7 @@ export function BoardSigns({
           type="button"
           className="mark"
           data-mark={pad}
+          data-sound="own"
           tabIndex={-1}
           // Nothing that is hidden from screen readers may get the focus.
           onMouseDown={(event) => event.preventDefault()}

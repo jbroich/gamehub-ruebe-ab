@@ -15,6 +15,7 @@ import type { Moment } from "../moment.ts";
 import { formatSpeed, formatTime } from "../frame/numbers.ts";
 import { createFlatShredder } from "./flat-picture.ts";
 import { rideAlong } from "./ride.ts";
+import { createShredderSounds } from "./sounds.ts";
 
 export const shredder: Minigame = {
   title: "Häcksler",
@@ -61,6 +62,7 @@ export const shredder: Minigame = {
         return { build: buildShredderScenery(belt), fieldOfView };
       },
       flatPicture: createFlatShredder(belt),
+      sounds: createShredderSounds(belt),
     };
   },
 };

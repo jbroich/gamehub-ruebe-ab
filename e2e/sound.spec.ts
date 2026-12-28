@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 import { levels } from "../src/client/sound/design.ts";
 import { highestPeak } from "../src/client/sound/recording.ts";
@@ -13,6 +14,7 @@ const test = base.extend<object, { address: string }>({
       const server = await createServer({
         configFile: false,
         root: fileURLToPath(new URL("sound/", import.meta.url)),
+        plugins: [react()],
         // Whoever changes a file during the tests must not reload their pages.
         server: { port: 0, fs: { allow: ["../.."] }, watch: null },
         logLevel: "error",
@@ -51,12 +53,16 @@ function findFaults(sound: Measurement): string[] {
     .map(([fault]) => `${sound.name} ${fault}`);
 }
 
+async function openSounds(page: Page, address: string): Promise<void> {
+  await page.goto(`${address}sounds.html`);
+  await page.waitForFunction(() => "sounds" in window);
+}
+
 test("every sound can be heard, and none of them clips or clicks", async ({
   page,
   address,
 }) => {
-  await page.goto(`${address}sounds.html`);
-  await page.waitForFunction(() => "sounds" in window);
+  await openSounds(page, address);
   const names = await page.evaluate(() => window.sounds.names());
   expect(new Set(names).size).toBe(names.length);
   const faults: string[] = [];
@@ -68,4 +74,160 @@ test("every sound can be heard, and none of them clips or clicks", async ({
     faults.push(...findFaults(sound));
   }
   expect(faults).toEqual([]);
+});
+
+test("everything at once is loud, but does not clip", async ({
+  page,
+  address,
+}) => {
+  await openSounds(page, address);
+  const { peak } = await page.evaluate(() => {
+    // Louder than any slider allows
+    const all = window.sounds.names().map((name) => ({ name, volume: 1.5 }));
+    const cues = all.map((cue) => ({ ...cue, at: 0.1, seconds: 1 }));
+    return window.sounds.mix(cues, 2);
+  });
+  expect(peak).toBeGreaterThan(0.5);
+  expect(peak).toBeLessThan(1);
+});
+
+/** In LUFS on average. The effects have to stand out from it. */
+const musicLevel = { loudest: -20, quietest: -27 };
+
+for (const { piece, seconds } of [
+  // Through quiet and loud sections, with all the seams in between.
+  { piece: "market", seconds: 130 },
+  { piece: "track", seconds: 60 },
+  { piece: "closing time", seconds: 21 },
+]) {
+  test(`the music "${piece}" neither clips nor stops`, async ({
+    page,
+    address,
+  }) => {
+    await openSounds(page, address);
+    const played = await page.evaluate(
+      ([name, length]) => window.sounds.perform(name, 0, length),
+      [piece, seconds] as const,
+    );
+    expect(played.peak).toBeLessThan(0.9);
+    expect(played.average).toBeLessThan(musicLevel.loudest);
+    expect(played.average).toBeGreaterThan(musicLevel.quietest);
+    expect(played.longestSilence).toBeLessThan(0.7);
+  });
+}
+
+declare global {
+  interface Window {
+    /** Every one the page has asked for. */
+    audioContexts: AudioContext[];
+  }
+}
+
+/** Has to be called before the page is opened. */
+async function watchAudio(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.audioContexts = [];
+    const { AudioContext } = window;
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        window.audioContexts.push(this);
+      }
+    };
+  });
+}
+
+const readStates = (page: Page) =>
+  page.evaluate(() => window.audioContexts.map(({ state }) => state));
+
+test("the page is silent until somebody presses something, and when it is hidden", async ({
+  page,
+  address,
+}) => {
+  await watchAudio(page);
+  await page.goto(`${address}control.html`);
+  const button = page.getByRole("button", { name: "Pressed" });
+  await expect(button).toBeVisible();
+  // Moving the mouse is not enough.
+  await button.hover();
+  expect(await readStates(page)).toEqual([]);
+  await button.click();
+  await expect.poll(() => readStates(page)).toEqual(["running"]);
+
+  const setHidden = (isHidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        value: hidden,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, isHidden);
+  await setHidden(true);
+  await expect.poll(() => readStates(page)).toEqual(["suspended"]);
+  await setHidden(false);
+  await expect.poll(() => readStates(page)).toEqual(["running"]);
+});
+
+test("volume and mute work with keys and mouse, and are remembered", async ({
+  page,
+  address,
+}) => {
+  await watchAudio(page);
+  await page.goto(`${address}control.html`);
+  await page.getByRole("button", { name: "Pressed" }).click();
+  await page.keyboard.press("m");
+  await expect.poll(() => readStates(page)).toEqual(["suspended"]);
+  await expect(page.getByRole("button", { name: "Ton ist aus" })).toBeVisible();
+  await page.keyboard.press("m");
+  await expect.poll(() => readStates(page)).toEqual(["running"]);
+
+  const opener = page.getByRole("button", { name: "Ton", exact: true });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const music = page.getByRole("slider", { name: "Musik" });
+  await music.focus();
+  // Nothing else on the page may react to the arrow keys meanwhile.
+  await page.evaluate(() => {
+    addEventListener("keydown", ({ key }) => {
+      if (key.startsWith("Arrow")) document.title = "The map has moved";
+    });
+  });
+  await page.keyboard.press("ArrowLeft");
+  await expect(music).toHaveValue("55");
+  await expect(page).not.toHaveTitle("The map has moved");
+  await page.keyboard.press("Escape");
+  await expect(music).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // With the mouse, the focus stays where it was, so that keys still play.
+  await opener.click();
+  const effects = page.getByRole("slider", { name: "Effekte" });
+  await effects.click({ position: { x: 4, y: 10 } });
+  await expect(effects).toHaveValue("0");
+  await expect(effects).not.toBeFocused();
+  await page.mouse.click(5, 5);
+  await expect(effects).toBeHidden();
+
+  await page.reload();
+  await opener.click();
+  await expect(music).toHaveValue("55");
+  await expect(effects).toHaveValue("0");
+});
+
+test("a browser without any audio misses nothing but the sound", async ({
+  page,
+  address,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", ({ message }) => errors.push(message));
+  await page.addInitScript(() => {
+    for (const name of ["AudioContext", "OfflineAudioContext"]) {
+      Reflect.deleteProperty(window, name);
+    }
+  });
+  await page.goto(`${address}control.html`);
+  await page.getByRole("button", { name: "Pressed 0" }).click();
+  await page.keyboard.press("m");
+  await expect(page.getByRole("button", { name: "Pressed 1" })).toBeVisible();
+  expect(errors).toEqual([]);
 });

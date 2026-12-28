@@ -9,18 +9,29 @@ import type { BoardShow } from "./scene/board/board-show.ts";
 import type { DistrictScene } from "./scene/district-scene.ts";
 import { DistrictStage } from "./scene/DistrictStage.tsx";
 import { BackToLobby, Sheet } from "./Sheet.tsx";
+import { SoundControl } from "./SoundControl.tsx";
 import { useBoardShow, useCover, useCurtain } from "./useBoardShow.ts";
+import { useBoardSound } from "./useBoardSound.ts";
+import { useMusic } from "./sound/use-sounds.ts";
 import { WaitingRoom } from "./WaitingRoom.tsx";
 
 type GameScreen = Extract<Screen, { name: "GAME" }>;
 
-export function App({
-  screen,
-  send,
-}: {
+interface AppProps {
   screen: Screen;
   send: (message: ClientMessage) => void;
-}) {
+}
+
+export function App(props: AppProps) {
+  return (
+    <>
+      <CurrentScreen {...props} />
+      <SoundControl />
+    </>
+  );
+}
+
+function CurrentScreen({ screen, send }: AppProps) {
   if (screen.name === "DENIED") {
     return (
       <Sheet title="Hier geht es nicht weiter">
@@ -55,6 +66,8 @@ function Game({
   const [scene, setScene] = useState<DistrictScene>();
   const board = "board" in phase ? phase.board : undefined;
   const show = useBoardShow(scene, board, players, screen.events);
+  useBoardSound(show, board, players, screen.events);
+  useMusic(phase.name);
   const contest = phase.name === "PLAYING" ? phase.contest : undefined;
   // Has to come after the show got the events, to know how long they take.
   // Effects of components further down would already run before that.

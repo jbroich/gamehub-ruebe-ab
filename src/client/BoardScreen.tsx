@@ -6,6 +6,8 @@ import { DecisionPanel } from "./DecisionPanel.tsx";
 import { News } from "./News.tsx";
 import { areaOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
+import { choose as chooseSound, unfold } from "./sound/effects/house.ts";
+import { pageSound } from "./sound/page-sound.ts";
 import { Standings } from "./Standings.tsx";
 import { describeTurn } from "./turns.ts";
 import { useCover } from "./useBoardShow.ts";
@@ -41,7 +43,9 @@ export function BoardScreen({
   const pad = figures[turn?.figure ?? you]?.pad ?? 0;
   const question = decision && `${round} ${decision.kind} ${pad}`;
   const choose = (choice: Choice) => {
-    if (decision) send({ type: "DECIDE", kind: decision.kind, choice });
+    if (!decision) return;
+    pageSound.mixer.play(chooseSound);
+    send({ type: "DECIDE", kind: decision.kind, choice });
   };
   const hud = useRef<HTMLElement>(null);
   useCover(show, hud, question);
@@ -100,12 +104,14 @@ function MapSwitch({
     show.openMap(isOpen);
     return () => show.openMap(false);
   }, [show, isOpen]);
+  const toggle = () => {
+    setIsOpen((before) => !before);
+    pageSound.mixer.play(unfold);
+  };
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.toLowerCase() === "k" && !event.repeat) {
-        setIsOpen((before) => !before);
-      }
+      if (event.key.toLowerCase() === "k" && !event.repeat) toggle();
       const turn = turns[event.key];
       if (!turn) return;
       // They would scroll the page on small screens.
@@ -121,7 +127,8 @@ function MapSwitch({
       className="map"
       aria-pressed={isOpen}
       aria-keyshortcuts="K"
-      onClick={() => setIsOpen(!isOpen)}
+      data-sound="own"
+      onClick={toggle}
     >
       <kbd>K</kbd>
       Karte

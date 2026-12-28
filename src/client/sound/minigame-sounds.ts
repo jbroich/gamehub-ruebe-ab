@@ -5,7 +5,10 @@ import type { SoundDesign } from "./design.ts";
 import * as frame from "./effects/frame.ts";
 import * as moves from "./effects/moves.ts";
 import { steps } from "./effects/steps.ts";
+import type { MusicRequest } from "./music/band.ts";
+import { market } from "./music/market.ts";
 import type { Piece } from "./music/piece.ts";
+import { track, trackWaiting } from "./music/track.ts";
 import { panOf, type Speaker } from "./speaker.ts";
 
 /** What a minigame plays while it runs, and what before and after that. */
@@ -14,6 +17,12 @@ export interface MinigameMusic {
   /** Starts together with the game, at its first bar. */
   readonly playing: Piece;
 }
+
+/** Belongs to all games in which everybody runs and dodges. */
+export const trackMusic: MinigameMusic = {
+  waiting: trackWaiting,
+  playing: track,
+};
 
 /** What has changed since the last frame. */
 export interface Change {
@@ -42,6 +51,25 @@ export interface MinigameSounds {
   readonly music?: MinigameMusic | "SILENCE";
   /** False if nobody walks although the pawns move, for example on a boat. */
   readonly hasSteps?: boolean;
+}
+
+/** The music of the map stays in the background of games that have none. */
+const mapMusicVolume = 0.55;
+/** While somebody reads, it is there, but not more. */
+const waitingVolume = 0.8;
+
+/** Which music a minigame needs before, while and after it is played. */
+export function findMusic(
+  { music }: Pick<MinigameSounds, "music"> = {},
+  isPlaying: boolean,
+): MusicRequest {
+  const isInFront = true;
+  if (music === "SILENCE") return { isInFront };
+  if (!music) return { isInFront, piece: market, volume: mapMusicVolume };
+  if (isPlaying) {
+    return { isInFront, piece: music.playing, fromBar: 0 };
+  }
+  return { isInFront, piece: music.waiting, volume: waitingVolume };
 }
 
 /**
@@ -137,7 +165,8 @@ export class MinigameListener {
     this.#hearFrame(moment, before);
     for (const [position, pawn] of moment.pawns.entries()) {
       const last = before.pawns[position];
-      if (!last || hasFallen(pawn)) continue;
+      // Whoever comes back does not jump or land, they are just there again.
+      if (!last || hasFallen(pawn) || hasFallen(last)) continue;
       this.#hearPawn(position, pawn, last, now);
       if (!this.hasScene) this.#walk(position, pawn, elapsedMs);
     }
@@ -179,9 +208,15 @@ export class MinigameListener {
       });
     }
     if (now.phase === "RANKING" && before.phase !== "RANKING") {
-      const hasWon = now.winners.includes(this.#own);
+      const { winners, pawns } = now;
+      const isDraw = winners.length === pawns.length;
+      const hasWon = winners.includes(this.#own);
       speaker.play(
-        this.#own < 0 ? frame.finish : hasWon ? frame.victory : frame.defeat,
+        this.#own < 0 || isDraw
+          ? frame.finish
+          : hasWon
+            ? frame.victory
+            : frame.defeat,
       );
     }
   }

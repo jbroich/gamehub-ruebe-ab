@@ -98,11 +98,11 @@ const sounds: MinigameSounds = {
 };
 ```
 
-- `play` is called for every frame, with the scene and without it. Compare `now` with `before` to find out what has just happened. It gets the same `Moment` as the picture, and that is the rule for all sounds: **whoever listens must not know more, or earlier, than whoever looks.** So whatever somebody has to react to sounds at its `seenStep`, and a secret that is not on the page cannot be heard, either.
+- `play` is called for every frame, with the scene and without it. Compare `now` with `before` to find out what has just happened. It gets the same `Moment` as the picture, and that is the rule for all sounds: **whoever listens must not know more, or earlier, than whoever looks.** So whatever somebody has to react to sounds at its `seenStep`, and a secret that is not on the page cannot be heard, either. Not even the own one may be heard: the others may sit in the same room.
 - `speaker.play(design, { volume, pan, pitch, delay })` plays a sound once. `pan` goes from -1, left, to 1, right.
 - `speaker.keep(design, { volume, pan, pitch, voice })` is for a design with `isLoop`: it sounds as long as you call it for every frame, and nobody has to stop it. Several at once, such as an engine for everybody, need a `voice` each.
 - `designs` lists everything you play. It is recorded while the game is explained.
-- `music: "SILENCE"` turns the music off, for games in which everybody has to listen closely.
+- `music` names the pieces of the building block, such as `trackMusic`: one while the game is explained, and one that starts with the game. Without it, the music of the map goes on quietly. `"SILENCE"` turns it off, for games in which everybody has to listen closely.
 - `hasSteps: false` is for pawns that move without walking.
 
 **A design** is code that puts a sound together in a `Studio`, out of `tone`, `noise` and `strike` with something from `materials`: wood, barrel, sheet, iron, glass, coin, bell, crackedBell, bone, body. `filter`, `dirt`, `flutter` and `fader` change whatever goes `into` them. `players.ts` blows a horn and squeezes an accordion. Choose a `level` instead of a volume: every recording is measured and brought to the same loudness, never clips and never clicks. No audio files, no speech, and nothing that sounds like an existing game.

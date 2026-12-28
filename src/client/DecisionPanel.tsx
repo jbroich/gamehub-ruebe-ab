@@ -4,6 +4,7 @@ import type { PlayerView } from "../shared/messages.ts";
 import { Countdown } from "./Countdown.tsx";
 import { askPlayer } from "./decisions.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
+import { useClock } from "./sound/use-sounds.ts";
 
 /**
  * Asks for a decision, by mouse or with the number in front of an option. Needs
@@ -26,6 +27,7 @@ export function DecisionPanel({
 }) {
   const { title, options, warning } = askPlayer(decision, board, players);
   const titleId = useId();
+  useClock(decision.remainingMs, receivedAt);
   const panel = useRef<HTMLElement>(null);
   // Not the first option, or a key that was meant for something else picks it.
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
@@ -60,6 +62,7 @@ export function DecisionPanel({
     <section
       ref={panel}
       className="panel decision"
+      data-sound="own"
       aria-labelledby={titleId}
       tabIndex={-1}
     >
