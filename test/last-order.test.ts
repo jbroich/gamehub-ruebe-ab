@@ -329,7 +329,8 @@ describe("a shove", () => {
     const kind = shoveFirst(round);
     const [{ x = 0, z = 0 } = {}] = round.details().loose;
     round.place({ 1: { x: 4, z: -1 }, 3: { x: -4, z: -1 } });
-    round.pass(30);
+    // Until a shove makes them stagger again, but not yet drop anything.
+    round.pass(40);
     round.place({ 0: { x, z } });
     round.pass(1);
     expect(round.details().carried[0]).toBe(kind);
