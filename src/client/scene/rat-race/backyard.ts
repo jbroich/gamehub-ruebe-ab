@@ -1,5 +1,5 @@
-import type { Object3D } from "three";
-import { ratRace } from "../../../shared/minigames/rat-race.ts";
+import { Group, type Object3D } from "three";
+import { ratRace, type Yard } from "../../../shared/minigames/rat-race.ts";
 import { addCrate, createHazardStripes } from "../district/props.ts";
 import { sky } from "../district/sky.ts";
 import { cel, flat } from "../ink/paint.ts";
@@ -27,8 +27,10 @@ import {
 import { createRandom, type Random } from "../shapes/random.ts";
 
 /** Behind the race, with room for everything that lies around. */
-export const wallZ = -6.6;
+const wallZ = -6.6;
 const curbZ = 5.15;
+/** That is where they are if the yard reaches this far to both sides. */
+const usualHalfDepth = 4.2;
 const wallHeight = 11;
 const from = -57;
 const to = ratRace.length + 34;
@@ -38,15 +40,20 @@ const houseWidth = 11;
 const bricks = ["#8a4630", "#7a3f38", "#94573a", "#6d3a33"] as const;
 
 /** The backyards of the food alley, one after the other. Nothing moves here. */
-export function buildBackyard(yard: Object3D): void {
+export function buildBackyard(yard: Object3D, { halfDepth }: Yard): void {
   const random = createRandom(77);
   const length = to - from;
   const middle = (from + to) / 2;
   const ground = createPanel(length, 60);
   layDown(addPart(yard, ground, cel("#4b6f72"), [middle, 0, 21]));
-  buildCurb(yard);
+  // Six rats need more room, and everything around it moves aside.
+  const [front, back] = [new Group(), new Group()];
+  front.position.z = halfDepth - usualHalfDepth;
+  back.position.z = -front.position.z;
+  yard.add(front, back);
+  buildCurb(front);
   for (let x = from; x < to; x += houseWidth) {
-    buildHouse(yard, x + houseWidth / 2, Math.round(x / houseWidth), random);
+    buildHouse(back, x + houseWidth / 2, Math.round(x / houseWidth), random);
   }
   // Far behind the start, the same evening as everywhere in the district.
   const evening = createPanel(150, 84);
@@ -57,8 +64,8 @@ export function buildBackyard(yard: Object3D): void {
   ]);
   horizon.rotation.y = Math.PI / 2;
   addPavement(yard, random);
-  buildStart(yard);
-  buildFinish(yard);
+  buildStart(yard, halfDepth);
+  buildFinish(yard, halfDepth);
 }
 
 function buildCurb(yard: Object3D): void {
@@ -362,15 +369,14 @@ function buildDrums(yard: Object3D, x: number): void {
   }
 }
 
-function buildStart(yard: Object3D): void {
-  const { halfDepth } = ratRace;
+function buildStart(yard: Object3D, halfDepth: number): void {
   const line = createPanel(0.24, 2 * halfDepth + 1.4);
   layDown(addDecal(yard, line, flat(palette.bone), [1.15, 0.012, 0]));
   // The cages they came in. Nobody gets them back in there.
   for (const [x, z, turn] of [
-    [-3.6, -4.9, 0.15],
-    [-5.4, -4.6, -0.2],
-    [-4.4, 4.75, -0.1],
+    [-3.6, -halfDepth - 0.7, 0.15],
+    [-5.4, -halfDepth - 0.4, -0.2],
+    [-4.4, halfDepth + 0.55, -0.1],
   ] as const) {
     const cage = addThing(yard, [x, 0, z], turn);
     const [width, height, depth] = [1.5, 1.05, 1];
@@ -392,8 +398,8 @@ function buildStart(yard: Object3D): void {
 }
 
 /** The way home: a drain, large enough for everybody. */
-function buildFinish(yard: Object3D): void {
-  const { length, halfDepth } = ratRace;
+function buildFinish(yard: Object3D, halfDepth: number): void {
+  const { length } = ratRace;
   const squares = 12;
   const size = (2 * halfDepth + 0.6) / squares;
   for (let square = 0; square < squares * 3; square++) {

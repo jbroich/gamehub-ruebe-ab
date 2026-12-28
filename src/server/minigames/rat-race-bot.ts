@@ -1,8 +1,8 @@
+import type { Food, Rubbish } from "../../shared/minigames/backyard.ts";
 import {
-  noseLength,
+  ratBody,
   ratRace,
   readRat,
-  type Rubbish,
   type Yard,
 } from "../../shared/minigames/rat-race.ts";
 import { idle, type Pawn } from "../../shared/movement.ts";
@@ -12,54 +12,57 @@ import type { BotOptions, BotStrength } from "./minigame.ts";
 
 /** What makes a bot human. */
 interface Weaknesses {
-  /** How far it looks ahead, in meters. */
+  /** So many meters before a row, it begins to think about it. */
   readonly sight: number;
-  /** So often, in steps, it thinks again about where to run. */
-  readonly pause: number;
-  /** The share of rubbish and food it does not notice. */
+  /** So many steps pass until it does something about what it sees. */
+  readonly reaction: number;
+  /** The share of rubbish it does not notice in time. */
   readonly overlooked: number;
   /** It jumps up to this much too early or too late, in meters. */
   readonly jumpError: number;
-  /** So many steps between two kicks while its rat eats. */
-  readonly kickPause: number;
+  /** How likely it presses the wrong key first. */
+  readonly clumsiness: number;
+  /** How many lanes it would change for a piece of cheese. */
+  readonly greed: number;
   /** How likely it uses a chance to bite, in every step. */
   readonly aggression: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
-    sight: 7,
-    pause: 13,
-    overlooked: 0.2,
-    jumpError: 1,
-    kickPause: 11,
-    aggression: 0.02,
+    sight: 7.5,
+    reaction: 13,
+    overlooked: 0.17,
+    jumpError: 1.8,
+    clumsiness: 0.1,
+    greed: 1,
+    aggression: 0.008,
   },
   AVERAGE: {
-    sight: 9,
-    pause: 9,
-    overlooked: 0.12,
-    jumpError: 0.75,
-    kickPause: 8,
-    aggression: 0.035,
+    sight: 8.5,
+    reaction: 11,
+    overlooked: 0.1,
+    jumpError: 1.5,
+    clumsiness: 0.06,
+    greed: 1.3,
+    aggression: 0.012,
   },
   STRONG: {
-    sight: 11,
-    pause: 6,
-    overlooked: 0.05,
-    jumpError: 0.45,
-    kickPause: 6,
-    aggression: 0.05,
+    sight: 9.5,
+    reaction: 9,
+    overlooked: 0.06,
+    jumpError: 1.3,
+    clumsiness: 0.04,
+    greed: 1.6,
+    aggression: 0.018,
   },
 };
 
-/** From the nose to the thing, a jump is best there. */
-const bestJump = 1.15;
-const bodyWidth = 0.5;
-/** Where a bot can imagine to run. */
-const lanes = Array.from({ length: 9 }, (_, index) => (index - 4) * 0.88);
-/** What it costs to run there, compared to a meter to the side. */
-const costs = { BIN: 30, BAG: 1.6, FENCE: 0, FOOD: 6, GREASE: 1.2, RAT: 1.5 };
+/** From the chest to the thing, a jump is best there. */
+const bestJump = 1.3;
+/** What it costs to run into something, compared to changing the lane once. */
+const costs = { BIN: 9, SACK: 0.9, FENCE: 0.9 } as const;
+const wrongSteps = 7;
 
 /** Rides a rat with nothing but the keys a player has. */
 export function createRatRaceBot(
@@ -67,111 +70,123 @@ export function createRatRaceBot(
   { position, strength, random }: BotOptions,
 ): Autopilot {
   const weakness = weaknesses[strength];
-  /** What it did not notice, or how badly it is going to jump over it. */
-  const errors = new Map<string, number | undefined>();
-  let goalZ = 0;
-  let thinksAgainAt = 0;
-  let kicksAgainAt = 0;
+  const lanes = Array.from({ length: yard.laneCount }, (_, lane) => lane);
+  /** How badly it is going to jump, or undefined for whatever it overlooks. */
+  const errors = new Map<number, number | undefined>();
+  /** What it saw, because nobody reacts at once. */
+  const memory: (readonly Pawn[])[] = [];
+  /** What it thinks about right now, by the number of the closest thing. */
+  let topic = -1;
+  let actsAt = 0;
+  let wrongUntil = 0;
+  let goal = 0;
 
-  /** Undefined for whatever it overlooks. Decides that only once. */
-  function errorFor(key: string): number | undefined {
-    if (!errors.has(key)) {
+  /** Decides that only once. */
+  function errorFor(id: number): number | undefined {
+    if (!errors.has(id)) {
       const isOverlooked = random() < weakness.overlooked;
       const error = weakness.jumpError * (random() + random() - 1);
-      errors.set(key, isOverlooked ? undefined : error);
+      errors.set(id, isOverlooked ? undefined : error);
     }
-    return errors.get(key);
+    return errors.get(id);
   }
 
-  function chooseLane(me: Pawn, others: readonly Pawn[]): number {
-    const { sight } = weakness;
-    const things = yard
-      .rubbishBetween(me.x, me.x + sight)
-      .filter(({ id }) => errorFor(`rubbish ${id}`) !== undefined);
-    const spots = yard.spots.filter(
-      ({ id, x }) =>
-        x > me.x &&
-        x < me.x + sight &&
-        id !== readRat(me).knownFood &&
-        errorFor(`spot ${id}`) !== undefined,
-    );
-    const rate = (z: number) => {
-      let cost = Math.abs(z - me.z) + 0.05 * Math.abs(z);
-      for (const thing of things) {
-        const distance = Math.abs(thing.z - z);
-        if (distance < thing.halfDepth + bodyWidth) cost += costs[thing.kind];
-      }
-      for (const { kind, z: place } of spots) {
-        const reach =
-          kind === "FOOD" ? ratRace.food.mouth : ratRace.grease.radius;
-        if (Math.abs(place - z) < reach) cost += costs[kind];
-      }
-      for (const other of others) {
-        const ahead = other.x - me.x;
-        const isInTheWay = ahead > 0.5 && ahead < 3;
-        if (isInTheWay && Math.abs(other.z - z) < 1) cost += costs.RAT;
-      }
-      return cost;
+  function chooseLane(
+    own: number,
+    ahead: readonly (Rubbish | Food)[],
+    others: readonly number[],
+  ): number {
+    const [next, later] = splitRows(ahead);
+    const rate = (lane: number, row: readonly (Rubbish | Food)[]) => {
+      const thing = row.find((one) => one.lane === lane);
+      if (!thing) return 0;
+      if (!("kind" in thing)) return -weakness.greed;
+      return errorFor(thing.id) === undefined ? 0 : costs[thing.kind];
+    };
+    const costOf = (lane: number) => {
+      const afterwards = lanes.map(
+        (other) => 0.6 * Math.abs(other - lane) + rate(other, later),
+      );
+      const crowd = others.filter((other) => other === lane).length;
+      return (
+        Math.abs(lane - own) +
+        rate(lane, next) +
+        Math.min(...afterwards) +
+        0.4 * crowd
+      );
     };
     return lanes.reduce((best, lane) =>
-      rate(lane) < rate(best) ? lane : best,
+      costOf(lane) < costOf(best) ? lane : best,
     );
-  }
-
-  function wantsToJump(me: Pawn): boolean {
-    const next = findNext(yard, me);
-    if (!next || next.height > 1) return false;
-    const error = errorFor(`rubbish ${next.id}`);
-    if (error === undefined) return false;
-    const gap = next.x - next.halfWidth - me.x - noseLength;
-    return gap < bestJump + error;
   }
 
   return (pawns, step) => {
     const me = pawns[position];
+    memory.push(pawns);
+    if (memory.length > weakness.reaction) memory.shift();
+    const seen = memory[0] ?? pawns;
     if (!me) return idle;
     const rat = readRat(me);
-    if (rat.appetite > 0) {
-      const isKick = step >= kicksAgainAt;
-      if (isKick) {
-        const { kickPause } = weakness;
-        kicksAgainAt = step + drawInteger(random, kickPause - 2, kickPause + 3);
-      }
-      return { ...idle, jump: isKick };
+    const { sight } = weakness;
+    const isAhead = ({ x }: { readonly x: number }) =>
+      x > me.x + 0.5 && x < me.x + 2 * sight;
+    const rubbish = yard.findRest(yard.rubbish.filter(isAhead), seen, step);
+    const food = yard.findRest(yard.food.filter(isAhead), seen, step);
+    const ahead = [...rubbish, ...food].toSorted(
+      (one, other) => one.x - other.x,
+    );
+    const [closest] = ahead;
+    if (closest && closest.x < me.x + sight && closest.id !== topic) {
+      topic = closest.id;
+      const near = (seen as Pawn[]).filter(
+        (other, index) =>
+          index !== position && other.x > me.x - 1 && other.x < me.x + 4,
+      );
+      goal = chooseLane(
+        rat.lane,
+        ahead,
+        near.map((other) => readRat(other).lane),
+      );
+      actsAt = step + drawInteger(random, 0, weakness.reaction);
+      const isWrong = random() < weakness.clumsiness;
+      wrongUntil = isWrong ? actsAt + wrongSteps : 0;
     }
-    const others = pawns.filter((_, other) => other !== position);
-    // Nobody overlooks what their rat has its nose against.
-    const wall = findNext(yard, me);
-    const isStuck = me.velocityX < 1 && wall && wall.x - me.x < 1.6;
-    if (isStuck) errors.set(`rubbish ${wall.id}`, 0);
-    if (step >= thinksAgainAt) {
-      const { pause } = weakness;
-      thinksAgainAt = step + drawInteger(random, pause - 3, pause + 3);
-      goalZ = chooseLane(me, others);
-    }
-    const missing = goalZ - me.z;
-    const hasPrey = others.some((other) => isPrey(yard, me, other));
+    const missing = Math.sign(goal - rat.lane);
+    const isWrong = step < wrongUntil;
+    const target = seen.some((other, index) => {
+      return index !== position && isPrey(me, other);
+    });
     return {
       x: 0,
-      z: Math.abs(missing) < 0.22 ? 0 : Math.sign(missing),
-      jump: me.y === 0 && wantsToJump(me),
-      shove: hasPrey && random() < weakness.aggression,
+      z: step < actsAt ? 0 : isWrong ? -(missing || 1) : missing,
+      jump: wantsToJump(me, rubbish),
+      shove: target && random() < weakness.aggression,
     };
   };
+
+  function wantsToJump(me: Pawn, rubbish: readonly Rubbish[]): boolean {
+    const next = rubbish.find(
+      ({ z, halfDepth }) => Math.abs(z - me.z) < halfDepth,
+    );
+    if (!next || next.kind === "BIN") return false;
+    const error = errorFor(next.id);
+    if (error === undefined) return false;
+    const gap = next.x - next.halfWidth - me.x - ratBody.chest;
+    return gap < bestJump + error;
+  }
 }
 
-function findNext(yard: Yard, me: Pawn): Rubbish | undefined {
-  return yard
-    .rubbishBetween(me.x, me.x + 5)
-    .filter(({ z, halfDepth }) => Math.abs(z - me.z) < halfDepth + bodyWidth)
-    .toSorted((one, other) => one.x - other.x)[0];
+/** The closest things that lie next to each other, and those after them. */
+function splitRows<Kind extends { readonly x: number }>(
+  things: readonly Kind[],
+): [next: Kind[], later: Kind[]] {
+  const next = things.filter(({ x }) => x === things[0]?.x);
+  const others = things.slice(next.length);
+  return [next, others.filter(({ x }) => x === others[0]?.x)];
 }
 
-/** Whoever is bitten in front of rubbish most likely ends up in it. */
-function isPrey(yard: Yard, me: Pawn, other: Pawn): boolean {
-  const { x, z } = other;
-  const distance = Math.hypot(x - me.x, z - me.z);
-  if (distance > ratRace.bite.reach || x < me.x - 0.3) return false;
-  const isFree = readRat(other).madness === 0 && readRat(other).place === 0;
-  return isFree && yard.rubbishBetween(x + 1.5, x + 8).length > 0;
+function isPrey(me: Pawn, other: Pawn): boolean {
+  const distance = Math.hypot(other.x - me.x, other.z - me.z);
+  if (distance > ratRace.bite.reach || other.x < me.x - 0.3) return false;
+  return other.staggerSteps === 0 && readRat(other).place === 0;
 }

@@ -35,9 +35,10 @@ export interface RatMood {
   /** In meters per second. */
   readonly speed: number;
   readonly isInAir: boolean;
-  /** From 0 to 1. */
-  readonly appetite: number;
-  readonly madness: number;
+  /** As an angle. Below 0, the nose points upwards. */
+  readonly pitch: number;
+  /** From 0 to 1, how much it feels the cheese. */
+  readonly frenzy: number;
   /** From 0 to 1, how far it snaps at somebody. */
   readonly bite: number;
   /** From 0 to 1, how badly it just hit something. */
@@ -77,6 +78,8 @@ export class Rat {
       ...[0, 1, 2, 3].map((leg) => (part: Group) => buildLeg(part, leg, fur)),
     ]) as [Bone, Bone, Bone, Bone, ...Bone[]];
     this.body = body;
+    // It turns first, and leans then in whatever direction it looks.
+    body.rotation.order = "YXZ";
     this.#head = head;
     this.#jaw = jaw;
     this.#eyes = eyes;
@@ -93,38 +96,32 @@ export class Rat {
     this.#legs.forEach((leg, index) => leg.position.set(...hipOf(index)));
   }
 
-  /** @returns by how much the back went up. */
+  /** @returns how high it hops while it runs, for whoever puts it somewhere. */
   show(mood: RatMood): number {
-    const { way, speed, isInAir, appetite, madness, bite, daze, beat } = mood;
+    const { way, speed, isInAir, pitch, frenzy, bite, daze, beat } = mood;
     const haste = MathUtils.smoothstep(speed, 0.3, 4);
     const phase = (way / strideLength) * 2 * PI;
     const breath = sin(beat * 5) * (1 - haste);
-    const bounce = isInAir ? 0 : haste * 0.07 * abs(sin(phase / 2));
-    this.body.position.y = bounce + 0.01 * breath;
-    this.body.rotation.x = isInAir ? 0 : haste * 0.1 * sin(phase);
-    this.body.rotation.z =
-      daze * 0.35 * sin(beat * 26) + madness * 0.09 * sin(beat * 47);
-    this.#head.position.set(0, 0.62 - appetite * 0.2, 0.5 + bite * 0.28);
+    const hop = isInAir ? 0 : haste * 0.07 * abs(sin(phase / 2));
+    this.body.rotation.x = isInAir ? pitch : haste * 0.07 * sin(phase);
+    this.body.rotation.z = daze * 0.35 * sin(beat * 26);
+    this.#head.position.set(0, 0.62 - frenzy * 0.06, 0.5 + bite * 0.3);
     this.#head.rotation.set(
       -0.05 +
-        appetite * (0.85 + 0.16 * sin(beat * 22)) +
         haste * 0.12 * sin(phase + 1) -
-        madness * 0.35 -
+        frenzy * 0.12 -
         bite * 0.2 +
         0.05 * breath,
-      madness * 0.4 * sin(beat * 19) + (1 - haste) * 0.18 * sin(beat * 1.3),
+      (1 - haste) * 0.18 * sin(beat * 1.3),
       daze * 0.4 * sin(beat * 13),
     );
     this.#jaw.rotation.x =
-      0.1 +
-      bite * 0.85 +
-      madness * (0.55 + 0.2 * sin(beat * 30)) +
-      appetite * 0.35 * (1 + sin(beat * 22));
-    this.#eyes.scale.setScalar(1 + madness * 0.75 + bite * 0.25);
+      0.1 + bite * 0.85 + frenzy * (0.5 + 0.2 * sin(beat * 30));
+    this.#eyes.scale.setScalar(1 + frenzy * 0.5 + bite * 0.25);
     this.#tail.forEach((segment, index) => {
       const wave = sin(phase * 0.5 - index * 0.9 + beat * 2);
       segment.rotation.x =
-        (index === 0 ? 0.12 : 0.1) + madness * 0.55 + (isInAir ? 0.2 : 0);
+        (index === 0 ? 0.12 : 0.1) + frenzy * 0.4 + (isInAir ? 0.2 : 0);
       segment.rotation.y = wave * (0.2 + 0.18 * (1 - haste));
     });
     this.#legs.forEach((leg, index) => {
@@ -134,7 +131,7 @@ export class Rat {
       const flying = isFront ? -1.05 : 1.05;
       leg.rotation.x = isInAir ? flying : running;
     });
-    return bounce;
+    return hop + 0.01 * breath;
   }
 }
 
