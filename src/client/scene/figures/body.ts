@@ -7,7 +7,7 @@ import {
   Vector3,
 } from "three";
 import { type Drawing, flat, type Paint } from "../ink/paint.ts";
-import { addDecal, addPart } from "../ink/parts.ts";
+import { addDecal, addPart, type Part } from "../ink/parts.ts";
 import type { FlatPoint } from "../shapes/geometries.ts";
 
 export interface BodyShape {
@@ -46,8 +46,8 @@ export class Body {
     this.#outline = new CatmullRomCurve3(points).getPoints(rows);
   }
 
-  addTo(figure: Object3D): void {
-    addPart(figure, this.#createGeometry(), this.#shape.paint);
+  addTo(figure: Object3D): Part {
+    return addPart(figure, this.#createGeometry(), this.#shape.paint);
   }
 
   /** The middle of the body at this height. */

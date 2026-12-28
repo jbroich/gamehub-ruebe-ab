@@ -12,6 +12,8 @@ export class Part extends Object3D {
   readonly paint: Paint;
   /** Decals lie on a surface and get neither an outline nor a shadow. */
   readonly isDecal: boolean;
+  /** How strong the strokes in its half light are, from 0 for none to 1. */
+  strokes = 1;
 
   constructor(geometry: BufferGeometry, paint: Paint, isDecal: boolean) {
     super();

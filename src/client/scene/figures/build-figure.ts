@@ -1,6 +1,6 @@
 import { MathUtils, type Vector3 } from "three";
 import { type Grip, Jointed } from "../ink/joints.ts";
-import { Thing } from "../ink/parts.ts";
+import { Part, Thing } from "../ink/parts.ts";
 import { type Anatomy, measureAnatomy, type SideAnatomy } from "./anatomy.ts";
 import { Body } from "./body.ts";
 import type { FigureDesign, Hooks } from "./design.ts";
@@ -22,6 +22,9 @@ import {
 } from "./joints.ts";
 
 const { smoothstep, clamp } = MathUtils;
+
+/** Figures are small, strokes as strong as those of a crate would cover them. */
+const usualStrokes = 0.5;
 
 /**
  * Builds a figure as it stands. Every part belongs to the joints that move it,
@@ -50,7 +53,7 @@ export function buildFigure(
 
   const { face } = design;
   const body = new Body(design.body);
-  body.addTo(hooks.trunk);
+  const skin = body.addTo(hooks.trunk);
   body.addFace(hooks.trunk, face.paint("CALM"), face, face.at);
   design.dress(hooks, body);
   for (const side of [anatomy.left, anatomy.right]) {
@@ -58,6 +61,11 @@ export function buildFigure(
       addJointed(gripFirmly(jointOn(side.side, joint))),
     );
   }
+  figure.traverse((part) => {
+    if (part instanceof Part) part.strokes = usualStrokes;
+  });
+  // The face is on it, and nobody recognizes a face behind strokes.
+  skin.strokes = 0;
   return figure;
 }
 

@@ -176,7 +176,7 @@ function mergeParts(numbered: NumberedPart[], toRoot: Matrix4): Batch {
       spreadNumber >> 8,
       spreadNumber & 255,
       thingNumber,
-      255,
+      Math.round(part.strokes * 255),
     ];
     for (let point = 0; point < position.count; point++) {
       const target = firstPoint + point;

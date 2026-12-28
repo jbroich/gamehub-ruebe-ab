@@ -23,6 +23,7 @@ import {
 } from "../../src/client/scene/figures/limbs.ts";
 import { Baker } from "../../src/client/scene/ink/baker.ts";
 import { type Grip, Jointed } from "../../src/client/scene/ink/joints.ts";
+import { Part } from "../../src/client/scene/ink/parts.ts";
 import { walkSpeed } from "../../src/shared/movement.ts";
 
 const everyone = Object.entries(figureDesigns);
@@ -75,6 +76,20 @@ describe.each(everyone)("%s", (_, design) => {
     // Only the height of the ankle counts, a tilted boot sinks in a little.
     expect(Math.abs(lowest)).toBeLessThan(0.08);
     expect(highest).toBeGreaterThan(2);
+  });
+
+  test("has no strokes across its face and weaker ones everywhere else", () => {
+    const parts: Part[] = [];
+    buildFigure(design).traverse((part) => {
+      if (part instanceof Part && !part.isDecal) parts.push(part);
+    });
+    const [skin, ...others] = parts;
+    expect(skin?.paint).toBe(design.body.paint);
+    expect(skin?.strokes).toBe(0);
+    for (const { strokes } of others) {
+      expect(strokes).toBeGreaterThan(0);
+      expect(strokes).toBeLessThan(1);
+    }
   });
 
   test("needs few draw calls, and every point follows its joints", () => {

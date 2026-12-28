@@ -164,6 +164,7 @@ export class InkRenderer {
       ink: new ScreenPass(inkShader, {
         colors: { value: colors },
         numbers: { value: numbers },
+        normals: { value: normals },
         rowDistances: { value: this.#rowDistances.texture },
         resolution: this.#resolution,
         scale: this.#scale,

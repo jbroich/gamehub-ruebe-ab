@@ -35,11 +35,14 @@ const litToonLighting = replaceIn(
 
 type Writer = "CEL" | "FLAT" | "DECAL";
 
-/** What each material writes next to its color: see `ink-renderer.ts`. */
+/**
+ * What each material writes next to its color: see `ink-renderer.ts`. The alpha
+ * of the normal says how strong the strokes in the half light are.
+ */
 const inkOutputs: Record<Writer, string> = {
   CEL: `
     inkNumbersOut = vec4(inkNumbersIn.rgb, inkLight);
-    inkNormalOut = vec4(normal * 0.5 + 0.5, 1.0);`,
+    inkNormalOut = vec4(normal * 0.5 + 0.5, inkNumbersIn.a);`,
   FLAT: `
     inkNumbersOut = vec4(inkNumbersIn.rgb, 1.0);
     inkNormalOut = vec4(0.5, 0.5, 1.0, 1.0);`,

@@ -48,6 +48,15 @@ test("a baker never gives a number twice", () => {
   expect(numbers).toEqual([[1], [2]]);
 });
 
+test("each part says how strong its strokes are", () => {
+  const root = new Group();
+  addPart(root, cube, red);
+  addPart(root, cube, red).strokes = 0.5;
+  addPart(root, cube, red).strokes = 0;
+  const [batch] = new Baker().bake(root);
+  expect(numbersIn(batch as Batch, 3)).toEqual([255, 128, 0]);
+});
+
 test("decals do not count as things and cast no shadow", () => {
   const root = new Group();
   addDecal(addThing(root), createPanel(1, 1), flat("#ffffff"));

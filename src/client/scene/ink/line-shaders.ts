@@ -67,7 +67,7 @@ void main() {
  */
 export const inkShader = `
 varying vec2 place;
-uniform sampler2D colors, numbers, rowDistances;
+uniform sampler2D colors, numbers, normals, rowDistances;
 uniform vec2 resolution;
 uniform float scale, outerWidth, innerWidth;
 uniform vec3 ink;
@@ -112,7 +112,11 @@ void main() {
   float isHalfLight = step(0.2, light) * step(light, 0.75);
   float slant = point.x + point.y * 0.82 + noiseAt(point / 22.0) * 7.0;
   float stripe = abs(fract(slant / 11.0) - 0.5) * 2.0;
-  float hatching = isHalfLight * smoothstep(0.52, 0.66, stripe) * 0.85;
+  // Weaker strokes are not only lighter, but thinner as well.
+  float strength = texture2D(normals, source).a;
+  float thinness = mix(0.2, 0.0, strength);
+  float hatching = isHalfLight * 0.85 * strength *
+    smoothstep(0.52 + thinness, 0.66 + thinness, stripe);
 
   vec3 color = texture2D(colors, source).rgb;
   gl_FragColor = vec4(mix(color, ink, max(line, hatching)), 1.0);
