@@ -8,6 +8,7 @@ import type { Minigame } from "../minigame.ts";
 import { createBlackMarketOverlay } from "./BlackMarketOverlay.tsx";
 import { createFlatBlackMarket } from "./flat-picture.ts";
 import { MarketWatch } from "./market-watch.ts";
+import { createBlackMarketSounds } from "./sounds.ts";
 import { countToads, describeSale, describeTag } from "./words.ts";
 
 export const blackMarket: Minigame = {
@@ -59,6 +60,7 @@ export const blackMarket: Minigame = {
         return createBlackMarketPlan(watch, figureCount);
       },
       flatPicture: createFlatBlackMarket(watch, figureCount),
+      sounds: createBlackMarketSounds(watch),
     };
   },
 };

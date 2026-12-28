@@ -6,6 +6,7 @@ import {
 } from "../../../shared/minigames/black-market.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import {
+  dropSeconds,
   findProfit,
   type MarketWatch,
   outSecondsOf,
@@ -41,8 +42,7 @@ const introShot: Shot = {
   target: [-1.75, 0.6, 0],
 };
 
-/** From the top of the picture to the ground, and until it stands still. */
-const dropSeconds = 0.42;
+/** Until a crate that has come down stands still. */
 const settleSeconds = 0.9;
 /** So long, everybody sees that somebody has handed in a bid. */
 const handUpSeconds = 0.75;

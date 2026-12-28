@@ -31,6 +31,9 @@ export interface Slot {
   readonly secrecy: "PUBLIC" | "MINE" | "HIDDEN";
 }
 
+/** From the top of the picture to the ground, a crate needs so long. */
+export const dropSeconds = 0.42;
+
 const bidsSeconds = blackMarket.bidsShownSteps / stepsPerSecond;
 const goodSeconds = blackMarket.goodShownSteps / stepsPerSecond;
 
