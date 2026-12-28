@@ -1,5 +1,6 @@
 import type { BoardView } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
+import { kioskName } from "./items.ts";
 import { nameOf } from "./news.ts";
 
 /** Who has the turn after the current one, or nobody before a minigame. */
@@ -60,6 +61,16 @@ function describeOther(
       return `${name} überlegt, wer den Platz räumen muss …`;
     case "DUEL":
       return `${name} überlegt, wer Prügel verdient …`;
+    case "KIOSK":
+      return `${name} feilscht bei ${kioskName} …`;
+    case "ITEM":
+      return `${name} kramt in der Tasche …`;
+    case "PADLOCK":
+      return `${name} überlegt, welches Revier ein Schloss kriegt …`;
+    case "HAND_CART":
+      return `${name} überlegt, wohin die Karre rollt …`;
+    case "GLUE":
+      return `${name} überlegt, wem die Füße kleben sollen …`;
   }
   switch (phase) {
     case "ROLL":

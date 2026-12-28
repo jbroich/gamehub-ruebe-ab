@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { BoardView } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { ClientMessage, RankedPlayer } from "../shared/messages.ts";
 import { BoardScreen } from "./BoardScreen.tsx";
@@ -122,7 +123,7 @@ function Phase({
       );
     }
     case "FINISHED":
-      return <Ending ranking={phase.ranking} show={show} />;
+      return <Ending ranking={phase.ranking} board={phase.board} show={show} />;
     case "ABORTED":
       return (
         <Sheet title="Abgebrochen">
@@ -136,16 +137,18 @@ function Phase({
 /** Leaves room for the gang that cheers and sulks next to it. */
 function Ending({
   ranking,
+  board,
   show,
 }: {
   ranking: RankedPlayer[];
+  board: BoardView;
   show: BoardShow | undefined;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
   useCover(show, sheet);
   return (
     <div ref={sheet} className={show ? "ending" : ""}>
-      <FinalRanking ranking={ranking} />
+      <FinalRanking ranking={ranking} board={board} />
     </div>
   );
 }
