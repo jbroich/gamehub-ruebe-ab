@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import { wobblyStack } from "../src/client/minigames/wobbly-stack/wobbly-stack.ts";
 import {
+  findCurrentRisk,
   findDownfall,
   findPull,
   sagAt,
@@ -57,7 +58,7 @@ describe("what everybody reads", () => {
     expect(round.tellNews?.(at(5), names)).toBe("Mia ist dran.");
     expect(cardsAt(5)).toEqual(["ist dran", "schaut zu"]);
     expect(round.readMeter(at(9))).toEqual({
-      value: "1,9",
+      value: "4,2",
       caption: "Sekunden",
     });
     expect(cardsAt(22)[0]).toBe("zieht");
@@ -69,6 +70,25 @@ describe("what everybody reads", () => {
     expect(round.tellNews?.(at(100), names)).toBe("Jonas war’s.");
     expect(cardsAt(100)).toEqual(["ist fein raus", "ist voll Ei"]);
     expect(round.readMeter(at(100)).value).toBe("Rums!");
+  });
+
+  test("the one who has the turn is marked", () => {
+    const tagsAt = (step: number) =>
+      names.map((_, position) => round.describeTag?.(position, at(step)));
+    expect(tagsAt(5)).toEqual(["Zieh!", ""]);
+    expect(tagsAt(45)).toEqual(["", "Zieh!"]);
+  });
+
+  test("the first pull holds, and the second one does not", () => {
+    const steps = range(100).map((step) => at(step + 1));
+    const news = steps.flatMap(
+      (moment, index) =>
+        round.findHappenings?.(moment, steps[index - 1] ?? moment) ?? [],
+    );
+    expect(news.map(({ kind, position }) => [kind, position])).toEqual([
+      ["BRING", 0],
+      ["HIT", 1],
+    ]);
   });
 
   test("nothing before the start", () => {
@@ -85,6 +105,19 @@ describe("the picture", () => {
     expect(viewStack(course, 40).barrels).toHaveLength(11);
     expect(viewStack(course, 40.5).boards).toHaveLength(4);
     expect(viewStack(course, 40).tray?.y).toBeGreaterThan(3.8);
+  });
+
+  test("everybody sees which barrel would make it fall", () => {
+    const course = new Course({ missing: [], beginner: 0, pulls: [] });
+    const [mia, jonas] = createDuelists();
+    if (!mia || !jonas) throw new Error("Somebody is missing");
+    const pointAt = (slot: number) => {
+      const pawns = [{ ...mia, hand: { slot, heldKeys: 0 } }, jonas];
+      return findCurrentRisk(course, { pawns, step: 20 });
+    };
+    expect(pointAt(10)).toBe("HOLDS");
+    // Everything rests on that one.
+    expect(pointAt(1)).toBe("FALLS");
   });
 
   test("a board only sags in its gap", () => {

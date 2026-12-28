@@ -199,6 +199,8 @@ const halfWidth = 5;
  * scene throws a dozen of them, but nobody can tell so many apart.
  */
 const eggsAt = [0.76, 0.84, 0.93, 1.02, 1.13] as const;
+/** When new barrels hit their places, in steps. */
+const refillLands = 24;
 /** Whoever opens the page later than that has missed the fall. */
 const longestDelay = 0.4;
 
@@ -269,6 +271,15 @@ export function createWobblyStackSounds(course: Course): MinigameSounds {
         speaker.play(barrelLands, {
           pan: panOf(placeOf(one.slot), halfWidth),
         });
+      }
+
+      const { returned = [], since } = situation;
+      for (const [index, slot] of returned.entries()) {
+        // One after another, although they all come in at once.
+        const arrivesAt = since + refillLands + index;
+        if (!hasPassed(arrivesAt, before.step, step)) continue;
+        const pan = panOf(placeOf(slot), halfWidth);
+        speaker.play(barrelLands, { pan, pitch: 1.25, volume: 0.6 });
       }
 
       const strain = findStrain(stack);

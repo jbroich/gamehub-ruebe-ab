@@ -8,13 +8,20 @@ import {
   Course,
   createDuelists,
   createWobblyStackRules,
+  findRisk,
+  findTurnSteps,
   handOf,
   moveHand,
   wobblyStack,
   type WobblyStackDetails,
 } from "../src/shared/minigames/wobbly-stack.ts";
 import { packPawn, unpackPawn } from "../src/shared/messages.ts";
-import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
+import {
+  idle,
+  stepsPerSecond,
+  type Input,
+  type Pawn,
+} from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { range } from "./duel.ts";
 import { badConnection, World } from "./network.ts";
@@ -93,19 +100,28 @@ describe("a turn", () => {
     expect(duel.step).toBeLessThan(30);
   });
 
-  test("whoever does nothing pulls any barrel", () => {
-    const slots = new Set<number>();
-    for (const seed of range(30)) {
+  test("whoever does nothing pulls what they point at", () => {
+    for (const seed of range(5)) {
       const duel = new Duel(seed);
-      duel.pass(wobblyStack.turnSteps - 1);
+      const { turn } = duel.situation;
+      duel.press(turn, keys.down);
+      const slot = duel.slotOf(turn);
+      duel.pass(findTurnSteps(duel.situation) - 3);
       expect(duel.situation.phase).toBe("CHOOSING");
       duel.pass(1);
       expect(duel.situation.phase).toBe("PULLING");
-      const [first] = duel.rules.course.pulls;
-      expect(first?.isForced).toBe(true);
-      slots.add(first?.slot ?? -1);
+      expect(duel.rules.course.pulls).toMatchObject([{ slot, isForced: true }]);
     }
-    expect(slots.size).toBeGreaterThan(6);
+  });
+
+  test("lasts four and a half seconds, and later less", () => {
+    const { situation } = new Duel();
+    const limits = [0, 1, 4, 30].map((pullCount) =>
+      findTurnSteps({ ...situation, pullCount }),
+    );
+    expect(limits[0]).toBe(4.5 * stepsPerSecond);
+    expect(limits).toEqual(limits.toSorted((one, other) => other - one));
+    expect(limits.at(-1)).toBeGreaterThan(1.5 * stepsPerSecond);
   });
 
   test("a key that was held down before does not count", () => {
@@ -184,6 +200,16 @@ describe("the end", () => {
     }
   });
 
+  test("is a draw if nobody makes a mistake for a very long time", () => {
+    const { rules, situation } = new Duel();
+    expect(situation.phase).toBe("CHOOSING");
+    const { course } = rules;
+    const at = course.at.bind(course);
+    course.at = (step) => ({ ...at(step), pullCount: wobblyStack.mostPulls });
+    expect(rules.isOver).toBe(true);
+    expect(rules.rank()).toEqual([[0, 1]]);
+  });
+
   test("nothing changes afterwards", () => {
     const duel = playToTheEnd(3);
     const { situation } = duel;
@@ -212,14 +238,92 @@ test("nobody begins with a stack that is about to fall", () => {
     expect(situation.stack.barrels.filter(Boolean)).toHaveLength(
       slotCount - missing.length,
     );
-    expect(findStrain(rules.course.at(60).stack)).toBeLessThan(0.7);
+    expect(findStrain(rules.course.at(60).stack)).toBeLessThan(0.8);
   }
   expect(beginners.size).toBe(2);
-  expect(layouts.size).toBeGreaterThan(15);
+  expect(layouts.size).toBeGreaterThan(10);
 });
 
-/** From harmless to hopeless, so that a duel takes a while. */
-const plan = [10, 7, 4, 1, 9, 6, 3, 0, 11, 8, 5, 2];
+describe("nobody loses without a mistake", () => {
+  /** Whoever has the turn pulls something that holds, and once something bad. */
+  function playWell(seed: number, mostPulls: number) {
+    const duel = new Duel(seed);
+    const random = createRandom(seed);
+    let refills = 0;
+    let shortest = Infinity;
+    while (duel.situation.pullCount < mostPulls) {
+      const { phase, since, turn, stack } = duel.situation;
+      if (phase === "FALLEN") throw new Error(`Seed ${seed} fell`);
+      if (phase !== "CHOOSING" || since !== duel.step) {
+        if (phase === "REFILLING" && since === duel.step) refills++;
+        if (duel.step > 0) {
+          duel.pass(1);
+          continue;
+        }
+      }
+      // How long every barrel would hold, if somebody waited for the moment.
+      const { step } = duel;
+      const { course } = duel.rules;
+      const chances = [...stack.barrels.keys()]
+        .filter((slot) => stack.barrels[slot])
+        .map((slot) => {
+          const moments = range(14)
+            .map((index) => step + 6 + 3 * index)
+            .filter((at) => findRisk(course.at(at), slot) < 1);
+          return { slot, moments };
+        })
+        .filter(({ moments }) => moments.length > 0);
+      const best = Math.max(0, ...chances.map((one) => one.moments.length));
+      shortest = Math.min(shortest, best);
+      expect(best, `seed ${seed}, step ${step}`).toBeGreaterThan(2);
+      const chance = chances[Math.floor(random() * chances.length)];
+      const at = chance?.moments[0] ?? 0;
+      course.pull({ step: at + 1, slot: chance?.slot ?? 0 });
+      expect(course.at(at).turn).toBe(turn);
+      duel.pass(at + 1 - step);
+    }
+    return { refills, shortest };
+  }
+
+  test("there is always a barrel that holds, for as long as they play", () => {
+    const duels = range(6).map((seed) => playWell(seed + 1, 12));
+    // Now and then, nothing would be left without new barrels.
+    expect(duels.some(({ refills }) => refills > 0)).toBe(true);
+  });
+
+  test("the sign tells exactly who falls, and whose fault it is", () => {
+    for (const seed of range(12)) {
+      const duel = new Duel(seed + 1);
+      while (duel.situation.phase !== "FALLEN") {
+        const { situation } = duel;
+        if (situation.phase !== "CHOOSING") {
+          duel.pass(1);
+          continue;
+        }
+        const { turn } = situation;
+        const willFall = findRisk(situation, duel.slotOf(turn)) >= 1;
+        duel.press(turn, pull);
+        while (["PULLING", "BREATHING"].includes(duel.situation.phase)) {
+          duel.pass(1);
+        }
+        expect(duel.situation.collapse !== undefined).toBe(willFall);
+        if (willFall) expect(duel.situation.pulled?.by).toBe(turn);
+      }
+    }
+  });
+
+  test("the first press never makes it fall", () => {
+    for (const seed of range(60)) {
+      const duel = new Duel(seed);
+      duel.pass(10);
+      const slot = duel.slotOf(duel.situation.turn);
+      expect(findRisk(duel.situation, slot), `seed ${seed}`).toBeLessThan(1);
+    }
+  });
+});
+
+/** After some harmless ones, the lowest board has to snap or tip over. */
+const plan = [10, 7, 4, 0, 2, 1, 9, 6, 3, 11, 8, 5];
 
 /** Presses one key after another until the hand is where it should be. */
 function playByPlan(
@@ -308,7 +412,7 @@ function playOverTheNetwork(seed: number) {
     return input;
   };
   const underway: { at: number; pulls: WobblyStackDetails["pulls"] }[] = [];
-  while (!rules.isOver && world.now < 40_000) {
+  while (!rules.isOver && world.now < 90_000) {
     const known = rules.course.pulls.length;
     world.run(10);
     if (rules.course.pulls.length > known) {

@@ -39,17 +39,19 @@ const balance = {
   /** Which share of that happens in every step. */
   creep: 0.1,
   /** Swings per second with all barrels. The looser it gets, the slower. */
-  frequency: 1.3,
+  frequency: 1,
   /** So little that a push is still there when the next one has a turn. */
   damping: 0.45,
+  /** How quickly it swings up to what it does at least. */
+  unrest: 3,
   /** What pulling out a barrel does, even if nothing rests on it. */
   push: 0.5,
   /** What comes on top for the weight of every barrel that rests on it. */
-  jerk: 0.1,
+  jerk: 0.05,
   /** With this load above a gap of one meter, a board would snap. */
-  strength: 25,
+  strength: 18,
   /** A board that loses a barrel bounces before it comes to rest. */
-  bounce: { frequency: 1.6, damping: 2.6 },
+  bounce: { frequency: 1.6, damping: 7 },
 } as const;
 
 /** Slots are counted from the lower left, row by row. */
@@ -63,6 +65,8 @@ export interface Stack extends Sway {
    * like everything else that sways.
    */
   readonly bends: readonly Sway[];
+  /** How far it sways at least, in radians, however long nobody touches it. */
+  readonly restlessness: number;
 }
 
 const atRest: Sway = { sway: 0, swaySpeed: 0 };
@@ -72,6 +76,7 @@ const layers = Array.from({ length: layerCount }, (_, layer) => layer);
 export function createStack(missing: readonly number[]): Stack {
   return {
     ...atRest,
+    restlessness: 0,
     barrels: Array.from(
       { length: slotCount },
       (_, slot) => !missing.includes(slot),
@@ -142,6 +147,14 @@ function findLooseness(barrels: readonly boolean[]): number[] {
 
 /** How loose a stack is that still has all of its barrels. */
 const firmest = sumOf(findLooseness(createStack([]).barrels));
+
+/**
+ * From 1 for all barrels down to 0. Whatever is loose is handled with more care,
+ * or the last barrels could not be pulled by anybody.
+ */
+function findSteadiness({ barrels }: Stack): number {
+  return firmest / sumOf(findLooseness(barrels));
+}
 
 export interface StackShape {
   /** Where the barrels stand, the ground first. By their layer. */
@@ -254,22 +267,6 @@ export function findStrain(stack: Stack): number {
   );
 }
 
-/**
- * The same for once a barrel is gone and everything has come to rest. Whoever
- * looks at a stack for a moment can tell that much.
- */
-export function foreseeStrain(stack: Stack, slot: number): number {
-  const next: Stack = {
-    ...stack,
-    ...atRest,
-    barrels: stack.barrels.map((isThere, other) => isThere && other !== slot),
-  };
-  return Math.max(
-    ...shapeOfStack(next).strains.map(Math.abs),
-    ...layers.map((layer) => findBend(next, layer)),
-  );
-}
-
 /** How a stack ends. */
 export interface Failure {
   readonly layer: number;
@@ -302,14 +299,18 @@ export function findFailure(stack: Stack): Failure | undefined {
 /** Lets one step pass. */
 export function settleStack(stack: Stack): Stack {
   const { strains } = shapeOfStack(stack);
-  const { lean, creep, frequency, damping, bounce } = balance;
-  const looseness = sumOf(findLooseness(stack.barrels));
+  const { lean, creep, frequency, damping, unrest, bounce } = balance;
+  const steadiness = findSteadiness(stack);
+  const pace = frequency * Math.sqrt(steadiness);
+  const reach = Math.hypot(stack.sway, stack.swaySpeed / (2 * Math.PI * pace));
+  // Below that, it swings up instead of coming to rest.
+  const isTooCalm = reach < stack.restlessness * steadiness;
   return {
-    barrels: stack.barrels,
+    ...stack,
     ...swing(stack, {
       goal: 0,
-      frequency: frequency * Math.sqrt(firmest / looseness),
-      damping,
+      frequency: pace,
+      damping: isTooCalm ? -unrest : damping,
     }),
     leans: stack.leans.map((before, layer) => {
       const strain = strains[layer] ?? 0;
@@ -343,10 +344,52 @@ export function findLoad(stack: Stack, slot: number): number {
 
 /** Takes a barrel out, which gives everything a push to the side of `pull`. */
 export function takeBarrel(stack: Stack, slot: number, pull: number): Stack {
-  const push = balance.push + balance.jerk * findLoad(stack, slot);
+  const push =
+    findSteadiness(stack) *
+    (balance.push + balance.jerk * findLoad(stack, slot));
   return {
     ...stack,
     barrels: stack.barrels.map((isThere, other) => isThere && other !== slot),
     swaySpeed: roundFinely(stack.swaySpeed + pull * push),
   };
+}
+
+/** So long after a pull, a stack that will fall has fallen. */
+const foresightSteps = 75;
+
+/** The largest strain if nobody touches it from now on. With 1, it falls. */
+export function foreseeStrain(stack: Stack): number {
+  let current = stack;
+  let worst = findStrain(current);
+  for (let step = 0; step < foresightSteps && worst < 1; step++) {
+    current = settleStack(current);
+    worst = Math.max(worst, findStrain(current));
+  }
+  return worst;
+}
+
+/** The same if somebody pulls out this barrel right now. */
+export function foreseePull(stack: Stack, slot: number, pull: number): number {
+  return foreseeStrain(takeBarrel(stack, slot, pull));
+}
+
+/** What still counts as safe, if somebody waits for the right moment. */
+const safeStrain = 0.8;
+
+/** Until every board has given way as far as it will. */
+const calmSteps = 40;
+
+/**
+ * Which barrels somebody can pull out if they wait for the right moment. Whoever
+ * pulls against the swing gets away with even less than in a stack at rest.
+ */
+export function listSafeSlots(stack: Stack, pull: number): number[] {
+  const { restlessness } = stack;
+  let calm: Stack = { ...stack, ...atRest, restlessness: 0 };
+  for (let step = 0; step < calmSteps; step++) calm = settleStack(calm);
+  // But it will not stay that calm.
+  calm = { ...calm, restlessness };
+  return [...calm.barrels.keys()].filter(
+    (slot) => calm.barrels[slot] && foreseePull(calm, slot, pull) < safeStrain,
+  );
 }

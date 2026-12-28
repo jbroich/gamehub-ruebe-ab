@@ -6,15 +6,15 @@ import { comparePair, playDuel, range, sleep } from "./duel.ts";
 /** Whole duels take a while on a busy computer. */
 vi.setConfig({ testTimeout: 60_000 });
 
-test("equal bots win equally often on both sides, after about ten seconds", () => {
+test("equal bots win equally often on both sides, after about a quarter of a minute", () => {
   const pair = comparePair(wobblyStack, 100, ["AVERAGE", "AVERAGE"]);
   expect(pair.winShare).toBeGreaterThan(0.36);
   expect(pair.winShare).toBeLessThan(0.64);
-  expect(pair.drawCount).toBe(0);
-  expect(pair.averageSeconds).toBeGreaterThan(8);
-  expect(pair.averageSeconds).toBeLessThan(13);
-  expect(pair.shortestSeconds).toBeGreaterThan(3);
-  expect(pair.longestSeconds).toBeLessThan(22);
+  expect(pair.drawCount).toBeLessThan(4);
+  expect(pair.averageSeconds).toBeGreaterThan(12);
+  expect(pair.averageSeconds).toBeLessThan(22);
+  expect(pair.shortestSeconds).toBeGreaterThan(2);
+  expect(pair.longestSeconds).toBeLessThan(60);
 });
 
 test("whoever begins has neither an advantage nor a disadvantage", () => {
