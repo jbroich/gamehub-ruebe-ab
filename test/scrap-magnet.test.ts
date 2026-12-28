@@ -483,11 +483,13 @@ describe("what the page tells", () => {
       const seenStep = Math.max(0, step - behind);
       const now = { step, seenStep, pawns: game.pawns };
       const usual = { phase: "PLAYING", startsIn: 0, winners: [] } as const;
-      for (const { kind } of report(
+      for (const { kind, at } of report(
         { ...usual, ...now },
         { ...usual, ...before },
       )) {
         told[kind]++;
+        // Whoever has to run must not be covered by the sign that says so.
+        if (kind === "WARN") expect(at?.[1]).toBeGreaterThan(2);
       }
       before = now;
     }
