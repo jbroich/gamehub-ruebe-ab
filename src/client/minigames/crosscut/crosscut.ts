@@ -17,6 +17,7 @@ import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Meter, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatCrosscut } from "./flat-picture.ts";
+import { createCrosscutSounds } from "./sounds.ts";
 
 const teamNames = ["Team Ritsch", "Team Ratsch"] as const;
 
@@ -72,6 +73,7 @@ export const crosscut: Minigame = {
         return { build: buildCrosscutScenery, fieldOfView };
       },
       flatPicture: createFlatCrosscut(crews),
+      sounds: createCrosscutSounds(crews),
     };
   },
 };
