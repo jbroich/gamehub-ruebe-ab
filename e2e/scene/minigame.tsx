@@ -178,7 +178,6 @@ function Round({ view, receivedAt }: NonNullable<LocalGame["shown"]>) {
       key={number}
       minigame={minigame}
       contest={view}
-      heading={minigame.title}
       receivedAt={receivedAt}
       contenders={view.figures.map((figure) => ({
         figure,

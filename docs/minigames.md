@@ -6,7 +6,7 @@ Two to six figures take part. Never assume a number: there are as many pawns as 
 
 ## Rules: `src/shared/minigames/<game>.ts`
 
-A function that takes `{ figureCount, random }` and returns `MinigameRules`: where the pawns wait, `step` to move them, `isOver` and `rank()`. Browsers run the same `step` ahead of the server. So whatever moves by itself follows from the number of the step and from `details`, which every page gets. Put a seed in there instead of positions, and nothing a player must not know. Whoever is out falls below 0, then every page knows without a message. Somebody may also come back.
+A function that takes `{ figureCount, random }` and returns `MinigameRules`: where the pawns wait, `step` to move them, `isOver` and `rank()`. Browsers run the same `step` ahead of the server. So whatever moves by itself follows from the number of the step and from `details`, which every page gets. Put a seed in there instead of positions, unless it helps to know the future, and nothing a player must not know. Whoever is out falls below 0, then every page knows without a message. Somebody may also come back.
 
 `details` may change at any time. Pages get them before the pawns of the same step, so an entry with a step in it appears exactly then. Only add it once it may be known: whatever is sent early can be read early.
 
@@ -42,7 +42,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 |---|---|
 | `objects` | Everything visible except the figures. Build it with `addThing` and `addPart`, then bake it once |
 | `shotFor` | Where the camera stands in each phase. The explanation and the ranking cover the left side |
-| `advance` | Moves everything for the current `Moment`. Use `moment.step`, never a clock of your own |
+| `advance` | Moves everything for the current `Moment`. Use `moment.step`, or `moment.seenStep` for what somebody has to react to, never a clock of your own |
 | `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
 | `performFor` | What somebody does whose pawn alone does not tell, such as `SHOCK`. Nothing for everybody who just walks, jumps and shoves |
@@ -51,6 +51,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 - `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.
 - `minigameScale` makes everybody about as wide as their body in the rules, half a meter around the center. Never show a figure in another size, or hits look wrong.
 - Whatever comes from outside of the picture has to be announced a second before it matters. Write a test for that, as in `test/scene/shredder-view.test.ts`.
+- Words in the scene must not depend on a font, or the reference picture looks different on every computer. `market-bell/lettering.ts` cuts them out of paper.
 - The scenery is freed with the scene. Every minigame has its own graphics context and leaves nothing behind.
 
 ## Try It
@@ -58,5 +59,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 `npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `you=-1` only watches, like everybody else during a duel. All the others, such as `characters`, `seed`, `skip` and `teams`, are explained in `e2e/scene/minigame.tsx`.
 
 **The reference picture:** describe a round that always runs the same way in `e2e/scene/examples/<game>.ts`, add one line in `list.ts` next to it, and `e2e/scene.spec.ts` compares it from then on. `node e2e/scene/render-minigame.ts <game>` renders the reference, the same command with a folder, a size and some steps shows any other moment.
+
+**Helpers for tests:** `test/duel.ts` plays duels between bots and compares both sides. `test/network.ts` lets pages play over slow connections, a different one for each player if you want.
 
 It is finished once it has tests for its rules with two to six figures, a reference picture, and the approval of the owner for its look.

@@ -39,7 +39,7 @@ const usualDurations: Durations = {
  * challenges whom.
  */
 const duelDurations: Durations = {
-  explanationMs: 6500,
+  explanationMs: 7000,
   countdownSteps: 2 * stepsPerSecond,
   rankingSteps: 2.5 * stepsPerSecond,
 };

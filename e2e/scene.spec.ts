@@ -308,14 +308,21 @@ test("if the graphics card gives up, the game goes on in the flat picture", asyn
   await expect.poll(() => countOpenContexts(page)).toBe(0);
 });
 
-for (const figureCount of [2, 6]) {
-  test(`everything fits on the screen with ${figureCount} players`, async ({
+for (const { game, figureCount } of [
+  { game: "shredder", figureCount: 2 },
+  { game: "shredder", figureCount: 6 },
+  { game: "pallet-sumo", figureCount: 2 },
+  { game: "market-bell", figureCount: 2 },
+]) {
+  test(`everything fits on the screen in ${game} for ${figureCount}`, async ({
     page,
     address,
   }) => {
     test.setTimeout(300_000);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto(`${address}minigame.html?figures=${figureCount}&manual`);
+    await page.goto(
+      `${address}minigame.html?game=${game}&figures=${figureCount}&manual`,
+    );
     const pass = () => page.evaluate(() => window.minigame.pass(400));
     await expect
       .poll(async () => {

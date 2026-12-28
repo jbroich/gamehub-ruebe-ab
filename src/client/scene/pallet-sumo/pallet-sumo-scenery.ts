@@ -20,9 +20,12 @@ import { buildBasin, Splashes, Waves } from "./water.ts";
 export const fieldOfView = 34;
 
 /** The whole pallet, with water on all sides of it. */
-const wideShot: Shot = { position: [0, 3.9, 10.9], target: [0, 0.55, 0] };
+export const wideShot: Shot = {
+  position: [0, 3.9, 10.9],
+  target: [0, 0.55, 0],
+};
 /** What is left of it in the end. */
-const closeShot: Shot = { position: [0, 3, 8.2], target: [0, 0.7, 0] };
+export const closeShot: Shot = { position: [0, 3, 8.2], target: [0, 0.7, 0] };
 /** The explanation covers the left side, so everything else is on the right. */
 const introShot: Shot = { position: [-2, 1.9, 7.6], target: [-1.45, 0.95, 0] };
 

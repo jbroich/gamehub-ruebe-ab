@@ -5,6 +5,7 @@ import { isNextContest } from "../src/client/minigames/frame/use-play.ts";
 import { minigames as looks } from "../src/client/minigames/list.ts";
 import { characterNameOf, colorOf } from "../src/client/characters.ts";
 import type { MinigameRound } from "../src/client/minigames/minigame.ts";
+import { blendPawns } from "../src/client/playback.ts";
 import { figureNames } from "../src/client/scene/figures/cast.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import type { ContestView } from "../src/shared/contest.ts";
@@ -181,6 +182,18 @@ test("knows which step of the others is on the screen", () => {
   // They are shown a bit in the past.
   expect(seenStep).toBeLessThan(step);
   expect(seenStep).toBeGreaterThan(step - 15);
+});
+
+test("whoever is put somewhere else does not fly there", () => {
+  const sunk = { ...createPawn(3, 0), y: -20 };
+  const returned = { ...createPawn(-1, 0), y: 3.4 };
+  for (const progress of [0, 0.5, 0.99]) {
+    expect(blendPawns(sunk, returned, progress)).toEqual(sunk);
+  }
+  expect(blendPawns(sunk, returned, 1)).toEqual(returned);
+  // Everybody else moves evenly.
+  const [here, there] = [createPawn(0, 0), createPawn(0.2, 0)];
+  expect(blendPawns(here, there, 0.5).x).toBeCloseTo(0.1);
 });
 
 test("another contest is recognized even without the board in between", () => {

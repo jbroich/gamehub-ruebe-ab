@@ -362,6 +362,9 @@
   left: 50%;
   height: calc(100% - 8.2em);
   max-width: 100%;
+  /* On a phone, a wide picture must not become a tall one. */
+  object-fit: contain;
+  background: var(--ink);
   transform: translateX(-50%);
   border: 0.25em solid var(--ink);
 }
@@ -370,7 +373,12 @@
   .minigame-title {
     max-width: 62%;
   }
+  /* Below a title that may need another line. */
+  .exit-news {
+    top: 9.2em;
+  }
   .minigame-panel {
+    top: 9.2em;
     right: 1.5em;
     width: auto;
   }

@@ -32,9 +32,9 @@ const noiseSeconds: Readonly<Record<Signal, number>> = {
 };
 
 const places: Readonly<Record<Signal, readonly [x: number, word: string]>> = {
-  PAN: [width * 0.17, "KLONK"],
+  PAN: [width * 0.27, "KLONK"],
   BELL: [width / 2, "DONG!"],
-  HORN: [width * 0.83, "TRÖT"],
+  HORN: [width * 0.73, "TRÖT"],
 };
 
 /** Marktglocke, with everything that makes noise above the two. */

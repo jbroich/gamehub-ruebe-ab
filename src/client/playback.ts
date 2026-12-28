@@ -49,8 +49,15 @@ export class Playback {
   }
 }
 
+/** In meters. Nobody falls that far between two snapshots. */
+const largestMove = 6;
+
 /** Between two steps, only the position changes evenly. */
 export function blendPawns(before: Pawn, after: Pawn, progress: number): Pawn {
+  // Whoever was put somewhere else does not fly there.
+  if (Math.abs(after.y - before.y) > largestMove) {
+    return progress < 1 ? before : after;
+  }
   const blend = (from: number, to: number) => from + (to - from) * progress;
   return {
     ...after,

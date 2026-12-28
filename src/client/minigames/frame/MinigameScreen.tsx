@@ -18,8 +18,6 @@ import { useGlance, usePlay } from "./use-play.ts";
 export interface MinigameScreenProps {
   readonly minigame: Minigame;
   readonly contest: ContestView;
-  /** Says more than the title of the minigame, for example in a duel. */
-  readonly heading: string;
   /** When the view arrived, to count down from there. */
   readonly receivedAt: number;
   /** Two to six, in the order of `contest.figures`. */
@@ -33,7 +31,6 @@ export interface MinigameScreenProps {
 export function MinigameScreen({
   minigame,
   contest,
-  heading,
   receivedAt,
   contenders,
   you,
@@ -89,7 +86,7 @@ export function MinigameScreen({
         </>
       )}
       <header className="minigame-title">
-        <h1>{heading}</h1>
+        <h1>{minigame.title}</h1>
         <p>{minigame.motto}</p>
       </header>
       {phase !== "EXPLAINING" && <Meter play={play} />}

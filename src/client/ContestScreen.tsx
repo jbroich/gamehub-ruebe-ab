@@ -30,14 +30,11 @@ export function ContestScreen({
     name: nameOf(players, figure),
     character: characterOf(players, figure),
   }));
-  const opponents = contenders.map(({ name }) => name).join(" gegen ");
-  const isDuel = board.game?.kind === "DUEL";
   return (
     <MinigameScreen
       key={number}
       minigame={minigame}
       contest={contest}
-      heading={isDuel ? `Duell: ${opponents}` : minigame.title}
       receivedAt={receivedAt}
       contenders={contenders}
       you={board.you}
