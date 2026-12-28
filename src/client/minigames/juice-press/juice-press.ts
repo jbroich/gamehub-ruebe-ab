@@ -16,6 +16,7 @@ import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatJuicePress } from "./flat-picture.ts";
+import { createJuicePressSounds } from "./sounds.ts";
 
 export const juicePress: Minigame = {
   title: "Saftpresse",
@@ -78,6 +79,7 @@ export const juicePress: Minigame = {
         return { build: buildJuicePressScenery(() => known), fieldOfView };
       },
       flatPicture: createFlatJuicePress(() => known),
+      sounds: createJuicePressSounds(() => known),
     };
   },
 };
