@@ -10,6 +10,7 @@ Binding for all changes in this repository. Order and acceptance criteria: `PLAN
 ## The Look Is Binding
 
 - `mockups/images` is the reference, the owner approved it. Ink outlines, hatching, hard light and the palette do not get simpler, not even for speed. Slow computers get a lower resolution.
+- One exception, approved by the owner on 2026-12-28: faces and bodies of the gang have no hatching, their limbs and clothes a finer one. Otherwise nobody recognizes them at the size of the game. `gesichter-ohne-striche.jpg` shows it, the older images still show the old faces.
 - The gang is rough, not cute: long limbs, small eyes under heavy brows, scars and gold teeth.
 
 ## Architecture
