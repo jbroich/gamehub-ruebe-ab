@@ -2,6 +2,7 @@ import {
   feint,
   type FeintDetails,
   type FeintExchange,
+  type FeintMove,
   type FeintPrivateDetails,
   type FeintStanding,
   type Pair,
@@ -44,6 +45,15 @@ export class FeintWatch {
       this.#choreographed = { exchange, result: choreograph(exchange) };
     }
     return { exchange, choreography: this.#choreographed.result, seconds };
+  }
+
+  /** What this player has chosen, until everybody can see it. */
+  findOwnChoice(own: 0 | 1, { seenStep }: Moment): FeintMove | undefined {
+    const latest = this.details.log.at(-1);
+    // The server already waits for the next one, but the page has not shown it.
+    if (!latest || latest.step <= seenStep) return this.privateDetails.choice;
+    const move = latest.moves[own];
+    return move === "NOTHING" ? undefined : move;
   }
 
   /** How both are doing. Teeth are only gone once the blow has landed. */

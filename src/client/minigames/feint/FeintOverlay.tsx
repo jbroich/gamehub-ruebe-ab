@@ -107,8 +107,8 @@ function MoveCard({
     const scene = watch.findScene(moment);
     if (scene) return scene.exchange.moves[position] === move ? "used" : "idle";
     // Nobody but the player ever gets to know this before it happens.
-    const { choice } = watch.privateDetails;
-    if (!isOwn || !choice) return "";
+    const choice = isOwn && watch.findOwnChoice(position, moment);
+    if (!choice) return "";
     return choice === move ? "picked" : "idle";
   });
   return (

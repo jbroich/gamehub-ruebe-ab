@@ -27,13 +27,13 @@ interface Cunning {
 /** Whoever has none of it does what looks strongest, as everybody expects. */
 const cunning: Record<BotStrength, Cunning> = {
   WEAK: { trap: 0, bluff: 0.1 },
-  AVERAGE: { trap: 0.15, bluff: 0.4 },
-  STRONG: { trap: 0.35, bluff: 0.6 },
+  AVERAGE: { trap: 0.12, bluff: 0.74 },
+  STRONG: { trap: 0.18, bluff: 0.82 },
 };
 
 /** Nobody decides at once, and nobody waits until the last moment. */
-const shortestThought = 0.5 * stepsPerSecond;
-const longestThought = 1.5 * stepsPerSecond;
+const shortestThought = 0.4 * stepsPerSecond;
+const longestThought = 1.1 * stepsPerSecond;
 /** Enough that the habits hardly change anymore. */
 const rehearsals = 300;
 

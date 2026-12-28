@@ -111,6 +111,14 @@ describe("what a page shows", () => {
     expect(watch.findScene(momentAt(100 + feint.showSteps))).toBeUndefined();
   });
 
+  test("the own choice is marked until everybody can see it", () => {
+    const own = new FeintWatch({ ...watch.details, log }, {});
+    // The page already has the news, and nothing is chosen for the next one.
+    expect(own.findOwnChoice(0, momentAt(97))).toBe("STRIKE");
+    expect(own.findOwnChoice(1, momentAt(97))).toBe("FEINT");
+    expect(own.findOwnChoice(0, momentAt(100))).toBeUndefined();
+  });
+
   test("the time to choose runs with the own step", () => {
     const leftAt = (step: number) =>
       watch.findTimeLeft(momentAt(step - 5, { step }));
