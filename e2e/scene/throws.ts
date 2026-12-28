@@ -5,14 +5,14 @@
 import { characterNameOf } from "../../src/client/characters.ts";
 import { BoardShow } from "../../src/client/scene/board/board-show.ts";
 import { DistrictScene } from "../../src/client/scene/district-scene.ts";
-import type { BoardEvent, BoardView } from "../../src/shared/board.ts";
+import type { BoardEvent, BoardView, Dice } from "../../src/shared/board.ts";
 import { watchMs } from "../../src/shared/board.ts";
 
 export interface ThrowRequest {
   /** By their position in `gang`. The first one has the turn. */
   readonly characters: readonly number[];
   readonly pads: readonly number[];
-  readonly dice: readonly [number, number];
+  readonly dice: Dice;
   /** When somebody chooses the first die, after the throw began. */
   readonly pickedAt: number;
   readonly width: number;

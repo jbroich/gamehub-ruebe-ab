@@ -3,7 +3,7 @@
  *
  *     node e2e/scene/render-throws.ts <folder> [who] [dice] [moments]
  *
- * `who` is a position in `gang`, `dice` are two numbers as in `6,2`, and the
+ * `who` is a position in `gang`, `dice` are two or three numbers as in `6,2`, and the
  * moments are milliseconds since the throw began, as in `300,460,700`. Whoever
  * throws takes the first die after 2100 ms.
  * PLAYWRIGHT_CHROMIUM can name another browser than the one Playwright installs.
@@ -12,13 +12,15 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
+import type { Dice } from "../../src/shared/board.ts";
 import { softwareRendering } from "./browser.ts";
 
 const [folder, who, numbers = "6,2", times] = process.argv.slice(2);
 if (!folder) throw new Error("Say where the pictures belong");
 const read = (list: string) => list.split(",").map(Number);
 const characters = who ? read(who) : [0, 1, 2, 3, 4, 5];
-const [one = 6, other = 2] = read(numbers);
+const [one = 6, two = 2, three] = read(numbers);
+const dice: Dice = three ? [one, two, three] : [one, two];
 const moments = read(
   times ?? "120,360,470,560,700,860,1000,1150,1700,2200,2350,2600",
 );
@@ -41,13 +43,13 @@ for (const character of characters) {
   await page.goto(`${server.resolvedUrls?.local[0]}throws.html`);
   await page.waitForFunction(() => "throws" in window);
   const sheet = await page.evaluate(
-    async ([character, one, other, moments]) => {
+    async ([character, dice, moments]) => {
       const [width, height] = [640, 360];
       const pictures = window.throws.draw(
         {
           characters: [character, (character + 1) % 6],
           pads: [2, 9],
-          dice: [one, other],
+          dice,
           pickedAt: 2100,
           width,
           height,
@@ -76,7 +78,7 @@ for (const character of characters) {
       }
       return canvas.toDataURL("image/webp", 0.8);
     },
-    [character, one, other, moments] as const,
+    [character, dice, moments] as const,
   );
   const name = await page.evaluate(
     (character) => window.throws.nameOf(character),
