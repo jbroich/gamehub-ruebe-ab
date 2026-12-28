@@ -26,6 +26,8 @@ const nearestZ = 6.4;
 const earth = "#6b4a34";
 const darkEarth = "#4a3226";
 const timber = "#a8743c";
+/** Higher than the camera, or the beams would sweep across the picture. */
+export const frameHeight = 6.6;
 
 /** Behind the last section, there is nothing but night. */
 export function buildDarkness(tunnel: Object3D): void {
@@ -78,8 +80,8 @@ function addWall(
   side: -1 | 1,
   between: (from: number, to: number) => number,
 ): void {
-  const wall = createBox(1, 5.4, sectionLength + 0.05, 0.05);
-  addPart(section, wall, cel(darkEarth), [side * (wallX + 0.5), 2.6, 0]);
+  const wall = createBox(1, 7.4, sectionLength + 0.05, 0.05);
+  addPart(section, wall, cel(darkEarth), [side * (wallX + 0.5), 3.6, 0]);
   for (let lump = 0; lump < 7; lump++) {
     const ball = createBall(between(0.25, 0.62), 8, 6);
     const z = between(-1.5, 1.5);
@@ -93,21 +95,22 @@ function addWall(
 function addFrame(section: Thing, index: number): void {
   const postX = wallX - 0.5;
   for (const side of [-1, 1] as const) {
-    const post = createBlock(0.32, 4.6, 0.34);
-    const lean = addPart(section, post, cel(timber), [side * postX, 2.3, 0]);
+    const post = createBlock(0.32, frameHeight, 0.34);
+    const place = [side * postX, frameHeight / 2, 0] as const;
+    const lean = addPart(section, post, cel(timber), place);
     lean.rotation.z = side * 0.04;
   }
   const lintel = createBlock(2 * wallX, 0.36, 0.4);
-  addPart(section, lintel, cel(timber), [0, 4.72, 0]).rotation.z =
+  addPart(section, lintel, cel(timber), [0, frameHeight + 0.12, 0]).rotation.z =
     index % 2 ? 0.015 : -0.02;
   const lampX = (index % 2 ? -1 : 1) * (postX - 0.55);
   addLantern(section, [lampX, 3.2, 0.1]);
 }
 
 function addLantern(section: Thing, [x, y, z]: Position): void {
-  addPart(section, createBlock(0.03, 1.2, 0.03), cel("#241a22"), [
+  addPart(section, createBlock(0.03, 3.4, 0.03), cel("#241a22"), [
     x,
-    y + 0.8,
+    y + 1.9,
     z,
   ]);
   addPart(section, createBox(0.3, 0.42, 0.3, 0.04), flat(palette.lampLight), [

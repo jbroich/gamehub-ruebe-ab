@@ -1,4 +1,5 @@
 import {
+  countWalkedSteps,
   findGateStep,
   findPlace,
   mole,
@@ -20,7 +21,7 @@ import { describeTag } from "./words.ts";
 
 const [width, height] = [1000, 700];
 /** How fast the planks come closer, in meters per second. */
-const walkingSpeed = 1.1;
+const walkingSpeed = 1.3;
 
 /** The tunnel from above. They walk towards the lower edge. */
 export function createFlatMole(watch: MoleWatch): FlatPicture {
@@ -42,12 +43,16 @@ export function createFlatMole(watch: MoleWatch): FlatPicture {
       const gates = watch.findGates(moment);
       const crack = watch.findCrack(moment);
       for (let gate = 0; gate < mole.gateCount; gate++) {
-        const seconds = (findGateStep(gate) - step) / stepsPerSecond;
-        const z = seconds * walkingSpeed;
+        const passed = gates[gate];
+        const ahead = countWalkedSteps(findGateStep(gate));
+        const steps = ahead - countWalkedSteps(step);
+        const z = (steps / stepsPerSecond) * walkingSpeed;
         for (const side of [-1, 1] as const) {
           drawPlank(paper, projection, z, side, {
-            isBroken: gates[gate]?.rotten === side,
-            hasCrack: crack?.gate === gate && crack.side === side,
+            isBroken: passed?.isCrash && passed.rotten === side,
+            hasCrack:
+              passed?.rotten === side ||
+              (crack?.gate === gate && crack.side === side),
           });
         }
       }
@@ -72,7 +77,10 @@ function drawPlank(
   { toX, toY, pixelsPerMeter }: Projection,
   z: number,
   side: Side,
-  { isBroken, hasCrack }: { isBroken: boolean; hasCrack: boolean },
+  {
+    isBroken = false,
+    hasCrack,
+  }: { isBroken?: boolean | undefined; hasCrack: boolean },
 ): void {
   const size = 2.1 * pixelsPerMeter;
   const left = side < 0 ? toX(0) - size : toX(0);

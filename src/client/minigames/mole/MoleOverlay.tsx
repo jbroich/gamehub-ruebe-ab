@@ -59,18 +59,27 @@ function Note({ play, watch, names }: Props) {
   );
 }
 
+/** Whether it is up to this player to tell the others, or to trust them. */
 function Crack({ play, watch }: Omit<Props, "names">) {
-  const text = useMoment(play, (moment) => {
-    const side = watch.findCrack(moment)?.side;
-    return side === undefined ? "…" : describeCrack(side);
-  });
+  const side = useMoment(play, (moment) => watch.findCrack(moment)?.side ?? 2);
+  const isPractice = useMoment(play, (moment) => watch.isPractice(moment));
   // Every gate begins with a new element, even if it is on the same side.
-  const gate = useMoment(play, () => watch.privateDetails?.crack.gate ?? 0);
+  const gate = useMoment(play, (moment) => watch.findGates(moment).length);
+  if (side === 2) return null;
+  if (side === 0) {
+    return (
+      <p className="crack" key={gate} aria-live="polite">
+        Du siehst nichts. Wem traust du?
+      </p>
+    );
+  }
+  const text = describeCrack(side < 0 ? -1 : 1);
   return (
-    <p className="crack" key={gate} aria-live="polite">
-      <i className={text === describeCrack(-1) ? "seen" : ""} />
+    <p className="crack seen" key={gate} aria-live="polite">
+      <b>{isPractice ? "Alle sehen" : "Nur du siehst"}</b>
+      <i className={side < 0 ? "rotten" : ""} />
+      <i className={side > 0 ? "rotten" : ""} />
       <span>{text}</span>
-      <i className={text === describeCrack(1) ? "seen" : ""} />
     </p>
   );
 }

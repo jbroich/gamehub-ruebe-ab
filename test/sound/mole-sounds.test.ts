@@ -108,7 +108,7 @@ describe("in one room", () => {
     const names = new Set(
       JSON.stringify(first.heard[0]).match(/Maulwurf \w+/g),
     );
-    expect(names.size).toBeGreaterThan(8);
+    expect(names.size).toBeGreaterThan(6);
   });
 
   test("all pages sound the same, whoever is the mole", () => {
@@ -168,20 +168,22 @@ test("planks creak at every gate, whatever the page already knows", () => {
   expect(heard[2]).toEqual(heard[0]);
 });
 
-test("rotten planks break off, or the safe crashes, or it is gone", () => {
+test("the planks hold, or the safe crashes, or it is gone", () => {
   const { watch, listen } = open();
   const gates: PassedGate[] = [];
-  const pass = (isCrash: boolean) => {
+  const pass = (isCrash: boolean, isLast = false) => {
     const gate = passAt(gates.length, isCrash);
     gates.push(gate);
-    watch.update({ ...quiet, gates: [...gates] });
+    const accusingAt = gate.step + mole.shockSteps;
+    const end = isLast && { accusingAt };
+    watch.update({ ...quiet, gates: [...gates], ...end });
     listen(gate.step + creakSteps - 1);
     return listen(gate.step + creakSteps);
   };
-  expect(pass(false)).toEqual(["plank breaks off"]);
+  expect(pass(false)).toEqual([]);
   expect(pass(true)).toEqual(["crash", "door of the safe"]);
   expect(pass(true)).toEqual(["crash", "door of the safe"]);
-  expect(pass(true)).toEqual(["floor gives way", "impact"]);
+  expect(pass(true, true)).toEqual(["floor gives way", "impact"]);
   // Whoever comes later has missed all of that.
   const later = open({ ...quiet, gates });
   later.listen(findGateStep(3) + 20);

@@ -1,5 +1,6 @@
 import {
   findGateStep,
+  isHalting,
   mole as rules,
   readAccused,
   readSafe,
@@ -94,20 +95,6 @@ const planksCreak: SoundDesign = {
         "triangle",
       ),
     });
-  },
-};
-
-/** The rotten ones fall down, and nobody was on them. */
-const plankBreaksOff: SoundDesign = {
-  name: "Maulwurf plank breaks off",
-  seconds: 0.85,
-  level: "ACTION",
-  build(studio) {
-    studio.strike(materials.wood, { pitch: 330, force: 0.9 });
-    studio.strike(materials.wood, { at: 0.04, pitch: 420, force: 0.5 });
-    // It takes a while until it is down there.
-    studio.strike(materials.wood, { at: 0.5, pitch: 260, force: 0.35 });
-    studio.strike(materials.wood, { at: 0.62, pitch: 300, force: 0.2 });
   },
 };
 
@@ -341,7 +328,6 @@ export function createMoleSounds(watch: MoleWatch): MinigameSounds {
       bootsLand,
       beamCreaks,
       planksCreak,
-      plankBreaksOff,
       safeCrashes,
       doorSprings,
       floorGives,
@@ -370,7 +356,9 @@ export function createMoleSounds(watch: MoleWatch): MinigameSounds {
 
       if (stage === "CARRYING") {
         const stride = Math.floor(step / pace);
-        if (stride !== Math.floor(before.step / pace)) {
+        // Everybody holds their breath while the safe stands on the planks.
+        const hasStepped = stride !== Math.floor(before.step / pace);
+        if (hasStepped && !isHalting(step)) {
           speaker.play(bootsLand, { pitch: stride % 2 === 0 ? 1 : 0.9 });
         }
         const share = Math.min(1, Math.abs(speed) / rules.speed);
@@ -392,9 +380,9 @@ export function createMoleSounds(watch: MoleWatch): MinigameSounds {
       for (const [index, { rotten, isCrash }] of gates.entries()) {
         if (index < heardGates) continue;
         const side = { pan: 0.4 * rotten };
-        const isGone = watch.countCrashes(now) >= rules.mostCrashes;
-        if (!isCrash) speaker.play(plankBreaksOff, side);
-        else if (isGone && index === gates.length - 1) {
+        // The frame already sounds relieved about whatever holds.
+        if (!isCrash) continue;
+        if (watch.isSafeGone(now) && index === gates.length - 1) {
           speaker.play(floorGives, side);
           speaker.play(safeHitsBottom, { delay: fallSeconds });
         } else {

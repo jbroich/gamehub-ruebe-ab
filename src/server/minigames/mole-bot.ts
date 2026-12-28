@@ -1,6 +1,7 @@
 import {
   findGateStep,
   findNextGate,
+  isHalting,
   isOnRotten,
   mole,
   readAccused,
@@ -36,9 +37,9 @@ interface Instinct {
 }
 
 const instincts: Record<BotStrength, Instinct> = {
-  WEAK: { memory: 0.15, doubt: 3, patience: 0.4, greed: 0.6 },
-  AVERAGE: { memory: 0.26, doubt: 2.6, patience: 0.8, greed: 0.85 },
-  STRONG: { memory: 0.33, doubt: 2.5, patience: 0.95, greed: 0.9 },
+  WEAK: { memory: 0.08, doubt: 3, patience: 0.45, greed: 0.75 },
+  AVERAGE: { memory: 0.13, doubt: 2.6, patience: 0.8, greed: 0.85 },
+  STRONG: { memory: 0.22, doubt: 2.5, patience: 0.95, greed: 0.9 },
 };
 
 /**
@@ -57,14 +58,16 @@ const suspicious = {
 /** Three times in a row may still be an accident. */
 const mostRepeats = 3;
 /** How often a pull is right, for one of the crew and for a mole. */
-const reliability = { crew: 0.8, mole: 0.4 };
-/** Two who pull to the same side may both follow the same crack. */
-const echo = 0.75;
+const reliability = { crew: 0.82, mole: 0.4 };
+/** Nobody argues with their own eyes. */
+const certainty = 5;
+/** How long everybody waits for somebody else who knows better. */
+const silence = { shortest: 28, longest: 55 };
 /** Below that, somebody rather does nothing. */
 const leastEvidence = 0.3;
 /** Nobody looks at the others all the time. */
-const glance = { shortest: 8, longest: 18 };
-const firstGlance = { shortest: 10, longest: 32 };
+const glance = { shortest: 8, longest: 16 };
+const firstGlance = { shortest: 9, longest: 24 };
 /** When somebody points at somebody, after the safe is gone. */
 const accusation = {
   shortest: 1 * stepsPerSecond,
@@ -76,8 +79,8 @@ const accusation = {
 };
 
 /**
- * Pulls away from its own crack and with whomever it trusts, and remembers who was
- * wrong. As a mole, it does the same, except when it can make the safe fall.
+ * Pulls away from the crack if it sees one, and otherwise with whomever it trusts.
+ * Remembers who was wrong. As a mole, it does the same, except when it can make the safe fall.
  */
 export function createMoleBot(
   observe: () => Observation<MoleDetails, MolePrivateDetails>,
@@ -90,6 +93,8 @@ export function createMoleBot(
   let leaders: Partial<Record<Side, number>> = {};
   /** Where everybody pulled last, and how many times in a row. */
   const habits: { side: Side; count: number }[] = [];
+  let guess = 0;
+  let guessesAt = Infinity;
   let seenGates = 0;
   let pull: Side = 0;
   let looksAt = findGateStep(0) - mole.gateSteps;
@@ -131,15 +136,24 @@ export function createMoleBot(
   function judge(
     pawns: readonly Pawn[],
     { isMole, partners, crack }: MolePrivateDetails,
+    step: number,
   ): number {
-    let evidence = logitOf(mole.truth) * crack.side;
-    for (const other of others(pawns)) {
-      const pawn = pawns[other];
-      if (!pawn || partners.includes(other)) continue;
-      const guilt = isMole ? 0 : chanceOf(suspicions[other] ?? 0);
+    if (crack.side !== 0) return certainty * crack.side;
+    // Whoever is the first to pull to a side may be the one who sees it. All the
+    // others only follow somebody.
+    let evidence = 0;
+    for (const side of [-1, 1] as const) {
+      const leader = leaders[side];
+      const pawn = pawns[leader ?? -1];
+      if (leader === undefined || leader === position || !pawn) continue;
+      if (partners.includes(leader)) continue;
+      const guilt = isMole ? 0 : chanceOf(suspicions[leader] ?? 0);
       const isRight = guilt * reliability.mole + (1 - guilt) * reliability.crew;
-      evidence -= readPull(pawn) * echo * logitOf(isRight);
+      const isStillPulling = readPull(pawn) === side;
+      evidence -= side * logitOf(isRight) * (isStillPulling ? 1 : 0.4);
     }
+    // If nobody knows anything, somebody has to guess.
+    if (evidence === 0 && step > guessesAt) return guess;
     return evidence;
   }
 
@@ -148,7 +162,7 @@ export function createMoleBot(
     secrets: MolePrivateDetails,
     step: number,
   ): Side {
-    const evidence = judge(pawns, secrets);
+    const evidence = judge(pawns, secrets, step);
     const honest = Math.abs(evidence) < leastEvidence ? 0 : signOf(-evidence);
     if (!secrets.isMole || !wantsHarm) return honest;
     const harm = signOf(evidence);
@@ -223,14 +237,21 @@ export function createMoleBot(
     const { gates, accusingAt, verdict } = details;
     if (suspicions.length === 0) begin(details);
     if (verdict) return idle;
-    for (const gate of gates.slice(seenGates)) remember(gate);
+    for (const gate of gates.slice(seenGates)) {
+      // Whoever fails in practice only has to find the keys.
+      if (gate !== gates[0]) remember(gate);
+    }
     if (gates.length !== seenGates) {
       seenGates = gates.length;
       leaders = {};
       pull = 0;
-      looksAt =
-        step + drawInteger(random, firstGlance.shortest, firstGlance.longest);
+      const { shortest, longest } = firstGlance;
+      const movesOn = step + mole.haltSteps;
+      looksAt = movesOn + drawInteger(random, shortest, longest);
       wantsHarm = random() < greed;
+      guess = random() < 0.5 ? -1 : 1;
+      guessesAt =
+        movesOn + drawInteger(random, silence.shortest, silence.longest);
       if (accusingAt !== undefined) {
         const { shortest, longest } = accusation;
         accusesAt = accusingAt + drawInteger(random, shortest, longest);
@@ -241,7 +262,8 @@ export function createMoleBot(
     }
     for (const other of others(pawns)) {
       const pawn = pawns[other];
-      const side = pawn ? readPull(pawn) : 0;
+      // Until the safe moves on, some still hold the key from before.
+      const side = pawn && !isHalting(step) ? readPull(pawn) : 0;
       if (side !== 0) leaders[side] ??= other;
     }
     if (step >= looksAt) {
