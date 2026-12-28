@@ -10,6 +10,8 @@ import { figureNames } from "../src/client/scene/figures/cast.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import type { ContestView } from "../src/shared/contest.ts";
 import { gang } from "../src/shared/gang.ts";
+import { createRandom } from "../src/shared/random.ts";
+import { countSmallerTeam } from "../src/shared/minigames/teams.ts";
 import {
   packPawn,
   type ClientMessage,
@@ -205,10 +207,31 @@ test("another contest is recognized even without the board in between", () => {
 });
 
 test("every minigame of the server has a scene and texts in the browser", () => {
-  for (const { id } of minigames) {
+  for (const game of minigames) {
+    const { id, kind, figureCounts } = game;
     const look = looks[id];
-    expect(look?.title, id).toBeTruthy();
-    expect(look?.keys.length, id).toBeGreaterThan(0);
+    if (!look) throw new Error(`Nobody can see ${id}`);
+    expect(look.title, id).toBeTruthy();
+    const figureCount = Math.max(...figureCounts);
+    const { rules } = game.create({ figureCount, random: createRandom(1) });
+    const { teams = [] } = look.start(rules.details, figureCount);
+    const hasTeams = kind === "EVEN_TEAMS" || kind === "UNEVEN_TEAMS";
+    expect(teams, id).toHaveLength(hasTeams ? 2 : 0);
+    // Whoever plays has to know the keys, from either of these two places.
+    if (!hasTeams) expect(look.keys.length, id).toBeGreaterThan(0);
+    for (const { keys, task } of teams) {
+      expect(look.keys.length + keys.length, id).toBeGreaterThan(0);
+      expect(task, id).toBeTruthy();
+    }
+    if (!hasTeams) continue;
+    // The starter relies on this order when it decides who plays with whom.
+    expect(
+      teams.flatMap(({ positions }) => positions),
+      id,
+    ).toEqual(Array.from({ length: figureCount }, (_, i) => i));
+    const size =
+      kind === "EVEN_TEAMS" ? figureCount / 2 : countSmallerTeam(figureCount);
+    expect(teams[0]?.positions, id).toHaveLength(size);
   }
 });
 

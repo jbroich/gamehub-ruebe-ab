@@ -10,6 +10,10 @@ A function that takes `{ figureCount, random }` and returns `MinigameRules`: whe
 
 `details` may change at any time. Pages get them before the pawns of the same step, so an entry with a step in it appears exactly then. Only add it once it may be known: whatever is sent early can be read early.
 
+What players change for everybody, such as a crate that somebody drops, belongs into `details` together with its step. Only `step` on the server adds it, and the `move` of the pages reads it. It reaches the pages a moment late, so let it begin slowly, and nobody notices. Schichtleiter shows how.
+
+What several games need is already there: `track.ts` has something that gets faster and faster, crates and barrels, and the ranking for games in which the last one wins.
+
 **Reactions:** who was faster must not depend on the connection. Show a signal when `moment.seenStep` reaches its step, not `moment.step`. In the rules, `input.seenStep` says what was on the screen when the key went down, with fractions, and the server has already checked that it is plausible. Compare those instead of the steps in which the inputs arrive, and wait with a decision until both have seen enough. Bots have no `seenStep`, unless they set it to be more exact than a step. Marktglocke shows how.
 
 **Secrets:** what only one player may know comes from `privateDetailsFor(position)`. It reaches nobody but that page, whoever watches gets nothing. Everything else is public, and so is its timing: `details` may say *that* somebody has decided, but it has to look the same whatever they decided, until everything is revealed. The same goes for the pawns, so nobody may move because of a secret. Write a test that plays the same round with different secrets and compares what the others get, as in `test/private-details.test.ts`. Nothing public may come from the same `random` as a secret that is still to be drawn, because whoever tries out all of its states finds the rest.
@@ -25,6 +29,8 @@ Everybody of the winning team gets 8 cash and everybody of the losing one 2, wha
 ## Server: `src/server/minigames/<game>.ts`
 
 The `id`, the `kind` (`EVERYONE`, `EVEN_TEAMS`, `UNEVEN_TEAMS` or `DUEL`), the `figureCounts` it works with, and a bot that steers with nothing but the keys. Then one line in `list.ts`.
+
+`playWithBots` in `test/play-with-bots.ts` plays a whole round, which is all it takes to find out how long a game lasts and who wins how often.
 
 A bot must not know more than a player in its place. In games with secrets, give it `observeFrom(rules, position)` instead of the rules, and prove in a test that it does the same whatever the others hide.
 
@@ -54,6 +60,9 @@ A function that gets a `Workshop` and returns the `Scenery`:
 - `minigameScale` makes everybody about as wide as their body in the rules, half a meter around the center. Never show a figure in another size, or hits look wrong.
 - Whatever comes from outside of the picture has to be announced a second before it matters. Write a test for that, as in `test/scene/shredder-view.test.ts`.
 - Words in the scene must not depend on a font, or the reference picture looks different on every computer. `market-bell/lettering.ts` cuts them out of paper.
+- The cards cover the lowest seventh of the picture, the title the upper left and the large number the upper right corner. `camera.project` tells where something appears, so a test can prove that everybody stays in between, as in `test/scene/foreman-view.test.ts`.
+- A decal shows the shadows and lines of what is below it. A window or a lamp that shines by itself is a part with `flat` paint instead.
+- `scene/minigame/` has crates, barrels, belts and lamps for any hall.
 - The scenery is freed with the scene. Every minigame has its own graphics context and leaves nothing behind.
 
 ## Try It

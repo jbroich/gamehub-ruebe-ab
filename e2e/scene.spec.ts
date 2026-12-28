@@ -372,6 +372,35 @@ for (const { game, figureCount } of [
   });
 }
 
+test("both sides of a game with teams read what they have to do", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const { you, own, other } of [
+    { you: 0, own: "Schichtleitung", other: "Belegschaft" },
+    { you: 4, own: "Belegschaft", other: "Schichtleitung" },
+  ]) {
+    // The second seed keeps both of them on these sides.
+    const query = `game=foreman&figures=6&you=${you}&seed=2&manual`;
+    await page.goto(`${address}minigame.html?${query}`);
+    const panel = page.locator(".minigame-panel");
+    const tasks = panel.locator(".team-task");
+    await expect(tasks.first()).toContainText(`Du: ${own}`);
+    await expect(tasks.last()).toContainText(other);
+    // Only the own keys, or nobody would know which ones count.
+    expect(await tasks.first().locator("dt").count()).toBeGreaterThan(1);
+    await expect(tasks.last().locator("dt")).toHaveCount(0);
+    const [explained, cards] = await Promise.all([
+      panel.boundingBox(),
+      page.locator(".player-cards .team-name").first().boundingBox(),
+    ]);
+    if (!explained || !cards) throw new Error("There is nothing to read");
+    expect(explained.y + explained.height).toBeLessThan(cards.y);
+    await expect(page.getByRole("list", { name: own })).toBeVisible();
+  }
+});
+
 test("the frame rate only appears after pressing F2", async ({
   page,
   address,

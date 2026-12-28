@@ -1,4 +1,5 @@
 import type { Example } from "./example.ts";
+import { foreman } from "./foreman.ts";
 import { marketBell } from "./market-bell.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { sewer } from "./sewer.ts";
@@ -14,5 +15,6 @@ export const examples: Readonly<Record<string, Example>> = {
   "pallet-sumo": palletSumo,
   "market-bell": marketBell,
   sewer,
+  foreman,
   "short-circuit": shortCircuit,
 };

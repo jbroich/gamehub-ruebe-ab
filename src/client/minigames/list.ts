@@ -1,3 +1,4 @@
+import { foreman } from "./foreman/foreman.ts";
 import type { Minigame } from "./minigame.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
@@ -14,5 +15,6 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "pallet-sumo": palletSumo,
   "market-bell": marketBell,
   sewer,
+  foreman,
   "short-circuit": shortCircuit,
 };
