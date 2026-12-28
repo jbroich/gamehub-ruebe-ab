@@ -6,31 +6,38 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 ## The Game
 
-**Goal:** hold the most turfs when the last round and the two awards are over. An award counts as much as a turf. Between equal totals, whoever has more turfs without the awards is ahead, then whoever has more cash. Equal cash shares the placement.
+**Goal:** hold the most turfs when the last round and the two awards are over. A turf with a watchtower counts as two, an award counts as much as a turf. Between equal totals, whoever has more turfs without the awards is ahead, then whoever has more cash. Equal cash shares the placement.
 
 **One round**
 1. **Turns, one after another.** Before the dice, whoever has the turn may use one item. Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
-3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four. With teams, everybody of the winning side gets 8 and everybody of the losing one 2, however large they are.
+3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 8 / 6 / 4 / 3 / 2 / 1 cash with six figures, 8 / 5 / 3 / 1 with four, so a victory is worth a turf. With teams, everybody of the winning side gets 6 and everybody of the losing one 2, however large they are.
 
 | Pad | Effect |
 |---|---|
 | Kohle (bolt in the mockups, becomes a bundle of cash) | +3 cash |
-| Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner paid. Whoever walks past a foreign turf pays its owner 2, or 4 if it has a padlock |
+| Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner has put into it, on the way or at the end of it. An own one gets a watchtower for 10. Whoever steps on a foreign turf pays its owner 2, see below |
 | Duell (controller) | Challenge one player to a ten-second duel for 3 cash |
 | Tausch (arrows) | Swap places with a player of your choice |
 | Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
 | Kiosk (bag) | Whoever walks past or stops there may buy one item |
 
+**Turfs,** both rules approved by the owner on 2026-12-28, because too much cash was left in the end:
+- **Buying on the way.** Whoever walks past a turf that is free or belongs to somebody else may buy it as if they had stopped there, and then walks on. Only whoever can pay is asked, and not if a padlock is in the way. Nobody hears about it who refuses.
+- **The toll counts towards the price.** Whoever steps on a foreign turf pays the toll at once, as before. If they then take the turf over, on the way or at the end, the toll is a part of the price: 12 cash are 2 of toll and 10 more. The question says so. Nobody pays twice.
+- **Watchtower.** Whoever passes or stops on an own turf may build one, once per turf, for 10 cash. That includes the moment of the purchase: with enough cash, the question offers the turf with and without it. Few would ever get one otherwise, as eight rounds are less than one lap. The turf then counts as two and takes double toll: 4, or 8 with a padlock.
+- **It stays when the turf is taken over,** and the new owner has it. The price follows the usual rule, 4 more than everything the owner has put in, so 22 cash after 8 and 10. That moves four turfs between two figures, which is what a rich figure saves for.
+- **Items treat it like any other turf.** A padlock protects it, a crowbar saves the 4 and breaks the lock, a hand cart also rides to an own turf that has none yet. For awards, it means nothing.
+
 **Items.** The kiosk "Rettichs Restposten", run by a shady radish, stands once in each of the six areas, where cash pads were before. It shows three random items somebody can pay and does not have yet, for ten seconds. Everybody carries at most two different ones, and all cards show them. In the last round it is closed, because nothing could be used any more.
 
 | Item | Cash | Effect |
 |---|---|---|
-| Dritter Würfel | 3 | Three dice to choose from in this turn |
-| Vorhängeschloss | 3 | For three rounds, nobody takes over one own turf, and passing it costs 4 instead of 2 |
+| Dritter Würfel | 2 | Three dice to choose from in this turn |
+| Vorhängeschloss | 2 | For three rounds, nobody takes over one own turf, and passing it costs twice as much |
 | Brecheisen | 2 | The next takeover costs no surcharge, and a padlock does not help. Works by itself |
-| Sackkarre | 6 | Instead of the dice, a ride without toll to a turf at most eight pads away that the figure can pay, or to the next free one |
-| Kleister | 3 | One opponent gets no dice in the next turn, just a single step |
+| Sackkarre | 4 | Instead of the dice, a ride without toll to a turf at most eight pads away that the figure can pay or extend, or to the next free one |
+| Kleister | 2 | One opponent gets no dice in the next turn, just a single step |
 
 **Awards.** After the last minigame, two of six are drawn and handed out one after the other, with a title, a drum roll and the names. Each counts as a turf, and everybody who did equally much gets it. What everybody did just as often is never drawn. The final ranking shows all numbers.
 
@@ -43,15 +50,22 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Wanderpokal | Steps |
 | Stammkunde | Cash spent at the kiosk |
 
-**What bots say about it,** measured on 2026-12-28 with 1500 to 3000 sessions of each kind:
+**What bots say about it,** measured on 2026-12-28 with 1000 to 2000 sessions of each kind. In brackets, how it was before turfs could be bought on the way and extended:
 
 | | 4 figures, 5 rounds | 4 figures, 8 rounds | 4 figures, 12 rounds | 6 figures, 8 rounds |
 |---|---|---|---|---|
-| The awards change who wins | 24 % | 20 % | 16 % | 21 % |
-| Wins by seat | 23 to 28 % | 24 to 27 % | 24 to 26 % | 15 to 18 % |
-| Items bought per figure | 1.1 | 1.7 | 2.6 | 1.7 |
+| Cash left per figure | 12.6 (25.9) | 14.4 (35.5) | 16.0 (47.4) | 14.4 (32.5) |
+| Turfs per figure, watchtowers count twice | 2.0 (1.2) | 3.3 (2.0) | 4.6 (2.6) | 2.7 (1.7) |
+| Watchtowers per figure | 0.4 | 0.7 | 1.2 | 0.6 |
+| Takeovers per figure | 0.6 (0.2) | 1.0 (0.4) | 1.8 (1.0) | 1.2 (0.6) |
+| Wins of whoever earned most in minigames | 52 % (38 %) | 47 % (37 %) | 48 % (31 %) | 41 % (25 %) |
+| Wins of whoever earned least there | 8 % (14 %) | 8 % (15 %) | 8 % (18 %) | 4 % (8 %) |
+| The awards change who wins | 23 % (25 %) | 16 % (20 %) | 14 % (17 %) | 20 % (22 %) |
+| Wins by seat | 24 to 26 % | 23 to 28 % | 24 to 28 % | 15 to 19 % |
 
-A figure that never buys wins 21 % of the sessions with four figures over eight rounds, one that always buys something at random 26 %, where 25 % would be fair. The kiosk takes 10 % of all cash. Before awards were worth less than bought turfs in a tie, they changed every third winner.
+Four or five of the cash left come from the last minigame, after the last turn. A turn takes 7.4 s on average with four figures (7.3 before) and 7.2 s with six, without minigames, duels and awards.
+
+What single habits are worth, with four figures over eight rounds, where 25 % would be fair: whoever never buys on the way wins 10 %, whoever never takes a turf from others 17 %, whoever never builds a watchtower 20 %. Whoever buys one whenever possible wins 26 %, and whoever never buys at the kiosk 26 %. `test/economy.test.ts` keeps the coarse picture.
 
 All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
 
