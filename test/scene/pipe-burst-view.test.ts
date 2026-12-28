@@ -5,76 +5,55 @@ import {
   type ScreenPlace,
 } from "../../src/client/scene/minigame/minigame-camera.ts";
 import {
-  findDrain,
-  gutter,
-  tank,
+  measureCellar,
+  tankLevels,
 } from "../../src/client/scene/pipe-burst/measures.ts";
 import {
   fieldOfView,
-  gameShot,
+  findGameShot,
 } from "../../src/client/scene/pipe-burst/pipe-burst-scenery.ts";
 import {
-  arena,
   directionOf,
-  joints,
   pipeBurst,
 } from "../../src/shared/minigames/pipe-burst.ts";
 import { bodyRadius } from "../../src/shared/movement.ts";
 
-const camera = new MinigameCamera(fieldOfView);
-camera.show(gameShot);
-camera.advance(0, Infinity);
-
-function placeOf(x: number, y: number, z: number): ScreenPlace {
-  const place = { x: 0, y: 0 };
-  expect(camera.project(new Vector3(x, y, z), place)).toBe(true);
-  return place;
-}
-
-/** Where the title and the cards are, as a share of the picture. */
-const titleEnds = 0.147;
+/** Where the cards begin, as a share of the picture. */
 const cardsBegin = 0.86;
 
-test("both tanks and everything that is pushed are in the picture", () => {
+test.each([4, 6])("everything is in the picture with %d figures", (count) => {
+  const measures = measureCellar(count);
+  const { tank, arena } = measures;
+  const camera = new MinigameCamera(fieldOfView);
+  camera.show(findGameShot(measures));
+  camera.advance(0, Infinity);
+  const placeOf = (x: number, y: number, z: number): ScreenPlace => {
+    const place = { x: 0, y: 0 };
+    expect(camera.project(new Vector3(x, y, z), place)).toBe(true);
+    return place;
+  };
   for (const side of [-1, 1]) {
-    const outside = side * (tank.x + tank.width / 2);
-    for (const y of [tank.fromY, tank.toY]) {
-      const { x } = placeOf(outside, y, tank.z + tank.depth / 2);
-      expect(x).toBeGreaterThan(0);
-      expect(x).toBeLessThan(1);
+    for (const y of [tankLevels.fromY, tankLevels.toY]) {
+      const outside = side * (tank.x + tank.radius);
+      const { x, y: down } = placeOf(outside, y, tank.z + tank.radius);
+      expect(x).toBeGreaterThan(0.01);
+      expect(x).toBeLessThan(0.99);
+      expect(down).toBeGreaterThan(0.05);
     }
-    // How full a tank is may not hide behind the title.
-    expect(placeOf(outside, tank.toY, tank.z).y).toBeGreaterThan(titleEnds);
+    const front = arena.center.z + arena.halfDepth - bodyRadius;
+    const corner = placeOf(side * (arena.halfWidth - bodyRadius), 0, front);
+    expect(corner.x).toBeGreaterThan(0.01);
+    expect(corner.x).toBeLessThan(0.99);
+    expect(corner.y).toBeLessThan(cardsBegin);
   }
-  joints.forEach((_, pipe) => {
-    for (const side of [-1, 1] as const) {
-      const { x, z } = findDrain(pipe, side);
-      expect(placeOf(x, 0, z).y).toBeLessThan(cardsBegin);
-    }
-  });
 });
 
-test("nobody can walk out of the picture or into a tank", () => {
-  const edgeX = arena.halfWidth - bodyRadius;
-  const frontZ = arena.center.z + arena.halfDepth - bodyRadius;
-  const corner = placeOf(edgeX, 0, frontZ);
-  expect(corner.x).toBeLessThan(0.98);
-  expect(corner.y).toBeLessThan(cardsBegin);
-  expect(edgeX + bodyRadius).toBeLessThan(tank.x - tank.width / 2 + 0.15);
-  expect(gutter.sideX).toBeLessThan(tank.x);
-});
-
-test("a pipe that rests ends above its drain", () => {
-  joints.forEach((joint, pipe) => {
-    for (const side of [-1, 1] as const) {
-      const { x, z } = directionOf(side);
-      const drain = findDrain(pipe, side);
-      const length = pipeBurst.pipeLength;
-      const distance = Math.hypot(
-        joint.x + x * length - drain.x,
-        joint.z + z * length - drain.z,
-      );
-      expect(distance).toBeLessThan(0.3);
-    }
-  });
+test.each([4, 6])("the pipe points to the tanks with %d figures", (count) => {
+  const { joint, pipeLength, tank } = measureCellar(count);
+  const { x, z } = directionOf(1);
+  const [fromX, fromZ] = [tank.x - joint.x, tank.z - joint.z];
+  // How far the middle of the tank is beside the way of the water.
+  expect(Math.abs(fromX * z - fromZ * x)).toBeLessThan(tank.radius / 2);
+  const distance = fromX * x + fromZ * z;
+  expect(distance).toBeGreaterThan(pipeLength + pipeBurst.pipeRadius);
 });

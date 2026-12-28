@@ -1,46 +1,48 @@
 import {
+  countWater,
   createPlumbers,
-  findSpout,
-  isWashed,
+  findCellar,
+  findTurn,
+  loadOf,
   moveInCellar,
   pipeBurst as rules,
   type PipeBurstDetails,
-  readNetwork,
-  readPushed,
+  placeAtPipe,
+  readStruggle,
+  readSwing,
+  sideOf,
 } from "../../../shared/minigames/pipe-burst.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
 import { unpackKeys } from "../../../shared/vehicle.ts";
-import { formatTime } from "../frame/numbers.ts";
-import type { Minigame, Team } from "../minigame.ts";
+import type { Happening, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { demo } from "./demo.ts";
 import { createFlatPipeBurst } from "./flat-picture.ts";
 import { createPipeBurstSounds } from "./sounds.ts";
 
-/** Water that this page knows of, up to the next pipe. */
+/** What this page knows of the round so far. */
 export interface WaterPlan {
   details: PipeBurstDetails;
 }
 
+const teamNames = ["Team Hell", "Team Dunkel"] as const;
+
 export const pipeBurst: Minigame = {
   title: "Rohrbruch",
-  motto: "Dreht die Rohre so, dass das Wasser in euren Tank läuft",
-  explanation:
-    "Stemm dich gegen ein Rohr und schieb es auf eure Seite. Ganz vorn hast du den längeren Hebel, aber da spritzt es. Beide Tanks sind undicht, also zählt vor allem der Schluss.",
-  keys: [
-    {
-      keys: "WASD oder Pfeile",
-      meaning: "Laufen. Gegen ein Rohr heißt schieben",
-    },
-    { keys: "Leertaste", meaning: "Springen. So kommst du über die Rohre" },
-    { keys: "Umschalt oder J", meaning: "Schubsen. Gern vor den Strahl" },
-  ],
-  verdicts: { winner: "Tank voll", others: "Auf dem Trockenen" },
+  motto: "Dreht das Rohr so, dass das Wasser in euren Tank läuft",
+  goal: "Rammt das Rohr über euren Tank. Der erste volle gewinnt.",
+  demo,
+  explanation: "Mit Anlauf rummst es mehr als mit Drücken.",
+  keys: [{ keys: "WASD oder Pfeile", meaning: "Laufen und rammen" }],
+  verdicts: { winner: "Tank voll", others: "Nur geduscht" },
 
   /** Water does not kill vegetables, on the contrary. */
   describeExit: () => "",
 
   start(details, figureCount) {
     const plan: WaterPlan = { details: details as PipeBurstDetails };
+    const findHappenings = watchStruggles();
+    const waterOf = (position: number, step: number) =>
+      countWater(plan.details, sideOf(position, figureCount), step);
     return {
       move: (pawns, inputs, step) =>
         moveInCellar(pawns, inputs, step, plan.details),
@@ -51,24 +53,39 @@ export const pipeBurst: Minigame = {
       update: (news) => {
         plan.details = news as PipeBurstDetails;
       },
-      readMeter: ({ step, pawns }) => {
-        const left = rules.seconds - step / stepsPerSecond;
-        const [first, second] = readNetwork(pawns).tanks.map(Math.round);
-        return {
-          value: formatTime(Math.max(0, Math.ceil(left))),
-          caption: `Tanks ${first} : ${second}`,
-        };
+      readMeter: ({ step }) => {
+        const { state, count } = findTurn(plan.details, step);
+        const load = loadOf(state === "GUSHING" ? count - 1 : count);
+        return { value: `+${load}`, caption: "steckt im Rohr" };
       },
       teams: createTeams(figureCount),
-      describePawn,
+      readScore: (position, { step }) => ({
+        value: waterOf(position, step),
+        goal: rules.fullTank,
+      }),
+      findHappenings,
+      findTarget: (own, { pawns, step }) => {
+        const pawn = pawns[own];
+        const isFree = findTurn(plan.details, step).state === "FREE";
+        if (!pawn || !isFree || readStruggle(pawn).isPushing) return undefined;
+        const { x, z } = placeAtPipe(
+          readSwing(pawns),
+          0.85,
+          sideOf(own, figureCount),
+          findCellar(figureCount),
+        );
+        return [x, 0, z];
+      },
+      describePawn: (position, moment) =>
+        describePawn(position, moment, plan.details),
       tellNews: ({ step, phase }) =>
-        phase === "PLAYING" ? tellWater(plan.details, step) : "",
+        phase === "PLAYING" ? tellLoad(plan.details, step) : "",
       async loadScenery() {
         const { buildPipeBurstScenery, fieldOfView } =
           await import("../../scene/pipe-burst/pipe-burst-scenery.ts");
         return { build: buildPipeBurstScenery(plan), fieldOfView };
       },
-      flatPicture: createFlatPipeBurst(plan),
+      flatPicture: createFlatPipeBurst(plan, figureCount),
       sounds: createPipeBurstSounds(() => plan.details),
     };
   },
@@ -79,55 +96,73 @@ function createTeams(figureCount: number): Team[] {
   const half = figureCount / 2;
   return [
     {
-      name: "Team Links",
-      task: "Rohre nach links, da steht euer Tank.",
+      name: teamNames[0],
+      task: "Schiebt nach rechts. Der helle Tank gehört euch.",
       keys: [],
       positions: everybody.slice(0, half),
     },
     {
-      name: "Team Rechts",
-      task: "Rohre nach rechts, da steht euer Tank.",
+      name: teamNames[1],
+      task: "Schiebt nach links. Der dunkle Tank gehört euch.",
       keys: [],
       positions: everybody.slice(half),
     },
   ];
 }
 
+/** Whoever is hit twice within so many steps only hears about it once. */
+const shortestPause = 9;
+
+/** Tells every ram that threw somebody back, and every shower. */
+function watchStruggles() {
+  const toldAt = new Map<number, number>();
+  return ({ pawns, step, phase }: Moment, before: Moment): Happening[] => {
+    if (phase !== "PLAYING") return [];
+    return pawns.flatMap((pawn, position): Happening[] => {
+      const now = readStruggle(pawn);
+      const past = readStruggle(before.pawns[position] ?? pawn);
+      const isWashed = now.washSteps > past.washSteps;
+      const isKnocked = now.knockSteps > past.knockSteps;
+      if (!isWashed && !isKnocked) return [];
+      if (step - (toldAt.get(position) ?? -Infinity) < shortestPause) return [];
+      toldAt.set(position, step);
+      const text = isWashed ? "Platsch!" : "Rums!";
+      return [{ kind: "HIT", position, text }];
+    });
+  };
+}
+
 function describePawn(
   position: number,
-  { phase, pawns, winners }: Moment,
+  { phase, pawns, winners, step }: Moment,
+  details: PipeBurstDetails,
 ): string {
   const pawn = pawns[position];
   if (!pawn) return "";
   if (phase === "EXPLAINING") return "noch trocken";
   if (phase === "COUNTDOWN") return "krempelt hoch";
   if (phase === "RANKING") {
-    return winners.includes(position) ? "gut gewässert" : "verdurstet";
+    return winners.includes(position) ? "gut gewässert" : "klatschnass";
   }
-  if (isWashed(pawn)) return "wird geduscht";
-  if (pawn.staggerSteps > 0) return "wird geschubst";
-  if (readPushed(pawn) !== undefined) return "schiebt";
-  return pawn.y > 0 ? "im Sprung" : "unterwegs";
+  const { washSteps, isPushing, ramSteps, runUp } = readStruggle(pawn);
+  if (washSteps > 0) return "wird geduscht";
+  if (pawn.staggerSteps > 0) return "fliegt zurück";
+  if (ramSteps > 0) return "rammt";
+  if (isPushing) return "drückt";
+  if (runUp > 2) return "nimmt Anlauf";
+  const { state } = findTurn(details, step);
+  return state === "FREE" ? "holt aus" : "wartet";
 }
 
-const directions = ["links", "in der Mitte", "rechts"];
-/** So long, a message stays. In seconds. */
-const messageSeconds = 1.6;
-
-/** Whoever knows first where the water goes next is there first. */
-function tellWater(details: PipeBurstDetails, step: number): string {
-  const seconds = step / stepsPerSecond;
-  const { pipe, next } = findSpout(details, step);
-  const last = findSpout(details, step - messageSeconds * stepsPerSecond);
-  const isMoving = pipe === undefined && next !== undefined;
-  if (isMoving && seconds > rules.startsAt) {
-    return `Das Wasser kommt gleich ${directions[next] ?? ""}.`;
+/** Who got the last load, and how much more is in the next one. */
+function tellLoad(details: PipeBurstDetails, step: number): string {
+  const { state, count, side } = findTurn(details, step);
+  const load = loadOf(count - 1);
+  if (state === "GUSHING") {
+    return `${teamNames[side > 0 ? 0 : 1]} kriegt ${load}.`;
   }
-  // A page is a bit ahead of the server, so for a moment it does not know what
-  // comes next. That does not mean that nothing comes.
-  const isLastTurn =
-    details.stops.length === rules.stopCount &&
-    next === undefined &&
-    last.next !== undefined;
-  return isLastTurn ? "Letztes Wasser. Jetzt zählt’s." : "";
+  const isMore = count > 0 && loadOf(count) > load;
+  return state === "RETURNING" && isMore
+    ? `Mehr Druck! Jetzt geht’s um ${loadOf(count)}.`
+    : "";
 }

@@ -1,6 +1,5 @@
 import { type Object3D, Vector3 } from "three";
-import { arena, joints } from "../../../shared/minigames/pipe-burst.ts";
-import { addCrate } from "../district/props.ts";
+import { pipeBurst } from "../../../shared/minigames/pipe-burst.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
@@ -11,7 +10,7 @@ import {
   layDown,
   type Position,
 } from "../ink/parts.ts";
-import { addHangingLamp, addStandingBarrel } from "../minigame/hall-props.ts";
+import { addHangingLamp } from "../minigame/hall-props.ts";
 import {
   createBall,
   createBox,
@@ -20,49 +19,37 @@ import {
   createDisc,
   createPanel,
   createRing,
-  createTube,
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
 import { measureStencil, writeStencil } from "../shapes/stencil.ts";
-import {
-  findDrain,
-  gutter,
-  rail,
-  tank,
-  teamColors,
-  wallZ,
-} from "./measures.ts";
+import { type Measures, pipeY, tankLevels, teamColors } from "./measures.ts";
 
 const copper = "#c8702e";
 const oldCopper = "#7f8f6a";
-const channel = "#1c2b33";
 
 /** Below the market, where all of its water comes together. */
-export function buildCellar(cellar: Object3D): void {
-  addWalls(cellar);
-  addFloor(cellar);
-  addRail(cellar);
-  joints.forEach((_, pipe) => {
-    for (const side of [-1, 1] as const) addDrain(cellar, pipe, side);
-  });
-  addGutter(cellar);
-  addTank(cellar, 0);
-  addTank(cellar, 1);
-  addWallPipes(cellar);
-  addSign(cellar, [1.1, 3.2, wallZ + 0.12]);
-  for (const side of [-1, 1]) addHangingLamp(cellar, [side * 3.6, 4.5, -3], 0);
-  addCrate(cellar, [-9.4, 0, 0.4], 1.2, 0.3);
-  addStandingBarrel(cellar, [9.3, 0, 0.3]);
+export function buildCellar(cellar: Object3D, measures: Measures): void {
+  const { wallZ, size } = measures;
+  addWalls(cellar, wallZ);
+  addFloor(cellar, measures);
+  addPump(cellar, measures);
+  addTank(cellar, 0, measures);
+  addTank(cellar, 1, measures);
+  addWallPipes(cellar, wallZ);
+  addSign(cellar, [0, 3.1, wallZ + 0.12]);
+  for (const side of [-1, 1]) {
+    addHangingLamp(cellar, [side * 2.9 * size, 4.9, wallZ + 0.7], 0);
+  }
 }
 
-function addWalls(cellar: Object3D): void {
-  addPart(cellar, createPanel(60, 20), cel("#4f7f7a"), [0, 6, wallZ]);
+function addWalls(cellar: Object3D, wallZ: number): void {
+  addPart(cellar, createPanel(80, 24), cel("#4f7f7a"), [0, 8, wallZ]);
   const random = createRandom(21);
-  const [columnCount, rowCount] = [30, 6];
+  const [columnCount, rowCount] = [36, 9];
   // Only a few tiles have a color of their own. The rest is grout.
   for (let row = 0; row < rowCount; row++) {
-    const line = createPanel(30, 0.03);
+    const line = createPanel(34, 0.03);
     addDecal(cellar, line, cel("#3b625f"), [0, row * 0.72, wallZ + 0.01]);
     for (let column = 0; column < columnCount; column++) {
       const x = (column - columnCount / 2 + (row % 2) / 2) * 0.86;
@@ -75,175 +62,151 @@ function addWalls(cellar: Object3D): void {
       addDecal(cellar, tile, cel(color), [x + 0.43, y, wallZ + 0.008]);
     }
   }
-  addPart(cellar, createBox(60, 0.34, 0.2, 0.04), cel("#2f4a4c"), [
+  addPart(cellar, createBox(80, 0.34, 0.2, 0.04), cel("#2f4a4c"), [
     0,
     0.17,
     wallZ + 0.1,
   ]);
 }
 
-function addFloor(cellar: Object3D): void {
-  layDown(addPart(cellar, createPanel(60, 40), cel("#6d7a72"), [0, 0, 8]));
-  const size = 1.3;
-  for (let row = 0; row < 6; row++) {
-    for (let column = 0; column < 14; column++) {
-      if ((row + column) % 2) continue;
-      const slab = createPanel(size - 0.03, size - 0.03);
-      const x = (column - 6.5) * size;
-      layDown(
-        addDecal(cellar, slab, cel("#7b897f"), [x, 0.004, -3 + row * size]),
-      );
-    }
-  }
-  const { center, halfDepth } = arena;
-  const curb = createBox(2 * arena.halfWidth + 1, 0.16, 0.24, 0.04);
-  addPart(cellar, curb, cel(palette.acid), [
-    0,
-    0.08,
-    center.z + halfDepth + 0.22,
-  ]);
-}
-
-/** The spout hangs from it and travels from pipe to pipe. */
-function addRail(cellar: Object3D): void {
-  const frame = addThing(cellar);
-  const halfLength = (joints[2]?.x ?? 0) + 1.1;
-  const iron = cel(palette.iron);
-  addPart(frame, createBox(2 * halfLength, 0.2, 0.2, 0.03), iron, [
-    0,
-    rail.y,
-    rail.z,
-  ]);
-  for (const x of [-halfLength + 0.2, -1.85, 1.85, halfLength - 0.2]) {
-    const depth = rail.z - wallZ;
-    addPart(frame, createBox(0.14, 0.14, depth, 0.03), iron, [
-      x,
-      rail.y + 0.12,
-      rail.z - depth / 2,
-    ]);
-  }
-}
-
 const arrow: readonly FlatPoint[] = [
-  [0.29, 0],
-  [0.02, 0.24],
-  [0.02, 0.09],
-  [-0.28, 0.09],
-  [-0.28, -0.09],
-  [0.02, -0.09],
-  [0.02, -0.24],
+  [1.5, 0],
+  [0.45, 0.85],
+  [0.45, 0.34],
+  [-1.3, 0.34],
+  [-1.3, -0.34],
+  [0.45, -0.34],
+  [0.45, -0.85],
 ];
 
-/** A hole with a rim. In front of it, an arrow says whose it is. */
-function addDrain(cellar: Object3D, pipe: number, side: -1 | 1): void {
-  const { x, z } = findDrain(pipe, side);
-  const colors = teamColors[side < 0 ? 0 : 1];
-  const drain = addThing(cellar, [x, 0, z]);
-  layDown(addDecal(drain, createDisc(0.34, 28), cel(channel), [0, 0.012, 0]));
-  const rim = createRing(0.34, 0.06, 8, 28);
-  layDown(addPart(drain, rim, cel(colors.body), [0, 0.03, 0]));
-  const run = createPanel(gutter.width, gutter.z - z);
-  layDown(addDecal(cellar, run, cel(channel), [x, 0.008, (z + gutter.z) / 2]));
-  const plate = addThing(cellar, [x, 0, gutter.z + 0.78]);
-  layDown(
-    addDecal(plate, createDisc(0.41, 30), cel(palette.ink), [0, 0.01, 0]),
-  );
-  layDown(
-    addDecal(plate, createDisc(0.36, 30), cel(colors.body), [0, 0.014, 0]),
-  );
-  const tip = layDown(
-    addDecal(plate, createCutout(arrow), cel(colors.sign), [0, 0.018, 0]),
-  );
-  if (side < 0) tip.rotation.z = Math.PI;
+/** One half for each team, with an arrow that says where to push. */
+function addFloor(cellar: Object3D, { arena, joint, size }: Measures): void {
+  const { center, halfWidth, halfDepth } = arena;
+  layDown(addPart(cellar, createPanel(80, 50), cel("#525f5a"), [0, 0, 8]));
+  const [back, front] = [center.z - halfDepth, center.z + halfDepth];
+  for (const [team, colors] of [
+    [0, ["#8d9a8c", "#98a596"]],
+    [1, ["#5b6a68", "#647472"]],
+  ] as const) {
+    const side = team === 0 ? -1 : 1;
+    const ground = createPanel(halfWidth, front - back);
+    layDown(
+      addDecal(cellar, ground, cel(colors[0]), [
+        (side * halfWidth) / 2,
+        0.004,
+        center.z,
+      ]),
+    );
+    const slab = halfWidth / 5;
+    const rowCount = Math.floor((front - back) / slab);
+    for (let row = 0; row < rowCount; row++) {
+      for (let column = 0; column < 5; column++) {
+        if ((row + column) % 2) continue;
+        const tile = createPanel(slab - 0.03, slab - 0.03);
+        layDown(
+          addDecal(cellar, tile, cel(colors[1]), [
+            side * (column + 0.5) * slab,
+            0.007,
+            back + (row + 0.5) * slab,
+          ]),
+        );
+      }
+    }
+    const { body, sign } = teamColors[team];
+    const place = [side * 3.5 * size, joint.z - 1.75 * size] as const;
+    for (const [color, scale, y] of [
+      [sign, 1.13, 0.01],
+      [body, 1, 0.014],
+    ] as const) {
+      const paint = layDown(
+        addDecal(cellar, createCutout(arrow), cel(color), [
+          place[0],
+          y,
+          place[1],
+        ]),
+      );
+      paint.scale.setScalar(scale);
+      if (side > 0) paint.rotation.z = Math.PI;
+    }
+  }
+  for (const side of [-1, 1]) {
+    const depth = front - back;
+    const curb = createBox(0.22, 0.14, depth, 0.04);
+    addPart(cellar, curb, cel(palette.acid), [
+      side * (halfWidth + 0.12),
+      0.07,
+      center.z,
+    ]);
+  }
+  const curb = createBox(2 * halfWidth + 0.46, 0.14, 0.22, 0.04);
+  addPart(cellar, curb, cel(palette.acid), [0, 0.07, front + 0.12]);
 }
 
-/** The way from the drains to the tanks, without its water. */
-function addGutter(cellar: Object3D): void {
-  const { z, sideX, endZ, width } = gutter;
-  const lay = (length: number, depth: number, place: Position) => {
-    const edge = createPanel(length + 0.16, depth + 0.16);
-    layDown(
-      addDecal(cellar, edge, cel("#46534f"), [place[0], 0.006, place[2]]),
-    );
-    const ground = createPanel(length, depth);
-    layDown(addDecal(cellar, ground, cel(channel), place));
-  };
-  lay(2 * sideX + width, width, [0, 0.01, z]);
-  for (const side of [-1, 1]) {
-    lay(width, z - endZ, [side * sideX, 0.01, (z + endZ) / 2]);
+/** Around it, the pipe swings. Its water comes from the front. */
+function addPump(cellar: Object3D, { joint }: Measures): void {
+  const pump = addThing(cellar, [joint.x, 0, joint.z]);
+  const iron = cel(palette.iron);
+  addPart(pump, createCylinder(0.98, 1.08, 0.22, 36), iron, [0, 0.11, 0]);
+  const supply = createCylinder(
+    pipeBurst.pipeRadius,
+    pipeBurst.pipeRadius,
+    6,
+    30,
+  );
+  addPart(pump, supply, cel(copper), [0, pipeY, 3]).rotation.x = Math.PI / 2;
+  for (const z of [0.9, 2.1]) {
+    const flange = createCylinder(0.7, 0.7, 0.16, 30);
+    addPart(pump, flange, iron, [0, pipeY, z]).rotation.x = Math.PI / 2;
   }
 }
 
-/** Open in front, so that everybody sees how much is left. */
-function addTank(cellar: Object3D, team: 0 | 1): void {
-  const side = team === 0 ? -1 : 1;
-  const { body, sign } = teamColors[team];
-  const { width, depth, fromY, toY } = tank;
+/** Made of glass, so that everybody sees how much is still missing. */
+function addTank(cellar: Object3D, team: 0 | 1, { tank }: Measures): void {
+  const side = team === 0 ? 1 : -1;
+  const { body } = teamColors[team];
+  const { fromY, toY } = tankLevels;
   const thing = addThing(cellar, [side * tank.x, 0, tank.z]);
   const paint = cel(body);
   const [height, middleY] = [toY - fromY, (toY + fromY) / 2];
-  const inside = createBox(width - 0.1, height, depth - 0.14, 0.02);
-  addPart(thing, inside, cel("#24434c"), [0, middleY, -0.05]);
-  addPart(thing, createBox(width + 0.16, fromY, depth + 0.16, 0.03), paint, [
-    0,
-    fromY / 2,
-    0,
-  ]);
-  for (const y of [toY, toY + 0.12]) {
-    const ring = createBox(width + 0.14, 0.13, depth + 0.14, 0.03);
-    addPart(thing, ring, paint, [0, y + 0.05, 0]);
-  }
-  for (const [x, z] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ] as const) {
-    addPart(thing, createBox(0.13, height, 0.13, 0.03), paint, [
-      (x * width) / 2,
+  const inner = tank.radius - 0.14;
+  const glass = createCylinder(inner, inner, height, 40);
+  addPart(thing, glass, cel("#5f8f96"), [0, middleY, 0]);
+  const foot = createCylinder(tank.radius, tank.radius + 0.08, fromY, 40);
+  addPart(thing, foot, paint, [0, fromY / 2, 0]);
+  // Water comes from above, so it needs a funnel.
+  const funnel = createCylinder(tank.radius + 0.4, inner, 0.5, 40);
+  addPart(thing, funnel, paint, [0, toY + 0.25, 0]);
+  const rim = createRing(tank.radius + 0.38, 0.09, 8, 40);
+  layDown(addPart(thing, rim, paint, [0, toY + 0.5, 0]));
+  const hole = createDisc(tank.radius + 0.3, 40);
+  layDown(addDecal(thing, hole, cel("#1c2b33"), [0, toY + 0.51, 0]));
+  for (let post = 0; post < 5; post++) {
+    const angle = ((post + 0.5) / 5) * 2 * Math.PI;
+    const place = tank.radius - 0.06;
+    addPart(thing, createCylinder(0.09, 0.09, height, 12), paint, [
+      Math.sin(angle) * place,
       middleY,
-      (z * depth) / 2,
+      Math.cos(angle) * place,
     ]);
   }
-  // A quarter each.
-  for (const quarter of [1, 2, 3]) {
-    const y = fromY + (height * quarter) / 4;
-    const mark = createBox(quarter === 2 ? 0.42 : 0.26, 0.06, 0.05, 0.01);
-    addPart(thing, mark, paint, [(-side * width) / 2 + side * 0.14, y, 0.53]);
+  // One hoop for every load that fits in.
+  const { fullTank } = pipeBurst;
+  for (let mark = 1; mark < fullTank; mark++) {
+    const y = fromY + (height * mark) / fullTank;
+    const hoop = createRing(tank.radius - 0.08, 0.045, 6, 40);
+    layDown(addPart(thing, hoop, paint, [0, y, 0]));
   }
-  const plate = addThing(thing, [side * 0.12, toY + 0.52, 0.1]);
-  addPart(plate, createBox(0.86, 0.62, 0.1, 0.03), paint);
-  const pointer = createCutout(arrow);
-  const tip = addDecal(plate, pointer, cel(sign), [0, 0, 0.056]);
-  tip.scale.setScalar(1.15);
-  if (side < 0) tip.rotation.z = Math.PI;
-
-  // Comes out of the gutter, climbs up the front edge and bends over the rim.
-  const x = side * (tank.x - width / 2 + 0.02);
-  const front = tank.z + depth / 2 + 0.12;
-  const riser = createTube(
-    [
-      new Vector3(x, 0, front + 0.06),
-      new Vector3(x, 1.3, front + 0.04),
-      new Vector3(x, toY + 0.2, front),
-      new Vector3(x + side * 0.14, toY + 0.5, front - 0.1),
-      new Vector3(x + side * 0.3, toY + 0.2, front - 0.2),
-    ],
-    { radius: 0.12, segments: 40, sides: 14 },
-  );
-  addPart(cellar, riser, cel(copper));
 }
 
 /** Nobody knows anymore what they are for, so nobody dares to touch them. */
-function addWallPipes(cellar: Object3D): void {
+function addWallPipes(cellar: Object3D, wallZ: number): void {
   const z = wallZ + 0.24;
   const run = (points: readonly Position[], radius: number, color: string) => {
     const line = addThing(cellar);
     points.forEach((to, index) => {
       const from = points[index - 1];
-      if (index > 0)
-        addPart(line, createBall(radius * 1.2, 14, 10), cel(color), to);
       if (!from) return;
+      addPart(line, createBall(radius * 1.2, 14, 10), cel(color), to);
       addRod(
         line,
         new Vector3(...from),
@@ -255,67 +218,40 @@ function addWallPipes(cellar: Object3D): void {
   };
   run(
     [
-      [-12, 1.7, z],
-      [-5.8, 1.7, z],
-      [-5.8, 3.9, z],
-      [-5.8, 6, z],
+      [-14, 1.7, z],
+      [-3.4, 1.7, z],
+      [-3.4, 8, z],
     ],
     0.13,
     oldCopper,
   );
   run(
     [
-      [12, 1.2, z],
-      [5.9, 1.2, z],
-      [5.9, 2.2, z],
-      [4.9, 2.2, z],
-      [4.9, 6, z],
+      [14, 1.2, z],
+      [3.9, 1.2, z],
+      [3.9, 2.2, z],
+      [2.9, 2.2, z],
+      [2.9, 8, z],
     ],
     0.13,
     copper,
   );
-  run(
-    [
-      [-1.85, 0, z],
-      [-1.85, 1.15, z],
-      [1.85, 1.15, z],
-      [1.85, 0, z],
-    ],
-    0.1,
-    oldCopper,
-  );
-  for (const [x, y] of [
-    [-5.8, 2.3],
-    [1.85, 1.15],
-  ] as const) {
-    const wheel = addThing(cellar, [x, y, z + 0.24]);
-    addPart(wheel, createRing(0.27, 0.05, 8), cel(palette.red));
-    for (const turn of [0, Math.PI / 2]) {
-      const spoke = createBox(0.5, 0.06, 0.05, 0.02);
-      addPart(wheel, spoke, cel(palette.red)).rotation.z = turn;
-    }
+  const wheel = addThing(cellar, [-3.4, 2.4, z + 0.24]);
+  addPart(wheel, createRing(0.27, 0.05, 8), cel(palette.red));
+  for (const turn of [0, Math.PI / 2]) {
+    const spoke = createBox(0.5, 0.06, 0.05, 0.02);
+    addPart(wheel, spoke, cel(palette.red)).rotation.z = turn;
   }
-  for (const [x, y, turn] of [
-    [-1.85, 1.5, 2.4],
-    [0, 1.5, -0.9],
-    [4.9, 1.6, -2.2],
-  ] as const) {
-    const gauge = addThing(cellar, [x, y, z + 0.05]);
-    const barrel = createCylinder(0.27, 0.27, 0.14, 26);
-    addPart(gauge, barrel, cel(palette.ink)).rotation.x = Math.PI / 2;
-    addDecal(gauge, createDisc(0.21, 26), cel(palette.bone), [0, 0, 0.076]);
-    const needle = addDecal(
-      gauge,
-      createCutout([
-        [-0.03, -0.05],
-        [0.03, -0.05],
-        [0, 0.19],
-      ]),
-      flat(palette.red),
-      [0, 0, 0.08],
-    );
-    needle.rotation.z = turn;
-  }
+  const gauge = addThing(cellar, [2.9, 2.85, z + 0.05]);
+  const barrel = createCylinder(0.27, 0.27, 0.14, 26);
+  addPart(gauge, barrel, cel(palette.ink)).rotation.x = Math.PI / 2;
+  addDecal(gauge, createDisc(0.21, 26), cel(palette.bone), [0, 0, 0.076]);
+  const needle = createCutout([
+    [-0.03, -0.05],
+    [0.03, -0.05],
+    [0, 0.19],
+  ]);
+  addDecal(gauge, needle, flat(palette.red), [0, 0, 0.08]).rotation.z = -2.2;
 }
 
 function addSign(cellar: Object3D, position: Position): void {
