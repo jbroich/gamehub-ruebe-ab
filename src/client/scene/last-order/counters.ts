@@ -122,6 +122,16 @@ export class Counters {
       this.placeOf(position, slot, food.position);
       food.rotation.set(lean, 0, 0);
       const pop = isThere ? 0.35 * Math.max(0, 1 - age / 7) : 0;
+      const theft = details.thefts.find(
+        (one) => one?.victim === position && one.kind === kind,
+      );
+      if (isThere && theft) {
+        // Everybody sees whose hands are on it, and how long it still holds on.
+        const share = clamp((step - theft.step) / lastOrder.stealSteps, 0, 1);
+        food.position.y += 0.4 * share;
+        food.position.z -= 0.3 * share;
+        food.rotation.z = (0.12 + 0.3 * share) * Math.sin(step * 1.4);
+      }
       if (isThere) food.scale.setScalar(size * (1.18 + pop));
       else food.scale.set(size * 1.05, size * 1.05, size * 0.12);
     });

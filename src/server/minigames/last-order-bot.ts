@@ -118,17 +118,18 @@ export function createLastOrderBot(
     };
   }
 
-  /** Whoever carries something and is right there. */
+  /** Whoever carries something, or steals from this one, and is right there. */
   function findVictim(
     me: Pawn,
     pawns: readonly Pawn[],
-    { carried }: LastOrderDetails,
+    { carried, thefts }: LastOrderDetails,
   ): Pawn | undefined {
     if (me.shoveCoolDownSteps > 0) return undefined;
     return pawns.find(
       (other, victim) =>
         victim !== position &&
-        (carried[victim] ?? null) !== null &&
+        ((carried[victim] ?? null) !== null ||
+          thefts[victim]?.victim === position) &&
         distanceBetween(me, other) < shoveRange &&
         random() < weakness.temper,
     );

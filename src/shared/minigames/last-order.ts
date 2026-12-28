@@ -43,8 +43,13 @@ export const lastOrder = {
   grabReach: 0.55,
   serveReach: 0.6,
   stealReach: 0.2,
+  /**
+   * So long, somebody has to stand at a counter until they have stolen something.
+   * Enough for its owner to come back, and to shove.
+   */
+  stealSteps: 30,
   /** After a theft, somebody puts a lid on what is left for so long. */
-  lidSteps: 5 * stepsPerSecond,
+  lidSteps: 7 * stepsPerSecond,
   /** Whoever has just lost something holds on more tightly for so long. */
   gripSteps: 3 * stepsPerSecond,
   /** In the air, before somebody can pick it up. */
@@ -132,6 +137,14 @@ export interface Deed {
   readonly order?: readonly number[];
 }
 
+/** Somebody has their hands in somebody else's order. */
+export interface Theft {
+  readonly victim: number;
+  readonly kind: number;
+  /** In which step they began. */
+  readonly step: number;
+}
+
 /** What pages have to know. Nothing in here is a secret. */
 export interface LastOrderDetails {
   figureCount: number;
@@ -141,6 +154,8 @@ export interface LastOrderDetails {
   served: readonly (readonly number[])[];
   /** What everybody holds above their head right now. */
   carried: readonly (number | null)[];
+  /** What everybody is stealing right now, but does not have yet. */
+  thefts: readonly (Theft | null)[];
   points: readonly number[];
   /** Until which step there is a lid on what lies on a counter. */
   lidUntil: readonly number[];
@@ -239,6 +254,7 @@ export function createLastOrderRules({
     orders: everybody.map((position) => drawOrder(position)),
     served: everybody.map(() => []),
     carried: everybody.map(() => null),
+    thefts: everybody.map(() => null),
     points: everybody.map(() => 0),
     lidUntil: everybody.map(() => 0),
     loose: [],
@@ -254,6 +270,8 @@ export function createLastOrderRules({
   };
   const hold = (position: number, kind: number | null) =>
     change({ carried: replace(details.carried, position, kind) });
+  const setTheft = (position: number, theft: Theft | null) =>
+    change({ thefts: replace(details.thefts, position, theft) });
   const tell = (deed: Omit<Deed, "id">) => {
     const deeds = [...details.deeds, { id: nextId++, ...deed }];
     change({ deeds: deeds.slice(-lastOrder.rememberedDeeds) });
@@ -318,22 +336,43 @@ export function createLastOrderRules({
       tell({ step, what: "TAKE", by: position, kind: crate });
       return;
     }
-    for (const victim of everybody) {
-      if (victim === position || hasLid(details, victim, step)) continue;
-      if (!isAtCounter(kitchen, pawn, victim, false)) continue;
-      const plate = details.served[victim] ?? [];
-      const kind = plate.find((one) => missing.includes(one));
-      if (kind === undefined) continue;
-      const rest = plate.filter((one) => one !== kind);
-      const until = step + lastOrder.lidSteps;
-      change({
-        served: replace(details.served, victim, rest),
-        lidUntil: replace(details.lidUntil, victim, until),
-      });
-      hold(position, kind);
-      tell({ step, what: "STEAL", by: position, kind, victim });
+    steal(position, pawn, missing, step);
+  }
+
+  /** Takes a while, and whoever goes away has to begin again. */
+  function steal(
+    position: number,
+    pawn: Pawn,
+    missing: readonly number[],
+    step: number,
+  ): void {
+    const victim = everybody.find(
+      (other) =>
+        other !== position &&
+        !hasLid(details, other, step) &&
+        isAtCounter(kitchen, pawn, other, false),
+    );
+    const plate = victim === undefined ? [] : (details.served[victim] ?? []);
+    const kind = plate.find((one) => missing.includes(one));
+    const before = details.thefts[position] ?? null;
+    if (victim === undefined || kind === undefined) {
+      if (before) setTheft(position, null);
       return;
     }
+    if (before?.victim !== victim || before.kind !== kind) {
+      setTheft(position, { victim, kind, step });
+      return;
+    }
+    if (step - before.step < lastOrder.stealSteps) return;
+    const rest = plate.filter((one) => one !== kind);
+    const until = step + lastOrder.lidSteps;
+    change({
+      served: replace(details.served, victim, rest),
+      lidUntil: replace(details.lidUntil, victim, until),
+    });
+    setTheft(position, null);
+    hold(position, kind);
+    tell({ step, what: "STEAL", by: position, kind, victim });
   }
 
   function bring(position: number, kind: number, step: number): void {
@@ -371,7 +410,11 @@ export function createLastOrderRules({
       for (const index of everybody) {
         const position = (index + step) % figureCount;
         const pawn = moved[position];
-        if (!pawn || pawn.staggerSteps > 0) continue;
+        if (!pawn) continue;
+        if (pawn.staggerSteps > 0) {
+          if (details.thefts[position]) setTheft(position, null);
+          continue;
+        }
         const kind = details.carried[position] ?? null;
         if (kind === null) takeSomething(position, pawn, step);
         else if (isAtCounter(kitchen, pawn, position, true)) {
@@ -444,10 +487,10 @@ const fairOrders = 8;
  * where everybody comes along and helps themselves.
  */
 const edgeShares: Readonly<Record<number, number>> = {
-  3: 0.06,
-  4: 0.09,
-  5: 0.07,
-  6: 0.12,
+  3: 0.03,
+  4: 0.05,
+  5: 0.09,
+  6: 0.11,
 };
 
 /** From where somebody reaches a counter to where they reach into a crate. */
@@ -465,14 +508,17 @@ function measureRun(
   const half = lastOrder.counter.halfWidth + 0.3;
   if (crate.wall === "BACK") {
     const x = Math.max(0, across - aside - half);
-    const z = front + halfDepth - bodyRadius - grabReach;
-    return Math.sqrt(x * x + z * z);
+    return measureWalk(x, front + halfDepth - bodyRadius - grabReach);
   }
   const inside = halfWidth - bodyRadius - grabReach;
   const side = crate.wall === "LEFT" ? -1 : 1;
   const x = Math.max(0, inside - side * counter.x - half);
-  const z = Math.max(0, front - crate.z - aside);
-  return Math.sqrt(x * x + z * z);
+  return measureWalk(x, Math.max(0, front - crate.z - aside));
+}
+
+/** With keys, there are only eight directions, so many ways are no straight line. */
+function measureWalk(x: number, z: number): number {
+  return Math.max(x, z) + 0.414 * Math.min(x, z);
 }
 
 function shuffle(items: readonly number[], random: Random): readonly number[] {

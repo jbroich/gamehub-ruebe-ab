@@ -237,7 +237,11 @@ describe("somebody else's counter", () => {
     take(round, 1, kind);
     bring(round, 1);
     round.place({ 0: atCounter(round, 1), 1: middle });
+    round.pass(lastOrder.stealSteps);
+    expect(round.details().carried[0]).toBeNull();
+    expect(round.details().thefts[0]).toMatchObject({ victim: 1, kind });
     round.pass(1);
+    expect(round.details().thefts[0]).toBeNull();
     expect(round.details().carried[0]).toBe(kind);
     expect(round.details().served[1]).toEqual([]);
     const theft = { what: "STEAL", by: 0, victim: 1 };
@@ -246,7 +250,8 @@ describe("somebody else's counter", () => {
     round.place({ 0: middle });
     take(round, 1, kind);
     bring(round, 1);
-    expect(round.details().lidUntil[1]).toBe(lastOrder.lidSteps + 3);
+    const stolenAt = 3 + lastOrder.stealSteps;
+    expect(round.details().lidUntil[1]).toBe(stolenAt + lastOrder.lidSteps);
   });
 
   test("offers nothing that is not on the own slip", () => {
@@ -270,20 +275,26 @@ describe("somebody else's counter", () => {
     expect(round.details().carried[0]).toBeNull();
   });
 
-  test("is safe behind bars", () => {
+  test("is safe behind bars, and from whoever is shoved away in time", () => {
     const { round, kind } = findSharedRound();
-    const steal = () => {
-      round.place({ 0: atCounter(round, 1), 1: middle });
-      round.pass(1);
-      return round.details().carried[0];
-    };
     take(round, 1, kind);
     bring(round, 1);
-    expect(steal()).toBe(kind);
-    // The same slip once more, because nothing was served yet.
-    round.place({ 0: { x: -5, z: 0.4 } });
+    round.place({ 0: atCounter(round, 1), 1: middle });
+    round.pass(lastOrder.stealSteps - 3);
+    round.place({ 0: { staggerSteps: 6 } });
+    round.pass(3);
+    expect(round.details().thefts[0]).toBeNull();
+    // Whoever was shoved has to begin again.
+    round.pass(lastOrder.stealSteps);
+    expect(round.details().carried[0]).toBeNull();
+    round.pass(6);
+    expect(round.details().carried[0]).toBe(kind);
     take(round, 1, kind);
     bring(round, 1);
+    round.place({ 0: { ...atCounter(round, 0) }, 1: middle });
+    round.pass(1);
+    round.place({ 0: middle, 2: atCounter(round, 1) });
+    round.pass(2 * lastOrder.stealSteps);
     expect(round.details().served[1]).toEqual([kind]);
   });
 });

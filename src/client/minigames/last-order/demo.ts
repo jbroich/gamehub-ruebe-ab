@@ -2,6 +2,7 @@ import {
   createLastOrderRules,
   type Deed,
   findCrate,
+  lastOrder,
   type LastOrderDetails,
   listMissing,
   type Place,
@@ -23,7 +24,7 @@ type Steer = (pawns: readonly Pawn[], step: number) => Input[];
 const shoveRange = 1.5;
 /** Whoever has finished an order may enjoy it for so long. */
 const epilogueSteps = 50;
-const longestDemo = 390;
+const longestDemo = 430;
 /** One caption for each of them, and enough time to read it. */
 const scenes = ["TAKE", "STEAL", "DROP", "FINISH"] as const;
 const shortestScene = 43;
@@ -53,8 +54,9 @@ export const lastOrderDemo: Demo = {
         { from: 0, text: "Dein Zettel liegt auf deinem Tresen" },
         { from: stepOf("TAKE"), text: "Eine Zutat holen, eine abliefern" },
         {
-          from: stepOf("STEAL"),
-          text: "Oder nebenan klauen, das geht schneller",
+          // It takes a while, and that is what everybody has to know.
+          from: Math.max(0, stepOf("STEAL") - lastOrder.stealSteps),
+          text: "Oder nebenan klauen, das dauert kurz",
         },
         { from: stepOf("DROP"), text: "Geschubst! Schnell wieder aufheben" },
         {

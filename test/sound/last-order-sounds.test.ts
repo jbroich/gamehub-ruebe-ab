@@ -18,6 +18,7 @@ const quiet: LastOrderDetails = {
   ],
   served: [[], [1], []],
   carried: [null, null, null],
+  thefts: [null, null, null],
   points: [0, 0, 0],
   lidUntil: [0, 0, 0],
   loose: [],

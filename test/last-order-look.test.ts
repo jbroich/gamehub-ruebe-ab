@@ -85,6 +85,16 @@ describe("what happens", () => {
       { kind: "LOSE", position: 2, text: "Geklaut!" },
     ]);
   });
+
+  test("warns whoever is about to be robbed, once", () => {
+    const { round, createMoment, learn } = startRound();
+    const moment = createMoment();
+    const tell = () => round.findHappenings?.(moment, moment);
+    const theft = { victim: 2, kind: 1, step: 100 };
+    learn({ thefts: [theft, null, null, null] });
+    expect(tell()).toEqual([{ kind: "WARN", position: 2, text: "Diebe!" }]);
+    expect(tell()).toEqual([]);
+  });
 });
 
 test("the clock runs until the kitchen closes", () => {

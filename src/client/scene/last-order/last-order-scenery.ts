@@ -143,6 +143,8 @@ function createScenery(
       const isFree = ["STAND", "WALK", "RUN", "JUMP"].includes(action);
       if (!isFree) return undefined;
       if (isCarrying(position)) return { action: "HOIST" };
+      // Towards the counter, which is also where the camera is.
+      if (read().thefts[position]) return { action: "TUG", heading: 0 };
       const served = read().deeds.findLast(
         ({ by, what }) => by === position && what === "FINISH",
       );

@@ -11,10 +11,20 @@ export function createHappeningFinder(
   read: () => LastOrderDetails,
 ): (moment: Moment) => readonly Happening[] {
   let told = read().deeds.at(-1)?.id ?? -1;
+  let known = read().thefts;
   return ({ phase }) => {
-    const news = read().deeds.filter(({ id }) => id > told);
+    const { deeds, thefts } = read();
+    const news = deeds.filter(({ id }) => id > told);
     told = news.at(-1)?.id ?? told;
-    return phase === "PLAYING" ? news.flatMap(describeDeed) : [];
+    // Whoever is about to be robbed can still do something about it.
+    const warnings = thefts.flatMap((theft, thief): Happening[] => {
+      const isNew = theft && theft.victim !== known[thief]?.victim;
+      if (!isNew) return [];
+      return [{ kind: "WARN", position: theft.victim, text: "Diebe!" }];
+    });
+    known = thefts;
+    if (phase !== "PLAYING") return [];
+    return [...news.flatMap(describeDeed), ...warnings];
   };
 }
 
