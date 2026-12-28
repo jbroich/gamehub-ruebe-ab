@@ -113,6 +113,7 @@ for (const { piece, seconds } of [
     expect(played.average).toBeLessThan(musicLevel.loudest);
     expect(played.average).toBeGreaterThan(musicLevel.quietest);
     expect(played.longestSilence).toBeLessThan(0.7);
+    expect(played.laptopAverage).toBeGreaterThan(played.average - 6);
   });
 }
 

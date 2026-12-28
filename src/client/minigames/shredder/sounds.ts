@@ -291,6 +291,8 @@ const crushes = { CRATE: crateCrushed, BARREL: barrelCrushed } as const;
 const recordedSpeed = 4.2;
 /** Here the blades get hold of something. */
 const teethZ = -shredder.halfDepth;
+/** The steps of the gang have to stand out from it. */
+const machineVolume = 0.75;
 /** At first, the machine only takes a breath. */
 const spinUpSteps = 20;
 
@@ -324,7 +326,7 @@ export function createShredderSounds(belt: Belt): MinigameSounds {
       if (step === 0 || step >= belt.stopsAt) return;
 
       const speed = belt.speedAt(Math.ceil(step)) / recordedSpeed;
-      const volume = Math.min(1, step / spinUpSteps);
+      const volume = machineVolume * Math.min(1, step / spinUpSteps);
       speaker.keep(beltRuns, { pitch: speed, volume });
       // The closer the blades, the louder.
       const ownZ = now.pawns[own]?.z ?? 0;

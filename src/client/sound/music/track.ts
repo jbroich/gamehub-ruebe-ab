@@ -37,9 +37,9 @@ const parts = {
     chords: readChords("Gm Gm Eb D7 Gm Cm D7 Gm"),
     bass: ["RR8R5R3R", "RR8R5.L.", "RR8RRR8R", "RR8R5.L."],
     melody: readMelody(
-      `G4 - G4 Bb4 - G4 D5 . | C5 Bb4 - G4 - D4 - - |
+      `G4 - D5 C#5 D5 - Bb4 G4 | A4 Bb4 - G4 - D4 - - |
        Eb4 - Eb4 G4 - Bb4 - G4 | F#4 . - A4 - D4 - - |
-       G4 - G4 Bb4 - G4 D5 . | Eb5 D5 C5 G4 - C5 - - |
+       G4 - D5 C#5 D5 - Bb4 D5 | Eb5 D5 C5 G4 - C5 - - |
        A4 - F#4 D4 - F#4 A4 C5 | Bb4 . G4 - G4 - - -`,
     ),
   },

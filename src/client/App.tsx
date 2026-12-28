@@ -64,9 +64,12 @@ function Game({
 }) {
   const { phase, players } = screen.view;
   const [scene, setScene] = useState<DistrictScene>();
+  const [isSceneMissing, setIsSceneMissing] = useState(false);
   const board = "board" in phase ? phase.board : undefined;
   const show = useBoardShow(scene, board, players, screen.events);
-  useBoardSound(show, board, players, screen.events);
+  // A scene that broke down still exists, but it shows nothing any more.
+  const visibleShow = isSceneMissing ? undefined : show;
+  useBoardSound(visibleShow, isSceneMissing, board, players, screen.events);
   useMusic(phase.name);
   const contest = phase.name === "PLAYING" ? phase.contest : undefined;
   // Has to come after the show got the events, to know how long they take.
@@ -74,7 +77,10 @@ function Game({
   const isContestOpen = useCurtain(show, contest);
   return (
     <>
-      <DistrictStage onReady={setScene} />
+      <DistrictStage
+        onReady={setScene}
+        onMissing={() => setIsSceneMissing(true)}
+      />
       {!screen.connected && (
         <p role="alert" className="lost">
           Verbindung verloren. Neuer Versuch …
