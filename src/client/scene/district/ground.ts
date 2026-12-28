@@ -1,137 +1,143 @@
-import { CatmullRomCurve3, type Object3D, Vector3 } from "three";
-import { cel, flat } from "../ink/paint.ts";
-import { palette } from "../ink/palette.ts";
+import { type BufferGeometry, type Object3D, PlaneGeometry } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { cel, type Paint } from "../ink/paint.ts";
+import { addPart, addThing, layDown, type Thing } from "../ink/parts.ts";
+import { createCutout, type FlatPoint } from "../shapes/geometries.ts";
+import { ballastTile, streetTile, waterTile } from "./ground-around.ts";
+import type { GroundDrawing, Plot } from "./ground-brush.ts";
+import { coldStoreGround, marketGround, portGround } from "./ground-north.ts";
 import {
-  addDecal,
-  addPart,
-  addRodDecal,
-  layDown,
-  type Position,
-} from "../ink/parts.ts";
-import {
-  createCutout,
-  createPanel,
-  type FlatPoint,
-} from "../shapes/geometries.ts";
-import { createRandom } from "../shapes/random.ts";
+  foodAlleyGround,
+  greenhouseGround,
+  scrapyardGround,
+} from "./ground-south.ts";
 
-const fullTurn = Math.PI * 2;
+/** Where the ground of the district ends and the sky begins */
+export const horizon = -13.6;
+/** The harbor is so high that the ship floats, a lock keeps it from the canal. */
+export const harborLevel = -0.3;
 
-/** Streets on both sides of the canal, and everything painted on them. */
+/** The outlines of the six areas, `borders.ts` builds what lies between them. */
+const areas: readonly (readonly [GroundDrawing, readonly FlatPoint[]])[] = [
+  [coldStoreGround, createRectangle(-27.2, -7.4, -11.75, 7.2)],
+  [
+    marketGround,
+    [
+      [-11.75, -7.4],
+      [11.7, -7.4],
+      [11.7, 4.5],
+      [10.3, 5.1],
+      [10.3, 7.2],
+      [-11.75, 7.2],
+    ],
+  ],
+  [
+    portGround,
+    [
+      [11.7, -7.4],
+      [30.3, -7.4],
+      [30.3, 7.2],
+      [10.3, 7.2],
+      [10.3, 5.1],
+      [11.7, 4.5],
+    ],
+  ],
+  [greenhouseGround, createRectangle(-28.2, 12.4, -10.45, 23.1)],
+  [foodAlleyGround, createRectangle(-10.45, 12.4, 10.65, 23.1)],
+  [scrapyardGround, createRectangle(10.65, 12.4, 28.8, 23.1)],
+];
+
+/** Everything that is flat: the areas, the streets around them, the harbor. */
 export function buildGround(district: Object3D): void {
-  addStreet(district, -12, 7.2);
-  addStreet(district, 12.4, 60);
-  addAreaColors(district);
-  addPuddles(district);
-  addLaneMarks(district);
-  addCracks(district);
+  const ground = addThing(district);
+  for (const [drawing, corners] of areas) {
+    const piece = createGroundPiece(corners, drawing.plot);
+    addFloor(ground, piece, cel("#ffffff", { drawing }));
+  }
+  addTiles(ground, streetTile, [
+    { left: -66, back: horizon, width: 77.7, depth: -7.4 - horizon },
+    { left: -66, back: -7.4, width: 38.8, depth: 14.6 },
+    { left: -66, back: 12.4, width: 37.8, depth: 10.7 },
+    { left: 28.8, back: 12.4, width: 37.2, depth: 10.7 },
+    { left: -66, back: 26.7, width: 132, depth: 32 },
+  ]);
+  addTiles(ground, ballastTile, [
+    { left: -66, back: 23.1, width: 132, depth: 3.6 },
+  ]);
+  const harbor = addThing(district, [0, harborLevel, 0]);
+  addTiles(harbor, waterTile, [
+    { left: 11.7, back: horizon - 3, width: 54.3, depth: -4.4 - horizon },
+    { left: 30.3, back: -7.4, width: 35.7, depth: 19.8 },
+  ]);
 }
 
-function addStreet(district: Object3D, back: number, front: number): void {
-  layDown(
-    addPart(district, createPanel(130, front - back), cel("#4b7a86"), [
-      0,
-      0,
-      (back + front) / 2,
-    ]),
-  );
-}
-
-/** Every area has a ground of its own color, with an edge like torn off. */
-function addAreaColors(district: Object3D): void {
-  const areas = [
-    { x: -18.8, z: 0.8, width: 14.5, depth: 11, color: "#86adb8", seed: 2 },
-    { x: 20, z: 1.2, width: 16.5, depth: 10.5, color: "#5f7480", seed: 4 },
-    { x: 19.5, z: 17.3, width: 18, depth: 9, color: "#8d6f55", seed: 6 },
-    { x: 0, z: 17.4, width: 20.5, depth: 9, color: "#6d5c80", seed: 8 },
-    { x: -18.8, z: 18, width: 16.5, depth: 10.8, color: "#7c7a4c", seed: 9 },
+function createRectangle(
+  left: number,
+  back: number,
+  right: number,
+  front: number,
+): FlatPoint[] {
+  return [
+    [left, back],
+    [right, back],
+    [right, front],
+    [left, front],
   ];
-  const cornerCount = 26;
-  for (const { x, z, width, depth, color, seed } of areas) {
-    const random = createRandom(seed);
-    const corners = Array.from({ length: cornerCount }, (_, corner) => {
-      const angle = (corner / cornerCount) * fullTurn;
-      const [across, along] = [Math.cos(angle), Math.sin(angle)];
-      // Pushes a circle out to a rectangle.
-      const reach =
-        (1 / Math.max(Math.abs(across), Math.abs(along))) *
-        random.between(0.9, 1.02);
-      return [
-        (across * reach * width) / 2,
-        (along * reach * depth) / 2,
-      ] as const;
-    });
-    layDown(
-      addDecal(district, createCutout(corners), cel(color), [x, 0.003, z]),
+}
+
+/** Shapes are drawn upright and laid down, so what is north has to be up. */
+function createGroundPiece(
+  corners: readonly FlatPoint[],
+  { left, back, width, depth }: Plot,
+): BufferGeometry {
+  const piece = createCutout(corners.map(([x, z]) => [x, -z]));
+  const position = piece.getAttribute("position");
+  const uv = piece.getAttribute("uv");
+  for (let point = 0; point < position.count; point++) {
+    uv.setXY(
+      point,
+      (position.getX(point) - left) / width,
+      1 - (-position.getY(point) - back) / depth,
     );
   }
+  return piece;
 }
 
-function createPuddleOutline(radius: number, seed: number): FlatPoint[] {
-  const random = createRandom(seed);
-  const points = Array.from({ length: 12 }, (_, point) => {
-    const angle = (point / 12) * fullTurn;
-    const reach = radius * random.between(0.65, 1.1);
-    return new Vector3(
-      Math.cos(angle) * reach * 1.7,
-      Math.sin(angle) * reach * 0.8,
-      0,
-    );
-  });
-  return new CatmullRomCurve3(points, true)
-    .getPoints(70)
-    .map(({ x, y }) => [x, y] as const);
-}
-
-function addPuddles(district: Object3D): void {
-  const puddles = [
-    { x: -6.6, z: 2.6, radius: 0.75, seed: 3 },
-    { x: 2.6, z: 2.65, radius: 0.8, seed: 5 },
-    { x: 7.4, z: 6, radius: 0.7, seed: 8 },
-    { x: -10.8, z: 5.9, radius: 0.7, seed: 14 },
-  ];
-  for (const { x, z, radius, seed } of puddles) {
-    const outline = createCutout(createPuddleOutline(radius, seed));
-    layDown(addDecal(district, outline, flat("#1d3d50"), [x, 0.006, z]));
-    const reflections = [
-      { x: -0.2, z: -0.12, width: radius * 1.3 },
-      { x: 0.25, z: 0.1, width: radius * 0.8 },
-      { x: -0.1, z: 0.22, width: radius * 0.5 },
-    ];
-    for (const reflection of reflections) {
-      const position: Position = [x + reflection.x, 0.01, z + reflection.z];
-      const streak = createPanel(reflection.width, 0.07);
-      layDown(addDecal(district, streak, flat(palette.sunset), position));
+/** Covers the places with one picture that repeats, all in one part. */
+function addTiles(
+  ground: Thing,
+  drawing: GroundDrawing,
+  places: readonly Plot[],
+): void {
+  const { width: tileWidth, depth: tileDepth } = drawing.plot;
+  const tiles: BufferGeometry[] = [];
+  for (const { left, back, width, depth } of places) {
+    for (let across = 0; across < width; across += tileWidth) {
+      for (let along = 0; along < depth; along += tileDepth) {
+        // At the end, only a piece of the picture still fits.
+        const size = {
+          x: Math.min(tileWidth, width - across),
+          z: Math.min(tileDepth, depth - along),
+        };
+        const tile = new PlaneGeometry(size.x, size.z);
+        const uv = tile.getAttribute("uv");
+        for (let point = 0; point < uv.count; point++) {
+          uv.setXY(
+            point,
+            (uv.getX(point) * size.x) / tileWidth,
+            1 - ((1 - uv.getY(point)) * size.z) / tileDepth,
+          );
+        }
+        const [x, z] = [left + across + size.x / 2, back + along + size.z / 2];
+        tiles.push(tile.translate(x, -z, 0));
+      }
     }
   }
+  addFloor(ground, mergeGeometries(tiles), cel("#ffffff", { drawing }));
 }
 
-function addLaneMarks(district: Object3D): void {
-  for (let mark = 0; mark < 9; mark++) {
-    const position: Position = [-10.6 + mark * 2.65, 0.005, 5.75];
-    const stripe = createPanel(1.3, 0.13);
-    layDown(addDecal(district, stripe, flat(palette.sand), position));
-  }
-}
-
-function addCracks(district: Object3D): void {
-  const random = createRandom(9);
-  for (let crack = 0; crack < 26; crack++) {
-    const [x, z] = [random.between(-11, 11), random.between(-0.6, 6.8)];
-    const direction = random.between(0, 6.28);
-    let from = new Vector3(x, 0.012, z);
-    for (let piece = 0; piece < 4; piece++) {
-      const to = from
-        .clone()
-        .add(
-          new Vector3(
-            Math.cos(direction + random.between(-0.8, 0.8)) * 0.28,
-            0,
-            Math.sin(direction + random.between(-0.8, 0.8)) * 0.28,
-          ),
-        );
-      addRodDecal(district, from, to, [0.014, 0.01], cel(palette.ink));
-      from = to;
-    }
-  }
+function addFloor(ground: Object3D, shape: BufferGeometry, paint: Paint): void {
+  const floor = addPart(ground, shape, paint);
+  // Nothing is below it that could lie in its shadow.
+  layDown(floor).castShadow = false;
 }

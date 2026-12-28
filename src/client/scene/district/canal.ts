@@ -17,8 +17,9 @@ import { plankColorOf } from "./props.ts";
 const bridge = { back: 6.75, length: 6.1, height: 0.6, width: 2.15 };
 
 export function buildCanal(district: Object3D): void {
-  const water = createPanel(130, 5.6);
-  layDown(addPart(district, water, cel(palette.water), [0, -0.95, 9.8]));
+  // East of the lock, the harbor begins, see `harbor.ts`.
+  const water = createPanel(96, 5.6);
+  layDown(addPart(district, water, cel(palette.water), [-17.7, -0.95, 9.8]));
   buildQuay(district);
   for (const x of [-15.4, 6.4, 18.6]) addDrain(district, x);
   for (const x of [-24.7, 1, 25.3]) addBridge(district, x);
@@ -32,8 +33,9 @@ function buildQuay(district: Object3D): void {
     const x = -52.5 + block * 5;
     const wall = createBox(4.96, 1.3, 0.5, 0.03);
     const wallColor = block % 2 ? "#7d9690" : "#73897f";
-    addPart(quay, wall, cel(wallColor), [x, -0.62, 7.1]);
-    for (const z of [7.08, 12.5]) {
+    if (x < 30) addPart(quay, wall, cel(wallColor), [x, -0.62, 7.1]);
+    // At the harbor there is only the street on the south side.
+    for (const z of x > 30 ? [12.5] : [7.08, 12.5]) {
       const edge = createBox(4.96, 0.16, 0.62, 0.03);
       addPart(quay, edge, cel(palette.concrete), [x, 0.02, z]);
     }

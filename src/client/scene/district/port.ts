@@ -1,7 +1,7 @@
 import type { Object3D } from "three";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addThing, layDown } from "../ink/parts.ts";
+import { addDecal, addPart, addThing } from "../ink/parts.ts";
 import {
   createBox,
   createCylinder,
@@ -13,8 +13,6 @@ import { containerColors } from "./market.ts";
 import { addContainer, addPlankway } from "./props.ts";
 
 export function buildPort(district: Object3D): void {
-  const basin = createPanel(60, 6);
-  layDown(addDecal(district, basin, cel(palette.water), [41.6, 0.004, -9.4]));
   buildShip(district);
   buildGantryCrane(district);
   addContainer(district, [16.9, 0, -1.8], 4, containerColors.orange);
