@@ -8,6 +8,10 @@
   gap: 0.5em;
   transform: translateX(-50%);
 }
+/* The caption of an example is higher than the cards of the players. */
+[data-act="LESSON"] .black-market {
+  bottom: 9.2em;
+}
 .black-market .slots {
   padding: 0;
   list-style: none;

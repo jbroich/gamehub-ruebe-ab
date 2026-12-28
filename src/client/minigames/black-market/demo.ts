@@ -18,7 +18,7 @@ const otherBids = [
   [6, 4, 3, 5, 2],
 ];
 /** So long after the first bid, everybody is done. */
-const doneAfter = 34;
+const doneAfter = 30;
 
 export const demo: Demo = {
   start(figureCount, own) {
@@ -54,19 +54,19 @@ export const demo: Demo = {
         return pawns.map((_, position): Input => {
           if (since >= doneAfter + 2 * position) return { ...idle, jump: true };
           // One press after the other, slowly enough to count along.
-          const presses = Math.floor(since / 5);
-          const isDown = since >= 0 && since % 5 < 3;
+          const presses = Math.floor(since / 4);
+          const isDown = since >= 0 && since % 4 < 2;
           return isDown && presses < goalOf(position, log.length)
             ? { ...idle, x: 1 }
             : idle;
         });
       },
-      length: 465,
+      length: 442,
       captions: [
-        { from: 1, text: "Alle bieten heimlich auf dieselbe Kiste" },
-        { from: 118, text: "Das höchste Gebot zahlt und kriegt alles" },
-        { from: 226, text: "Durch den Ritz sieht jeder was anderes" },
-        { from: 306, text: "Müll drin? Lass sie die anderen kaufen" },
+        { from: 0, text: "Alle bieten heimlich auf dieselbe Kiste" },
+        { from: 114, text: "Das höchste Gebot zahlt und kriegt alles" },
+        { from: 218, text: "Durch den Ritz sieht jeder was anderes" },
+        { from: 296, text: "Müll drin? Lass sie die anderen kaufen" },
       ],
     };
   },

@@ -13,6 +13,8 @@ const longestCaption = 45;
 const longestGoal = 60;
 const longestMeaning = 24;
 const mostKeys = 3;
+/** Without any key or news. A crate that is being opened is news for longer. */
+const [longestPause, longestNews] = [2, 4];
 
 const demos = minigames.flatMap(({ id, figureCounts }) => {
   const look = looks[id];
@@ -25,14 +27,18 @@ function rehearse(demo: Demo, figureCount: number, own: number) {
   const round = demo.start(figureCount, own);
   const { rules, steer, length } = round;
   const played: Input[][] = [];
+  /** What the game itself has told everybody, step by step. */
+  const told: string[] = [];
   let { pawns } = rules;
   for (let step = 1; step <= length; step++) {
     const isOver = rules.isOver;
     const inputs = isOver ? [] : steer(pawns, step);
     pawns = rules.step(pawns, inputs, step);
-    if (!isOver) played.push(inputs);
+    if (isOver) continue;
+    played.push(inputs);
+    told.push(JSON.stringify(rules.details));
   }
-  return { ...round, pawns, played };
+  return { ...round, pawns, played, told };
 }
 
 /** Which side somebody is on, and what they do there. */
@@ -47,21 +53,26 @@ describe.each(demos)("the example of $id", (entry) => {
   const { figureCounts, look, demo } = entry;
 
   test.each([...figureCounts])("shows how it is done, with %i", (count) => {
-    const { star, length, captions, played } = rehearse(demo, count, 0);
+    const example = rehearse(demo, count, 0);
+    const { star, length, captions, played, told } = example;
     expect(seconds(length)).toBeGreaterThanOrEqual(8);
     expect(seconds(length)).toBeLessThanOrEqual(15);
 
     // Something new happens all the time, whoever does it.
     let quietSince = 0;
     let before = "";
+    let newsAt = -Infinity;
     played.forEach((inputs, index) => {
       expect(inputs).toHaveLength(count);
       const now = JSON.stringify(
         inputs.map(({ x, z, jump, shove }) => [x, z, jump, shove]),
       );
+      if (told[index] !== told[index - 1]) newsAt = index;
       if (now !== before) quietSince = index;
       before = now;
-      expect(seconds(index - quietSince), `step ${index}`).toBeLessThan(2);
+      if (seconds(index - newsAt) < longestNews) return;
+      const quietSeconds = seconds(index - quietSince);
+      expect(quietSeconds, `step ${index}`).toBeLessThan(longestPause);
     });
 
     // The star has nothing but keys, and uses them.
