@@ -1,17 +1,15 @@
 import { Group, type Object3D, RepeatWrapping } from "three";
-import { shredder } from "../../../shared/minigames/shredder.ts";
-import { cel, type Drawing, flat } from "../ink/paint.ts";
+import { cel, type Drawing } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addThing, layDown } from "../ink/parts.ts";
-import type { Workshop } from "../minigame/minigame-scene.ts";
-import { createBall, createBox, createPanel } from "../shapes/geometries.ts";
-import { beltEndZ, floorY, railWidth, teethZ } from "./measures.ts";
+import { addPart, addThing, layDown } from "../ink/parts.ts";
+import { createBox, createPanel } from "../shapes/geometries.ts";
+import type { Workshop } from "./minigame-scene.ts";
+
+export const railWidth = 0.42;
 
 /** The part of the belt that repeats itself: one arrow on four slats. */
 const patternLength = 3.2;
 const slatCount = 4;
-const beltStartZ = teethZ - 1.2;
-const length = beltEndZ - beltStartZ;
 
 const pixelsPerMeter = 165;
 
@@ -48,11 +46,21 @@ export interface BeltScenery {
   move(distance: number): void;
 }
 
+/** Where a belt lies. It moves from `to` to `from`. */
+export interface BeltPlace {
+  /** Between the rails, on both sides of the middle. */
+  readonly halfWidth: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A belt along z. For another direction, turn the object. */
 export function buildBelt(
   { baker, materials }: Workshop,
-  halfWidth: number,
+  { halfWidth, from, to }: BeltPlace,
 ): BeltScenery {
   const width = 2 * halfWidth + 0.2;
+  const length = to - from;
   const pattern = createPattern(width);
   const belt = addThing(new Group());
   const panel = createPanel(width, length);
@@ -60,7 +68,7 @@ export function buildBelt(
   for (let corner = 0; corner < uv.count; corner++) {
     uv.setY(corner, (uv.getY(corner) * length) / patternLength);
   }
-  const middleZ = (beltStartZ + beltEndZ) / 2;
+  const middleZ = (from + to) / 2;
   const rubber = cel("#ffffff", { drawing: pattern });
   layDown(addPart(belt, panel, rubber, [0, 0, middleZ]));
 
@@ -75,33 +83,20 @@ export function buildBelt(
   };
 }
 
-/** Nobody gets any further towards the camera, only crates do not care. */
-const barrierZ = shredder.halfDepth + 0.12;
-
-/** The rules stop everybody at the front, so there has to be something. */
-export function addLightBarrier(hall: Object3D, halfWidth: number): void {
-  const beam = flat(palette.red, { isPulledForward: true });
-  const line = createPanel(2 * halfWidth, 0.07);
-  layDown(addDecal(hall, line, beam, [0, 0.01, barrierZ]));
-  for (const side of [-1, 1]) {
-    const x = side * (halfWidth + railWidth / 2);
-    const post = addThing(hall, [x, 0.45, barrierZ]);
-    addPart(post, createBox(0.24, 0.42, 0.3, 0.04), cel(palette.iron));
-    const eye = createBall(0.085, 12, 8);
-    addDecal(post, eye, flat("#ff5a2a"), [-side * 0.12, 0.05, 0]);
-    addDecal(post, eye, flat("#ff5a2a"), [0, 0.05, 0.15]);
-  }
-}
-
 /** Yellow and black, so that at least nobody falls off at the side. */
-export function addRails(hall: Object3D, halfWidth: number): void {
-  const middleZ = (teethZ + beltEndZ) / 2;
-  const railLength = beltEndZ - teethZ;
+export function addRails(
+  parent: Object3D,
+  { halfWidth, from, to }: BeltPlace,
+  /** How low the floor is. The belt itself is at 0. */
+  floorY: number,
+): void {
+  const middleZ = (from + to) / 2;
+  const railLength = to - from;
   const height = 0.46;
   const blockDistance = 1;
   for (const side of [-1, 1]) {
     const x = side * (halfWidth + railWidth / 2 + 0.03);
-    const rail = addThing(hall, [x, 0.06, middleZ]);
+    const rail = addThing(parent, [x, 0.06, middleZ]);
     const bar = createBox(railWidth, height, railLength, 0.04);
     addPart(rail, bar, cel(palette.acid));
     for (
@@ -113,6 +108,6 @@ export function addRails(hall: Object3D, halfWidth: number): void {
       addPart(rail, block, cel(palette.ink), [0, 0, z]);
     }
     const flank = createBox(railWidth - 0.1, -floorY, railLength, 0.03);
-    addPart(hall, flank, cel(palette.slate), [x, floorY / 2 - 0.12, middleZ]);
+    addPart(parent, flank, cel(palette.slate), [x, floorY / 2 - 0.12, middleZ]);
   }
 }

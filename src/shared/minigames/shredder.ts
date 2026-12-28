@@ -15,6 +15,14 @@ import {
 } from "../movement.ts";
 import { createRandom, drawFrom, drawInteger } from "../random.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
+import {
+  brakeLanding,
+  findDistance,
+  goods,
+  isDecided,
+  Survivors,
+  takeOut,
+} from "./track.ts";
 
 /** Every number of the rules. Lengths are in meters, speeds in meters per second. */
 export const shredder = {
@@ -43,8 +51,7 @@ export const shredder = {
     [4, 2, 2, 2, 4],
     [5, 3, 2, 2, 3, 5],
   ],
-  crate: { halfWidth: 0.6, halfDepth: 0.6, height: 0.85 },
-  barrel: { halfWidth: 0.6, halfDepth: 0.35, height: 0.7 },
+  ...goods,
   barrelShare: 0.3,
   /** Barrels roll, so they are this much faster than the belt. */
   barrelSpeed: 1.3,
@@ -117,7 +124,10 @@ export class Belt {
 
   /** How far it has moved since the start, in whole millimeters. */
   distanceAt(step: number): number {
-    return findDistance(Math.min(step, this.stopsAt) / stepsPerSecond);
+    return findDistance(
+      shredder,
+      Math.min(step, this.stopsAt) / stepsPerSecond,
+    );
   }
 
   speedAt(step: number): number {
@@ -157,14 +167,12 @@ export class Belt {
       hasFallen(pawn) ? pawn : { ...pawn, z: pawn.z - distance },
     );
     // The winner must not end like everybody else while the belt runs out.
-    const isDecided = pawns.filter((pawn) => !hasFallen(pawn)).length <= 1;
+    const hasWinner = isDecided(pawns);
     const speed = this.speedAt(step);
     return movePawns(carried, inputs, arena).map((moved, position) => {
       if (hasFallen(moved)) return moved;
-      if (moved.z <= bladesZ && !isDecided) return shred(moved);
-      const wasFalling = (pawns[position]?.velocityY ?? 0) < 0;
-      // With the key held down, a pawn takes off again in the same step.
-      const pawn = wasFalling && moved.velocityY >= 0 ? land(moved) : moved;
+      if (moved.z <= bladesZ && !hasWinner) return takeOut(moved);
+      const pawn = brakeLanding(pawns[position], moved);
       // Whoever runs on the spot keeps up with the belt. Other pages have to
       // know that, to guess what happens next.
       return pawn.z === frontZ ? { ...pawn, velocityZ: speed } : pawn;
@@ -191,9 +199,7 @@ export function createShredderRules({
 }: MinigameStart): MinigameRules & { belt: Belt } {
   const seed = drawInteger(random, 0, 2 ** 31 - 1);
   const belt = new Belt(seed, figureCount);
-  /** From worst to best. */
-  const shredded: number[][] = [];
-  let remaining = Array.from({ length: figureCount }, (_, index) => index);
+  const survivors = new Survivors(figureCount);
 
   return {
     belt,
@@ -204,20 +210,16 @@ export function createShredderRules({
     },
     step: (pawns, inputs, step) => {
       const moved = belt.move(pawns, inputs, step);
-      const isGone = (index: number) => hasFallen(moved[index] as Pawn);
-      const gone = remaining.filter(isGone);
-      if (gone.length > 0) shredded.push(gone);
-      remaining = remaining.filter((index) => !isGone(index));
-      if (remaining.length <= 1 && belt.stopsAt === Infinity) {
+      survivors.watch(moved);
+      if (survivors.isOver && belt.stopsAt === Infinity) {
         belt.stopsAt = step + shredder.runOutSteps;
       }
       return moved;
     },
     get isOver() {
-      return remaining.length <= 1;
+      return survivors.isOver;
     },
-    rank: () =>
-      [remaining, ...shredded.toReversed()].filter(({ length }) => length > 0),
+    rank: () => survivors.rank(),
   };
 }
 
@@ -227,38 +229,13 @@ function findLaneLoads(figureCount: number): readonly number[] {
   return loads;
 }
 
-function findDistance(seconds: number): number {
-  const { startSpeed, warmUpSeconds, warmUpAcceleration, acceleration } =
-    shredder;
-  const early = Math.min(seconds, warmUpSeconds);
-  const late = seconds - early;
-  return round(
-    startSpeed * seconds +
-      warmUpAcceleration * early * (early / 2 + late) +
-      (acceleration * late * late) / 2,
-  );
-}
-
-/**
- * Whoever lands has to start running again. If jumping cost nothing, holding the
- * key would beat looking where the crates are.
- */
-function land(pawn: Pawn): Pawn {
-  return { ...pawn, velocityX: 0, velocityZ: 0 };
-}
-
-/** Falling is how all games show who is out, so nobody has to send it. */
-function shred(pawn: Pawn): Pawn {
-  return { ...pawn, y: -0.1, velocityX: 0, velocityY: 0, velocityZ: 0 };
-}
-
 /** Decides in advance what comes along with the belt, row by row. */
 function loadBelt(seed: number, figureCount: number): Load[] {
   const random = createRandom(seed);
   const loads: Load[] = [];
   const laneLoads = findLaneLoads(figureCount);
   const halfWidth = findHalfWidth(figureCount);
-  const length = findDistance(longestGameSeconds);
+  const length = findDistance(shredder, longestGameSeconds);
   const { smallestGap, largestGap } = shredder;
   let distance = 0;
   while (distance < length) {

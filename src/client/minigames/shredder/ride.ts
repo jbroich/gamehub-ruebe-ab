@@ -1,8 +1,6 @@
 import type { Belt } from "../../../shared/minigames/shredder.ts";
-import { bodyRadius, type Pawn } from "../../../shared/movement.ts";
-
-/** Within this distance of a crate or barrel, a pawn gradually goes along. */
-const gradualDepth = 1;
+import type { Pawn } from "../../../shared/movement.ts";
+import { findRideShare } from "../frame/ride-share.ts";
 
 /**
  * The others are shown in the past, but there is only one belt, and that is
@@ -21,15 +19,7 @@ export function rideAlong(
   for (const item of belt.itemsAt(seenStep)) {
     const besides = Math.abs(pawn.x - item.x) - item.halfWidth;
     const before = Math.abs(pawn.z - item.z) - item.halfDepth;
-    // A crate that only passes by carries nobody.
-    const width = fade(besides, bodyRadius);
-    const depth = fade(before - bodyRadius, gradualDepth);
-    share = Math.max(share, width * depth);
+    share = Math.max(share, findRideShare(besides, before));
   }
   return share > 0 ? { ...pawn, z: pawn.z - moved * share } : pawn;
-}
-
-/** From 1 for no distance at all to 0 for the whole length. */
-function fade(distance: number, length: number): number {
-  return Math.min(1, Math.max(0, 1 - distance / length));
 }

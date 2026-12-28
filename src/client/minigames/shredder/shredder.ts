@@ -12,6 +12,7 @@ import {
 } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { formatSpeed, formatTime } from "../frame/numbers.ts";
 import { createFlatShredder } from "./flat-picture.ts";
 import { rideAlong } from "./ride.ts";
 
@@ -93,14 +94,4 @@ function describePawn(position: number, moment: Moment): string {
 function isRiding({ y, velocityY }: Pawn): boolean {
   const heights: readonly number[] = [rules.crate.height, rules.barrel.height];
   return velocityY === 0 && heights.includes(y);
-}
-
-function formatTime(seconds: number): string {
-  const whole = Math.floor(seconds);
-  const rest = String(whole % 60).padStart(2, "0");
-  return `${Math.floor(whole / 60)}:${rest}`;
-}
-
-function formatSpeed(metersPerSecond: number): string {
-  return (metersPerSecond * 3.6).toFixed(0);
 }

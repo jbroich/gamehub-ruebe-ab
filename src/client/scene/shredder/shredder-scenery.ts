@@ -11,14 +11,15 @@ import type {
   Workshop,
 } from "../minigame/minigame-scene.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
+import { addRails, buildBelt } from "../minigame/moving-belt.ts";
 import { Pieces } from "../minigame/pieces.ts";
 import { createPanel } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
-import { addLightBarrier, addRails, buildBelt } from "./belt.ts";
 import { buildHall } from "./hall.ts";
+import { addLightBarrier } from "./light-barrier.ts";
 import { crushedShareOf, Load } from "./load.ts";
 import { buildMachine } from "./machine.ts";
-import { teethZ, usualHalfWidth } from "./measures.ts";
+import { beltEndZ, floorY, teethZ, usualHalfWidth } from "./measures.ts";
 import { Splinters } from "./splinters.ts";
 import { Warnings } from "./warnings.ts";
 
@@ -56,9 +57,14 @@ function createScenery(workshop: Workshop, belt: Belt): Scenery {
   const { baker, materials, camera, cast } = workshop;
   const hall = new Group();
   buildHall(hall, halfWidth);
-  addRails(hall, halfWidth);
+  addRails(hall, { halfWidth, from: teethZ, to: beltEndZ }, floorY);
   addLightBarrier(hall, halfWidth);
-  const beltScenery = buildBelt(workshop, halfWidth);
+  const beltScenery = buildBelt(workshop, {
+    halfWidth,
+    // Below the machine, nobody sees where it ends.
+    from: teethZ - 1.2,
+    to: beltEndZ,
+  });
   const pieces = new Pieces();
   const machine = buildMachine(workshop, pieces, halfWidth);
   const load = new Load(pieces, halfWidth);
