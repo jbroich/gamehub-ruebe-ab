@@ -187,7 +187,7 @@ test.each([4, 6])("the example tells everybody the same story (%i)", (n) => {
       wasBitten ||= pawns[own]?.staggerSteps === rules.biteSteps;
     }
     const { barrows, bites } = demo.rules.details as GuardDogDetails;
-    expect(Math.max(...barrows)).toBe(2);
+    expect(Math.max(...barrows)).toBe(4);
     if (own < dogCount) expect(bites[own]).toBe(1);
     else expect(wasBitten).toBe(true);
   }

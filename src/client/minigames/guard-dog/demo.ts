@@ -16,7 +16,7 @@ const overtureSteps = 32;
 /** Long enough to see how it counts. */
 const breatherSteps = 26;
 /** So many hang over the shoulder before somebody dares to run. */
-const enoughLoot = 2;
+const enoughLoot = 4;
 const biteRange = 1.6;
 /** So long after the first bite, the second one follows. */
 const secondTry = 54;

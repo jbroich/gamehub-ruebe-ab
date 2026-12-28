@@ -29,15 +29,15 @@ import { countSmallerTeam } from "./teams.ts";
 
 /** Every number of the rules. Lengths are in meters, speeds in meters per second. */
 export const guardDog = {
-  seconds: 35,
+  seconds: 28,
   /** Nobody gets through the trunk of a tree. */
   trunkHalfWidth: 0.28,
   /** Whoever is this close to the middle of a tree reaches its sausages. */
-  treeReach: 1.4,
+  treeReach: 1.8,
   /** So long, every sausage holds on. */
-  pullSteps: 48,
+  pullSteps: 24,
   /** After so many steps, the butcher has hung up another one. */
-  restockSteps: 34,
+  restockSteps: 22,
   mostLoot: 4,
   /** Compared to a dog. Whoever stays in its range gets caught. */
   thiefSpeed: 0.9,
@@ -102,7 +102,7 @@ const plans: Readonly<Record<number, YardPlan>> = {
       { x: -5.1, z: 2.3 },
       { x: 5.1, z: 2.3 },
     ],
-    goal: 24,
+    goal: 43,
   },
   6: {
     // As much larger as in every other game, see `growField`.
@@ -125,7 +125,7 @@ const plans: Readonly<Record<number, YardPlan>> = {
       { x: -7.3, z: 2.75 },
       { x: 7.3, z: 2.75 },
     ],
-    goal: 15,
+    goal: 28,
   },
 };
 

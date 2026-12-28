@@ -109,7 +109,7 @@ test("a dog that sleeps does not win, and neither do lazy thieves", () => {
 test("dogs that think ahead rarely run into the end of their chain", () => {
   const countYanks = (strength: BotStrength) => {
     let yanks = 0;
-    for (const seed of range(12)) {
+    for (const seed of range(30)) {
       const { rules, createBot } = guardDog.create({
         figureCount: 4,
         random: createRandom(seed),
