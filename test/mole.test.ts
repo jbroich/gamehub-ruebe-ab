@@ -6,11 +6,13 @@ import {
   countCrashes,
   countHits,
   countNeededFingers,
+  countWalkedSteps,
   createMolePawns,
   createMoleRules,
   findGateStep,
   findNextGate,
   findPlace,
+  isHalting,
   isOnRotten,
   mole,
   type MoleDetails,
@@ -18,6 +20,7 @@ import {
   readAccused,
   readPull,
   readSafe,
+  type Side,
 } from "../src/shared/minigames/mole.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
 import { createRandom, type Random } from "../src/shared/random.ts";
@@ -108,31 +111,74 @@ describe("the safe", () => {
   });
 });
 
+describe("the safe on the planks", () => {
+  test("stands still for a second, and nobody can pull it away", () => {
+    const { seen } = play(4, createRandom(1), () => right);
+    const stop = findGateStep(1);
+    const xAt = (step: number) => readSafe(seen[step - 1]?.pawns ?? []).x;
+    const pulled = play(4, createRandom(1), (_, step) =>
+      step < stop ? right : left,
+    ).seen.map(({ pawns }) => readSafe(pawns).x);
+    expect(pulled[stop + mole.haltSteps - 2]).toBe(xAt(stop));
+    expect(pulled[stop + mole.haltSteps + 10]).toBeLessThan(xAt(stop));
+  });
+
+  test("everybody walks on afterwards as if nothing had happened", () => {
+    const first = findGateStep(0);
+    expect(countWalkedSteps(first)).toBe(first);
+    expect(countWalkedSteps(first + 10)).toBe(first);
+    expect(countWalkedSteps(first + mole.haltSteps)).toBe(first);
+    expect(countWalkedSteps(first + mole.haltSteps + 5)).toBe(first + 5);
+    for (let step = 1; step < 800; step++) {
+      const way = countWalkedSteps(step) - countWalkedSteps(step - 1);
+      expect(way).toBe(isHalting(step - 1) ? 0 : 1);
+    }
+  });
+});
+
 describe("cracks", () => {
-  test("are often real, sometimes not, and the mole sees no more", () => {
-    const counts = { crew: [0, 0, 0], mole: [0, 0, 0] };
+  test("in practice, everybody sees it, and it does not count", () => {
+    for (const seed of range(20)) {
+      const rules = createMoleRules({
+        figureCount: 4,
+        random: createRandom(seed),
+      });
+      const { practiceSide } = rules.details;
+      for (const at of range(4)) {
+        const { crack } = rules.privateDetailsFor(at);
+        expect(crack).toEqual({ gate: 0, side: practiceSide });
+      }
+    }
+    const { rules } = play(4, createRandom(3), pullTogether(3, false));
+    const [practice, ...others] = rules.details.gates;
+    expect(practice?.isCrash).toBe(true);
+    expect(others).toHaveLength(mole.mostCrashes);
+  });
+
+  test("after that, exactly one sees it, and it is never wrong", () => {
+    const counts = { crew: 0, mole: 0 };
     for (const seed of range(150)) {
-      const cracks = new Map<string, number>();
-      const { rules } = play(4, createRandom(seed), (at, _, { ...all }) => {
+      const cracks = new Map<number, Side[]>();
+      const { rules } = play(4, createRandom(seed), (at, _, all) => {
         const { gate, side } = all.privateDetailsFor(at).crack;
-        cracks.set(`${gate} ${at}`, side);
+        const known = cracks.get(gate) ?? [];
+        known[at] = side;
+        cracks.set(gate, known);
         return idle;
       });
       const moles = findMoles(rules, 4);
       rules.details.gates.forEach(({ rotten }, gate) => {
-        for (const at of range(4)) {
-          const side = cracks.get(`${gate} ${at}`) ?? 0;
-          const kind = side === 0 ? 0 : side === rotten ? 1 : 2;
-          const own = counts[moles.includes(at) ? "mole" : "crew"];
-          own[kind] = (own[kind] ?? 0) + 1;
-        }
+        if (gate === 0) return;
+        const sides = cracks.get(gate) ?? [];
+        const viewers = range(4).filter((at) => sides[at] !== 0);
+        expect(viewers).toHaveLength(1);
+        expect(sides[viewers[0] ?? -1]).toBe(rotten);
+        counts[moles.includes(viewers[0] ?? -1) ? "mole" : "crew"]++;
       });
     }
-    for (const [none = 0, real = 0, wrong = 0] of Object.values(counts)) {
-      const all = none + real + wrong;
-      expect(Math.abs(none / all - (1 - mole.crackChance))).toBeLessThan(0.07);
-      expect(Math.abs(real / (real + wrong) - mole.truth)).toBeLessThan(0.07);
-    }
+    // The mole is one of four, and gets to see one of four.
+    const share = counts.mole / (counts.mole + counts.crew);
+    expect(Math.abs(share - 0.25)).toBeLessThan(0.07);
   });
 });
 
@@ -226,7 +272,9 @@ describe("the secret", () => {
       });
       // Everybody sees this order, so it must not say anything.
       expect(contest.view.figures).toEqual(figures);
-      expect(contest.view.details).toEqual({ figureCount: 4, gates: [] });
+      const { practiceSide, ...others } = contest.view.details as MoleDetails;
+      expect(others).toEqual({ figureCount: 4, gates: [] });
+      expect(Math.abs(practiceSide ?? 0)).toBe(1);
       expect(contest.privateDetailsFor?.(7)).toBeUndefined();
       const moles = figures.filter(
         (figure) =>
@@ -311,7 +359,7 @@ describe("bots", () => {
     expect(even.moles).toBeGreaterThan(0.36);
     expect(even.moles).toBeLessThan(0.58);
     // Most rounds end with everybody pointing at somebody.
-    expect(even.accusations).toBeGreaterThan(0.75);
+    expect(even.accusations).toBeGreaterThan(0.6);
     expect(even.longest).toBeLessThan(40);
   });
 

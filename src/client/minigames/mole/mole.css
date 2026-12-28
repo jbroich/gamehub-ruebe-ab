@@ -9,6 +9,10 @@
   transform: translateX(-50%);
   white-space: nowrap;
 }
+/* The caption of an example is higher than the cards of the players. */
+[data-act="LESSON"] .mole {
+  bottom: 9.2em;
+}
 .mole > * {
   display: flex;
   align-items: center;
@@ -28,28 +32,34 @@
   font: inherit;
 }
 .mole .crack {
-  gap: 0.7em;
+  gap: 0.35em;
   animation: crack-comes 0.25s ease-out;
 }
-.mole .crack span {
-  min-width: 5.6em;
-  text-align: center;
+.mole .crack b {
+  margin: -0.55em 0.4em -0.6em -1em;
+  padding: 0.6em 0.8em;
+  background: var(--acid);
+  color: var(--ink);
+  font-weight: 900;
 }
-/* Two planks, and maybe a crack in one of them. */
+.mole .crack span {
+  margin-left: 0.4em;
+}
+/* Both planks, and which one breaks. */
 .mole .crack i {
   width: 2.6em;
   height: 1.3em;
-  background: #a9814e;
+  background: #d29a52;
 }
-.mole .crack .seen {
+.mole .crack .rotten {
   background:
     linear-gradient(
       100deg,
-      transparent 44%,
-      var(--ink) 46% 54%,
-      transparent 56%
+      transparent 40%,
+      var(--ink) 43% 57%,
+      transparent 60%
     ),
-    #a9814e;
+    #d29a52;
 }
 @keyframes crack-comes {
   from {

@@ -8,28 +8,33 @@ import {
 } from "../../../shared/minigames/mole.ts";
 import { idle } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
+import { demo } from "./demo.ts";
 import { createFlatMole } from "./flat-picture.ts";
+import { createMoleHappenings, findPracticeTarget } from "./happenings.ts";
 import { createMoleOverlay } from "./MoleOverlay.tsx";
 import { MoleWatch } from "./mole-watch.ts";
 import { createMoleSounds } from "./sounds.ts";
 import {
   describeCarrier,
-  describeCrash,
+  describeGate,
+  describePractice,
   describeTag,
   describeVerdict,
 } from "./words.ts";
 
 export const mole: Minigame = {
   title: "Maulwurf",
-  motto: "Alle tragen den Tresor, einer sabotiert",
+  motto: "Alle schleppen den Tresor, einer sabotiert",
+  goal: "Tresor heil ans Ziel, oder den Maulwurf erwischen",
+  demo,
   explanation:
-    "Der Boden ist mal links, mal rechts morsch. Jeder sieht andere Risse, und nicht jeder stimmt. Kommt der Tresor an, gewinnt die Bande. Nach drei Krachern ist er weg, und jeder zeigt auf einen. Trifft die Mehrheit den Maulwurf, gewinnt sie doch noch. Zu sechst gibt es zwei. Wer du bist, steht gleich auf deinem Zettel.",
+    "Nur unter dem Tresor bricht der Boden. An jeder Stelle sieht genau einer von euch, auf welcher Seite.",
   keys: [
     {
       keys: "A, D oder ←, →",
-      meaning: "Tresor nach links oder rechts ziehen. Am Ende: auf wen zeigen",
+      meaning: "Links oder rechts ziehen",
     },
-    { keys: "W oder ↑", meaning: "Halten, um den Zettel noch mal zu lesen" },
+    { keys: "W oder ↑ halten", meaning: "Bist du der Maulwurf?" },
   ],
   verdicts: { winner: "Sauber geblieben", others: "Im Dreck gelandet" },
 
@@ -73,14 +78,23 @@ export const mole: Minigame = {
         const { verdict } = watch.details;
         return verdict && createTeams(verdict.moles, figureCount);
       },
+      findHappenings: createMoleHappenings(watch),
+      // Only what everybody knows. An arrow that depends on what this player sees
+      // would tell it to whoever sits next to them.
+      findTarget: (_, moment) => findPracticeTarget(watch, moment),
       describePawn: (position, moment) =>
         describeCarrier(watch, position, moment),
       describeTag: (position, moment) => describeTag(watch, position, moment),
       tellNews(moment, names) {
         const verdict = watch.findVerdict(moment);
         if (verdict) return describeVerdict(verdict, names);
-        const crash = watch.findCrash(moment);
-        return crash ? describeCrash(crash, names) : "";
+        if (moment.phase !== "PLAYING") return "";
+        const { practiceSide } = watch.details;
+        if (practiceSide && watch.isPractice(moment)) {
+          return describePractice(practiceSide);
+        }
+        const latest = watch.findLatest(moment);
+        return latest ? describeGate(latest, names) : "";
       },
       Overlay: createMoleOverlay(watch),
       async loadScenery() {

@@ -31,20 +31,28 @@ export function writeNote(
   return `Du und ${names[partner] ?? "noch wer"} seid die Maulwürfe. Lasst ihn krachen.`;
 }
 
+/** The rotten side is where the safe must not go. */
 export function describeCrack(side: Side): string {
-  return side === 0 ? "Kein Riss" : `Riss ${sideWords[side].toLowerCase()}`;
+  return `${sideWords[side]} bricht es`;
 }
 
 /** Everybody saw who pulled, but nobody remembers it for long. */
-export function describeCrash(
+export function describeGate(
   { rotten, pulls }: PassedGate,
   names: readonly string[],
 ): string {
   const culprits = names.filter((_, position) => pulls[position] === rotten);
   const place = `${sideWords[rotten]} war morsch.`;
-  if (culprits.length === 0) return `${place} Und keiner zieht weg.`;
+  if (culprits.length === 0) return `${place} Da wollte keiner hin.`;
   const verb = culprits.length === 1 ? "zog" : "zogen";
   return `${place} Dahin ${verb} ${list.format(culprits)}.`;
+}
+
+/** The only thing everybody knows in advance. */
+export function describePractice(side: Side): string {
+  const other: Side = side === 1 ? -1 : 1;
+  const [bad, good] = [sideWords[side], sideWords[other].toLowerCase()];
+  return `Zum Üben: ${bad} ist morsch. Alle nach ${good}!`;
 }
 
 export function describeVerdict(
@@ -91,7 +99,7 @@ export function describeCarrier(
 
 const pullWords: Readonly<Record<Side, string>> = {
   [-1]: "zieht links",
-  0: "trägt nur",
+  0: "schleppt nur",
   1: "zieht rechts",
 };
 

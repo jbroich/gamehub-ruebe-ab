@@ -11,7 +11,7 @@ import {
   createPanel,
   createRing,
 } from "../shapes/geometries.ts";
-import { beamY, beamZ } from "./measures.ts";
+import { beamY, beamZ, wheelRadius } from "./measures.ts";
 
 const [width, height, depth] = [1.3, 1.36, 1];
 const steel = "#5d7486";
@@ -22,7 +22,7 @@ const doorAngles = [0, 0.3, 0.75, 1.5];
 
 export interface SafeState {
   readonly x: number;
-  /** Above the ground. It hangs at the beam, so it swings a little. */
+  /** Above the ground, without its wheels. */
   readonly y: number;
   readonly roll: number;
   readonly crashes: number;
@@ -83,8 +83,11 @@ function buildBody(body: Thing): void {
     addPart(body, bar, cel(gold), [x, y, depth / 2 + 0.01]);
   }
   for (const side of [-1, 1]) {
-    const foot = createBlock(0.24, 0.1, 0.8);
-    addPart(body, foot, cel(darkSteel), [side * 0.45, -0.03, 0]);
+    for (const z of [-0.32, 0.38]) {
+      const wheel = createCylinder(wheelRadius, wheelRadius, 0.14, 18);
+      const place = [side * 0.44, -0.02, z] as const;
+      addPart(body, wheel, cel("#17121c"), place).rotation.x = Math.PI / 2;
+    }
   }
 }
 

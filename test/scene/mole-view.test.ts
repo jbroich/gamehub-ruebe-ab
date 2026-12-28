@@ -15,6 +15,8 @@ import {
   buildMoleScenery,
   fieldOfView,
 } from "../../src/client/scene/mole/mole-scenery.ts";
+import { walkingSpeed } from "../../src/client/scene/mole/measures.ts";
+import { frameHeight } from "../../src/client/scene/mole/tunnel.ts";
 import {
   createMolePawns,
   mole,
@@ -37,6 +39,10 @@ const secrets: MolePrivateDetails = {
 };
 /** The title ends here, and the cards begin there, as shares of the height. */
 const [titleEnds, cardsBegin] = [0.15, 0.86];
+/** Of a name and an arrow, which are as large at any distance. */
+const tagHeight = 0.08;
+/** Below this line, texts cover the floor. */
+const textsBegin = 0.75;
 
 function openScene(
   figureCount: number,
@@ -113,10 +119,10 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
     const { show, placeOf } = openScene(figureCount);
     for (const safeX of [-mole.reach, 0, mole.reach]) {
       for (const { position } of show(60, { safeX })) {
-        // Above the head, there is still an arrow.
-        const arrow = placeOf(position.x, 2.05, position.z);
+        // Above the head, there is still a name with an arrow on top of it.
+        const arrow = placeOf(position.x, 2.1, position.z);
         const feet = placeOf(position.x, 0, position.z);
-        expect(arrow.y).toBeGreaterThan(titleEnds);
+        expect(arrow.y).toBeGreaterThan(titleEnds + tagHeight);
         expect(feet.y).toBeLessThan(cardsBegin);
         for (const { x } of [arrow, feet]) {
           expect(x).toBeGreaterThan(0.04);
@@ -126,8 +132,22 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
     }
   });
 
+  test("no beam of the tunnel is between the camera and everybody", () => {
+    const { scenery } = openScene(figureCount);
+    const moment = { phase: "PLAYING", pawns: createMolePawns(figureCount) };
+    const { position } = scenery.shotFor(moment as unknown as Moment, 0);
+    expect(position[1]).toBeLessThan(frameHeight - 0.3);
+  });
+
+  test("the next planks are in the picture for more than a second", () => {
+    const { show, placeOf } = openScene(figureCount);
+    show(60);
+    const ahead = 1.4 * walkingSpeed;
+    expect(placeOf(0, 0, ahead).y).toBeLessThan(textsBegin);
+  });
+
   test("everybody carries, stumbles, points and gets what they deserve", () => {
-    const gates = [138, 225, 312].map(crashAt);
+    const gates = [138, 249, 360].map(crashAt);
     const verdict = {
       step: 600,
       moles: [0],
@@ -136,16 +156,18 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
     };
     const { show } = openScene(figureCount, {
       gates,
-      accusingAt: 354,
+      accusingAt: 402,
       verdict,
     });
     const actionsAt = (step: number, accused = -1) =>
       new Set(show(step, { accused }).map(({ action }) => action));
     expect(actionsAt(60)).toEqual(new Set(["HEAVE"]));
-    expect(actionsAt(150)).toEqual(new Set(["STAGGER"]));
-    expect(actionsAt(200)).toEqual(new Set(["HEAVE"]));
-    expect(actionsAt(345)).toEqual(new Set(["STAND"]));
-    expect(actionsAt(400, 1)).toEqual(new Set(["ACCUSE"]));
+    // First it only creaks, and nobody knows yet.
+    expect(actionsAt(150)).toEqual(new Set(["HEAVE"]));
+    expect(actionsAt(160)).toEqual(new Set(["STAGGER"]));
+    expect(actionsAt(230)).toEqual(new Set(["HEAVE"]));
+    expect(actionsAt(395)).toEqual(new Set(["STAND"]));
+    expect(actionsAt(440, 1)).toEqual(new Set(["ACCUSE"]));
     const [first, ...others] = show(610).map(({ action }) => action);
     expect(first).toBe("SULK");
     expect(new Set(others)).toEqual(new Set(["CHEER"]));

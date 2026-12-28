@@ -1,5 +1,7 @@
 import {
   countCrashes,
+  findGateStep,
+  findNextGate,
   mole,
   type MoleDetails,
   type MolePrivateDetails,
@@ -13,12 +15,12 @@ import { type Input, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Moment } from "../moment.ts";
 
 /**
- * Rotten planks creak for so long before they give way. Until then, the news of it
- * has arrived.
+ * The safe stands on the planks and they creak for so long, and only then they
+ * give way or not. Until then, the news of it has long arrived.
  */
-export const creakSteps = 8;
+export const creakSteps = 18;
 /** So long, a crash is all that everybody talks about. */
-const newsSteps = 2 * stepsPerSecond;
+const newsSteps = 2.2 * stepsPerSecond;
 /** Everybody can read their note, then it is folded again. */
 const readingSteps = 3.4 * stepsPerSecond;
 
@@ -71,8 +73,22 @@ export class MoleWatch {
     if (this.findVerdict(moment)) return "OVER";
     const { accusingAt = Infinity } = this.details;
     if (moment.step >= accusingAt) return "ACCUSING";
-    const isGone = this.countCrashes(moment) >= mole.mostCrashes;
-    return isGone ? "SHOCKED" : "CARRYING";
+    return this.isSafeGone(moment) ? "SHOCKED" : "CARRYING";
+  }
+
+  /** Whether the last crash was one too many, and everybody has seen it. */
+  isSafeGone(moment: Moment): boolean {
+    const { accusingAt, gates } = this.details;
+    const isLastSeen = this.findGates(moment).length === gates.length;
+    return accusingAt !== undefined && isLastSeen;
+  }
+
+  /** From 0 to 1 while the safe stands on the planks and nobody knows yet. */
+  findCreak({ step }: Moment): number {
+    const gate = findNextGate(step) - 1;
+    if (gate < 0) return 0;
+    const share = (step - findGateStep(gate)) / creakSteps;
+    return share < 1 ? Math.max(0, share) : 0;
   }
 
   findVerdict({ step }: Moment): Verdict | undefined {
@@ -80,16 +96,31 @@ export class MoleWatch {
     return verdict && step >= verdict.step ? verdict : undefined;
   }
 
-  /** The gate that has just broken, as long as that is news. */
-  findCrash(moment: Moment): PassedGate | undefined {
+  /** The gate that everybody has just passed, as long as that is news. */
+  findLatest(moment: Moment): PassedGate | undefined {
     const latest = this.findGates(moment).at(-1);
     const isFresh = latest && moment.step < latest.step + newsSteps;
-    return isFresh && latest.isCrash ? latest : undefined;
+    return isFresh ? latest : undefined;
+  }
+
+  /** The same, but only if it broke. */
+  findCrash(moment: Moment): PassedGate | undefined {
+    const latest = this.findLatest(moment);
+    return latest?.isCrash ? latest : undefined;
+  }
+
+  /** Whether the gate in front of everybody is the one that does not count. */
+  isPractice({ step }: Moment): boolean {
+    const { practiceSide, gates } = this.details;
+    return practiceSide !== undefined && gates.length === 0 && step >= 0;
   }
 
   /** Where this player sees a crack, or undefined if there is nothing to see. */
   findCrack(moment: Moment): MolePrivateDetails["crack"] | undefined {
     if (this.findStage(moment) !== "CARRYING") return undefined;
+    // Whoever only watches may see what everybody sees.
+    const { practiceSide } = this.details;
+    if (this.isPractice(moment)) return { gate: 0, side: practiceSide ?? 0 };
     const crack = this.privateDetails?.crack;
     // What has just been passed is not worth looking at anymore.
     const isPassed = crack && crack.gate < this.details.gates.length;

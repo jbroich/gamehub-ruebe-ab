@@ -1,7 +1,10 @@
 import { type Bone, Group, MathUtils, Vector3 } from "three";
 import {
+  countWalkedSteps,
   findGateStep,
+  findNextGate,
   findPlace,
+  isHalting,
   mole,
   readSafe,
 } from "../../../shared/minigames/mole.ts";
@@ -25,7 +28,7 @@ import type {
 } from "../minigame/minigame-scene.ts";
 import { hidePiece, Pieces } from "../minigame/pieces.ts";
 import { createBall } from "../shapes/geometries.ts";
-import { plankWidth, walkingSpeed } from "./measures.ts";
+import { plankWidth, walkingSpeed, wheelRadius } from "./measures.ts";
 import { type GateState, Planks } from "./planks.ts";
 import { Safe } from "./safe.ts";
 import { buildDarkness, Tunnel } from "./tunnel.ts";
@@ -88,20 +91,31 @@ function createScenery(
     const { accusingAt, verdict } = watch.details;
     const last =
       accusingAt === undefined
-        ? (verdict?.step ?? Infinity) + creakSteps
-        : accusingAt - mole.shockSteps + creakSteps;
+        ? (verdict?.step ?? Infinity)
+        : accusingAt - mole.shockSteps;
     const step = moment.phase === "EXPLAINING" ? 0 : moment.step;
-    return (Math.min(step, last) / stepsPerSecond) * walkingSpeed;
+    return walkedAt(Math.min(step, last));
   }
 
   function listGates(moment: Moment): GateState[] {
     const passed = watch.findGates(moment);
     const crack = watch.findCrack(moment);
-    return Array.from({ length: mole.gateCount }, (_, gate) => ({
-      z: (findGateStep(gate) / stepsPerSecond) * walkingSpeed - distance,
-      broken: passed[gate]?.rotten ?? 0,
-      crack: crack?.gate === gate ? crack.side : 0,
-    }));
+    const creak = watch.findCreak(moment);
+    const next = findNextGate(moment.step) - 1;
+    const load = readSafe(moment.pawns).x < 0 ? -1 : 1;
+    return Array.from({ length: mole.gateCount }, (_, gate): GateState => {
+      const { rotten = 0, isCrash = false } = passed[gate] ?? {};
+      const isOwn = crack?.gate === gate;
+      return {
+        z: walkedAt(findGateStep(gate)) - distance,
+        broken: isCrash ? rotten : 0,
+        // Whatever held shows everybody afterwards which side it would have been.
+        crack: isOwn ? crack.side : isCrash ? 0 : rotten,
+        isSecret: isOwn && !watch.isPractice(moment),
+        load,
+        bend: gate === next ? creak : 0,
+      };
+    });
   }
 
   function burst(moment: Moment, gates: readonly GateState[]): void {
@@ -109,12 +123,12 @@ function createScenery(
     // Whoever opens the page later has missed it.
     shownGates ??= passed.length;
     for (const [index, { rotten, isCrash }] of passed.entries()) {
-      if (index < shownGates) continue;
+      if (index < shownGates || !isCrash) continue;
       const x = (rotten * plankWidth) / 2;
       const z = gates[index]?.z ?? 0;
-      splinters.burst([x, 0.15, z], isCrash ? 14 : 5, [0, 3.2, 0.6], 1.6);
-      dust.burst([x, 0.2, z], isCrash ? 6 : 2, [0, 0.7, 0], 0.9);
-      if (isCrash) camera.shake(0.07);
+      splinters.burst([x, 0.15, z], 14, [0, 3.2, 0.6], 1.6);
+      dust.burst([x, 0.2, z], 6, [0, 0.7, 0], 0.9);
+      camera.shake(0.07);
     }
     shownGates = passed.length;
   }
@@ -130,17 +144,19 @@ function createScenery(
     const { x, speed } = readSafe(moment.pawns);
     const age = findCrashAge(moment);
     const crashes = watch.countCrashes(moment);
-    const isGone = crashes >= mole.mostCrashes;
+    const isGone = watch.isSafeGone(moment);
     const fallen = Number.isFinite(age) ? age : 9;
-    const sway = isCalm ? 0 : 0.012 * Math.sin(time * 3.1);
-    // It jumps up once, or it falls and falls.
-    const dip = age < 0.6 ? -0.24 * Math.sin((age / 0.6) * Math.PI) : 0;
+    const creak = watch.findCreak(moment);
+    const shiver = isCalm ? 0 : 0.012 * creak * Math.sin(time * 47);
+    // It drops into the hole until they pull it out again, or it falls and falls.
+    const drop = 0.42 * holeDepthAt(age);
     const isDown = stage === "OVER" && !isGone;
     isBeamInHands = !isGone && !isDown;
+    const y = wheelRadius + 0.02;
     safe.show({
       x,
-      y: isGone ? 0.1 - 6 * fallen * fallen : isDown ? 0.08 : 0.17 + dip,
-      roll: isGone ? 0.5 * fallen : sway - speed * 0.05 + dip * 0.35,
+      y: isGone ? y - 6 * fallen * fallen : y - drop - 0.09 * creak,
+      roll: isGone ? 0.5 * fallen : shiver - speed * 0.04 - drop * 0.3,
       crashes,
     });
   }
@@ -172,7 +188,7 @@ function createScenery(
     const side = target ? Math.sign(target.x - pawn.x) : 0;
     figure.heading = stage === "ACCUSING" ? side * accusingAngle : 0;
     const isWalking = moment.phase === "PLAYING" && isBeamInHands;
-    figure.speed = isWalking ? walkingSpeed : 0;
+    figure.speed = isWalking && !isHalting(moment.step) ? walkingSpeed : 0;
     figure.course = 0;
     figure.object.rotation.order = "ZYX";
     figure.object.rotation.z = MathUtils.damp(
@@ -193,7 +209,7 @@ function createScenery(
     },
 
     shotFor(moment) {
-      const far = reach * 1.45 + 4;
+      const far = reach * 1.5 + 5.85;
       const followed = readSafe(moment.pawns).x;
       return { ...findShot(moment, far, followed), pace: 2.6 };
     },
@@ -225,14 +241,25 @@ function createScenery(
   };
 }
 
+function walkedAt(step: number): number {
+  return (countWalkedSteps(step) / stepsPerSecond) * walkingSpeed;
+}
+
+/** How deep a safe is in a hole that it has just made, from 0 to 1. */
+function holeDepthAt(seconds: number): number {
+  const falling = MathUtils.smoothstep(seconds, 0, 0.12);
+  return falling * (1 - MathUtils.smoothstep(seconds, 0.35, 0.75));
+}
+
 function findShot({ phase }: Moment, distance: number, followed: number): Shot {
   // Whoever is at the edge of the picture leads the way, not the safe. In between,
   // everybody still sees that it moves.
   const x = followed * 0.8;
   if (phase !== "EXPLAINING" && phase !== "RANKING") {
     return {
-      position: [x * 0.9, 0.38 * distance, distance],
-      target: [x, 1.24, 0.4],
+      // From high above, because everything depends on the planks in front.
+      position: [x * 0.9, 0.52 * distance, distance],
+      target: [x, 0.8, 0.4],
     };
   }
   // The panel covers the left side, so everybody is on the right.
