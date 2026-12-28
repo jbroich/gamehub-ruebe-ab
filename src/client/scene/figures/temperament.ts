@@ -60,4 +60,9 @@ export interface Temperament {
    */
   readonly saw: ClipPlan;
   readonly finale: Finale;
+  /**
+   * Throws the dice of the board. Is played once. When the dice leave and where
+   * they come from follows `scene/board/throws.ts`.
+   */
+  readonly roll: ClipPlan;
 }

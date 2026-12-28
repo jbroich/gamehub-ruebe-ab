@@ -11,6 +11,7 @@ import { accuseClip, heaveClip, hoistClip } from "./porters.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
 import { pushClip } from "./push.ts";
+import { doubleTake } from "./rolls/double-take.ts";
 import { shockClip } from "./shock.ts";
 import { stareClip, weepClip } from "./tears.ts";
 import type { Tugging } from "./tugging/tugging.ts";
@@ -56,6 +57,8 @@ export const actions = [
   "TRIUMPH",
   "PELTED",
   "HOIST",
+  "ROLL",
+  "DOUBLE_TAKE",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -126,7 +129,9 @@ export class Animation {
     | "balance"
     | "heave"
     | "accuse"
-    | "hoist",
+    | "hoist"
+    | "roll"
+    | "doubleTake",
     Clip
   > &
     Record<keyof Brawl | keyof Riding | keyof Tugging | keyof Finale, Clip>;
@@ -177,6 +182,8 @@ export class Animation {
       triumph: createClip(temperament.finale.triumph),
       pelted: createClip(temperament.finale.pelted),
       hoist: createClip(hoistClip),
+      roll: createClip(temperament.roll),
+      doubleTake: createClip(doubleTake),
     };
   }
 
@@ -301,6 +308,12 @@ export class Animation {
         break;
       case "PELTED":
         this.#finish(target, this.#clips.pelted, moment);
+        break;
+      case "ROLL":
+        this.#clips.roll.sample(target, moment.seconds);
+        break;
+      case "DOUBLE_TAKE":
+        this.#finish(target, this.#clips.doubleTake, moment);
         break;
       case "HOIST":
         this.#repeat(target, this.#clips.hoist, moment);

@@ -1,5 +1,6 @@
 import { baronBrawl } from "../brawls/baron.ts";
 import { baronRiding } from "../rides/baron.ts";
+import { baronRoll } from "../rolls/baron.ts";
 import { baronHandling } from "../handling/baron.ts";
 import { baronFinale } from "../finales/baron.ts";
 import { baronHaul } from "../hauls/baron.ts";
@@ -746,4 +747,5 @@ export const baronTemperament: Temperament = {
   reach: baronReach,
   saw: baronSaw,
   finale: baronFinale,
+  roll: baronRoll,
 };

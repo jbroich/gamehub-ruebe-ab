@@ -1,5 +1,6 @@
 import { zunderBrawl } from "../brawls/zunder.ts";
 import { zunderRiding } from "../rides/zunder.ts";
+import { zunderRoll } from "../rolls/zunder.ts";
 import { zunderHandling } from "../handling/zunder.ts";
 import { zunderFinale } from "../finales/zunder.ts";
 import { zunderHaul } from "../hauls/zunder.ts";
@@ -771,4 +772,5 @@ export const zunderTemperament: Temperament = {
   reach: zunderReach,
   saw: zunderSaw,
   finale: zunderFinale,
+  roll: zunderRoll,
 };

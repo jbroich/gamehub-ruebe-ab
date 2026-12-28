@@ -1,5 +1,6 @@
 import { splitterBrawl } from "../brawls/splitter.ts";
 import { splitterRiding } from "../rides/splitter.ts";
+import { splitterRoll } from "../rolls/splitter.ts";
 import { splitterHandling } from "../handling/splitter.ts";
 import { splitterFinale } from "../finales/splitter.ts";
 import { splitterHaul } from "../hauls/splitter.ts";
@@ -752,4 +753,5 @@ export const splitterTemperament: Temperament = {
   reach: splitterReach,
   saw: splitterSaw,
   finale: splitterFinale,
+  roll: splitterRoll,
 };

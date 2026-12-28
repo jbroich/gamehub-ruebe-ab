@@ -218,6 +218,10 @@ function momentsOf(name: FigureName, action: Action): number[] {
       return spread(0.2, 1.3);
     case "PADDLE":
       return spread(0.2, 0.9);
+    case "ROLL":
+      return spread(0.05, 1.15);
+    case "DOUBLE_TAKE":
+      return spread(0.1, 1.4);
     case "TRIUMPH":
       return spread(0.2, 4);
     case "PELTED":

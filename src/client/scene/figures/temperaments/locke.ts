@@ -1,5 +1,6 @@
 import { lockeBrawl } from "../brawls/locke.ts";
 import { lockeRiding } from "../rides/locke.ts";
+import { lockeRoll } from "../rolls/locke.ts";
 import { lockeHandling } from "../handling/locke.ts";
 import { lockeFinale } from "../finales/locke.ts";
 import { lockeHaul } from "../hauls/locke.ts";
@@ -859,4 +860,5 @@ export const lockeTemperament: Temperament = {
   reach: lockeReach,
   saw: lockeSaw,
   finale: lockeFinale,
+  roll: lockeRoll,
 };

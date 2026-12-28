@@ -1,5 +1,6 @@
 import { kolbenBrawl } from "../brawls/kolben.ts";
 import { kolbenRiding } from "../rides/kolben.ts";
+import { kolbenRoll } from "../rolls/kolben.ts";
 import { kolbenHandling } from "../handling/kolben.ts";
 import { kolbenFinale } from "../finales/kolben.ts";
 import { kolbenHaul } from "../hauls/kolben.ts";
@@ -907,4 +908,5 @@ export const kolbenTemperament: Temperament = {
   reach: kolbenReach,
   saw: kolbenSaw,
   finale: kolbenFinale,
+  roll: kolbenRoll,
 };
