@@ -94,6 +94,8 @@ export interface Performance {
   readonly loudness: number;
   readonly average: number;
   readonly peak: number;
+  /** What is left of the average on the small speakers of a laptop. */
+  readonly laptopAverage: number;
   /** The longest time in which nobody plays anything, in seconds. */
   readonly longestSilence: number;
   /** Both in base 64 */
@@ -237,6 +239,10 @@ window.sounds = {
       average: measureAverageLoudness(middle, sampleRate),
       peak: Math.max(findPeak(left), findPeak(right)),
       longestSilence: findLongestSilence(middle),
+      laptopAverage: measureAverageLoudness(
+        removeBass(middle, sampleRate),
+        sampleRate,
+      ),
       wave: toBase64(encodeWave(channels, sampleRate)),
       picture: canvas.toDataURL("image/png").split(",")[1] ?? "",
     };

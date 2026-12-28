@@ -57,6 +57,8 @@ export interface MinigameSounds {
 const mapMusicVolume = 0.55;
 /** While somebody reads, it is there, but not more. */
 const waitingVolume = 0.8;
+/** While somebody runs, steps and jumps have to stand out from it. */
+const playingVolume = 0.8;
 
 /** Which music a minigame needs before, while and after it is played. */
 export function findMusic(
@@ -67,7 +69,12 @@ export function findMusic(
   if (music === "SILENCE") return { isInFront };
   if (!music) return { isInFront, piece: market, volume: mapMusicVolume };
   if (isPlaying) {
-    return { isInFront, piece: music.playing, fromBar: 0 };
+    return {
+      isInFront,
+      piece: music.playing,
+      volume: playingVolume,
+      fromBar: 0,
+    };
   }
   return { isInFront, piece: music.waiting, volume: waitingVolume };
 }

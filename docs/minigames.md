@@ -98,7 +98,7 @@ const sounds: MinigameSounds = {
 };
 ```
 
-- `play` is called for every frame, with the scene and without it. Compare `now` with `before` to find out what has just happened. It gets the same `Moment` as the picture, and that is the rule for all sounds: **whoever listens must not know more, or earlier, than whoever looks.** So whatever somebody has to react to sounds at its `seenStep`, and a secret that is not on the page cannot be heard, either. Not even the own one may be heard: the others may sit in the same room.
+- `play` is called for every frame, with the scene and without it. Compare `now` with `before` to find out what has just happened. It gets the same `Moment` as the picture, and that is the rule for all sounds: **whoever listens must not know more, or earlier, than whoever looks.** So whatever somebody has to react to sounds at its `seenStep`, and a secret that is not on the page cannot be heard, either. Not even the own one may be heard: the others may sit in the same room. The other way round, nobody must need the sound: whatever can be heard is also to be seen, even in a game that is played by ear.
 - `speaker.play(design, { volume, pan, pitch, delay })` plays a sound once. `pan` goes from -1, left, to 1, right.
 - `speaker.keep(design, { volume, pan, pitch, voice })` is for a design with `isLoop`: it sounds as long as you call it for every frame, and nobody has to stop it. Several at once, such as an engine for everybody, need a `voice` each.
 - `designs` lists everything you play. It is recorded while the game is explained.

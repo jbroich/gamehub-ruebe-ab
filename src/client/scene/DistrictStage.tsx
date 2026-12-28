@@ -22,9 +22,12 @@ const explanations: Record<Trouble, string> = {
  */
 export function DistrictStage({
   onReady,
+  onMissing,
 }: {
   /** Whoever wants to move figures or the camera gets the scene here. */
   onReady?: (scene: DistrictScene) => void;
+  /** There is no scene, or none any longer. */
+  onMissing?: () => void;
 }) {
   const [trouble, setTrouble] = useState<Trouble>();
   return (
@@ -33,7 +36,10 @@ export function DistrictStage({
         layer="DISTRICT"
         loadScene={loadDistrict}
         onReady={onReady}
-        onTrouble={setTrouble}
+        onTrouble={(trouble) => {
+          setTrouble(trouble);
+          onMissing?.();
+        }}
       />
       {trouble && <p className="notice">{explanations[trouble]}</p>}
     </>
