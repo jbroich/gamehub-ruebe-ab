@@ -1,4 +1,5 @@
 import {
+  guessInput,
   type ScrapMagnetDetails,
   scrapMagnet as rules,
   Scrapyard,
@@ -6,18 +7,27 @@ import {
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { KeyHelp, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { scrapMagnetDemo } from "./demo.ts";
 import { createFlatScrapMagnet } from "./flat-picture.ts";
-import { findShownStep } from "./shown-magnet.ts";
+import {
+  countCubes,
+  createReporter,
+  findGoal,
+  isPulledAt,
+} from "./shown-yard.ts";
+import { createScrapMagnetSounds } from "./sounds.ts";
 
 export const scrapMagnet: Minigame = {
   title: "Schrottmagnet",
-  motto: "Schrott in die Presse, bevor der Magnet kommt",
+  motto: "Drei Teile in die Presse, das gibt einen Würfel",
+  goal: "Die einen pressen Würfel, der Kran klaut den Schrott",
   explanation:
-    "Der Magnet schnappt sich nur, wer Metall trägt. Mit leeren Händen passiert dir nichts, aber so wird die Presse nie voll.",
+    "Der Magnet zieht jeden an, der Metall trägt. Je mehr, desto schlimmer.",
+  demo: scrapMagnetDemo,
   keys: [],
   verdicts: { winner: "Alter Schrott, neuer Glanz", others: "Schrottreif" },
 
-  // Whoever is fished comes back.
+  // Whoever sticks to the magnet falls down again.
   describeExit: () => "",
 
   start(details, figureCount) {
@@ -25,92 +35,85 @@ export const scrapMagnet: Minigame = {
     // Until somebody has joined, nobody knows whose keys these are.
     yard.guessOnlyFor(-1);
     let own = -1;
+    const readOwn = () => own;
     return {
       move: yard.move,
+      guessInput,
       waitingPawns: yard.createPawns(),
-      // Two operators have a job each, so it depends on who reads it.
-      get teams() {
-        return createTeams(yard, figureCount, own);
-      },
+      teams: createTeams(yard, figureCount),
       join(position) {
         own = position;
         yard.guessOnlyFor(position);
       },
       update: (news) => yard.learn(news as ScrapMagnetDetails),
-      readMeter: ({ step, seenStep }) => ({
+      readMeter: ({ step }) => ({
         value: String(
           Math.ceil(Math.max(0, rules.gameSteps - step) / stepsPerSecond),
         ),
-        caption: `Presse: ${countPressed(yard, seenStep)} von ${rules.target}`,
+        caption: "Sekunden",
       }),
-      describePawn: (position, moment) =>
-        describePawn(yard, position, own, moment),
-      tellNews: (moment, names) => tellNews(yard, moment, names),
+      readScore: (position, moment) =>
+        yard.isOperator(position)
+          ? undefined
+          : { value: countCubes(yard, own, moment), goal: yard.plan.target },
+      findHappenings: createReporter(yard, readOwn),
+      findTarget: (position, moment) => findGoal(yard, position, moment),
+      describePawn: (position, moment) => describePawn(yard, position, moment),
+      describeTag(position, { step }) {
+        const count = yard.stateAt(step).loads[position]?.length ?? 0;
+        return count > 0 ? `${count}/${rules.fullLoad}` : "";
+      },
+      tellNews: (moment) => tellNews(yard, own, moment),
       async loadScenery() {
         const { buildScrapMagnetScenery, fieldOfView } =
           await import("../../scene/scrap-magnet/scrap-magnet-scenery.ts");
-        return {
-          build: buildScrapMagnetScenery(yard, () => own),
-          fieldOfView,
-        };
+        return { build: buildScrapMagnetScenery(yard), fieldOfView };
       },
       flatPicture: createFlatScrapMagnet(yard),
+      sounds: createScrapMagnetSounds(yard),
     };
   },
 };
 
-/** The press never gets more than it needs. */
-function countPressed(yard: Scrapyard, step: number): number {
-  return Math.min(rules.target, yard.stateAt(step).pressed);
-}
+const flying: KeyHelp = { keys: "WASD oder Pfeile", meaning: "Magnet fliegen" };
+const switching: KeyHelp = {
+  keys: "Leertaste halten",
+  meaning: "Strom an",
+};
 
-const sideKeys = "A, D oder ←, →";
-const depthKeys = "W, S oder ↑, ↓";
-
-function listOperatorKeys(yard: Scrapyard, own: number): KeyHelp[] {
-  if (yard.operatorCount === 1) {
-    return [
-      { keys: "WASD oder Pfeile", meaning: "Magnet fahren" },
-      { keys: "Leertaste", meaning: "Fallen lassen, genau über dem Schrott" },
-    ];
-  }
-  const isFirst = own !== 1;
-  return [
-    {
-      keys: isFirst ? sideKeys : depthKeys,
-      meaning: isFirst
-        ? "Du fährst längs. Vor und zurück macht dein Kumpel"
-        : "Du fährst vor und zurück. Längs macht dein Kumpel",
-    },
-    { keys: "Leertaste", meaning: "Fallen lassen. Das darf jeder" },
-  ];
-}
-
-function createTeams(
-  yard: Scrapyard,
-  figureCount: number,
-  own: number,
-): Team[] {
+function createTeams(yard: Scrapyard, figureCount: number): Team[] {
   const everybody = Array.from({ length: figureCount }, (_, index) => index);
-  const [, one, two, three] = rules.worth;
+  const isShared = yard.operatorCount === 2;
   return [
     {
       name: "Kran",
-      task: "Fischt alle vom Platz, die Schrott tragen, bis die Zeit um ist.",
-      keys: listOperatorKeys(yard, own),
+      task: "Zieht die Sammler hoch, bis die Zeit um ist.",
+      keys: isShared ? [] : [flying, switching],
       positions: everybody.filter((position) => yard.isOperator(position)),
+      ...(isShared && {
+        jobs: [
+          {
+            name: "Fahren",
+            task: "Flieg über jemanden, der Schrott trägt.",
+            keys: [flying],
+            positions: [0],
+          },
+          {
+            name: "Strom",
+            task: "Schalt ein, sobald jemand darunter ist.",
+            keys: [switching],
+            positions: [1],
+          },
+        ],
+      }),
     },
     {
       name: "Sammler",
-      task: `Bringen Schrott in die Pressen links und rechts, bis es ${rules.target} Punkte sind.`,
+      task: `Pressen ${yard.plan.target} Würfel, bevor die Zeit um ist.`,
       keys: [
         {
           keys: "WASD oder Pfeile",
-          meaning: "Rennen. Schrott nimmst du im Vorbeigehen mit",
-        },
-        {
-          keys: "Bis zu 3 Teile",
-          meaning: `Bringen ${one}, ${two} oder ${three} Punkte, machen aber lahm`,
+          meaning: "Rennen",
         },
       ],
       positions: everybody.filter((position) => !yard.isOperator(position)),
@@ -121,51 +124,30 @@ function createTeams(
 function describePawn(
   yard: Scrapyard,
   position: number,
-  own: number,
   moment: Moment,
 ): string {
-  const { phase, pawns } = moment;
+  const { phase, pawns, step } = moment;
   const isOperator = yard.isOperator(position);
   if (phase === "EXPLAINING" || phase === "COUNTDOWN") {
     return isOperator ? "ölt die Winde" : "krempelt hoch";
   }
-  const step = findShownStep(position, own, moment);
   if (isOperator) {
-    const count = yard.countCatches(step);
-    return count === 0 ? "noch nix dran" : `${count} gefischt`;
+    if (!yard.hasSwitch(position)) return "fliegt";
+    const { battery, isDrained, onSteps } = yard.findMagnet(pawns);
+    if (isDrained) return "Akku leer!";
+    return onSteps > 0 ? "Strom an!" : `Akku ${Math.round(battery * 10)}0 %`;
   }
   const pawn = pawns[position];
-  if (pawn && pawn.staggerSteps > 0) {
-    return pawn.staggerSteps > rules.daze ? "am Haken" : "sieht Sterne";
-  }
-  const load = yard.stateAt(step).loads[position]?.length ?? 0;
-  if (load === 0) return "leere Hände";
-  return load === 1 ? "trägt ein Teil" : `trägt ${load} Teile`;
+  if (pawn?.ride) return "klebt fest";
+  if (pawn && pawn.staggerSteps > 0) return "sieht Sterne";
+  if (isPulledAt(yard, position, moment)) return "wird gezogen";
+  const count = yard.stateAt(step).loads[position]?.length ?? 0;
+  return count === 0 ? "leere Hände" : `${count} von ${rules.fullLoad} Teilen`;
 }
 
-/** For so long, everybody talks about somebody who was fished. */
-const newsSteps = 2 * stepsPerSecond;
-
-function tellNews(
-  yard: Scrapyard,
-  { phase, seenStep, pawns }: Moment,
-  names: readonly string[],
-): string {
-  if (phase !== "PLAYING") return "";
-  const fished = [...pawns.keys()].filter((position) => {
-    const latest = yard.findLatestCatch(position, seenStep);
-    return latest !== undefined && seenStep - latest.step < newsSteps;
-  });
-  if (fished.length > 0) {
-    const list = new Intl.ListFormat("de").format(
-      fished.map((position) => names[position] ?? ""),
-    );
-    return fished.length === 1
-      ? `${list} hängt am Magneten.`
-      : `${list} hängen am Magneten.`;
-  }
-  const left = rules.target - countPressed(yard, seenStep);
-  // What somebody can still bring with a single visit.
-  if (left > Math.max(...rules.worth) || left === 0) return "";
-  return left === 1 ? "Noch ein Punkt!" : `Noch ${left} Punkte!`;
+function tellNews(yard: Scrapyard, own: number, moment: Moment): string {
+  if (moment.phase !== "PLAYING") return "";
+  const left = yard.plan.target - countCubes(yard, own, moment);
+  if (left > 3 || left === 0) return "";
+  return left === 1 ? "Noch ein Würfel!" : `Noch ${left} Würfel!`;
 }

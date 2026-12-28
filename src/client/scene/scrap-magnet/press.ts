@@ -1,5 +1,8 @@
 import { type Bone, MathUtils, type Object3D } from "three";
-import { scrapMagnet as rules } from "../../../shared/minigames/scrap-magnet.ts";
+import {
+  scrapMagnet as rules,
+  type Scrapyard,
+} from "../../../shared/minigames/scrap-magnet.ts";
 import { createHazardStripes } from "../district/props.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -18,11 +21,13 @@ import {
   createPanel,
 } from "../shapes/geometries.ts";
 
-const { halfWidth } = rules.yard;
-const depth = 2 * rules.pressHalfDepth;
+type Plan = Scrapyard["plan"];
+/** Whoever is a bit next to it hits it as well. */
+export const pressHalfDepth = rules.pressHalfDepth - 0.2;
+const depth = 2 * pressHalfDepth;
 const width = 1.9;
 /** Both of them begin right behind the edge of the yard. */
-const middleX = halfWidth + 0.12 + width / 2;
+const findMiddle = ({ halfWidth }: Plan) => halfWidth + 0.12 + width / 2;
 export const pressSides = [-1, 1] as const;
 type Side = (typeof pressSides)[number];
 const troughHeight = 0.62;
@@ -35,13 +40,13 @@ const slamSteps = 5;
 const riseSteps = 18;
 
 /** The middle of the trough on that side, where all scrap ends. */
-export function findPressMouth(side: number): Position {
-  return [side * middleX, troughHeight + 0.15, 0];
+export function findPressMouth(plan: Plan, side: number): Position {
+  return [side * findMiddle(plan), troughHeight + 0.15, 0];
 }
 
 /** The parts of the press on one side that never move. */
-export function buildPress(yard: Object3D, side: Side): void {
-  const press = addThing(yard, [side * middleX, 0, 0]);
+export function buildPress(yard: Object3D, plan: Plan, side: Side): void {
+  const press = addThing(yard, [side * findMiddle(plan), 0, 0]);
   /** To the yard. */
   const front = -side;
   const red = cel(palette.rust);
@@ -74,20 +79,10 @@ export function buildPress(yard: Object3D, side: Side): void {
   edge.position.set(front * (width / 2 + 0.006), troughHeight - 0.18, 0);
   edge.rotation.y = (front * Math.PI) / 2;
   addScale(press);
-  addUnloading(yard, side);
+  addUnloading(yard, plan, side);
 }
 
-/** So many lamps show how far both presses are. */
-const lampCount = 30;
-
-/** The last lamp has to wait until it is really over. */
-function countLamps(pressed: number): number {
-  if (pressed >= rules.target) return lampCount;
-  const share = pressed / rules.target;
-  return Math.min(lampCount - 1, Math.ceil(share * lampCount));
-}
-
-/** A board beside the press that is full of lamps. */
+/** A board beside the press, with one lamp for every cube. */
 const scale = { z: depth / 2 + 0.31, bottom: 0.78, height: 2.35 };
 
 function addScale(press: Thing): void {
@@ -96,16 +91,17 @@ function addScale(press: Thing): void {
   addPart(press, board, cel(palette.signboard), [0, middle, scale.z]);
 }
 
-function lampY(index: number): number {
-  return scale.bottom + ((index + 0.5) / lampCount) * scale.height;
+function lampY(index: number, count: number): number {
+  return scale.bottom + ((index + 0.5) / count) * scale.height;
 }
 
 /** Painted on the ground: whoever stands in here gets rid of everything. */
-function addUnloading(yard: Object3D, side: Side): void {
-  const inner = rules.pressX - 0.5;
+function addUnloading(yard: Object3D, { halfWidth }: Plan, side: Side): void {
+  // Whoever touches the line is already there.
+  const inner = halfWidth - rules.pressDepth - 0.2;
   const length = halfWidth - inner;
   const paint = flat(palette.acid);
-  const halfDepth = rules.pressHalfDepth;
+  const halfDepth = pressHalfDepth;
   for (const z of [-halfDepth, halfDepth]) {
     const line = createPanel(length, 0.1);
     const x = side * (inner + length / 2);
@@ -117,24 +113,43 @@ function addUnloading(yard: Object3D, side: Side): void {
     // Arrows, towards the press.
     for (const end of [-1, 1]) {
       const stroke = createPanel(0.5, 0.11);
-      const place: Position = [side * 5.95, 0.009, z + end * 0.15];
+      const place: Position = [
+        side * (inner + length / 2),
+        0.009,
+        z + end * 0.15,
+      ];
       const part = layDown(addDecal(yard, stroke, paint, place));
       part.rotation.z = -side * end * 0.7;
     }
   }
 }
 
-/** For so many lamps, a cube comes out. */
-const lampsPerCube = 5;
+/** So many cubes lie in a row, and so many rows on top of each other. */
+const rowLength = 3;
+const mostCubes = 12;
+/** So long after the ram came down, a cube is on its way to the others. */
+const jumpSteps = 14;
+
+/** What somebody has thrown into this press, and what came of it. */
+export interface PressState {
+  /** The cubes of both presses together. */
+  readonly pressed: number;
+  /** The cubes of this one. */
+  readonly made: number;
+  /** Steps since the latest scrap for it left somebody's hands. */
+  readonly age: number;
+}
 
 /** The ram, the lamps, and the cubes that come out, all on one side. */
 export class Press {
+  readonly #plan: Plan;
   readonly #side: Side;
   readonly #ram: Bone;
   readonly #lamps: readonly Bone[];
   readonly #cubes: readonly Bone[];
 
-  constructor(pieces: Pieces, side: Side) {
+  constructor(pieces: Pieces, plan: Plan, side: Side) {
+    this.#plan = plan;
     this.#side = side;
     this.#ram = pieces.add((ram) => {
       const block = createBox(width - 0.3, 0.62, depth - 0.2, 0.05);
@@ -144,53 +159,64 @@ export class Press {
       const lip = createBox(width - 0.22, 0.12, depth - 0.12, 0.03);
       addPart(ram, lip, cel(palette.acid), [0, -0.27, 0]);
     });
-    this.#lamps = Array.from({ length: lampCount }, () =>
+    this.#lamps = Array.from({ length: plan.target }, () =>
       pieces.add((lamp) => {
-        const shape = createPanel(0.52, (scale.height / lampCount) * 0.68);
+        const shape = createPanel(0.52, (scale.height / plan.target) * 0.68);
         addDecal(lamp, shape, flat(palette.acid));
       }),
     );
-    const cubeCount = Math.floor(lampCount / lampsPerCube / 2);
-    this.#cubes = Array.from({ length: cubeCount }, (_, index) =>
+    this.#cubes = Array.from({ length: mostCubes }, (_, index) =>
       pieces.add((cube) => buildCube(cube, index)),
     );
   }
 
-  /**
-   * @param age Steps since somebody has thrown something into this one.
-   * @returns whether the ram has just come down.
-   */
-  show(pressed: number, age: number): boolean {
-    const litCount = countLamps(pressed);
+  /** @returns whether the ram has just come down. */
+  show({ pressed, made, age }: PressState): boolean {
+    const middleX = this.#side * findMiddle(this.#plan);
+    const since = age - throwSteps;
+    // The lamp and the cube come with the bang, and not before.
+    const isWaiting = since < slamSteps;
     this.#lamps.forEach((lamp, index) => {
-      if (index >= litCount) return hidePiece(lamp);
-      lamp.position.set(this.#side * middleX, lampY(index), scale.z + 0.05);
+      if (index >= pressed - (isWaiting ? 1 : 0)) return hidePiece(lamp);
+      const y = lampY(index, this.#plan.target);
+      lamp.position.set(middleX, y, scale.z + 0.05);
       lamp.scale.setScalar(1);
     });
     this.#cubes.forEach((cube, index) => {
-      // Both presses take turns with them.
-      const number = 2 * index + (this.#side < 0 ? 1 : 2);
-      if (number * lampsPerCube > litCount) return hidePiece(cube);
-      const [column, level] = [index % 2, Math.floor(index / 2)];
-      cube.position.set(
-        this.#side * (middleX + 0.45 - column * 0.82),
-        0.36 + level * 0.72,
-        3.15 + (index % 3) * 0.08,
-      );
-      cube.rotation.y = index * 0.4 - 0.3;
-      cube.scale.setScalar(1);
+      if (index >= made) return hidePiece(cube);
+      const isLatest = index === made - 1;
+      this.#placeCube(cube, index, isLatest ? since - slamSteps : Infinity);
     });
     const { high, low } = ramHeights;
-    const since = age - throwSteps;
     const down = MathUtils.clamp(since / slamSteps, 0, 1) ** 2;
     const back = MathUtils.clamp((since - slamSteps - 5) / riseSteps, 0, 1);
     const y = MathUtils.lerp(high, low, down * (1 - back));
-    this.#ram.position.set(this.#side * middleX, y, 0);
+    this.#ram.position.set(middleX, y, 0);
     return since >= slamSteps && since < slamSteps + 2;
+  }
+
+  /** Out of the press, in a bow, and onto the pile in front of it. */
+  #placeCube(cube: Bone, index: number, age: number): void {
+    if (age < 0) return hidePiece(cube);
+    const share = Math.min(1, age / jumpSteps);
+    const column = index % rowLength;
+    const level = Math.floor(index / rowLength);
+    const middleX = findMiddle(this.#plan);
+    const x = middleX + 0.85 - column * 0.8 + (level % 2) * 0.12;
+    const end = { y: 0.36 + level * 0.72, z: depth / 2 + 1.35 };
+    cube.position.set(
+      this.#side * MathUtils.lerp(middleX, x, share),
+      MathUtils.lerp(troughHeight + 0.5, end.y, share) +
+        6 * share * (1 - share),
+      MathUtils.lerp(0.4, end.z, share),
+    );
+    const turn = index * 0.4 - 0.3;
+    cube.rotation.set((1 - share) * 6, turn, (1 - share) * 4);
+    cube.scale.setScalar(1);
   }
 }
 
-/** What is left of four pieces of scrap. */
+/** What is left of three pieces of scrap. */
 export function buildCube(cube: Thing, number: number): void {
   const colors = ["#8fa3a8", "#c97a3c", "#2c93b8", "#a8442a"];
   const color = (offset: number) =>

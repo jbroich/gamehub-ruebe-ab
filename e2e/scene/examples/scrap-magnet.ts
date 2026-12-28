@@ -1,4 +1,5 @@
 import {
+  type Magnet,
   scrapMagnet as rules,
   type ScrapMagnetDetails,
   Scrapyard,
@@ -6,15 +7,13 @@ import {
 import { idle, type Input, type Pawn } from "../../../src/shared/movement.ts";
 import type { Example } from "./example.ts";
 
-/** How much each of the runners wants to carry before going to the press. */
-const wishes = [2, 3, 1, 2] as const;
 /** The crane only looks for somebody new after so many steps. */
-const patience = 90;
+const patience = 110;
 
 export const scrapMagnet: Example = {
-  // Two at once hang on the magnet with everything they carried, one of them is
-  // the own figure, and the press is only half full.
-  referenceStep: 677,
+  // Two of them hang on the magnet with all their scrap, and a third one is on the
+  // way to the press with a full load.
+  referenceStep: 50,
   seed: 11,
   figureCount: 4,
   characters: [2, 1, 0, 3, 4, 5],
@@ -24,22 +23,28 @@ export const scrapMagnet: Example = {
 
   steer(round) {
     const yard = new Scrapyard(round.details as ScrapMagnetDetails);
+    const { operatorCount } = yard;
     return (pawns, step) => {
       yard.learn(round.details as ScrapMagnetDetails);
       const { scraps, loads } = yard.stateAt(step - 1);
+      const magnet = yard.findMagnet(pawns);
       return pawns.map((pawn, position) => {
-        const { operatorCount } = yard;
         if (yard.isOperator(position)) {
           const runnerCount = pawns.length - operatorCount;
-          const runner = Math.floor(step / patience) % runnerCount;
-          const prey = pawns[operatorCount + runner];
-          const isLoaded = (loads[operatorCount + runner]?.length ?? 0) > 0;
-          return prey ? hunt(yard, pawns, prey, isLoaded) : idle;
+          const prey =
+            operatorCount + (Math.floor(step / patience) % runnerCount);
+          const isLoaded = (loads[prey]?.length ?? 0) > 1;
+          const keys = hunt(magnet, pawns[prey] ?? pawn, isLoaded);
+          return {
+            ...keys,
+            ...(position > 0 && { x: 0, z: 0 }),
+            jump: yard.hasSwitch(position) && keys.jump,
+          };
         }
-        const load = loads[position]?.length ?? 0;
-        const wish = wishes[position - operatorCount] ?? 2;
-        const pressX = (pawn.x < 0 ? -1 : 1) * (rules.pressX + 0.7);
-        if (load >= wish) return runTo(pawn, pressX, pawn.z * 0.5);
+        if (loads[position]?.length === rules.fullLoad) {
+          const pressX = (pawn.x < 0 ? -1 : 1) * (yard.pressX + 0.7);
+          return runTo(pawn, pressX, pawn.z * 0.5);
+        }
         const distance = ({ x, z }: { x: number; z: number }) =>
           Math.hypot(x - pawn.x, z - pawn.z);
         // Everybody has a corner of their own, so that they spread out.
@@ -56,26 +61,16 @@ function steerBy(missing: number): number {
   return Math.abs(missing) < 0.18 ? 0 : Math.sign(missing);
 }
 
-function runTo(pawn: Pawn, x: number, z: number): Input {
-  return { ...idle, x: steerBy(x - pawn.x), z: steerBy(z - pawn.z) };
+function runTo(from: { x: number; z: number }, x: number, z: number): Input {
+  return { ...idle, x: steerBy(x - from.x), z: steerBy(z - from.z) };
 }
 
-function hunt(
-  yard: Scrapyard,
-  pawns: readonly Pawn[],
-  prey: Pawn,
-  isLoaded: boolean,
-): Input {
-  const magnet = yard.findMagnet(pawns);
-  const [x, z] = [
-    prey.x + prey.velocityX * 0.2 - magnet.x,
-    prey.z + prey.velocityZ * 0.2 - magnet.z,
-  ];
-  const isAbove = Math.hypot(x, z) < 0.7;
+function hunt(magnet: Magnet, prey: Pawn, isLoaded: boolean): Input {
+  const isHanging = prey.ride !== undefined;
+  const distance = Math.hypot(prey.x - magnet.x, prey.z - magnet.z);
   return {
-    ...idle,
-    x: steerBy(x),
-    z: steerBy(z),
-    jump: isLoaded && isAbove && prey.staggerSteps === 0,
+    // Whoever hangs there is carried to the middle.
+    ...(isHanging ? runTo(magnet, 0, 0) : runTo(magnet, prey.x, prey.z)),
+    jump: isHanging || (isLoaded && distance < 1.6),
   };
 }

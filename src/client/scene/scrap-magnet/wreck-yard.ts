@@ -1,5 +1,5 @@
-import type { Object3D } from "three";
-import { scrapMagnet as rules } from "../../../shared/minigames/scrap-magnet.ts";
+import { Group, type Object3D } from "three";
+import type { Scrapyard } from "../../../shared/minigames/scrap-magnet.ts";
 import { containerColors } from "../district/market.ts";
 import {
   addContainer,
@@ -27,29 +27,29 @@ import {
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
-import { buildCube, buildPress, pressSides } from "./press.ts";
-
-const { halfWidth, halfDepth } = rules.yard;
-
-/** Whatever the magnet does not need any longer ends up here. */
-export const heap: Position = [-0.7, 0.9, -5.7];
+import { buildCube, buildPress, pressHalfDepth, pressSides } from "./press.ts";
 
 /** Everything that stands still in the scrapyard behind the market. */
-export function buildWreckYard(yard: Object3D): void {
+export function buildWreckYard(yard: Object3D, { plan }: Scrapyard): void {
   addSunset(yard, { backZ: -24 });
   addMountains(yard);
+  // All of this was built for the smaller yard, and moves back for a larger one.
+  const behind = new Group();
+  behind.position.z = 3.3 - plan.halfDepth;
+  yard.add(behind);
   const ground = createPanel(90, 60);
   layDown(addPart(yard, ground, cel("#a9805a"), [0, 0, 6]));
   addDirt(yard);
-  addBorder(yard);
-  for (const side of pressSides) buildPress(yard, side);
-  addHeap(yard);
-  addWrecks(yard);
-  addLamp(yard, -9.9, -3.2);
-  addContainer(yard, [-13.4, 0, -6.5], 4.2, containerColors.teal);
-  addContainer(yard, [-12.6, 1.5, -6.6], 3.8, containerColors.orange);
-  addStandingBarrel(yard, [-9.7, 0, 1.2]);
-  addStandingBarrel(yard, [-10.3, 0, 2]);
+  addBorder(yard, plan);
+  for (const side of pressSides) buildPress(yard, plan, side);
+  addHeap(behind);
+  addWrecks(behind);
+  addLamp(behind, -9.9, -3.2);
+  addContainer(behind, [-13.4, 0, -6.5], 4.2, containerColors.teal);
+  addContainer(behind, [-12.6, 1.5, -6.6], 3.8, containerColors.orange);
+  const left = -plan.halfWidth - 3.1;
+  addStandingBarrel(yard, [left, 0, 1.2]);
+  addStandingBarrel(yard, [left - 0.6, 0, 2]);
 }
 
 /** Seen from far away, scrap is just another kind of mountain. */
@@ -130,7 +130,10 @@ function addDirt(yard: Object3D): void {
 }
 
 /** Low in front, so that nobody disappears behind it. */
-function addBorder(yard: Object3D): void {
+function addBorder(
+  yard: Object3D,
+  { halfWidth, halfDepth }: Scrapyard["plan"],
+): void {
   const width = 2 * halfWidth + 0.3;
   const curb = createBox(width, 0.16, 0.24, 0.03);
   const front = halfDepth + 0.14;
@@ -140,27 +143,33 @@ function addBorder(yard: Object3D): void {
   });
   const top = createPanel(width, 0.24);
   layDown(addDecal(yard, top, stripes, [0, 0.166, front]));
-  for (let block = 0; block < 7; block++) {
-    const x = (block - 3) * 1.92;
+  const blockCount = Math.round((2 * halfWidth) / 1.9);
+  const spacing = (2 * halfWidth + 0.24) / blockCount;
+  for (let block = 0; block < blockCount; block++) {
+    const x = (block - (blockCount - 1) / 2) * spacing;
     const wall = addThing(yard, [x, 0, -halfDepth - 0.3]);
     const color = cel(block % 2 ? "#9fada6" : palette.concrete);
-    addPart(wall, createBox(1.86, 0.24, 0.52, 0.04), color, [0, 0.12, 0]);
-    addPart(wall, createBox(1.86, 0.5, 0.26, 0.05), color, [0, 0.45, 0]);
+    const length = spacing - 0.06;
+    addPart(wall, createBox(length, 0.24, 0.52, 0.04), color, [0, 0.12, 0]);
+    addPart(wall, createBox(length, 0.5, 0.26, 0.05), color, [0, 0.45, 0]);
   }
   // Next to the presses
+  const [inner, outer] = [pressHalfDepth + 0.35, halfDepth];
+  const length = outer - inner;
   for (const side of pressSides) {
-    for (const z of [-2.48, 2.48]) {
+    for (const z of [-(inner + outer) / 2, (inner + outer) / 2]) {
       const wall = addThing(yard, [side * (halfWidth + 0.3), 0, z]);
       const color = cel(z < 0 ? "#9fada6" : palette.concrete);
-      addPart(wall, createBox(0.52, 0.24, 1.6, 0.04), color, [0, 0.12, 0]);
-      addPart(wall, createBox(0.26, 0.5, 1.6, 0.05), color, [0, 0.45, 0]);
+      addPart(wall, createBox(0.52, 0.24, length, 0.04), color, [0, 0.12, 0]);
+      addPart(wall, createBox(0.26, 0.5, length, 0.05), color, [0, 0.45, 0]);
     }
   }
 }
 
+/** What nobody wants to press anymore. */
 function addHeap(yard: Object3D): void {
   const { between, pick } = createRandom(77);
-  const [heapX, , heapZ] = heap;
+  const [heapX, heapZ] = [-0.7, -5.7];
   const colors = ["#8fa3a8", "#c97a3c", "#a8442a", "#5f7a80", "#c48a2e"];
   for (let piece = 0; piece < 46; piece++) {
     const share = piece / 46;

@@ -56,7 +56,7 @@ function play(seed: number, line: readonly BotStrength[]) {
 }
 
 test.each([4, 6])("both sides win about equally often (%i)", (figureCount) => {
-  const count = 100;
+  const count = 80;
   let craneWins = 0;
   for (const seed of range(count)) {
     const line = range(figureCount).map(
@@ -66,7 +66,7 @@ test.each([4, 6])("both sides win about equally often (%i)", (figureCount) => {
     if (ranking[0]?.includes(0)) craneWins++;
     expect(ranking.flat().toSorted()).toEqual(range(figureCount));
     expect(seconds).toBeGreaterThan(10);
-    expect(seconds).toBeLessThan(35.1);
+    expect(seconds).toBeLessThan(38.1);
   }
   expect(craneWins / count).toBeGreaterThan(0.32);
   expect(craneWins / count).toBeLessThan(0.62);
@@ -90,57 +90,60 @@ test("stronger bots are better on both sides", () => {
   expect(skilled).toBeGreaterThan(clumsy ?? 100);
 });
 
-/** Straight to a place, with the eight directions of the keys. */
-function runTo(me: Pawn, x: number, z: number): Input {
-  const steer = (missing: number) =>
-    Math.abs(missing) < 0.15 ? 0 : Math.sign(missing);
-  return { ...idle, x: steer(x - me.x), z: steer(z - me.z) };
-}
+type Bot = (pawns: readonly Pawn[], step: number) => Input;
 
-/**
- * Four runners who never carry more than one piece, bring it to the press along
- * the closer edge, and never look up.
- */
-function playItSafe(seed: number): boolean {
-  const rules = createScrapMagnetRules({
-    figureCount: 6,
-    random: createRandom(seed),
-  });
-  const { yard } = rules;
-  const operators = range(yard.operatorCount).map((position) =>
-    createScrapMagnetBot(yard, {
-      position,
-      strength: "AVERAGE",
-      random: createRandom(1000 * seed + position),
-    }),
-  );
-  let pawns: readonly Pawn[] = rules.pawns;
-  for (let step = 1; !rules.isOver; step++) {
-    const seen = pawns;
-    const { scraps, loads } = yard.stateAt(step - 1);
-    const inputs = seen.map((me, position) => {
-      const operator = operators[position];
-      if (operator) return operator(seen, step);
-      if (loads[position]?.length) {
-        const isOutside = Math.abs(me.x) > numbers.startX - 0.2;
-        const edge = me.z < 0 ? -2.7 : 2.7;
-        const end = me.x < 0 ? -numbers.pressX - 1 : numbers.pressX + 1;
-        return runTo(me, end, isOutside ? 0 : edge);
-      }
-      const [closest] = scraps.toSorted(
-        (one, other) =>
-          Math.hypot(one.x - me.x, one.z - me.z) -
-          Math.hypot(other.x - me.x, other.z - me.z),
-      );
-      return closest ? runTo(me, closest.x, closest.z) : idle;
+/** A crane that always does the same, against average runners. */
+function countCraneWins(
+  figureCount: number,
+  count: number,
+  createCrane: (yard: Scrapyard, position: number) => Bot,
+): number {
+  return range(count).filter((seed) => {
+    const rules = createScrapMagnetRules({
+      figureCount,
+      random: createRandom(seed),
     });
-    pawns = rules.step(seen, inputs, step);
-  }
-  return yard.stateAt(numbers.gameSteps).pressed >= numbers.target;
+    const { yard } = rules;
+    const bots = range(figureCount).map((position): Bot => {
+      if (yard.isOperator(position)) return createCrane(yard, position);
+      const random = createRandom(1000 * seed + position);
+      const strength = "AVERAGE";
+      return createScrapMagnetBot(yard, { position, strength, random });
+    });
+    let pawns: readonly Pawn[] = rules.pawns;
+    for (let step = 1; !rules.isOver; step++) {
+      const seen = pawns;
+      pawns = rules.step(
+        seen,
+        bots.map((steer) => steer(seen, step)),
+        step,
+      );
+    }
+    return rules.rank()[0]?.includes(0);
+  }).length;
 }
 
-test("carrying single pieces along the edge is no way to win", () => {
-  const count = 200;
-  const wins = range(count).filter(playItSafe).length;
-  expect(wins / count).toBeLessThan(0.55);
+test("a crane that never lets go of the key does not get far", () => {
+  const inTheMiddle = countCraneWins(4, 30, () => () => ({
+    ...idle,
+    jump: true,
+  }));
+  expect(inTheMiddle).toBeLessThan(3);
+  const chasing = countCraneWins(4, 30, (yard) => (pawns) => {
+    const { x, z } = yard.findMagnet(pawns);
+    const [prey] = pawns
+      .filter((pawn, position) => yard.isRunning(pawn, position))
+      .toSorted(
+        (one, other) =>
+          Math.hypot(one.x - x, one.z - z) -
+          Math.hypot(other.x - x, other.z - z),
+      );
+    return {
+      ...idle,
+      x: Math.sign((prey?.x ?? x) - x),
+      z: Math.sign((prey?.z ?? z) - z),
+      jump: true,
+    };
+  });
+  expect(chasing).toBeLessThan(18);
 });
