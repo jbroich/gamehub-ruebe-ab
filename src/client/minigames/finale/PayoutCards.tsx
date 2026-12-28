@@ -3,7 +3,7 @@ import { placementsIn } from "../../../shared/prizes.ts";
 import { figureStyleOf } from "../../characters.ts";
 import type { Contender } from "../contender.ts";
 import { Portrait } from "../frame/Portrait.tsx";
-import { useGlance, useMoment } from "../frame/use-play.ts";
+import { useMoment } from "../frame/use-play.ts";
 import { teamStyleOf } from "../frame/teams.ts";
 import type { FinaleProps } from "./Finale.tsx";
 
@@ -69,9 +69,6 @@ function PayoutCard({
   /** Less than nothing for whoever has to pay. */
   prize: number;
 }) {
-  const result = useGlance(play, (moment) =>
-    play.round.describePawn(position, moment),
-  );
   const paid = useMoment(play, () => show.countPaid(position));
   const isOwn = position === play.own;
   const classes = [
@@ -84,12 +81,9 @@ function PayoutCard({
   return (
     <li className={classes} style={figureStyleOf(character)}>
       <Portrait character={character} />
-      <span className="placement">
-        {placement}.<span className="for-ears"> Platz</span>
-      </span>
       <div>
         <b>{name}</b>
-        <p>{result}</p>
+        <p>{placement}. Platz</p>
       </div>
       <strong className="payout" data-payout={position}>
         <span className={paid < 0 ? "loss" : ""}>{writeAmount(paid)}</span>

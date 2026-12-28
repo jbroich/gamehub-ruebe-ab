@@ -11,10 +11,11 @@ export interface FinalePlan {
   readonly titleAt: number;
   /** The first tomato hits whoever did not win. */
   readonly peltedAt: number;
-  readonly rankedAt: number;
   /** The coins begin to fly, and so long the numbers count. */
   readonly paidAt: number;
   readonly payingSeconds: number;
+  /** The whole ranking. Comes last, because it tells the name once more. */
+  readonly rankedAt: number;
   /** From now on, a key means that somebody has seen enough. */
   readonly skippableAt: number;
   readonly seconds: number;
@@ -25,9 +26,9 @@ const shortest: FinalePlan = {
   stageAt: 0.8,
   titleAt: 1,
   peltedAt: 1.25,
-  rankedAt: 1.3,
-  paidAt: 1.4,
+  paidAt: 1.3,
   payingSeconds: 0.6,
+  rankedAt: 1.6,
   skippableAt: 1.4,
   seconds: 2.5,
 };
@@ -35,9 +36,9 @@ const longest: FinalePlan = {
   stageAt: 1.35,
   titleAt: 2.1,
   peltedAt: 2.75,
-  rankedAt: 3.3,
-  paidAt: 3.7,
+  paidAt: 3.4,
   payingSeconds: 1.3,
+  rankedAt: 4.3,
   skippableAt: 2.5,
   seconds: 6.8,
 };
@@ -52,9 +53,9 @@ export function planFinale(seconds: number): FinalePlan {
     stageAt: mix("stageAt"),
     titleAt: mix("titleAt"),
     peltedAt: mix("peltedAt"),
-    rankedAt: mix("rankedAt"),
     paidAt: mix("paidAt"),
     payingSeconds: mix("payingSeconds"),
+    rankedAt: mix("rankedAt"),
     skippableAt: mix("skippableAt"),
     seconds,
   };
