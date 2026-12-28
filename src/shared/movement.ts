@@ -92,6 +92,8 @@ export interface PawnExtras {
   windUpSteps?: number;
   /** Only for whoever sits on something that is steered, see `vehicle.ts`. */
   ride?: Ride;
+  /** For whoever stands still and points at something instead of walking. */
+  hand?: Hand;
 }
 
 /** What only a game with vehicles understands about a pawn. */
@@ -103,6 +105,13 @@ export interface Ride {
   readonly gauges: readonly number[];
   /** Everything else, such as the keys that are down. Counts as it is. */
   readonly marks: readonly number[];
+}
+
+export interface Hand {
+  /** What it points at, by a number that only the game understands. */
+  readonly slot: number;
+  /** Which keys were down in the last step, because only new presses count. */
+  readonly heldKeys: number;
 }
 
 export interface Arena {
