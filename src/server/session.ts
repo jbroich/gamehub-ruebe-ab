@@ -120,6 +120,12 @@ export class Session {
     return this.#phase.match.contestDetails;
   }
 
+  /** What it tells nobody but this player. */
+  privateDetailsFor(playerId: string): unknown {
+    if (this.#phase.name !== "PLAYING") return undefined;
+    return this.#phase.match.privateDetailsFor(this.#figureOf(playerId));
+  }
+
   /** Whether the player has a pawn in the room. The others only watch. */
   isInRoom(playerId: string): boolean {
     if (this.#phase.name !== "PLAYING") return false;

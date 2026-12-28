@@ -108,12 +108,11 @@ class LocalGame {
     if (!contest) return;
     contest.advance(now + this.#lead);
     if (contest.ranking) return this.open(now);
-    const { room, view } = contest;
+    const { room } = contest;
+    const privateDetails = contest.privateDetailsFor?.(you);
+    const view = { ...contest.view, privateDetails };
     const before = this.shown?.view;
-    const isNews =
-      !before ||
-      view.phase !== before.phase ||
-      JSON.stringify(view.details) !== JSON.stringify(before.details);
+    const isNews = !before || describe(view) !== describe(before);
     if (isNews) this.#show({ view, receivedAt: now });
     if (!room) return;
     this.#place ??= you >= 0 ? room.open("you") : new Onlooker(room);
@@ -136,6 +135,11 @@ class LocalGame {
       this.#showSnapshot = undefined;
     };
   }
+}
+
+/** Everything that changes, except for the time. */
+function describe({ phase, details, privateDetails }: ContestView): string {
+  return JSON.stringify([phase, details, privateDetails]);
 }
 
 const local = new LocalGame();

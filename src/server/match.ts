@@ -93,6 +93,11 @@ export class Match {
     return this.#contest?.game.view.details;
   }
 
+  /** What it tells nobody but this figure, if it takes part. */
+  privateDetailsFor(figure: number): unknown {
+    return this.#contest?.game.privateDetailsFor?.(figure);
+  }
+
   /** Missing until the last round is over. By the number of the figure. */
   get standings(): Standing[] | undefined {
     const { placements } = this.#board;
@@ -141,7 +146,15 @@ export class Match {
     if (!this.#contest) return { board };
     const { view } = this.#contest.game;
     const remainingMs = view.remainingMs / this.#pace;
-    return { board, contest: { ...view, remainingMs } };
+    const privateDetails = this.privateDetailsFor(figure);
+    return {
+      board,
+      contest: {
+        ...view,
+        remainingMs,
+        ...(privateDetails !== undefined && { privateDetails }),
+      },
+    };
   }
 
   /** What happened since the last call. */

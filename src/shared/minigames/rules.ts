@@ -21,6 +21,14 @@ export interface MinigameRules {
    * with the same code. May change, but not in every step.
    */
   readonly details: unknown;
+  /**
+   * What nobody but the player at this position may know, such as a choice the
+   * others are still guessing about. Only that page gets it, whoever watches gets
+   * nothing. Everything else is public: `details`, the pawns, and when they
+   * change. So the public part may say that somebody has decided, but must look
+   * the same whatever that decision is.
+   */
+  privateDetailsFor?(position: number): unknown;
   /** Is called once for every step, beginning with 1. */
   readonly step: MovePawns;
   /** Whether nothing can change the ranking anymore. */

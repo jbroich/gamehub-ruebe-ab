@@ -17,6 +17,11 @@ export interface ContestView {
    * Everything that follows from the number of the step does not belong here.
    */
   details?: unknown;
+  /**
+   * What only the player of this page may know, no matter who else takes part.
+   * Missing for whoever watches, and in games without secrets.
+   */
+  privateDetails?: unknown;
   /** Groups from best to worst, only in the last phase. A tie is one group. */
   ranking?: readonly (readonly number[])[];
 }

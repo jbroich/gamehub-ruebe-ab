@@ -10,6 +10,7 @@ import { extname } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { BoardEvent } from "../shared/board.ts";
 import {
   aliveIntervalMs,
   parseClientMessage,
@@ -51,6 +52,8 @@ interface Page {
   socket: WebSocket;
   /** What the page already knows, to send only news. */
   sent: string;
+  /** What it already knows that nobody else may know. */
+  sentPrivately: string | undefined;
   lastHeard: number;
   /** When the last ping left, and how long the latest ones took. */
   pingedAt: number;
@@ -97,16 +100,30 @@ export function createWebServer(options: {
     const session = options.session();
     if (!session) return;
     const events = session.takeEvents();
-    for (const page of pages) {
-      const view = session.viewFor(page.playerId);
-      const content = withoutTime(view);
-      if (content === page.sent && events.length === 0) continue;
-      page.sent = content;
-      send(page.socket, { type: "VIEW", view, events });
-    }
+    for (const page of pages) updatePage(page, session, events);
     shownRoom = session.room;
     shownDetails = JSON.stringify(session.contestDetails);
     sendSnapshots();
+  }
+
+  function updatePage(
+    page: Page,
+    session: Session,
+    events: BoardEvent[],
+  ): void {
+    const view = session.viewFor(page.playerId);
+    page.sentPrivately = describePrivately(page, session);
+    const content = withoutTime(view);
+    if (content === page.sent && events.length === 0) return;
+    page.sent = content;
+    send(page.socket, { type: "VIEW", view, events });
+  }
+
+  function describePrivately(
+    { playerId }: Page,
+    session: Session,
+  ): string | undefined {
+    return JSON.stringify(session.privateDetailsFor(playerId));
   }
 
   /** Tells every open page where the pawns are, if there are any. */
@@ -124,6 +141,11 @@ export function createWebServer(options: {
           (session?.isInRoom(page.playerId)
             ? room.open(page.playerId)
             : new Onlooker(room));
+      }
+      // As soon as the public ones, but only this page. For the others, a
+      // message at this moment would already say too much.
+      if (room && describePrivately(page, session) !== page.sentPrivately) {
+        updatePage(page, session, []);
       }
       // A page that cannot keep up gets a newer snapshot later, not all of them.
       if (page.socket.bufferedAmount > 0) continue;
@@ -223,6 +245,7 @@ export function createWebServer(options: {
       playerId,
       socket,
       sent: "",
+      sentPrivately: undefined,
       lastHeard: Date.now(),
       pingedAt: performance.now(),
       roundTrips: [],

@@ -20,8 +20,15 @@ export interface Minigame {
   readonly verdicts: { readonly winner: string; readonly others: string };
   /** What to say about those who are out from now on. */
   describeExit(names: readonly string[]): string;
-  /** `details` are those of the rules on the server. */
-  start(details: unknown, figureCount: number): MinigameRound;
+  /**
+   * `details` are those of the rules on the server, and so are the private ones.
+   * Those are missing if this page only watches.
+   */
+  start(
+    details: unknown,
+    figureCount: number,
+    privateDetails?: unknown,
+  ): MinigameRound;
 }
 
 export interface KeyHelp {
@@ -36,7 +43,7 @@ export interface MinigameRound {
   /** Where everybody stands before the server opens the room. */
   readonly waitingPawns: readonly Pawn[];
   /** The details may change while the game runs. */
-  update(details: unknown): void;
+  update(details: unknown, privateDetails?: unknown): void;
   /**
    * The others are shown in the past. If something carries them that is shown
    * where the own pawn needs it, this moves them along.

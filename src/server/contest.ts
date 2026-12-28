@@ -18,11 +18,14 @@ export interface Contestant {
 export interface Contest {
   /** Where the pawns are, for the pages of the players. */
   readonly room: Room | undefined;
+  /** The same for everybody, so without anything that only one may know. */
   readonly view: ContestView;
   /** Missing until the contest is completely over. */
   readonly ranking: Ranking | undefined;
   /** Whether the groups of the ranking are teams that played each other. */
   readonly hasTeams?: boolean;
+  /** What only this figure may know. Nothing for whoever does not take part. */
+  privateDetailsFor?(figure: number): unknown;
   /** Has to be called more often than pawns take steps. */
   advance(now: number): void;
   /** Lets a bot take over from a player, or the other way around. */

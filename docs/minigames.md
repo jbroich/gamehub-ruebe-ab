@@ -12,6 +12,8 @@ A function that takes `{ figureCount, random }` and returns `MinigameRules`: whe
 
 **Reactions:** who was faster must not depend on the connection. Show a signal when `moment.seenStep` reaches its step, not `moment.step`. In the rules, `input.seenStep` says what was on the screen when the key went down, with fractions, and the server has already checked that it is plausible. Compare those instead of the steps in which the inputs arrive, and wait with a decision until both have seen enough. Bots have no `seenStep`, unless they set it to be more exact than a step. Marktglocke shows how.
 
+**Secrets:** what only one player may know comes from `privateDetailsFor(position)`. It reaches nobody but that page, whoever watches gets nothing. Everything else is public, and so is its timing: `details` may say *that* somebody has decided, but it has to look the same whatever they decided, until everything is revealed. The same goes for the pawns, so nobody may move because of a secret. Write a test that plays the same round with different secrets and compares what the others get, as in `test/private-details.test.ts`. Nothing public may come from the same `random` as a secret that is still to be drawn, because whoever tries out all of its states finds the rest.
+
 **Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation, countdown and ranking, so one sentence and the keys have to be enough. Aim for ten seconds of playing.
 
 **Teams:** the order of the pawns decides. For `UNEVEN_TEAMS`, the first `countSmallerTeam(figureCount)` positions are the smaller team: one against three, or two against four. For `EVEN_TEAMS`, the first half plays against the second one. Who gets which position is not up to the game: the starter changes it, so that everybody gets into the smaller team over a session. `rank()` returns one group per team, the winners first, or a single group for a draw.
@@ -22,9 +24,11 @@ Everybody of the winning team gets 8 cash and everybody of the losing one 2, wha
 
 The `id`, the `kind` (`EVERYONE`, `EVEN_TEAMS`, `UNEVEN_TEAMS` or `DUEL`), the `figureCounts` it works with, and a bot that steers with nothing but the keys. Then one line in `list.ts`.
 
+A bot must not know more than a player in its place. In games with secrets, give it `observeFrom(rules, position)` instead of the rules, and prove in a test that it does the same whatever the others hide.
+
 ## Texts: `src/client/minigames/<game>/<game>.ts`
 
-A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details` and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details`, and the private ones if this page has any, and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
 
 Each `Team` has a name, its positions, and its own `task` and `keys`. The explanation shows the own side with its keys and says what the other one is up to, cards and ranking name both sides. Leave `keys` of the minigame empty then, unless both sides use the same ones. Teams differ in light and dark everywhere, never in color alone.
 

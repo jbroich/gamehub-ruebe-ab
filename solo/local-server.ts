@@ -1,4 +1,5 @@
 import type { Screen } from "../src/client/connection.ts";
+import type { StartContest } from "../src/server/contest.ts";
 import type { Controls } from "../src/server/room.ts";
 import { Onlooker } from "../src/server/onlooker.ts";
 import { createContestStarter } from "../src/server/minigames/starter.ts";
@@ -25,16 +26,20 @@ export class LocalServer {
   #showSnapshot: ((snapshot: Snapshot) => void) | undefined;
   #events: readonly BoardEvent[] = [];
   #shown = "";
-  #shownDetails: string | undefined;
+  #shownDetails = "";
   #updatedAt = -Infinity;
 
-  constructor(figureCount: number, show: (screen: Screen) => void) {
+  constructor(
+    figureCount: number,
+    show: (screen: Screen) => void,
+    startContest: StartContest = createContestStarter(),
+  ) {
     this.#show = show;
     this.#session = new Session({
       participants: [{ playerId: you, displayName: "Boss", host: true }],
       now: () => performance.now(),
       random: createRandom(Math.floor(Math.random() * 2 ** 32)),
-      startContest: createContestStarter(),
+      startContest,
       fewestPlayers: 1,
       fewestFigures: figureCount,
       // There is no hub that would want to know.
@@ -86,8 +91,7 @@ export class LocalServer {
         room &&
         (this.#session.isInRoom(you) ? room.open(you) : new Onlooker(room));
     }
-    const details = JSON.stringify(this.#session.contestDetails);
-    const isNews = isNewRoom || details !== this.#shownDetails;
+    const isNews = isNewRoom || this.#describeDetails() !== this.#shownDetails;
     const now = performance.now();
     // The page has to know the game and its details before it sees its pawns.
     if (isNews || now - this.#updatedAt >= updateIntervalMs) this.#update();
@@ -95,9 +99,15 @@ export class LocalServer {
     if (snapshot) this.#showSnapshot?.(snapshot);
   }
 
+  #describeDetails(): string {
+    const { contestDetails } = this.#session;
+    const privateDetails = this.#session.privateDetailsFor(you);
+    return JSON.stringify([contestDetails, privateDetails]);
+  }
+
   #update(): void {
     this.#updatedAt = performance.now();
-    this.#shownDetails = JSON.stringify(this.#session.contestDetails);
+    this.#shownDetails = this.#describeDetails();
     const news = this.#session.takeEvents();
     const view = this.#session.viewFor(you);
     // The remaining time alone is no news, the page counts down on its own.

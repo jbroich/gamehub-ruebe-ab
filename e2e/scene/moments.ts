@@ -52,7 +52,8 @@ const { rules } = minigame.create({
   figureCount,
   random: example.createRandom(seed),
 });
-const round = look.start(rules.details, figureCount);
+const describePrivately = () => rules.privateDetailsFor?.(example.own);
+const round = look.start(rules.details, figureCount, describePrivately());
 const steer = example.steer(rules);
 
 const canvas = document.createElement("canvas");
@@ -82,7 +83,7 @@ function playStep(): void {
   if (!rules.isOver) pawns = rules.step(pawns, steer(pawns, played), played);
   // Like in the frame, everybody only stands around from here on.
   else pawns = rules.step(pawns, [], played);
-  round.update(rules.details);
+  round.update(rules.details, describePrivately());
   const { isOver } = rules;
   moment = {
     phase: isOver ? "RANKING" : "PLAYING",

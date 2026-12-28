@@ -45,7 +45,11 @@ export function usePlay(
   const [play] = useState(
     () =>
       new Play({
-        round: minigame.start(contest.details, contest.figures.length),
+        round: minigame.start(
+          contest.details,
+          contest.figures.length,
+          contest.privateDetails,
+        ),
         contest,
         own: contest.figures.indexOf(you),
         send: (message) => connection.send(message),

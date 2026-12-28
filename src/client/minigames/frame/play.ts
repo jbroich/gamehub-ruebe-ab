@@ -67,7 +67,7 @@ export class Play {
 
   update(contest: ContestView): void {
     this.#contest = contest;
-    this.round.update(contest.details);
+    this.round.update(contest.details, contest.privateDetails);
   }
 
   receive(snapshot: Snapshot, now: number): void {
