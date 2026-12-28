@@ -9,6 +9,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatBottleHunt } from "./flat-picture.ts";
+import { createBottleHuntSounds } from "./sounds.ts";
 
 /** For so many steps, something is news. */
 const newsSteps = 1.8 * stepsPerSecond;
@@ -58,6 +59,7 @@ export const bottleHunt: Minigame = {
         return { build: buildBottleHuntScenery(alley), fieldOfView };
       },
       flatPicture: createFlatBottleHunt(alley),
+      sounds: createBottleHuntSounds(() => alley.details),
     };
   },
 };
