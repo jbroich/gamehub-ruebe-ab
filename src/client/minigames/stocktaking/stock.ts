@@ -34,8 +34,15 @@ export class Stock {
     return this.#details.round;
   }
 
-  get scores(): readonly number[] {
-    return this.#details.scores;
+  /**
+   * The points somebody has. The server counts them a moment before this page
+   * shows that the time is over, and nobody may know the end before.
+   */
+  scoreAt(position: number, seenStep: number): number {
+    const score = this.#details.scores[position] ?? 0;
+    const { solution } = this.#details;
+    if (!solution || this.solutionAt(seenStep)) return score;
+    return score - (solution.points[position] ?? 0);
   }
 
   /** Not before this page shows that the time is over. */

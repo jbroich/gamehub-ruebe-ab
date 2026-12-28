@@ -1,6 +1,7 @@
 import {
   findBayCenter,
   findBayOf,
+  findHalfDepth,
   placeCount,
   shelfHalfWidth,
   stocktaking,
@@ -18,8 +19,7 @@ import {
 import { drawFlatGood } from "./flat-goods.ts";
 import type { Stock } from "./stock.ts";
 
-const { bayCount, bayWidth, boardCount, placesPerBoard, halfDepth } =
-  stocktaking;
+const { bayCount, bayWidth, boardCount } = stocktaking;
 const pixelsPerMeter = 76;
 const depthScale = 0.8;
 const heightScale = 0.7;
@@ -32,28 +32,31 @@ const shelfTop = 96;
 const shelfBottom = shelfTop + boardCount * boardSize;
 /** Room for the heads in the last row and their names. */
 const floorTop = shelfBottom + 88;
-const height = Math.round(
-  floorTop + 2 * halfDepth * depthScale * pixelsPerMeter + margin,
-);
-
-const projection: Projection = {
-  pixelsPerMeter,
-  toX: (x) => margin + (x + shelfHalfWidth) * pixelsPerMeter,
-  toY: (z, above = 0) =>
-    floorTop +
-    ((z + halfDepth) * depthScale - above * heightScale) * pixelsPerMeter,
-};
-const { toX, toY } = projection;
+const toX = (x: number) => margin + (x + shelfHalfWidth) * pixelsPerMeter;
 
 /** Inventur: the shelf from the front, the floor from above. */
-export function createFlatStocktaking(stock: Stock): FlatPicture {
+export function createFlatStocktaking(
+  stock: Stock,
+  figureCount: number,
+): FlatPicture {
+  const halfDepth = findHalfDepth(figureCount);
+  const height = Math.round(
+    floorTop + 2 * halfDepth * depthScale * pixelsPerMeter + margin,
+  );
+  const projection: Projection = {
+    pixelsPerMeter,
+    toX,
+    toY: (z, above = 0) =>
+      floorTop +
+      ((z + halfDepth) * depthScale - above * heightScale) * pixelsPerMeter,
+  };
   return {
     width,
     height,
     draw(paper, moment) {
       paper.fillStyle = "#4a4355";
       paper.fillRect(0, 0, width, height);
-      drawFloor(paper, stock, moment);
+      drawFloor(paper, stock, moment, projection.toY, halfDepth);
       drawShelf(paper, stock, moment);
       const positions = [...moment.pawns.keys()].toSorted(
         (one, other) =>
@@ -70,8 +73,10 @@ function drawFloor(
   paper: CanvasRenderingContext2D,
   stock: Stock,
   { seenStep }: FlatMoment,
+  toY: Projection["toY"],
+  halfDepth: number,
 ): void {
-  const [place] = stock.solutionAt(seenStep)?.places ?? [];
+  const place = stock.solutionAt(seenStep)?.place;
   const rightBay = place === undefined ? undefined : findBayOf(place);
   for (let bay = 0; bay < bayCount; bay++) {
     const center = toX(findBayCenter(bay));
@@ -110,17 +115,15 @@ function drawShelf(
     ? { openShare: 0, shelf: undefined }
     : stock.viewAt(seenStep);
   const solution = stock.solutionAt(seenStep);
-  const cell = (bayWidth * pixelsPerMeter) / placesPerBoard;
+  const cell = bayWidth * pixelsPerMeter;
   const size = Math.min(boardSize, cell) - 12;
   for (let place = 0; place < placeCount; place++) {
-    const inBay = place % (boardCount * placesPerBoard);
-    const board = Math.floor(inBay / placesPerBoard);
-    const column = findBayOf(place) * placesPerBoard + (inBay % placesPerBoard);
-    const x = left + column * cell + (cell - size) / 2;
+    const board = place % boardCount;
+    const x = left + findBayOf(place) * cell + (cell - size) / 2;
     const y = shelfBottom - board * boardSize - size - 5;
-    const index = solution?.places.indexOf(place) ?? -1;
-    const lost =
-      solution?.change === "MISSING" ? solution.before[index] : undefined;
+    const isChanged = solution?.place === place;
+    const isGone = isChanged && solution.change === "MISSING";
+    const lost = isGone ? solution.before : undefined;
     const good = shelf?.[place];
     if (good) drawFlatGood(paper, good, { x, y, size });
     else if (lost && openShare > 0) {
@@ -128,7 +131,7 @@ function drawShelf(
       drawFlatGood(paper, lost, { x, y, size });
       paper.globalAlpha = 1;
     }
-    if (index < 0 || openShare === 0) continue;
+    if (!isChanged || openShare === 0) continue;
     paper.beginPath();
     paper.arc(x + size / 2, y + size / 2, size * 0.62, 0, 2 * Math.PI);
     paper.strokeStyle = "#e5341c";

@@ -1,4 +1,5 @@
 import {
+  type Change,
   createAislePawns,
   findBay,
   findSchedule,
@@ -9,30 +10,29 @@ import {
   type StocktakingDetails,
 } from "../../../shared/minigames/stocktaking.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
-import type { Minigame } from "../minigame.ts";
+import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { demo } from "./demo.ts";
 import { createFlatStocktaking } from "./flat-picture.ts";
+import { createStocktakingSounds } from "./sounds.ts";
 import { Stock } from "./stock.ts";
 
 export const stocktaking: Minigame = {
   title: "Inventur",
-  motto: "Drei Sekunden ins Regal schauen. Was fehlt danach?",
-  explanation:
-    "Kaum ist der Rollladen unten, klaut oder vertauscht einer was. Lauf vor das Fach, in dem es nicht mehr stimmt. Wer zuerst da ist und stehen bleibt, kriegt am meisten. Die letzte Runde zählt doppelt.",
+  motto: "Ins Regal schauen, merken, hinterher vor das falsche Fach laufen",
+  goal: "Lauf vor das Fach, in dem etwas anders ist.",
+  demo,
+  explanation: "Wer zuerst dort steht, kriegt am meisten.",
   keys: [
-    {
-      keys: "WASD oder Pfeile",
-      meaning: "Laufen. Wo du am Ende stehst, das zählt",
-    },
-    { keys: "Leertaste", meaning: "Springen. Oben schubst dich keiner" },
-    { keys: "Umschalt oder J", meaning: "Schubsen. Weg vom richtigen Fach" },
+    { keys: "WASD oder Pfeile", meaning: "Laufen" },
+    { keys: "Umschalt oder J", meaning: "Andere wegschubsen" },
   ],
   verdicts: { winner: "Merkt sich alles", others: "Nichts gemerkt" },
 
   /** Nobody is ever out, but everybody may still run and shove. */
   describeExit: () => "",
 
-  start(details) {
+  start(details, figureCount) {
     const stock = new Stock(details as StocktakingDetails);
     return {
       move: moveInAisle,
@@ -40,33 +40,66 @@ export const stocktaking: Minigame = {
       update: (news) => stock.update(news as StocktakingDetails),
       readMeter: (moment) => readMeter(stock, moment),
       describePawn: (position, moment) => describePawn(stock, position, moment),
-      tellNews: ({ seenStep, phase }, names) => {
-        const solution = stock.solutionAt(seenStep);
-        const isNews = solution && phase === "PLAYING";
-        return isNews ? tellSolution(solution, names) : "";
+      readScore: (position, { seenStep }) => ({
+        value: stock.scoreAt(position, seenStep),
+      }),
+      findHappenings: (now, before) => {
+        // Points are announced anyway, but not that there are none.
+        const solution = stock.solutionAt(now.seenStep);
+        if (!solution || stock.solutionAt(before.seenStep)) return [];
+        return solution.points.flatMap((points, position): Happening[] =>
+          points > 0 ? [] : [{ kind: "LOSE", position, text: "Daneben!" }],
+        );
       },
+      tellNews: ({ seenStep, phase }, names) =>
+        phase === "PLAYING" ? tellNews(stock, seenStep, names) : "",
       async loadScenery() {
         const { buildStocktakingScenery, fieldOfView } =
           await import("../../scene/stocktaking/stocktaking-scenery.ts");
         return { build: buildStocktakingScenery(stock), fieldOfView };
       },
-      flatPicture: createFlatStocktaking(stock),
+      flatPicture: createFlatStocktaking(stock, figureCount),
+      sounds: createStocktakingSounds(stock),
     };
   },
 };
 
-function readMeter({ round }: Stock, { step, seenStep }: Moment) {
-  const isLast = round.number === rules.rounds.length - 1;
-  const caption = isLast
-    ? "Letzte zählt doppelt"
-    : `Runde ${round.number + 1} von ${rules.rounds.length}`;
+/** What everybody has to look for in this round, before and after. */
+const questions: Readonly<Record<Change, { warning: string; ask: string }>> = {
+  MISSING: { warning: "Gleich fehlt was!", ask: "Was fehlt?" },
+  REPLACED: { warning: "Gleich ist was anderes drin!", ask: "Was ist neu?" },
+};
+
+function changeOf({ round }: Stock): Change {
+  return rules.rounds[round.number]?.change ?? "REPLACED";
+}
+
+function readMeter(stock: Stock, { step, seenStep }: Moment) {
+  const { round } = stock;
+  const { warning, ask } = questions[changeOf(stock)];
   const { closesAt, reopensAt, endsAt } = findSchedule(round);
-  if (seenStep < round.startsAt) return { value: "Achtung!", caption };
-  if (seenStep < closesAt) return { value: "Merken!", caption };
-  if (seenStep < reopensAt) return { value: "Zu!", caption };
-  if (step >= endsAt) return { value: "Stopp!", caption };
+  if (seenStep < closesAt) return { value: "Merken!", caption: warning };
+  if (seenStep < reopensAt) return { value: "Zu!", caption: warning };
+  if (step >= endsAt) return { value: "Stopp!", caption: ask };
   const left = (endsAt - step) / stepsPerSecond;
-  return { value: left.toFixed(1).replace(".", ","), caption };
+  return { value: left.toFixed(1).replace(".", ","), caption: ask };
+}
+
+/** What happens next, and afterwards what it was and who knew it. */
+function tellNews(
+  stock: Stock,
+  seenStep: number,
+  names: readonly string[],
+): string {
+  const solution = stock.solutionAt(seenStep);
+  if (solution) return tellSolution(solution, names);
+  const { round } = stock;
+  const { warning, ask } = questions[changeOf(stock)];
+  const { closesAt, reopensAt } = findSchedule(round);
+  if (seenStep >= reopensAt) return `${ask} Lauf hin!`;
+  if (seenStep >= closesAt) return "";
+  const isLast = round.number === rules.rounds.length - 1;
+  return isLast ? `Letzte Runde, zählt doppelt. ${warning}` : warning;
 }
 
 function describePawn(
@@ -75,22 +108,17 @@ function describePawn(
   { phase, pawns, winners, seenStep }: Moment,
 ): string {
   const pawn = pawns[position];
-  if (!pawn) return "";
-  if (phase === "EXPLAINING") return "passt gut auf";
-  const score = stock.scores[position] ?? 0;
-  const total = score === 1 ? "1 Punkt" : `${score} Punkte`;
+  if (!pawn || phase === "EXPLAINING") return "passt gut auf";
   if (phase === "RANKING") {
-    return winners.includes(position) ? `${total}. Chef!` : total;
+    return winners.includes(position) ? "der Chef" : "verzählt";
   }
   const solution = stock.solutionAt(seenStep);
   if (solution) {
-    const earned = solution.points[position] ?? 0;
-    return earned > 0
-      ? `+${earned}, macht ${score}`
-      : `nichts, bleibt ${score}`;
+    return solution.points[position] ? "hat’s gewusst" : "stand daneben";
   }
-  const { reopensAt } = findSchedule(stock.round);
-  if (seenStep < reopensAt) return total;
+  const { closesAt, reopensAt } = findSchedule(stock.round);
+  if (seenStep < closesAt) return "merkt sich was";
+  if (seenStep < reopensAt) return "murmelt";
   return `vor Fach ${findBay(pawn) + 1}`;
 }
 
@@ -117,18 +145,11 @@ function tellSolution(
 ): string {
   const most = Math.max(...points);
   const best = names.filter((_, index) => points[index] === most);
-  const list = new Intl.ListFormat("de");
   const praise =
     most > 0
-      ? `${list.format(best)} war’s zuerst klar.`
+      ? `${new Intl.ListFormat("de").format(best)} war’s zuerst klar.`
       : "Keiner hat’s gemerkt.";
-  const goods = list.format(before.map((good) => nameOf[good]));
-  const subject = goods.charAt(0).toUpperCase() + goods.slice(1);
-  return `${subject} ${whatHappened[change]}. ${praise}`;
+  const good = nameOf[before];
+  const subject = good.charAt(0).toUpperCase() + good.slice(1);
+  return `${subject} ist ${change === "MISSING" ? "weg" : "ausgetauscht"}. ${praise}`;
 }
-
-const whatHappened: Readonly<Record<Solution["change"], string>> = {
-  MISSING: "ist weg",
-  REPLACED: "ist jetzt was anderes",
-  SWAPPED: "haben getauscht",
-};

@@ -21,8 +21,8 @@ const solved: StocktakingDetails = {
   scores: [3, 1],
   solution: {
     change: "MISSING",
-    places: [0],
-    before: ["RADIO"],
+    place: 0,
+    before: "RADIO",
     points: [3, 0],
   },
 };
@@ -70,55 +70,104 @@ describe("what the page says", () => {
     ...changes,
   });
 
-  test("tells the points, and where somebody stands once that matters", () => {
+  test("counts points only once the page shows who was right", () => {
+    const game = stocktaking.start(solved, 2);
+    const read = (step: number) =>
+      pawns.map((_, position) => game.readScore?.(position, momentAt(step)));
+    expect(read(endsAt - 1)).toEqual([{ value: 0 }, { value: 1 }]);
+    expect(read(endsAt)).toEqual([{ value: 3 }, { value: 1 }]);
+  });
+
+  test("tells once who was wrong, and never too early", () => {
+    const game = stocktaking.start(solved, 2);
+    const tell = (step: number, before: number) =>
+      game.findHappenings?.(momentAt(step), momentAt(before));
+    expect(tell(endsAt - 1, endsAt - 2)).toEqual([]);
+    expect(tell(endsAt, endsAt - 1)).toEqual([
+      { kind: "LOSE", position: 1, text: "Daneben!" },
+    ]);
+    expect(tell(endsAt + 1, endsAt)).toEqual([]);
+  });
+
+  test("never points to the answer", () => {
+    expect(stocktaking.start(solved, 2).findTarget).toBeUndefined();
+  });
+
+  test("says where somebody stands once that matters", () => {
     const game = stocktaking.start(details, 2);
     const describeAll = (moment: Moment) =>
       pawns.map((_, position) => game.describePawn(position, moment));
-    expect(describeAll(momentAt(40))).toEqual(["0 Punkte", "1 Punkt"]);
+    expect(describeAll(momentAt(40))).toEqual([
+      "merkt sich was",
+      "merkt sich was",
+    ]);
     expect(describeAll(momentAt(reopensAt + 5))).toEqual([
       "vor Fach 1",
       "vor Fach 3",
     ]);
     game.update(solved);
     expect(describeAll(momentAt(endsAt))).toEqual([
-      "+3, macht 3",
-      "nichts, bleibt 1",
+      "hat’s gewusst",
+      "stand daneben",
     ]);
   });
 
-  test("tells what to do and how much time is left", () => {
+  test("tells what to do, what to look for and how much time is left", () => {
     const game = stocktaking.start(details, 2);
-    const read = (step: number) => game.readMeter(momentAt(step)).value;
-    expect([10, 40, closedAt, endsAt - 45, endsAt].map(read)).toEqual([
-      "Achtung!",
-      "Merken!",
-      "Zu!",
-      "1,5",
-      "Stopp!",
-    ]);
-    expect(game.readMeter(momentAt(40)).caption).toBe("Runde 1 von 4");
-    const last = { ...details, round: { number: 3, startsAt: 20 } };
-    game.update(last);
-    expect(game.readMeter(momentAt(40)).caption).toBe("Letzte zählt doppelt");
+    const read = (step: number) => game.readMeter(momentAt(step));
+    expect(
+      [40, closedAt, endsAt - 45, endsAt].map((step) => read(step).value),
+    ).toEqual(["Merken!", "Zu!", "1,5", "Stopp!"]);
+    // The first round is about something new, the second one about a gap.
+    expect(read(40).caption).toBe("Gleich ist was anderes drin!");
+    expect(read(reopensAt).caption).toBe("Was ist neu?");
+    game.update({ ...details, round: { number: 1, startsAt: 20 } });
+    expect(read(40).caption).toBe("Gleich fehlt was!");
+    expect(read(reopensAt).caption).toBe("Was fehlt?");
   });
 
-  test("tells what it was and who knew it", () => {
+  test("tells before what will happen, and afterwards what it was", () => {
     const game = stocktaking.start(solved, 2);
     const tell = (step: number) =>
       game.tellNews?.(momentAt(step), ["Mia", "Tom"]);
-    expect(tell(endsAt - 1)).toBe("");
+    expect(tell(40)).toBe("Gleich ist was anderes drin!");
+    expect(tell(closedAt)).toBe("");
+    expect(tell(endsAt - 1)).toBe("Was ist neu? Lauf hin!");
     expect(tell(endsAt)).toBe("Das Radio ist weg. Mia war’s zuerst klar.");
     game.update({
       ...solved,
+      round: { number: 2, startsAt: 20 },
       solution: {
-        change: "SWAPPED",
-        places: [0, 2],
-        before: ["RADIO", "FISH"],
+        change: "REPLACED",
+        place: 2,
+        before: "FISH",
         points: [0, 0],
       },
     });
+    expect(tell(40)).toBe(
+      "Letzte Runde, zählt doppelt. Gleich ist was anderes drin!",
+    );
     expect(tell(endsAt)).toBe(
-      "Das Radio und der Fisch haben getauscht. Keiner hat’s gemerkt.",
+      "Der Fisch ist ausgetauscht. Keiner hat’s gemerkt.",
     );
   });
+});
+
+test("in the demo, the star is right and first, and somebody is wrong", () => {
+  for (const figureCount of [2, 3, 4, 5, 6]) {
+    for (const own of [-1, 0, figureCount - 1]) {
+      const demo = stocktaking.demo?.start(figureCount, own);
+      if (!demo) throw new Error("There is no demo");
+      const { rules, steer, length, star } = demo;
+      let { pawns } = rules;
+      for (let step = 1; step <= length; step++) {
+        pawns = rules.step(pawns, steer(pawns, step), step);
+      }
+      const { solution } = rules.details as StocktakingDetails;
+      const points = solution?.points ?? [];
+      expect(points[star]).toBe(3);
+      expect(points.filter((earned) => earned === 3)).toHaveLength(1);
+      expect(points).toContain(0);
+    }
+  }
 });

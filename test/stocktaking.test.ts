@@ -64,72 +64,52 @@ function start(figureCount = 3, seed = 1) {
 const wrongBay = (right: number) => (right + 1) % bayCount;
 
 describe("what is different", () => {
-  test("is in a single bay, and it is really different", () => {
-    for (const [number, { goodCount, changes }] of rounds.entries()) {
+  test("is in a single place, and always what was announced", () => {
+    for (const [number, { goodCount, change }] of rounds.entries()) {
       const bays = new Set<number>();
-      const kinds = new Set<string>();
       for (const seed of range(120)) {
         const secret = drawSecret(createRandom(seed), number);
-        const { before, after, bay, change, changed } = secret;
-        expect(before.filter(Boolean)).toHaveLength(goodCount);
+        const { shelf, after, bay, place, before } = secret;
+        expect(shelf.filter(Boolean)).toHaveLength(goodCount);
         const different = range(placeCount).filter(
-          (place) => before[place] !== after[place],
+          (one) => shelf[one] !== after[one],
         );
-        expect(different.toSorted()).toEqual(changed.toSorted());
-        expect(different.map(findBayOf)).toEqual(different.map(() => bay));
-        expect(different).toHaveLength(change === "SWAPPED" ? 2 : 1);
-        const missing = different.filter((place) => !after[place]);
-        expect(missing).toHaveLength(change === "MISSING" ? 1 : 0);
-        expect(changes).toContain(change);
+        expect(different).toEqual([place]);
+        expect(findBayOf(place)).toBe(bay);
+        expect(shelf[place]).toBe(before);
+        expect(after[place] === undefined).toBe(change === "MISSING");
+        // Whatever is new has not been anywhere before.
+        if (after[place]) expect(shelf).not.toContain(after[place]);
         bays.add(bay);
-        kinds.add(change);
       }
       expect(bays.size).toBe(bayCount);
-      expect(kinds.size).toBe(changes.length);
     }
   });
 
   test("cannot be seen by whoever missed the first look", () => {
     for (const number of rounds.keys()) {
       for (const seed of range(60)) {
-        const { before, after } = drawSecret(createRandom(seed), number);
-        for (const shelf of [before, after]) {
+        const { shelf, after } = drawSecret(createRandom(seed), number);
+        for (const seen of [shelf, after]) {
+          const goods = seen.filter(Boolean);
+          expect(new Set(goods).size).toBe(goods.length);
+          // An empty bay would tell where something is missing.
           for (const bay of range(bayCount)) {
             const from = bay * placesPerBay;
-            const inBay = shelf.slice(from, from + placesPerBay);
-            // Every bay has a gap anyway, and nothing in it twice.
-            expect(inBay).toContain(undefined);
-            const goods = inBay.filter(Boolean);
-            expect(new Set(goods).size).toBe(goods.length);
+            const inBay = seen.slice(from, from + placesPerBay);
+            expect(inBay.some(Boolean)).toBe(true);
           }
         }
       }
     }
   });
-});
 
-test("the emptiest bay is not the answer", () => {
-  let foundCount = 0;
-  let roundCount = 0;
-  for (const [number, { changes }] of rounds.entries()) {
-    if (!(changes as readonly string[]).includes("MISSING")) continue;
-    for (const seed of range(200)) {
-      const { after, bay, change } = drawSecret(createRandom(seed), number);
-      if (change !== "MISSING") continue;
-      const sizes = range(bayCount).map(
-        (one) =>
-          after.filter((good, place) => good && findBayOf(place) === one)
-            .length,
-      );
-      const emptiest = Math.min(...sizes);
-      const candidates = sizes.filter((size) => size === emptiest).length;
-      roundCount++;
-      if (sizes[bay] === emptiest) foundCount += 1 / candidates;
-    }
-  }
-  expect(roundCount).toBeGreaterThan(200);
-  // Much better than a guess, but far from knowing it.
-  expect(foundCount / roundCount).toBeLessThan(0.62);
+  test("gets harder from round to round", () => {
+    const counts = rounds.map(({ goodCount }) => goodCount);
+    expect(counts).toEqual(counts.toSorted((one, other) => one - other));
+    expect(counts[0]).toBe(4);
+    expect(stocktaking.lookSteps / stepsPerSecond).toBe(6);
+  });
 });
 
 describe("pages learn", () => {
@@ -206,7 +186,7 @@ describe("points", () => {
     expect(game.rules.details.scores).toEqual([0, 0, 0, 0, 0, 0]);
     game.passTo(game.schedule.endsAt);
     const { scores, solution } = game.rules.details;
-    expect(scores).toEqual([1, 2, 0, 3, 1, 0]);
+    expect(scores).toEqual([2, 2, 0, 3, 2, 0]);
     expect(solution?.points).toEqual(scores);
   });
 
@@ -236,7 +216,7 @@ describe("points", () => {
       earned.push(game.rules.details.solution?.points[0] ?? 0);
       game.passTo(game.schedule.nextStartsAt);
     }
-    expect(earned).toEqual([3, 3, 3, 6]);
+    expect(earned).toEqual([3, 3, 6]);
     expect(game.rules.rank()).toEqual([[0], [1]]);
     expect(game.step / stepsPerSecond).toBeLessThan(40);
   });
