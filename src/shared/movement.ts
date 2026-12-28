@@ -55,6 +55,11 @@ export interface Input {
    * pressed, that is the moment it was. Missing for bots, who see the present.
    */
   seenStep?: number;
+  /**
+   * What this player did in the steps before, if it only arrived now. For games
+   * in which every single press of a direction counts.
+   */
+  missed?: readonly Input[];
 }
 
 export const idle: Input = { x: 0, z: 0, jump: false, shove: false };

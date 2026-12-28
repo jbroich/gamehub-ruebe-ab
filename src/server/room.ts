@@ -162,7 +162,7 @@ export class Controls {
   }
 
   /** Every input counts for one step, no matter how fast the page sends them. */
-  takeInput(step: number): Wish | undefined {
+  takeInput(step: number): (Wish & Pick<Input, "missed">) | undefined {
     const due = this.#waiting.filter((wish) => wish.step <= step);
     this.#waiting = this.#waiting.slice(due.length);
     this.#latest = due.at(-1) ?? this.#latest;
@@ -173,11 +173,13 @@ export class Controls {
     const recent = due.length > 0 ? due.filter(isRecent) : [this.#latest];
     // What was visible when the key went down, and not only when it was late.
     const press = recent.find((wish) => wish.jump || wish.shove);
+    const missed = recent.slice(0, -1);
     return {
       ...this.#latest,
       seenStep: press?.seenStep ?? this.#latest.seenStep,
       jump: recent.some((wish) => wish.jump),
       shove: recent.some((wish) => wish.shove),
+      ...(missed.length > 0 && { missed }),
     };
   }
 

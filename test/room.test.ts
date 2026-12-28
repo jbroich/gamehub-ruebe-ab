@@ -168,6 +168,38 @@ test("the rules hear what a page saw, also if it arrives late", () => {
   expect(seen.at(-1)).toBeUndefined();
 });
 
+test("no press of a direction gets lost, even if it arrives late", () => {
+  const heard: Input[] = [];
+  const room = new Room({
+    playerIds: ["Mia"],
+    pawns: [createPawn(0, 0)],
+    move: (pawns, inputs) => {
+      heard.push(inputs[0] ?? idle);
+      return [...pawns];
+    },
+    now: 0,
+  });
+  const mia = room.open("Mia");
+  const pass = (steps: number) =>
+    room.advance((room.step + steps + 0.5) * stepMs);
+  const send = (step: number, input: Partial<Input> = {}) =>
+    mia.receive({ ...idle, ...input, step, seenStep: step });
+  pass(3);
+  // Mia tapped to the left while nothing got through.
+  send(1);
+  send(2, { x: -1 });
+  send(3);
+  send(4);
+  pass(1);
+  expect(heard.at(-1)).toMatchObject({ x: 0 });
+  expect(heard.at(-1)?.missed?.map(({ x }) => x)).toEqual([0, -1, 0]);
+  // Whatever comes in time has nothing to make up for.
+  send(5, { x: 1 });
+  pass(1);
+  expect(heard.at(-1)).toMatchObject({ x: 1 });
+  expect(heard.at(-1)).not.toHaveProperty("missed");
+});
+
 describe("a player", () => {
   test("stands still without a connection", () => {
     const { room, steer, pass, pawnOf } = openRoom();
