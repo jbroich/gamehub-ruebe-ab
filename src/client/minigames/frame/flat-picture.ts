@@ -29,6 +29,35 @@ export interface Projection {
   toY(z: number, height?: number): number;
 }
 
+/** Who was drawn where, so that something can appear above them. */
+interface DrawnPicture {
+  projection: Projection;
+  /** The middle of everybody, by the position of their pawn. */
+  readonly figures: Map<number, { readonly x: number; readonly y: number }>;
+}
+
+const drawnPictures = new WeakMap<CanvasRenderingContext2D, DrawnPicture>();
+
+/** Nothing for games whose picture shows no figures. */
+export function findDrawnPicture(
+  paper: CanvasRenderingContext2D,
+): DrawnPicture | undefined {
+  return drawnPictures.get(paper);
+}
+
+function rememberFigure(
+  paper: CanvasRenderingContext2D,
+  projection: Projection,
+  position: number,
+  place: { readonly x: number; readonly y: number },
+): void {
+  const known = drawnPictures.get(paper);
+  const picture = known ?? { projection, figures: new Map() };
+  picture.projection = projection;
+  picture.figures.set(position, place);
+  if (!known) drawnPictures.set(paper, picture);
+}
+
 export const flatInk = "#120d18";
 export const flatBone = "#efe4c8";
 export const flatAcid = "#f4d01c";
@@ -52,6 +81,7 @@ export function drawFlatPawn(
   if (hasFallen(pawn)) return drawChips(paper, projection, pawn, color);
   const x = projection.toX(pawn.x);
   const y = projection.toY(pawn.z, pawn.y);
+  rememberFigure(paper, projection, position, { x, y });
   // Whoever ducks makes themselves small.
   const size = pawn.isDucking ? 0.7 : 1;
   const radius = size * bodyRadius * projection.pixelsPerMeter;

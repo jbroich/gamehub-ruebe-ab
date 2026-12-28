@@ -8,12 +8,13 @@
  *     seed=3         another round than in the reference image
  *     characters=5,2 others than in the reference image
  */
+import { Feedback } from "../../src/client/minigames/frame/feedback.ts";
 import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { Moment } from "../../src/client/minigames/moment.ts";
 import type { FrameStatistics } from "../../src/client/scene/ink/ink-renderer.ts";
 import { MinigameScene } from "../../src/client/scene/minigame/minigame-scene.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
-import { stepsPerSecond } from "../../src/shared/movement.ts";
+import { stepMs, stepsPerSecond } from "../../src/shared/movement.ts";
 import { compareImages, type Difference } from "./compare-images.ts";
 import { examples } from "./examples/list.ts";
 
@@ -58,6 +59,7 @@ const describePrivately = () => rules.privateDetailsFor?.(example.own);
 const round = look.start(rules.details, figureCount, describePrivately());
 round.join?.(example.own);
 const steer = example.steer(rules);
+const feedback = new Feedback({ round, own: example.own, figureCount });
 
 const canvas = document.createElement("canvas");
 document.body.append(canvas);
@@ -82,6 +84,7 @@ const scene = new MinigameScene(canvas, context, {
   ),
   own: example.own,
   readMoment: () => moment,
+  feedback,
 });
 
 function playStep(): void {
@@ -99,6 +102,7 @@ function playStep(): void {
     pawns,
     winners: isOver ? (rules.rank()[0] ?? []) : [],
   };
+  feedback.update(moment, played * stepMs);
 }
 
 function show({ step, width, height }: MomentRequest) {

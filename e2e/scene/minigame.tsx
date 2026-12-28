@@ -11,6 +11,7 @@
  *     skip=9         begins so many seconds later
  *     teams=2        so many of them play against the others, only for the looks
  *     district       with the district behind it, as in the game
+ *     autoplay       a bot presses the keys of the own figure
  *     manual         time only passes when a test calls `minigame.pass`
  */
 import { StrictMode, useSyncExternalStore } from "react";
@@ -29,9 +30,12 @@ import type { Contest } from "../../src/server/contest.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
 import { createContestStarter } from "../../src/server/minigames/starter.ts";
 import { Onlooker } from "../../src/server/onlooker.ts";
-import type { Controls } from "../../src/server/room.ts";
+import type { MinigameRound } from "../../src/server/minigames/minigame.ts";
+import type { Autopilot, Controls, Room } from "../../src/server/room.ts";
 import type { ContestView } from "../../src/shared/contest.ts";
 import type { ClientMessage, Snapshot } from "../../src/shared/messages.ts";
+import { countGameSteps } from "../../src/shared/minigames/countdown.ts";
+import { idle } from "../../src/shared/movement.ts";
 import { createRandom } from "../../src/shared/random.ts";
 
 declare global {
@@ -57,6 +61,7 @@ const figureCount = isDuel ? 2 : Number(query.get("figures") ?? 4);
 const characters = query.get("characters")?.split(",").map(Number);
 const teamSize = Number(query.get("teams") ?? 0);
 const skippedMs = Number(query.get("skip") ?? 0) * 1000;
+const hasBot = query.has("autoplay");
 const readyAfterMs = 12_000;
 const names = ["Mia", "Jonas", "Lena", "Tom", "Annegret", "Ben"];
 const figures = Array.from({ length: figureCount }, (_, index) => index);
@@ -64,8 +69,16 @@ const figures = Array.from({ length: figureCount }, (_, index) => index);
 /** Takes the place of the server and of the connection to it. */
 class LocalGame {
   readonly #start = createContestStarter({
-    games: minigames.filter(({ id }) => id === game),
+    games: minigames
+      .filter(({ id }) => id === game)
+      .map((minigame) => ({
+        ...minigame,
+        create: (start) => (this.#round = minigame.create(start)),
+      })),
   });
+  #round: MinigameRound | undefined;
+  #bot: Autopilot | undefined;
+  #botStep = 0;
   readonly #random = createRandom(Number(query.get("seed") ?? 1));
   readonly #listeners = new Set<() => void>();
   #contest: Contest | undefined;
@@ -94,6 +107,8 @@ class LocalGame {
     this.#readyAt = now + this.#lead + readyAfterMs;
     this.#lead += skippedMs;
     this.#place = undefined;
+    this.#bot = undefined;
+    this.#botStep = 0;
     this.advance(now);
   }
 
@@ -121,8 +136,31 @@ class LocalGame {
     if (isNews) this.#show({ view, receivedAt: now });
     if (!room) return;
     this.#place ??= you >= 0 ? room.open("you") : new Onlooker(room);
+    if (hasBot) this.#pressKeys(room);
     const snapshot = this.#place.takeSnapshot();
     if (snapshot) this.#showSnapshot?.(snapshot);
+  }
+
+  /** Like a player who sees what the server knows. */
+  #pressKeys({ step, pawns }: Room): void {
+    const { countdownSteps = 0 } = this.#contest?.view ?? {};
+    const gameStep = countGameSteps(step, countdownSteps);
+    if (gameStep === 0 || gameStep === this.#botStep) return;
+    this.#botStep = gameStep;
+    this.#bot ??= this.#round?.createBot({
+      position: figures.indexOf(you),
+      strength: "STRONG",
+      random: createRandom(7),
+    });
+    const input = this.#bot?.(pawns, gameStep) ?? idle;
+    holdKeys({
+      KeyD: input.x > 0,
+      KeyA: input.x < 0,
+      KeyS: input.z > 0,
+      KeyW: input.z < 0,
+      Space: input.jump,
+      KeyJ: input.shove,
+    });
   }
 
   #show(shown: LocalGame["shown"]): void {
@@ -140,6 +178,18 @@ class LocalGame {
     return () => {
       this.#showSnapshot = undefined;
     };
+  }
+}
+
+const heldKeys = new Set<string>();
+
+/** Only tells the page about keys that go down or up. */
+function holdKeys(wanted: Readonly<Record<string, boolean>>): void {
+  for (const [code, isHeld] of Object.entries(wanted)) {
+    if (isHeld === heldKeys.has(code)) continue;
+    if (isHeld) heldKeys.add(code);
+    else heldKeys.delete(code);
+    dispatchEvent(new KeyboardEvent(isHeld ? "keydown" : "keyup", { code }));
   }
 }
 

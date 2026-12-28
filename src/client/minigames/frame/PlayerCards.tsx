@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { hasFallen } from "../../../shared/movement.ts";
 import type { Contender } from "../contender.ts";
 import { figureStyleOf } from "../../characters.ts";
+import { Crown, ScoreBar, ScoreNumber } from "./CardScore.tsx";
 import type { Play } from "./play.ts";
 import { Portrait } from "./Portrait.tsx";
 import { useGlance, useMoment } from "./use-play.ts";
@@ -81,15 +82,28 @@ function PlayerCard({
   );
   const readiness = isUnready ? "liest noch" : "ist bereit";
   const isOwn = position === play.own;
+  // The points of a team stand at the top, once for all of them.
+  const hasScore = play.feedback.hasScores && !play.round.teams;
   const classes = [isOwn && "own", isOut && "out"].filter(Boolean).join(" ");
   return (
-    <li className={classes} style={figureStyleOf(character)}>
+    <li
+      className={classes}
+      style={figureStyleOf(character)}
+      data-score-side={hasScore ? position : undefined}
+    >
       <Portrait character={character} />
       <div>
         <b>{name}</b>
         {isOwn && <span className="for-ears"> (du)</span>}
         <p>{isUnready === undefined ? text : readiness}</p>
       </div>
+      {hasScore && isUnready === undefined && (
+        <>
+          <ScoreNumber play={play} side={position} />
+          <ScoreBar play={play} side={position} />
+          <Crown play={play} side={position} />
+        </>
+      )}
     </li>
   );
 }

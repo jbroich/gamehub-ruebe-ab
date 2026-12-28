@@ -9,6 +9,7 @@ import type { KeyInput } from "../../keyboard.ts";
 import { RoomMirror } from "../../mirror.ts";
 import type { MinigameRound } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { Feedback } from "./feedback.ts";
 
 /** Nobody can read a text that changes more often. */
 const glanceMs = 250;
@@ -22,6 +23,8 @@ export class Play {
   readonly round: MinigameRound;
   /** The position of the own pawn, or -1 for whoever only watches. */
   readonly own: number;
+  /** What everybody has to notice about the current moment. */
+  readonly feedback: Feedback;
   readonly #mirror: RoomMirror;
   readonly #listeners = new Set<() => void>();
   #contest: ContestView;
@@ -39,6 +42,11 @@ export class Play {
     this.round = round;
     this.own = own;
     this.#contest = contest;
+    this.feedback = new Feedback({
+      round,
+      own,
+      figureCount: contest.figures.length,
+    });
     round.join?.(own);
     this.#mirror = new RoomMirror({
       own,
@@ -93,6 +101,7 @@ export class Play {
       this.#glance = this.#moment;
       this.#glancedAt = now;
     }
+    this.feedback.update(this.#moment, now);
     for (const listener of this.#listeners) listener();
   }
 

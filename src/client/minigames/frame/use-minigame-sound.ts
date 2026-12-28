@@ -4,6 +4,10 @@ import {
   findMusic,
   MinigameListener,
 } from "../../sound/minigame-sounds.ts";
+import {
+  feedbackDesigns,
+  FeedbackListener,
+} from "../../sound/feedback-sounds.ts";
 import { pageSound } from "../../sound/page-sound.ts";
 import type { Play } from "./play.ts";
 import { useMoment } from "./use-play.ts";
@@ -28,13 +32,28 @@ export function useMinigameSound(
         characters,
       }),
   );
+  const [feedbackListener] = useState(
+    () =>
+      new FeedbackListener({
+        speaker: pageSound.mixer,
+        own: play.own,
+        findPan: (position) => listener.panOf(position),
+      }),
+  );
   useEffect(() => {
     listener.hasScene = hasScene;
   }, [listener, hasScene]);
-  useEffect(() => pageSound.mixer.prepare(designsOf(sounds)), [sounds]);
   useEffect(
-    () => play.subscribe(() => listener.hear(play.moment, performance.now())),
-    [play, listener],
+    () => pageSound.mixer.prepare([...designsOf(sounds), ...feedbackDesigns]),
+    [sounds],
+  );
+  useEffect(
+    () =>
+      play.subscribe(() => {
+        listener.hear(play.moment, performance.now());
+        feedbackListener.hear(play.feedback);
+      }),
+    [play, listener, feedbackListener],
   );
   // The page notices the start signal a bit earlier than the server says so.
   const isPlaying = useMoment(play, ({ phase }) => phase === "PLAYING");

@@ -1,0 +1,191 @@
+import type { Happening } from "./minigame.ts";
+
+// How the picture answers whatever somebody does. The scene cuts these shapes
+// out of cardboard, the flat picture paints them, so both say the same.
+
+type FlatPoint = readonly [x: number, y: number];
+export type AnswerKind = Happening["kind"];
+
+/** One shape on top of the one before. The first one gets the outline. */
+export interface AnswerLayer {
+  readonly corners: readonly FlatPoint[];
+  readonly color: string;
+}
+
+export interface AnswerLook {
+  /** In meters, about a head larger than a head. */
+  readonly layers: readonly AnswerLayer[];
+  readonly seconds: number;
+  /** What somebody carries is in front of them, everything else hits the head. */
+  readonly height: number;
+}
+
+const ink = "#120d18";
+const bone = "#efe4c8";
+const acid = "#f4d01c";
+const red = "#e5341c";
+const lampLight = "#ffe96a";
+const sky = "#7cc4d6";
+
+/** Every second tip is shorter, because nobody draws a perfect star in a hurry. */
+function cutStar(
+  tips: number,
+  outer: number,
+  inner: number,
+  shorter = 0.78,
+): FlatPoint[] {
+  return Array.from({ length: 2 * tips }, (_, corner) => {
+    const angle = (corner * Math.PI) / tips + Math.PI / 2;
+    const tip = corner % 4 === 0 ? outer : outer * shorter;
+    const reach = corner % 2 === 1 ? inner : tip;
+    return [Math.cos(angle) * reach, Math.sin(angle) * reach] as const;
+  });
+}
+
+function resize(points: readonly FlatPoint[], size: number): FlatPoint[] {
+  return points.map(([x, y]) => [x * size, y * size] as const);
+}
+
+const check: readonly FlatPoint[] = [
+  [-0.24, 0.03],
+  [-0.14, 0.13],
+  [-0.05, 0.02],
+  [0.17, 0.27],
+  [0.28, 0.17],
+  [-0.05, -0.2],
+];
+const cross: readonly FlatPoint[] = [
+  [-0.24, 0.15],
+  [-0.15, 0.24],
+  [0, 0.09],
+  [0.15, 0.24],
+  [0.24, 0.15],
+  [0.09, 0],
+  [0.24, -0.15],
+  [0.15, -0.24],
+  [0, -0.09],
+  [-0.15, -0.24],
+  [-0.24, -0.15],
+  [-0.09, 0],
+];
+const sign: readonly FlatPoint[] = [
+  [0, 0.52],
+  [0.56, -0.4],
+  [0.47, -0.48],
+  [-0.47, -0.48],
+  [-0.56, -0.4],
+];
+const stroke: readonly FlatPoint[] = [
+  [-0.08, 0.24],
+  [0.08, 0.24],
+  [0.05, -0.12],
+  [-0.05, -0.12],
+];
+const point: readonly FlatPoint[] = [
+  [-0.06, -0.2],
+  [0.06, -0.2],
+  [0.06, -0.32],
+  [-0.06, -0.32],
+];
+
+export const answerLooks: Readonly<Record<AnswerKind, AnswerLook>> = {
+  /** It sparkles in the hand. */
+  TAKE: {
+    layers: [
+      { corners: cutStar(4, 0.46, 0.13, 0.7), color: acid },
+      { corners: cutStar(4, 0.24, 0.08, 0.7), color: "#fffbe0" },
+    ],
+    seconds: 0.36,
+    height: 1.0,
+  },
+  /** Ticked off, so nobody asks whether it counted. */
+  BRING: {
+    layers: [
+      { corners: cutStar(12, 0.62, 0.47, 0.9), color: acid },
+      { corners: cutStar(12, 0.48, 0.38, 0.9), color: bone },
+      { corners: resize(check, 1.15), color: ink },
+    ],
+    seconds: 0.62,
+    height: 1.35,
+  },
+  HIT: {
+    layers: [
+      { corners: cutStar(9, 0.66, 0.33), color: red },
+      { corners: cutStar(9, 0.42, 0.22), color: lampLight },
+    ],
+    seconds: 0.32,
+    height: 1.2,
+  },
+  /** Crossed out, and then it falls down. */
+  LOSE: {
+    layers: [
+      { corners: cutStar(8, 0.5, 0.4, 0.86), color: sky },
+      { corners: resize(cross, 1.1), color: ink },
+    ],
+    seconds: 0.62,
+    height: 1.25,
+  },
+  WARN: {
+    layers: [
+      { corners: sign, color: acid },
+      { corners: resize(sign, 0.78), color: red },
+      { corners: stroke, color: bone },
+      { corners: point, color: bone },
+    ],
+    seconds: 0.85,
+    height: 1.5,
+  },
+};
+
+/** How an answer moves while it is to be seen. */
+export interface AnswerPose {
+  readonly scale: number;
+  /** In meters. */
+  readonly rise: number;
+  /** As an angle. */
+  readonly turn: number;
+}
+
+/** @param share From 0, when it appears, to 1, when it is gone. */
+export function poseAnswer(kind: AnswerKind, share: number): AnswerPose {
+  const pop = Math.min(1, share * 6);
+  // Larger than life for a moment, like a stamp that is slammed onto paper.
+  const slam = pop + 0.35 * Math.sin(Math.PI * Math.min(1, share * 3));
+  const fade = Math.min(1, (1 - share) * 5);
+  switch (kind) {
+    case "TAKE":
+      return { scale: slam * fade, rise: 0.35 * share, turn: 1.6 * share };
+    case "BRING":
+      return { scale: slam * fade, rise: 0.2 * share, turn: -0.14 };
+    case "HIT":
+      return { scale: pop + 0.7 * Math.sqrt(share), rise: 0, turn: share / 2 };
+    case "LOSE":
+      return {
+        scale: slam * fade,
+        rise: 0.25 * share - 1.3 * share ** 2,
+        turn: -0.9 * share ** 2,
+      };
+    case "WARN":
+      return {
+        scale: slam * fade * (1 + 0.1 * Math.sin(share * 26)),
+        rise: 0.05,
+        turn: 0.14 * Math.sin(share * 26),
+      };
+  }
+}
+
+/** Points down to where somebody should go. Its tip is at 0. */
+export const arrowCorners: readonly FlatPoint[] = [
+  [0, 0],
+  [0.5, 0.5],
+  [0.22, 0.5],
+  [0.22, 1.05],
+  [-0.22, 1.05],
+  [-0.22, 0.5],
+  [-0.5, 0.5],
+];
+
+/** How high it bounces, in meters. */
+export function bounceArrow(seconds: number): number {
+  return 0.42 * Math.abs(Math.sin(seconds * 4.6));
+}

@@ -290,6 +290,12 @@ export class MinigameListener {
     return { volume, pan: this.#findPan(pawn) };
   }
 
+  /** From where somebody is to be heard, by the position of their pawn. */
+  panOf(position: number): number {
+    const pawn = this.#before?.pawns[position];
+    return pawn ? this.#findPan(pawn) : 0;
+  }
+
   #findPan(pawn: Pawn): number {
     const now = this.#before;
     if (!now || !this.#game.findPan) return panOf(pawn.x, usualHalfWidth);

@@ -23,6 +23,7 @@ import {
   InkRenderer,
 } from "../ink/ink-renderer.ts";
 import type { StageScene } from "../stage.ts";
+import { Answers, type SceneFeedback } from "./answers.ts";
 import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
 import {
@@ -114,6 +115,8 @@ export interface MinigameSceneOptions {
    * place, there is nobody to label. The place is only valid during the call.
    */
   readonly placeTag?: (position: number, place?: ScreenPlace) => void;
+  /** What everybody has to notice, such as who has just been hit. */
+  readonly feedback?: SceneFeedback;
   /** Is called whenever somebody puts a foot down, so that it can be heard. */
   readonly onStep?: (position: number) => void;
 }
@@ -146,6 +149,7 @@ export class MinigameScene implements StageScene {
   readonly #coatings: readonly Coating[];
   readonly #marker: Group;
   readonly #footing = new Footing();
+  readonly #answers: Answers;
   readonly #tagHeights: readonly number[];
   /** Since when somebody is out, by position. */
   readonly #secondsOut: (number | undefined)[];
@@ -181,14 +185,14 @@ export class MinigameScene implements StageScene {
     }
     this.#tagHeights = cast.map(tagHeightOf);
     this.#secondsOut = cast.map(() => undefined);
-    this.#marker = buildMarker(
-      workshop,
-      colorOf(options.characters[options.own] ?? 0),
-    );
+    const ownColor = colorOf(options.characters[options.own] ?? 0);
+    this.#marker = buildMarker(workshop, ownColor);
     this.#marker.visible = false;
     const { markerSize = 1 } = this.#scenery;
     this.#marker.scale.set(markerSize, 1, markerSize);
+    this.#answers = new Answers(workshop, ownColor);
     this.#renderer.add(
+      this.#answers.object,
       ...this.#scenery.objects,
       ...this.figures.map(({ object }) => object),
       this.#marker,
@@ -219,6 +223,12 @@ export class MinigameScene implements StageScene {
     const shot = this.#scenery.shotFor(moment, own);
     this.camera.show(shot);
     this.camera.advance(seconds, this.isCalm ? Infinity : shot.pace);
+    this.#answers.advance(
+      this.#options.feedback ?? { happenings: [], target: undefined },
+      this.figures,
+      seconds,
+      this.isCalm,
+    );
     this.#placeTags(moment);
     return true;
   }

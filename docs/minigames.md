@@ -52,6 +52,23 @@ Each `Team` has a name, its positions, and its own `task` and `keys`. The explan
 
 It also needs a `flatPicture`, drawn from above on a simple canvas. Computers without a graphics card get it automatically. `drawFlatPawn` draws the figures.
 
+## Feedback: whatever happens has an answer
+
+Nobody may have to guess whether something has worked. A round only says what is going on, and the frame does the rest, in the scene as well as in the flat picture:
+
+| Part of the round | What the frame makes of it |
+|---|---|
+| `readScore` | A large number on every card, with a bar if there is a `goal`, and a crown for whoever is ahead alone. Every change flies up at the figure and into its card, with a sound. In games with `teams`, both scores stand at the top against each other |
+| `findHappenings` | `TAKE` sparkles, `BRING` is ticked off, `HIT` is a star, `LOSE` is crossed out and falls down, `WARN` is a sign. Each has its sound, and the picture shakes if it was the own figure |
+| `findTarget` | An arrow for the first six seconds, and again for whoever has achieved nothing for nine |
+
+- Both read the same `Moment` as everything else. Use `seenStep` for what the others do and `step` for the own figure, or a number changes before anybody can see why.
+- A score changes in steps that are worth telling, not a little in every frame. Points that come within half a second add up in a single number. If the points of a team belong to somebody, report a happening with their `position` at the same time, and they fly up there.
+- A happening is told once. Compare `moment` with `before`, or remember what was already told. Warn again only after the danger was really over.
+- Whoever has to be told something in words gets a `text` of at most ten characters.
+- Shoves that meet somebody are answered in every game, without doing anything for it.
+- `Outlived` is the score for games in which the last one wins, `answer-looks.ts` has all shapes.
+
 ## Scene: `src/client/scene/<game>/`
 
 A function that gets a `Workshop` and returns the `Scenery`:
@@ -119,7 +136,7 @@ const sounds: MinigameSounds = {
 
 ## Try It
 
-`npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `you=-1` only watches, like everybody else during a duel. All the others, such as `characters`, `seed`, `skip` and `teams`, are explained in `e2e/scene/minigame.tsx`.
+`npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `you=-1` only watches, like everybody else during a duel. With `autoplay`, a bot presses your keys. All the others, such as `characters`, `seed`, `skip` and `teams`, are explained in `e2e/scene/minigame.tsx`.
 
 **The reference picture:** describe a round that always runs the same way in `e2e/scene/examples/<game>.ts`, add one line in `list.ts` next to it, and `e2e/scene.spec.ts` compares it from then on. `node e2e/scene/render-minigame.ts <game>` renders the reference, the same command with a folder, a size and some steps shows any other moment.
 

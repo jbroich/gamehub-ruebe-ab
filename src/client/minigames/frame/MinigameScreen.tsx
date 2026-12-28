@@ -10,12 +10,16 @@ import type { Contender } from "../contender.ts";
 import type { Minigame } from "../minigame.ts";
 import { Countdown, Exits, RoundNews } from "./Announcements.tsx";
 import { FlatView } from "./FlatView.tsx";
+import "./feedback.css";
 import "./minigame.css";
 import { NameTags, useNameTags } from "./NameTags.tsx";
+import { Places } from "./places.ts";
 import { Explanation, Ranking } from "./Panels.tsx";
 import type { Play } from "./play.ts";
 import { PlayerCards } from "./PlayerCards.tsx";
 import { ReadyCheck } from "./ReadyCheck.tsx";
+import { ScoreFlights } from "./ScoreFlights.tsx";
+import { TeamScores } from "./TeamScores.tsx";
 import { useGlance, usePlay } from "./use-play.ts";
 import { useMinigameSound } from "./use-minigame-sound.ts";
 
@@ -44,7 +48,8 @@ export function MinigameScreen({
   const [picture, setPicture] = useState<"LOADING" | "SCENE" | "FLAT">(
     "LOADING",
   );
-  const { list, placeTag } = useNameTags();
+  const [places] = useState(() => new Places());
+  const { list, placeTag } = useNameTags(places);
   const { phase } = contest;
   const { Overlay } = play.round;
   // Nobody changes their looks in the middle of a game.
@@ -72,6 +77,7 @@ export function MinigameScreen({
         own: play.own,
         readMoment: () => play.moment,
         placeTag,
+        feedback: play.feedback,
         onStep: (position) => listener.step(position),
       });
   }, [play, characters, placeTag, listener]);
@@ -79,14 +85,17 @@ export function MinigameScreen({
   return (
     <main className="minigame" data-phase={phase}>
       {picture === "FLAT" ? (
-        <FlatView play={play} contenders={contenders} />
+        <FlatView play={play} contenders={contenders} places={places} />
       ) : (
         <>
           <SceneStage
             layer="MINIGAME"
             loadScene={loadScene}
             needsGraphicsCard
-            onReady={() => setPicture("SCENE")}
+            onReady={({ camera }) => {
+              places.find = (place) => camera.findPlace(place);
+              setPicture("SCENE");
+            }}
             onTrouble={() => setPicture("FLAT")}
           />
           <NameTags list={list} contenders={contenders} play={play} />
@@ -97,6 +106,7 @@ export function MinigameScreen({
         <p>{minigame.motto}</p>
       </header>
       {phase !== "EXPLAINING" && <Meter play={play} />}
+      {phase !== "EXPLAINING" && <TeamScores play={play} />}
       {picture === "LOADING" && phase !== "EXPLAINING" && (
         <p className="loading-note">Bühne wird noch gefegt …</p>
       )}
@@ -139,6 +149,7 @@ export function MinigameScreen({
         contenders={contenders}
         unready={phase === "EXPLAINING" ? contest.unready : undefined}
       />
+      <ScoreFlights play={play} places={places} contenders={contenders} />
     </main>
   );
 }

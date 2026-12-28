@@ -1,0 +1,251 @@
+/* Points: on the cards, on their way there, and of whole teams. */
+
+/* On the card, right where the eye ends up after the name. */
+.score {
+  flex: none;
+  margin-left: auto;
+  font: 900 2.9em/1 var(--headline);
+  font-variant-numeric: tabular-nums;
+  color: var(--acid);
+}
+.own .score {
+  color: var(--ink);
+}
+.score[data-size="medium"] {
+  font-size: 2.2em;
+}
+.score[data-size="long"] {
+  font-size: 1.6em;
+}
+.player-cards.narrow .score {
+  font-size: 2.5em;
+}
+.player-cards.narrow .score[data-size="medium"] {
+  font-size: 1.9em;
+}
+.player-cards.narrow .score[data-size="long"] {
+  font-size: 1.35em;
+}
+.score.landed {
+  animation: score-landed 0.32s ease-out;
+}
+@keyframes score-landed {
+  from {
+    transform: scale(1.9) rotate(-9deg);
+  }
+  45% {
+    transform: scale(0.88) rotate(3deg);
+  }
+}
+/* A card with a number has less room for what it says about somebody. */
+.player-cards li:has(.score) {
+  position: relative;
+  gap: 0.5em;
+}
+.player-cards li:has(.score) p {
+  font-size: 1.1em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player-cards li:has(.score-bar) {
+  padding-bottom: 0.5em;
+}
+.player-cards li:has(.score-bar) .portrait {
+  margin-bottom: -0.5em;
+}
+.score-bar {
+  position: absolute;
+  left: 5.4em;
+  right: 0.6em;
+  bottom: 0.42em;
+  height: 0.5em;
+  background: #ffffff2e;
+  overflow: hidden;
+}
+.narrow .score-bar {
+  left: 4.4em;
+}
+.own .score-bar {
+  background: #120d1838;
+}
+.score-bar i {
+  display: block;
+  height: 100%;
+  background: var(--figure);
+  transform-origin: left;
+  transition: transform 0.18s ease-out;
+}
+/* On the head of the portrait, where a crown belongs. */
+.crown {
+  position: absolute;
+  top: 0.15em;
+  left: 1.35em;
+  width: 2.5em;
+  height: 1.65em;
+  background: var(--ink);
+  clip-path: polygon(
+    0 12%,
+    25% 42%,
+    50% 0,
+    75% 42%,
+    100% 12%,
+    92% 100%,
+    8% 100%
+  );
+  animation: crown 0.3s ease-out;
+}
+.crown::after {
+  content: "";
+  position: absolute;
+  inset: 0.22em 0.2em 0.18em;
+  background: var(--acid);
+  clip-path: inherit;
+}
+.narrow .crown {
+  left: 0.95em;
+  font-size: 0.9em;
+}
+@keyframes crown {
+  from {
+    transform: translateY(-1.2em) rotate(-14deg);
+  }
+}
+/* As large as the stage, so that the places are shares of it. */
+.score-flights {
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  overflow: hidden;
+}
+.score-flights > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  white-space: nowrap;
+  font: 900 2.5em/1 var(--headline);
+  color: var(--figure);
+  /* An edge of ink, or a yellow number would be gone in front of a window. */
+  text-shadow:
+    0.06em 0 var(--ink),
+    -0.06em 0 var(--ink),
+    0 0.06em var(--ink),
+    0 -0.06em var(--ink),
+    0.05em 0.05em var(--ink),
+    -0.05em 0.05em var(--ink),
+    0.05em -0.05em var(--ink),
+    -0.05em -0.05em var(--ink),
+    0.08em 0.12em var(--ink);
+}
+.score-flights .own {
+  z-index: 1;
+  font-size: 4.2em;
+}
+.score-flights .loss {
+  color: #ff5a3c;
+}
+/* What a happening has to say is a label, like everything that has words. */
+.score-flights em {
+  padding: 0.1em 0.45em 0.18em;
+  background: var(--bone);
+  color: var(--ink);
+  font-size: 1.3em;
+  text-shadow: none;
+  clip-path: polygon(0 6%, 98% 0, 100% 92%, 2% 100%);
+}
+.score-flights em.own {
+  font-size: 2em;
+}
+.score-flights em[data-kind="HIT"],
+.score-flights em[data-kind="LOSE"] {
+  background: var(--red);
+  color: var(--bone);
+}
+.score-flights em[data-kind="WARN"],
+.score-flights em[data-kind="BRING"] {
+  background: var(--acid);
+}
+/* Two teams against each other. Light and dark, as everywhere. */
+.team-scores {
+  top: 1.2em;
+  left: 50%;
+  display: flex;
+  transform: translateX(-50%);
+}
+.team-scores > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  min-width: 10.5em;
+  padding: 0.35em 1em 0.75em;
+  border: 0.2em solid var(--ink);
+  background: var(--bone);
+  color: var(--ink);
+}
+.team-scores > div[data-team="1"] {
+  flex-direction: row-reverse;
+  background: var(--ink);
+  border-color: var(--bone);
+  color: var(--bone);
+}
+.team-scores b {
+  font: 900 1.25em/1 var(--headline);
+}
+.team-scores .own b {
+  padding: 0.1em 0.4em 0.18em;
+  background: var(--acid);
+  color: var(--ink);
+}
+.team-scores .score {
+  margin: 0 0 0 auto;
+  font-size: 3.4em;
+  color: inherit;
+}
+.team-scores [data-team="1"] .score {
+  margin: 0 auto 0 0;
+}
+.team-scores .score[data-size="medium"] {
+  font-size: 2.7em;
+}
+.team-scores .score[data-size="long"] {
+  font-size: 2em;
+}
+.team-scores .score-bar {
+  left: 0.4em;
+  right: 0.4em;
+  bottom: 0.3em;
+  height: 0.45em;
+  background: #8886;
+}
+.team-scores .score-bar i {
+  background: var(--red);
+}
+/* It fills towards the middle, where the other one comes from. */
+.team-scores [data-team="1"] .score-bar i {
+  background: var(--acid);
+  transform-origin: right;
+}
+.team-scores .crown {
+  top: -0.75em;
+  left: 50%;
+  margin-left: -1.25em;
+}
+/* News have to wait below the scores. */
+.minigame:has(.team-scores) .exit-news {
+  top: 6.4em;
+}
+@media (max-aspect-ratio: 1) {
+  .team-scores {
+    top: 9em;
+  }
+  .minigame:has(.team-scores) .exit-news {
+    top: 15em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .score.landed,
+  .crown {
+    animation: none;
+  }
+}

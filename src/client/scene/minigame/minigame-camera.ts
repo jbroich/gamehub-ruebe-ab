@@ -102,6 +102,12 @@ export class MinigameCamera {
     return pictureHeight / this.#verticalStretch;
   }
 
+  /** The same for something outside of the scene, such as a label in HTML. */
+  findPlace([x, y, z]: Position): ScreenPlace | undefined {
+    const place = { x: 0, y: 0 };
+    return this.project(new Vector3(x, y, z), place) ? place : undefined;
+  }
+
   /** Writes into `place`. Returns false for what is behind the camera. */
   project(position: Vector3, place: ScreenPlace): boolean {
     const projected = this.#projected.copy(position).project(this.camera);
