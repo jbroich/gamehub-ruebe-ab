@@ -268,6 +268,13 @@
 .minigame:has(.team-scores) .exit-news {
   top: 6.4em;
 }
+/* A long motto breaks into two lines before it runs into them. */
+@media not (max-aspect-ratio: 1) {
+  .minigame:has(.team-scores) .minigame-title {
+    max-width: 27em;
+    text-wrap: balance;
+  }
+}
 @media (max-aspect-ratio: 1) {
   .team-scores {
     top: 9em;

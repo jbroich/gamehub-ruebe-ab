@@ -349,3 +349,21 @@ test("one blow gets one star, even if it is found in two ways", () => {
     "Geraten!",
   ]);
 });
+
+test("only the latest word stands above a head", () => {
+  const { feedback, report, pass } = start();
+  pass(100);
+  report(
+    { kind: "WARN", position: 1, text: "Achtung!" },
+    { kind: "WARN", position: 2, text: "Achtung!" },
+  );
+  pass(200);
+  report({ kind: "LOSE", position: 1, text: "Abgang!" });
+  pass(frameMs);
+  expect(feedback.words.map(({ position, text }) => [position, text])).toEqual([
+    [2, "Achtung!"],
+    [1, "Abgang!"],
+  ]);
+  pass(2000);
+  expect(feedback.words).toEqual([]);
+});
