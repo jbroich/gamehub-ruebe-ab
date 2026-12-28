@@ -11,6 +11,7 @@ import type { Minigame, Team } from "../minigame.ts";
 import { createFlatMole } from "./flat-picture.ts";
 import { createMoleOverlay } from "./MoleOverlay.tsx";
 import { MoleWatch } from "./mole-watch.ts";
+import { createMoleSounds } from "./sounds.ts";
 import {
   describeCarrier,
   describeCrash,
@@ -88,6 +89,7 @@ export const mole: Minigame = {
         return { build: buildMoleScenery(watch), fieldOfView };
       },
       flatPicture: createFlatMole(watch),
+      sounds: createMoleSounds(watch),
     };
   },
 };
