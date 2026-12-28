@@ -1,11 +1,11 @@
 import { type Bone, type Group, MathUtils, Vector3 } from "three";
+import { benchPlaces } from "../../../shared/minigames/smuggler-boat.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, addRod, layDown } from "../ink/parts.ts";
 import type { Pieces } from "../minigame/pieces.ts";
 import {
   createBall,
-  createBlock,
   createBox,
   createCutout,
   createCylinder,
@@ -32,62 +32,52 @@ export const boatHeights = { bench: 0.5, floor: 0.16 } as const;
 const swing = 0.92;
 
 export interface BoatMood {
-  readonly oars: readonly [number, number];
-  readonly pulls: readonly [boolean, boolean];
-  /** Where the tiller is, from -1 to 1. */
-  readonly helm: number;
+  /** From the bow to the stern, each from -1, far in front, to 1. */
+  readonly oars: readonly number[];
+  /** How deep they are in the water, from 0 to 1. */
+  readonly depths: readonly number[];
   readonly speed: number;
-  readonly daze: number;
+  /** From 0 to 1, for a moment after the whole crew pulled together. */
+  readonly leap: number;
   readonly beat: number;
 }
+
+/** On which side the oar of each bench is. Left is towards the camera. */
+const sides = [1, -1, 1] as const;
 
 /** A rowing boat that was never meant to be seen. It looks to the south. */
 export class Boat {
   readonly body: Bone;
-  readonly #oars: readonly [Bone, Bone];
-  readonly #tiller: Bone;
+  readonly #oars: readonly Bone[];
   readonly #wake: Bone;
-  /** How deep each oar is in the water, from 0 to 1. */
-  readonly #depths: [number, number] = [0, 0];
 
-  constructor(pieces: Pieces, paint: BoatPaint, hasHelm: boolean) {
-    const [body, left, right, tiller] = pieces.addLinked([
-      (part) => buildHull(part, paint),
-      (part) => buildOar(part, 1, paint),
-      (part) => buildOar(part, -1, paint),
-      (part) => {
-        if (hasHelm) buildTiller(part);
-      },
-    ]) as [Bone, Bone, Bone, Bone];
+  constructor(pieces: Pieces, paint: BoatPaint, crewSize: number) {
+    const crewSides = sides.slice(0, crewSize);
+    const [body, ...oars] = pieces.addLinked([
+      (part) => buildHull(part, paint, crewSize),
+      ...crewSides.map((side) => (part: Group) => buildOar(part, side, paint)),
+    ]) as [Bone, ...Bone[]];
     this.#wake = pieces.add(buildWake);
     this.body = body;
-    this.#oars = [left, right];
-    this.#tiller = tiller;
-    body.add(left, right, tiller);
-    // Left and right as seen by somebody who looks at the bow.
-    left.position.set(0.62, 0.58, benchOffsets[0]);
-    right.position.set(-0.62, 0.58, benchOffsets[1]);
-    left.rotation.order = right.rotation.order = "YZX";
-    tiller.position.set(0, 0.62, -1.62);
+    this.#oars = oars;
+    body.add(...oars);
+    oars.forEach((oar, bench) => {
+      const side = sides[bench] ?? 1;
+      oar.position.set(side * 0.62, 0.58, oarOffset(bench));
+      oar.rotation.order = "YZX";
+    });
   }
 
-  show(mood: BoatMood, seconds: number): void {
-    const { oars, pulls, helm, speed, daze, beat } = mood;
-    this.body.position.y = 0.035 * Math.sin(beat * 2.1);
-    this.body.rotation.z =
-      0.03 * Math.sin(beat * 1.6) + daze * 0.13 * Math.sin(beat * 17);
-    this.body.rotation.x = -0.02 - 0.012 * speed + 0.02 * Math.sin(beat * 1.9);
-    this.#oars.forEach((oar, index) => {
-      const side = index === 0 ? 1 : -1;
-      const goal = pulls[index] ? 1 : 0;
-      const depth = this.#depths[index] ?? 0;
-      const next = depth + (goal - depth) * (1 - Math.exp(-22 * seconds));
-      this.#depths[index] = next;
-      const lost = daze * 0.5 * Math.sin(beat * 14 + index);
-      oar.rotation.y = side * (oars[index] ?? -1) * swing + lost * 0.4;
-      oar.rotation.z = side * (MathUtils.lerp(0.13, -0.3, next) + lost);
+  show({ oars, depths, speed, leap, beat }: BoatMood): void {
+    this.body.position.y = 0.035 * Math.sin(beat * 2.1) + 0.1 * leap;
+    this.body.rotation.z = 0.03 * Math.sin(beat * 1.6);
+    this.body.rotation.x =
+      -0.02 - 0.012 * speed - 0.1 * leap + 0.02 * Math.sin(beat * 1.9);
+    this.#oars.forEach((oar, bench) => {
+      const side = sides[bench] ?? 1;
+      oar.rotation.y = side * (oars[bench] ?? -1) * swing;
+      oar.rotation.z = side * MathUtils.lerp(0.17, -0.3, depths[bench] ?? 0);
     });
-    this.#tiller.rotation.y = helm * 0.5;
     const strength = MathUtils.clamp(speed / 5, 0, 1.25);
     this.#wake.position.copy(this.body.position).setY(0.02);
     this.#wake.rotation.y = this.body.rotation.y;
@@ -96,15 +86,16 @@ export class Boat {
   }
 
   /** Where the blade of an oar is, for drops and foam. */
-  findBlade(side: 0 | 1, target: Vector3): Vector3 {
-    target.set(0, 0, 0);
-    target.x = (side === 0 ? 1 : -1) * 1.45;
-    return this.#oars[side].localToWorld(target);
+  findBlade(bench: number, target: Vector3): Vector3 {
+    target.set((sides[bench] ?? 1) * 1.45, 0, 0);
+    return this.#oars[bench]?.localToWorld(target) ?? target;
   }
 }
 
-/** The one on the left sits further in front, or the oars would meet. */
-const benchOffsets = [0.42, -0.43] as const;
+/** The rowlocks are a bit behind the benches. */
+function oarOffset(bench: number): number {
+  return (benchPlaces[bench] ?? 0) - 0.13;
+}
 
 /** Seen from above, with the bow at the top. */
 function outlineOf(width: number, length: number): FlatPoint[] {
@@ -130,7 +121,11 @@ function outlineOf(width: number, length: number): FlatPoint[] {
   ];
 }
 
-function buildHull(part: Group, { hull, rim, stripe }: BoatPaint): void {
+function buildHull(
+  part: Group,
+  { hull, rim, stripe }: BoatPaint,
+  crewSize: number,
+): void {
   const lay = (
     width: number,
     length: number,
@@ -153,16 +148,16 @@ function buildHull(part: Group, { hull, rim, stripe }: BoatPaint): void {
   const floor = addDecal(part, inside, flat("#4a3420"), [0, 0.616, 0]);
   floor.rotation.x = -Math.PI / 2;
   floor.rotation.z = Math.PI;
-  for (const z of [0.55, -0.3]) {
+  const benches = benchPlaces.slice(0, crewSize);
+  for (const z of benches) {
     const bench = createBox(1.24, 0.08, 0.34, 0.02);
     addPart(part, bench, cel(palette.palePlank), [0, 0.63, z]);
   }
-  for (const side of [-1, 1]) {
-    for (const z of benchOffsets) {
-      const lock = createRing(0.07, 0.022, 6, 12);
-      addPart(part, lock, cel(palette.iron), [side * 0.72, 0.68, z]);
-    }
-  }
+  benches.forEach((_, bench) => {
+    const lock = createRing(0.07, 0.022, 6, 12);
+    const x = (sides[bench] ?? 1) * 0.72;
+    addPart(part, lock, cel(palette.iron), [x, 0.68, oarOffset(bench)]);
+  });
   addCargo(part);
   // Hangs in front, but only so that they do not lose each other.
   addRod(
@@ -230,12 +225,6 @@ function buildOar(part: Group, side: number, { rim }: BoatPaint): void {
   const band = createCylinder(0.055, 0.055, 0.16, 10);
   addPart(part, band, cel(palette.rust), [side * 1.16, 0, 0]).rotation.z =
     Math.PI / 2;
-}
-
-function buildTiller(part: Group): void {
-  const wood = cel(palette.darkPlank);
-  addPart(part, createBox(0.07, 0.07, 0.66, 0.02), wood, [0, 0.12, 0.26]);
-  addPart(part, createBlock(0.07, 0.8, 0.34), wood, [0, -0.3, -0.16]);
 }
 
 /** Foam on both sides of the bow, and what is left of it behind the boat. */
