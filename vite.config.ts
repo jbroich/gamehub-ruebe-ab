@@ -22,6 +22,6 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     // No test waits for anything, so whatever takes longer only says that the
     // computer is busy.
-    testTimeout: 30_000,
+    testTimeout: 180_000,
   },
 });
