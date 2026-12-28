@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { Input, MovePawns, Pawn } from "../../shared/movement.ts";
 import type { BuildScenery } from "../scene/minigame/minigame-scene.ts";
 import type { Contender } from "./contender.ts";
+import type { MinigameSounds } from "../sound/minigame-sounds.ts";
 import type { FlatPicture } from "./frame/flat-picture.ts";
 import type { Play } from "./frame/play.ts";
 import type { Moment } from "./moment.ts";
@@ -97,6 +98,8 @@ export interface MinigameRound {
   loadScenery(): Promise<SceneryPlan>;
   /** For browsers and computers that cannot show the scene. */
   readonly flatPicture: FlatPicture;
+  /** What can be heard besides what the frame brings for every game. */
+  readonly sounds?: MinigameSounds;
 }
 
 export interface OverlayProps {

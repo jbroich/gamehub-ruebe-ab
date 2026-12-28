@@ -50,7 +50,8 @@ jobs:
           docker logs check
           exit "$exit_code"
 
-  # Compares the scenes with the approved look. Takes minutes without a graphics
+  # Compares the scenes with the approved look and measures all sounds. Takes
+  # minutes without a graphics
   # card, so it does not wait for the other tests.
   look:
     runs-on: ubuntu-latest
@@ -63,7 +64,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/scene.spec.ts
+      - run: npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

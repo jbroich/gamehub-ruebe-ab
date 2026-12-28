@@ -74,6 +74,43 @@ A function that gets a `Workshop` and returns the `Scenery`:
 - `scene/minigame/` has crates, barrels, belts and lamps for any hall.
 - The scenery is freed with the scene. Every minigame has its own graphics context and leaves nothing behind.
 
+## Sound: `src/client/minigames/<game>/sounds.ts`
+
+Every game already has a countdown, a start signal, steps, jumps, landings, shoves, exits and a result. They come from the frame, follow the pawns and need nothing from you. Whatever only your game has goes into `sounds` of the round, a `MinigameSounds`:
+
+```ts
+const doorbell: SoundDesign = {
+  name: "doorbell",
+  seconds: 1.4,
+  level: "EVENT",
+  build(studio) {
+    studio.strike(materials.bell, { pitch: 660 });
+  },
+};
+
+const sounds: MinigameSounds = {
+  designs: [doorbell],
+  play(speaker, { now, before }) {
+    if (hasPassed(ringsAt, before.seenStep, now.seenStep)) {
+      speaker.play(doorbell, { pan: panOf(doorX, halfWidth) });
+    }
+  },
+};
+```
+
+- `play` is called for every frame, with the scene and without it. Compare `now` with `before` to find out what has just happened. It gets the same `Moment` as the picture, and that is the rule for all sounds: **whoever listens must not know more, or earlier, than whoever looks.** So whatever somebody has to react to sounds at its `seenStep`, and a secret that is not on the page cannot be heard, either.
+- `speaker.play(design, { volume, pan, pitch, delay })` plays a sound once. `pan` goes from -1, left, to 1, right.
+- `speaker.keep(design, { volume, pan, pitch, voice })` is for a design with `isLoop`: it sounds as long as you call it for every frame, and nobody has to stop it. Several at once, such as an engine for everybody, need a `voice` each.
+- `designs` lists everything you play. It is recorded while the game is explained.
+- `music: "SILENCE"` turns the music off, for games in which everybody has to listen closely.
+- `hasSteps: false` is for pawns that move without walking.
+
+**A design** is code that puts a sound together in a `Studio`, out of `tone`, `noise` and `strike` with something from `materials`: wood, barrel, sheet, iron, glass, coin, bell, crackedBell, bone, body. `filter`, `dirt`, `flutter` and `fader` change whatever goes `into` them. `players.ts` blows a horn and squeezes an accordion. Choose a `level` instead of a volume: every recording is measured and brought to the same loudness, never clips and never clicks. No audio files, no speech, and nothing that sounds like an existing game.
+
+**You cannot hear it, but you can measure it:** `node e2e/sound/render-sounds.ts <folder> doorbell` writes a WAV file and a picture with the waveform and the frequencies, and lists the numbers. `e2e/sound.spec.ts` checks the same for all sounds, also for yours. Laptops play next to nothing below 200 hertz, so a deep sound also needs something above that.
+
+`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when.
+
 ## Try It
 
 `npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `you=-1` only watches, like everybody else during a duel. All the others, such as `characters`, `seed`, `skip` and `teams`, are explained in `e2e/scene/minigame.tsx`.
