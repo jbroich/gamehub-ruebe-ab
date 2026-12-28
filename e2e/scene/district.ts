@@ -17,6 +17,8 @@ export interface DistrictRequest {
   readonly look?: readonly [sideways: number, upwards: number];
   /** Whether half of the turfs already have a flag */
   readonly hasFlags?: boolean;
+  /** Whether every other one of them has a watchtower, too */
+  readonly hasTowers?: boolean;
   /** Lets the district live for a while before the picture is taken. */
   readonly seconds?: number;
   readonly format?: "image/png" | "image/webp";
@@ -30,7 +32,8 @@ declare global {
   }
 }
 
-function createBoard({ pads: places = [], turn, hasFlags }: DistrictRequest) {
+function createBoard(request: DistrictRequest) {
+  const { pads: places = [], turn, hasFlags, hasTowers } = request;
   const turfs = [...pads.entries()]
     .filter(([, { kind }]) => kind === "TURF")
     .filter((_, index) => hasFlags && index % 2 === 0)
@@ -38,6 +41,7 @@ function createBoard({ pads: places = [], turn, hasFlags }: DistrictRequest) {
       pad,
       owner: index % places.length,
       takeoverPrice: 0,
+      ...(hasTowers && index % 2 === 0 && { isExtended: true as const }),
     }));
   const board: BoardView = {
     you: 0,

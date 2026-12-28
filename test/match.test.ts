@@ -126,7 +126,9 @@ describe("bots among themselves", () => {
       new Set([
         "CASH_FOUND",
         "TURF_CLAIMED",
+        "TURF_EXTENDED",
         "TURF_TAKEN_OVER",
+        "TURF_BARRED",
         "OWN_TURF_VISITED",
         "TURF_TOO_EXPENSIVE",
         "PASSED",
@@ -156,10 +158,10 @@ describe("bots among themselves", () => {
       passUntil(() => deciding() === "DIE");
       const moment = passUntil(() => deciding() !== "DIE");
       expect(moment).toBeGreaterThanOrEqual(500);
-      expect(moment).toBeLessThanOrEqual(1300);
+      expect(moment).toBeLessThanOrEqual(1100);
       moments.add(moment);
     }
-    expect(moments.size).toBeGreaterThan(5);
+    expect(moments.size).toBeGreaterThan(4);
   });
 
   test.each([4, 6])(
@@ -285,7 +287,7 @@ describe("a contest", () => {
     const gains = board().figures.map(
       ({ cash }, figure) => cash - (before[figure] ?? 0),
     );
-    expect(gains).toEqual([6, 1, 10, 6]);
+    expect(gains).toEqual([5, 1, 8, 5]);
   });
 
   test("promises exactly what a duel is worth in the end", () => {

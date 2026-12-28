@@ -1,10 +1,11 @@
-import type {
-  BoardEvent,
-  BoardView,
-  Choice,
-  Decision,
-  DecisionKind,
-  GameRequest,
+import {
+  countTurfs,
+  type BoardEvent,
+  type BoardView,
+  type Choice,
+  type Decision,
+  type DecisionKind,
+  type GameRequest,
 } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { RoundCount } from "../shared/messages.ts";
@@ -21,9 +22,9 @@ import type { Room } from "./room.ts";
  * back.
  */
 const shortestThoughtMs = 500;
-const longestThoughtMs = 1200;
+const longestThoughtMs = 950;
 /** For what comes on top of every turn. The others wait long enough already. */
-const longestSideThoughtMs = 700;
+const longestSideThoughtMs = 600;
 
 interface Seat {
   readonly figure: number;
@@ -112,10 +113,9 @@ export class Match {
       const awardCount = awards.filter((award) =>
         award.figures.includes(figure),
       ).length;
-      const own = turfs.filter(({ owner }) => owner === figure);
       return {
         placement,
-        turfCount: own.length + awardCount,
+        turfCount: countTurfs(turfs, figure) + awardCount,
         awardCount,
         cash: figures[figure]?.cash ?? 0,
       };
@@ -201,7 +201,10 @@ export class Match {
       return;
     }
     if (this.#thought?.decision !== decision) {
-      const isAside = decision.kind === "ITEM" || decision.kind === "KIOSK";
+      const view = this.#board.viewFor(thinker.figure);
+      const isAside =
+        ["ITEM", "KIOSK", "EXTEND"].includes(decision.kind) ||
+        (decision.kind === "TURF" && (view.turn?.stepsLeft ?? 0) > 0);
       const longest = isAside ? longestSideThoughtMs : longestThoughtMs;
       const range = longest - shortestThoughtMs;
       const until = this.#now + shortestThoughtMs + range * this.#random();

@@ -176,6 +176,7 @@ const headlineTypes: ReadonlySet<BoardEvent["type"]> = new Set([
   "SWAPPED",
   "ITEM_BOUGHT",
   "THIRD_DIE_USED",
+  "TURF_EXTENDED",
   "TURF_LOCKED",
   "CROWBAR_USED",
   "CART_RIDDEN",
@@ -224,6 +225,12 @@ function Headline({
       return <ItemHeadline item={event.item} />;
     case "THIRD_DIE_USED":
       return <ItemHeadline item="THIRD_DIE" />;
+    case "TURF_EXTENDED":
+      return (
+        <p className="headline item">
+          <span>Wachturm!</span>
+        </p>
+      );
     case "TURF_LOCKED":
       return <ItemHeadline item="PADLOCK" text="Abgesperrt!" />;
     case "TURF_BARRED":

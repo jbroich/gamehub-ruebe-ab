@@ -1,4 +1,4 @@
-import { type BoardEvent, rules } from "../../shared/board.ts";
+import { type BoardEvent, rules, worthOf } from "../../shared/board.ts";
 import { announcements, lines } from "./lines.ts";
 
 /** What she looks like while she says it. */
@@ -25,6 +25,8 @@ interface Occasion {
   readonly mood: Mood;
   /** She always has something to say about it. */
   readonly isBig?: boolean;
+  /** Happens on the way, and is only worth a word now and then. */
+  readonly isAside?: boolean | undefined;
   /** Whom it is about, and who has to suffer from it. */
   readonly name?: number;
   readonly other?: number | undefined;
@@ -32,6 +34,8 @@ interface Occasion {
 
 /** After any remark, she lets so many small occasions pass. */
 const breather = 2;
+/** Every how many of the things on the way are worth a word. */
+const asideShare = 3;
 /** From here on, two dice are good, and up to here they are bad. */
 const goodSum = 11;
 const badSum = 3;
@@ -59,6 +63,8 @@ export class Script {
   readonly #cash: number[];
   /** Whose turf it is, by the number of the pad. */
   readonly #owners = new Map<number, number>();
+  /** The pads of all turfs with a watchtower */
+  readonly #towers = new Set<number>();
   /** Whoever was last at the beginning of a round, and not first since. */
   readonly #underdogs = new Set<number>();
   #round = 0;
@@ -170,6 +176,8 @@ export class Script {
   }
 
   #say(occasion: Occasion): Remark | undefined {
+    // They happen so often that she would talk all the time.
+    if (occasion.isAside && this.#blend % asideShare !== 0) return undefined;
     if (!occasion.isBig && this.#waited < breather) {
       this.#waited++;
       return undefined;
@@ -190,6 +198,7 @@ export class Script {
     switch (event.type) {
       case "TOLL_PAID":
       case "TURF_CLAIMED":
+      case "TURF_EXTENDED":
       case "ITEM_BOUGHT":
         return isEmptied(event.figure)
           ? {
@@ -233,13 +242,31 @@ export class Script {
           other: event.owner,
         };
       case "TURF_CLAIMED":
-        return { pool: lines.claimed, mood: "TALK", name: event.figure };
+        return {
+          pool: event.isPassing ? lines.claimedInPassing : lines.claimed,
+          mood: "TALK",
+          name: event.figure,
+          isAside: event.isPassing,
+        };
+      case "TURF_EXTENDED":
+        return { pool: lines.extended, mood: "POINT", name: event.figure };
       case "TURF_TAKEN_OVER": {
+        if (event.isExtended) {
+          return {
+            pool: lines.towerTaken,
+            mood: "SHOCKED",
+            isBig: true,
+            name: event.figure,
+            other: event.previousOwner,
+          };
+        }
         const isAboutVictim = this.#blend % 2 === 0;
         return {
           pool: isAboutVictim ? lines.robbed : lines.takeover,
           mood: isAboutVictim ? "LAUGH" : "POINT",
-          isBig: true,
+          // On the way, it happens too often to always say something.
+          isBig: !event.isPassing,
+          isAside: event.isPassing,
           name: event.figure,
           other: event.previousOwner,
         };
@@ -371,8 +398,9 @@ export class Script {
   #findComeback(): number | undefined {
     if (this.#round < firstSeriousRound) return undefined;
     const worth = this.#cash.map((cash) => cash);
-    for (const owner of this.#owners.values()) {
-      worth[owner] = (worth[owner] ?? 0) + turfWorth;
+    for (const [pad, owner] of this.#owners) {
+      const count = worthOf({ isExtended: this.#towers.has(pad) });
+      worth[owner] = (worth[owner] ?? 0) + count * turfWorth;
     }
     const findOnly = (value: number) => {
       const figures = worth.flatMap((one, figure) =>
@@ -417,6 +445,9 @@ export class Script {
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":
         this.#owners.set(event.pad, event.figure);
+        return pay(event.figure, -event.price);
+      case "TURF_EXTENDED":
+        this.#towers.add(event.pad);
         return pay(event.figure, -event.price);
       case "ITEM_BOUGHT":
         return pay(event.figure, -event.price);

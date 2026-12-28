@@ -1,11 +1,15 @@
 import {
+  countTurfs,
   districtMap,
   rules,
+  tollOf,
   type BoardMap,
   type BoardView,
   type Choice,
+  type Decision,
   type ItemKind,
   itemKinds,
+  worthOf,
 } from "../shared/board.ts";
 import { drawFrom, type Random } from "../shared/random.ts";
 
@@ -15,25 +19,33 @@ import { drawFrom, type Random } from "../shared/random.ts";
  */
 const turfWorth = 20;
 const rivalLossWorth = 6;
+const leaderLossWorth = 10;
+/** Counts as much as another turf, but is lost together with the first one. */
+const extensionWorth = 18;
+/** Whoever has more than that has it for nothing but spending it. */
+const comfort = 16;
+const surplusWorth = 0.3;
+/** What cash is still worth in the last round, because nobody takes it home. */
+const lateCashWorth = 0.3;
+/** From so many rounds before the end on, it is worth less and less. */
+const lateRounds = 3;
 /** Swapping for less than that is not worth the anger. */
 const smallestSwapGain = 1;
-/** What stays in the pocket after a takeover, for the next free turf. */
-const reserve = rules.turfPrice;
 /** Decides between options that are about equal, so that bots vary. */
 const whim = 0.5;
 
 /** What an item is worth to somebody who can use it well, in cash. */
 const itemWorth: Readonly<Record<ItemKind, number>> = {
-  THIRD_DIE: 5,
+  THIRD_DIE: 4,
   PADLOCK: 5,
-  CROWBAR: 5,
-  HAND_CART: 8,
-  GLUE: 4.5,
+  CROWBAR: 6,
+  HAND_CART: 5,
+  GLUE: 3,
 };
 /** Nice to have, but no reason for a detour. */
 const kioskWorth = 1.5;
 /** Bots do not calculate at the kiosk either, they fancy something. */
-const temptation = 3;
+const temptation = 2;
 /** Better than walking by so much, or an item stays in the pocket. */
 const smallestItemGain = 2;
 
@@ -51,9 +63,9 @@ export function chooseForBot(
   if (!decision || !own) throw new Error("There is nothing to decide");
   const outlook = new Outlook(view, map);
   /** Prefers the option that is worth most. */
-  const chooseBest = (worthOf: (option: number) => number): Choice => {
+  const chooseBest = (worthOf: (option: number) => number): number | "PASS" => {
     const rated = decision.options
-      .filter((option) => option !== "PASS")
+      .filter((option): option is number => typeof option === "number")
       .map((option) => ({ option, worth: worthOf(option) + whim * random() }));
     const best = Math.max(...rated.map(({ worth }) => worth));
     return rated.find(({ worth }) => worth === best)?.option ?? "PASS";
@@ -66,11 +78,9 @@ export function chooseForBot(
       return chooseBest((pad) =>
         outlook.rateStep(pad, view.turn?.stepsLeft ?? 0, own.cash),
       );
-    case "TURF": {
-      const { price = 0, fallback } = decision;
-      const [pad = fallback] = decision.options;
-      return outlook.canSpare(price, own.cash) ? pad : "PASS";
-    }
+    case "TURF":
+    case "EXTEND":
+      return outlook.chooseDeal(decision);
     case "SWAP": {
       const worthOf = (figure: number) =>
         outlook.ratePlace(view.figures[figure]?.pad ?? own.pad, own.cash);
@@ -94,7 +104,8 @@ export function chooseForBot(
     case "ITEM":
       return (
         decision.options.find(
-          (option) => option !== "PASS" && outlook.isWorthUsing(option),
+          (option) =>
+            typeof option === "number" && outlook.isWorthUsing(option),
         ) ?? "PASS"
       );
     case "PADLOCK":
@@ -110,8 +121,7 @@ export function chooseForBot(
 function chooseOpponent(view: BoardView, random: Random): Choice {
   const canRisk = (figure: number) =>
     (view.figures[figure]?.cash ?? 0) > rules.duelStake;
-  const turfsOf = (figure: number) =>
-    view.turfs.filter(({ owner }) => owner === figure).length;
+  const turfsOf = (figure: number) => countTurfs(view.turfs, figure);
   const rivals = view.figures
     .map((_, figure) => figure)
     .filter((figure) => figure !== view.you && canRisk(figure));
@@ -143,7 +153,43 @@ class Outlook {
   /** The best way that begins with a certain pad. */
   rateStep(to: number, steps: number, cash: number): number {
     const toll = Math.min(this.#tollOn(to), cash);
-    return this.rateWalk(to, steps - 1, cash - toll) - toll;
+    const left = cash - toll;
+    if (steps === 1) return this.#rateStop(to, left, toll) - toll;
+    const passing = this.rateWalk(to, steps - 1, left);
+    const deal = this.#findDeal(to, left, toll);
+    // Whoever buys here may lack the cash for something better ahead.
+    const buying = deal
+      ? deal.worth -
+        this.#rateExpense(deal.price, left) +
+        this.rateWalk(to, steps - 1, left - deal.price)
+      : -Infinity;
+    return Math.max(passing, buying) - toll;
+  }
+
+  /** Whether to buy or extend the turf below the own feet, or both. */
+  chooseDeal({ kind, options, price = 0 }: Decision): Choice {
+    const { you, turn } = this.#view;
+    const { pad = 0, cash = 0 } = this.#figure(you);
+    const steps = turn?.stepsLeft ?? 0;
+    // Whoever buys here may lack the cash for something better ahead.
+    const rateRest = (left: number) =>
+      steps === 0 ? 0 : this.rateWalk(pad, steps, left);
+    let best: { choice: Choice; worth: number } = {
+      choice: "PASS",
+      worth: rateRest(cash),
+    };
+    for (const choice of options) {
+      if (choice === "PASS") continue;
+      const isBoth = choice === "WITH_TOWER";
+      const sum = price + (isBoth ? rules.extensionPrice : 0);
+      if (sum > cash) continue;
+      const gain =
+        (kind === "EXTEND" ? 0 : this.#worthOfTurf(pad)) +
+        (kind === "EXTEND" || isBoth ? extensionWorth : 0);
+      const worth = gain - this.#rateExpense(sum, cash) + rateRest(cash - sum);
+      if (worth > best.worth) best = { choice, worth };
+    }
+    return best.choice;
   }
 
   /** What to expect from the next round when starting there. */
@@ -179,7 +225,7 @@ class Outlook {
     const price = rules.itemPrices[item];
     const left = cash - price;
     // Everything else can wait until the next turf is paid.
-    const shortage = Math.max(0, reserve - left);
+    const shortage = Math.max(0, rules.turfPrice - left);
     const foreign = turfs.filter(({ owner }) => owner !== you);
     const isUseful =
       item === "CROWBAR"
@@ -187,7 +233,9 @@ class Outlook {
         : item === "PADLOCK"
           ? foreign.length < turfs.length
           : true;
-    return isUseful ? itemWorth[item] - price - shortage : -Infinity;
+    return isUseful
+      ? itemWorth[item] - this.#rateExpense(price, cash) - shortage
+      : -Infinity;
   }
 
   isWorthUsing(option: number): boolean {
@@ -243,8 +291,7 @@ class Outlook {
   rateVictim(figure: number): number {
     const { figures, turfs, you } = this.#view;
     if (figure === you) return -Infinity;
-    const turfsOf = (number: number) =>
-      turfs.filter(({ owner }) => owner === number).length;
+    const turfsOf = (number: number) => countTurfs(turfs, number);
     const most = Math.max(...figures.map((_, number) => turfsOf(number)));
     const next = this.#map.pads[this.#figure(figure).pad ?? 0]?.next ?? [];
     const kinds = next.map(({ to }) => this.#map.pads[to]?.kind);
@@ -268,43 +315,75 @@ class Outlook {
     );
   }
 
-  /** Whether a turf at this price does not ruin the figure without need. */
-  canSpare(price: number, cash: number): boolean {
-    const { round, rounds } = this.#view;
-    // A turf never gets cheaper, and cash is worth little once it is over.
-    const isBargain = price <= rules.turfPrice || round === rounds;
-    return cash - price >= (isBargain ? 0 : reserve);
-  }
-
-  #rateStop(pad: number, cash: number): number {
+  /** @param credit What was paid there as a toll and counts for a takeover. */
+  #rateStop(pad: number, cash: number, credit = 0): number {
     switch (this.#map.pads[pad]?.kind) {
       case "CASH":
         return rules.cashPadGain;
-      case "TURF":
-        return this.#rateTurf(pad, cash);
+      case "TURF": {
+        const deal = this.#findDeal(pad, cash, credit);
+        return deal ? deal.worth - this.#rateExpense(deal.price, cash) : 0;
+      }
       case "KIOSK":
-        return cash > reserve ? kioskWorth : 0;
+        return cash > rules.turfPrice ? kioskWorth : 0;
       default:
         // Swaps, duels and traps are as likely to help as to hurt.
         return 0;
     }
   }
 
-  #rateTurf(pad: number, cash: number): number {
+  /** What there is to buy on a pad, if the figure can and wants to pay it. */
+  #findDeal(
+    pad: number,
+    cash: number,
+    credit: number,
+  ): { worth: number; price: number } | undefined {
+    if (this.#map.pads[pad]?.kind !== "TURF") return undefined;
     const turf = this.#turfOn(pad);
-    if (turf?.owner === this.#view.you) return 0;
+    const isOwn = turf?.owner === this.#view.you;
+    if (isOwn && turf.isExtended) return undefined;
     const hasCrowbar = this.#figure(this.#view.you).items?.includes("CROWBAR");
-    if (turf?.lockedUntil !== undefined && !hasCrowbar) return 0;
-    const saved = turf && hasCrowbar ? rules.takeoverSurcharge : 0;
-    const price = (turf?.takeoverPrice ?? rules.turfPrice) - saved;
-    if (!this.canSpare(price, cash)) return 0;
-    return turfWorth + (turf ? rivalLossWorth : 0) - price;
+    if (!isOwn && turf?.lockedUntil !== undefined && !hasCrowbar) {
+      return undefined;
+    }
+    const saved = hasCrowbar ? rules.takeoverSurcharge : 0;
+    const price = isOwn
+      ? rules.extensionPrice
+      : turf
+        ? turf.takeoverPrice - saved - credit
+        : rules.turfPrice;
+    if (price > cash) return undefined;
+    return { worth: this.#worthOfTurf(pad), price };
+  }
+
+  /** What it is worth to get or to extend the turf, whatever that costs. */
+  #worthOfTurf(pad: number): number {
+    const turf = this.#turfOn(pad);
+    if (!turf) return turfWorth;
+    if (turf.owner === this.#view.you) return extensionWorth;
+    const { figures, turfs } = this.#view;
+    const most = Math.max(
+      ...figures.map((_, figure) => countTurfs(turfs, figure)),
+    );
+    const isLeader = countTurfs(turfs, turf.owner) === most;
+    const lossWorth = isLeader ? leaderLossWorth : rivalLossWorth;
+    return (turfWorth + lossWorth) * worthOf(turf);
+  }
+
+  /** How much it hurts to pay so much. */
+  #rateExpense(amount: number, cash: number): number {
+    const { round, rounds } = this.#view;
+    const lateness = Math.max(0, 1 - (rounds - round) / lateRounds);
+    const surplus = Math.min(amount, Math.max(0, cash - comfort));
+    return (
+      (amount - (1 - surplusWorth) * surplus) *
+      (1 - (1 - lateCashWorth) * lateness)
+    );
   }
 
   #tollOn(pad: number): number {
     const turf = this.#turfOn(pad);
-    if (!turf || turf.owner === this.#view.you) return 0;
-    return turf.lockedUntil === undefined ? rules.toll : rules.lockedToll;
+    return !turf || turf.owner === this.#view.you ? 0 : tollOf(turf);
   }
 
   #turfOn(pad: number) {

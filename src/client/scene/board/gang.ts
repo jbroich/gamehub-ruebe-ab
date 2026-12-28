@@ -440,6 +440,7 @@ export function moodOf(
         break;
       case "CASH_FOUND":
       case "TURF_CLAIMED":
+      case "TURF_EXTENDED":
         if (event.figure === figure) mood = "CHEER";
         break;
       case "ITEM_BOUGHT":

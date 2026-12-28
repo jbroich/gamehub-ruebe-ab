@@ -37,6 +37,7 @@ test("accepts what pages send", () => {
     { type: "SET_ROUNDS", rounds: 12 },
     { type: "DECIDE", kind: "WAY", choice: 97 },
     { type: "DECIDE", kind: "DUEL", choice: "PASS" },
+    { type: "DECIDE", kind: "TURF", choice: "WITH_TOWER" },
     input,
     { ...input, seenStep: 5.217 },
   ]) {

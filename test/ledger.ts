@@ -9,11 +9,16 @@ export class Ledger {
   readonly cash: number[];
   /** The owners by the number of the pad. */
   readonly turfs: Map<number, number>;
+  /** The pads of all turfs with a watchtower. */
+  readonly towers: Set<number>;
 
   constructor(board: BoardView) {
     this.pads = board.figures.map(({ pad }) => pad);
     this.cash = board.figures.map(({ cash }) => cash);
     this.turfs = new Map(board.turfs.map(({ pad, owner }) => [pad, owner]));
+    this.towers = new Set(
+      board.turfs.filter(({ isExtended }) => isExtended).map(({ pad }) => pad),
+    );
   }
 
   add(event: BoardEvent): void {
@@ -39,6 +44,12 @@ export class Ledger {
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":
         this.turfs.set(event.pad, event.figure);
+        return this.#pay(event.figure, -event.price);
+      case "TURF_EXTENDED":
+        if (this.turfs.get(event.pad) !== event.figure) {
+          throw new Error(`Pad ${event.pad} belongs to somebody else`);
+        }
+        this.towers.add(event.pad);
         return this.#pay(event.figure, -event.price);
     }
   }

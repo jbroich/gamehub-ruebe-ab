@@ -23,7 +23,7 @@ export function findMarks(
     if (marks.every(({ pad }) => pad !== mark.pad)) marks.push(mark);
   };
   for (const [option, choice] of options.entries()) {
-    if (choice === "PASS") continue;
+    if (typeof choice !== "number") continue;
     switch (kind) {
       case "DIE":
         for (const pad of findStops([figures[you]?.pad ?? 0], choice)) {
@@ -32,6 +32,7 @@ export function findMarks(
         break;
       case "WAY":
       case "TURF":
+      case "EXTEND":
       case "PADLOCK":
       case "HAND_CART":
         add({ choice, option, pad: choice });
@@ -66,6 +67,7 @@ export function findPadsInQuestion({
     case "WAY":
       return (district[pad]?.next ?? []).map(({ to }) => to);
     case "TURF":
+    case "EXTEND":
       return [pad];
     default:
       return [];

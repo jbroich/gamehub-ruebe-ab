@@ -51,7 +51,7 @@ describe("an item", () => {
     expect(options).toEqual([
       {
         choice: itemKinds.indexOf("GLUE"),
-        label: "Kleister, 3\u00a0Kohle",
+        label: "Kleister, 2\u00a0Kohle",
         detail: itemTexts.GLUE.effect,
         item: "GLUE",
       },

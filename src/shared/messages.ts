@@ -246,7 +246,7 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
       const isValid =
         fieldCount === 3 &&
         kind !== undefined &&
-        (choice === "PASS" || isCount(choice));
+        (choice === "PASS" || choice === "WITH_TOWER" || isCount(choice));
       return isValid ? { type: "DECIDE", kind, choice } : undefined;
     }
     case "INPUT": {

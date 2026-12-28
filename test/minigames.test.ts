@@ -156,7 +156,7 @@ describe("the frame", () => {
       phase: "RANKING",
       ranking: [[1, 2, 3], [0]],
       // Three share the victory, and nobody is second.
-      prizes: [1, 10, 10, 10],
+      prizes: [1, 8, 8, 8],
       finaleSteps: botRankingSteps,
       details: { isTense: false },
     });

@@ -305,11 +305,29 @@ svg.item {
   stroke: var(--bone);
   stroke-width: 3;
 }
-.count .pole {
+/* One small tower for each, next to the pockets. */
+.towers {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 3px;
+  font: 900 17px/1 var(--headline);
+}
+.towers svg {
+  width: 15px;
+  fill: none;
+  stroke-linejoin: round;
+}
+.count .pole,
+.towers .pole {
   stroke: currentColor;
   stroke-width: 3;
 }
-.count .cloth {
+.towers .pole {
+  stroke-width: 1.8;
+}
+.count .cloth,
+.towers .cloth {
   fill: var(--figure);
   stroke: var(--ink);
   stroke-width: 1.5;

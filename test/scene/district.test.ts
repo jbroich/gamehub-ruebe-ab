@@ -13,9 +13,9 @@ import {
 import {
   buildBundle,
   buildDie,
-  buildFlag,
   buildHole,
   buildRing,
+  buildTurfSign,
 } from "../../src/client/scene/board/props.ts";
 import {
   buildHandCart,
@@ -118,7 +118,8 @@ test("the numbers are enough for every thing on the board", () => {
   }
   // As much as six players need at most, see `BoardShow`.
   for (let player = 0; player < 6; player++) {
-    baker.bake(buildFlag("#ffffff"));
+    const { flag, tower } = buildTurfSign("#ffffff");
+    for (const version of [flag, tower]) baker.bake(version);
   }
   for (let die = 0; die < 3; die++) baker.bake(buildDie());
   for (let bundle = 0; bundle < 10; bundle++) baker.bake(buildBundle());

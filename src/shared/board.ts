@@ -11,17 +11,22 @@ export const rules = {
   turfPrice: 8,
   /** What a takeover costs on top of what the owner paid. */
   takeoverSurcharge: 4,
+  /** What a watchtower costs, once per turf. */
+  extensionPrice: 10,
+  /** As how many turfs one with a watchtower counts. */
+  extendedWorth: 2,
+  /** Doubles with a watchtower. */
   toll: 2,
   /** As long as the turf has a padlock. */
   lockedToll: 4,
   duelStake: 3,
   /** What the kiosk charges. Turfs have to remain the main thing. */
   itemPrices: {
-    THIRD_DIE: 3,
-    PADLOCK: 3,
+    THIRD_DIE: 2,
+    PADLOCK: 2,
     CROWBAR: 2,
-    HAND_CART: 6,
-    GLUE: 3,
+    HAND_CART: 4,
+    GLUE: 2,
   },
   /** How many different items lie on the counter whenever somebody comes by. */
   itemsOnOffer: 3,
@@ -34,25 +39,25 @@ export const rules = {
   awardCount: 2,
   /**
    * For the first to the last place of a minigame, from two figures to six. The
-   * winner always gets the same, as turfs do not cost more with more figures.
+   * winner always gets the price of a turf, however many figures there are.
    */
   payouts: [
-    [10, 6],
-    [10, 6, 3],
-    [10, 6, 3, 1],
-    [10, 7, 4, 2, 1],
-    [10, 7, 5, 3, 2, 1],
+    [8, 5],
+    [8, 5, 3],
+    [8, 5, 3, 1],
+    [8, 6, 4, 2, 1],
+    [8, 6, 4, 3, 2, 1],
   ],
   /**
    * For everybody of the winning and of the losing team, however large they are.
    * Both sides win about equally often, so nobody earns more on average because
    * of the side they were put on. All together get as much as without teams.
    */
-  teamPayouts: { winner: 8, loser: 2 },
+  teamPayouts: { winner: 6, loser: 2 },
   /** Short, because everybody else has to wait for it. */
   decisionLimitMs: 10_000,
   /** Leaves a moment to see where a walk has ended. */
-  arrivalMs: 300,
+  arrivalMs: 250,
 } as const;
 
 /**
@@ -106,6 +111,33 @@ export const districtMap: BoardMap = {
   trapTargets: [3, 34, 15, 41, 46, 51, 56, 58, 68, 75, 87, 94],
 };
 
+/** What decides about the worth of a turf and its toll. */
+interface TurfState {
+  readonly isExtended?: boolean | undefined;
+  readonly lockedUntil?: number | undefined;
+}
+
+/** What everybody else pays on this turf. */
+export function tollOf({ isExtended, lockedUntil }: TurfState): number {
+  const toll = lockedUntil === undefined ? rules.toll : rules.lockedToll;
+  return isExtended ? 2 * toll : toll;
+}
+
+/** As how many turfs it counts in the end. */
+export function worthOf({ isExtended }: TurfState): number {
+  return isExtended ? rules.extendedWorth : 1;
+}
+
+/** What all turfs of a figure count together, without any awards. */
+export function countTurfs(
+  turfs: readonly (TurfState & { readonly owner: number })[],
+  figure: number,
+): number {
+  return turfs
+    .filter(({ owner }) => owner === figure)
+    .reduce((sum, turf) => sum + worthOf(turf), 0);
+}
+
 /**
  * The first three belong to every turn, the minigame to the whole round. The
  * awards are handed out once, after the last round.
@@ -114,13 +146,15 @@ export type BoardPhase =
   "ROLL" | "WALK" | "PAD" | "MINIGAME" | "AWARDS" | "FINISHED";
 
 /**
- * `KIOSK` is about what to buy, `ITEM` about what to use before the dice are
+ * `TURF` and `EXTEND` are asked on the pad they are about, while walking or at
+ * the end of it. `KIOSK` is about what to buy, `ITEM` about what to use before the dice are
  * rolled. The last three ask what the item is used on.
  */
 export const decisionKinds = [
   "DIE",
   "WAY",
   "TURF",
+  "EXTEND",
   "SWAP",
   "DUEL",
   "KIOSK",
@@ -134,10 +168,11 @@ export type DecisionKind = (typeof decisionKinds)[number];
 
 /**
  * One of the options of a decision. The number is the value of a die (`DIE`),
- * a pad (`WAY`, `TURF`, `PADLOCK`, `HAND_CART`), a figure (`SWAP`, `DUEL`,
- * `GLUE`) or the position of an item in `itemKinds` (`KIOSK`, `ITEM`).
+ * a pad (`WAY`, `TURF`, `EXTEND`, `PADLOCK`, `HAND_CART`), a figure (`SWAP`, `DUEL`,
+ * `GLUE`) or the position of an item in `itemKinds` (`KIOSK`, `ITEM`). With
+ * `WITH_TOWER`, whoever takes a turf extends it at once (`TURF`).
  */
-export type Choice = number | "PASS";
+export type Choice = number | "WITH_TOWER" | "PASS";
 
 export interface Decision<Option extends Choice = Choice> {
   kind: DecisionKind;
@@ -145,8 +180,13 @@ export interface Decision<Option extends Choice = Choice> {
   options: readonly Option[];
   /** What is chosen when the time is up. */
   fallback: Option;
-  /** What the turf costs. Only for `TURF`. */
+  /** What is still to pay for the turf (`TURF`) or its watchtower (`EXTEND`). */
   price?: number;
+  /**
+   * What the figure has just paid as a toll on this turf. It counts towards the
+   * takeover, so the price is already lower. Only for `TURF`.
+   */
+  credit?: number;
 }
 
 /** A game that is played outside of the board, which only needs its ranking. */
@@ -190,7 +230,10 @@ export interface TurnView {
 export interface TurfView {
   pad: number;
   owner: number;
+  /** Everything together, including the toll of whoever comes by. */
   takeoverPrice: number;
+  /** Whether it has a watchtower, which counts and takes twice as much. */
+  isExtended?: true;
   /** The last round in which a padlock protects it. Missing without one. */
   lockedUntil?: number;
 }
@@ -250,13 +293,32 @@ export type BoardEvent =
       amount: number;
     }
   | { type: "CASH_FOUND"; figure: number; pad: number; amount: number }
-  | { type: "TURF_CLAIMED"; figure: number; pad: number; price: number }
+  | {
+      type: "TURF_CLAIMED";
+      figure: number;
+      pad: number;
+      price: number;
+      /** Whether the figure walks on afterwards. */
+      isPassing?: true;
+    }
+  /** What the figure has just paid as a toll is not part of the price. */
   | {
       type: "TURF_TAKEN_OVER";
       figure: number;
       previousOwner: number;
       pad: number;
       price: number;
+      isPassing?: true;
+      /** The new owner gets the watchtower, too. */
+      isExtended?: true;
+    }
+  /** An own turf gets a watchtower. */
+  | {
+      type: "TURF_EXTENDED";
+      figure: number;
+      pad: number;
+      price: number;
+      isPassing?: true;
     }
   /** Whoever stops on a turf without a choice still gets to hear why. */
   | { type: "OWN_TURF_VISITED"; figure: number; pad: number }
@@ -346,13 +408,14 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   CASH_FOUND: 900,
   TURF_CLAIMED: 1000,
   TURF_TAKEN_OVER: 1300,
+  TURF_EXTENDED: 900,
   // Long enough to notice that this was all.
   OWN_TURF_VISITED: 400,
   TURF_TOO_EXPENSIVE: 400,
   SWAPPED: 1200,
   TRAPPED: 2300,
   PASSED: 400,
-  ITEM_BOUGHT: 800,
+  ITEM_BOUGHT: 650,
   KIOSK_USELESS: 500,
   THIRD_DIE_USED: 500,
   TURF_LOCKED: 900,
@@ -374,3 +437,15 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   AWARD_GIVEN: 2400,
   FINISHED: 0,
 };
+
+/** The same for whoever walks on afterwards, just until everything is there. */
+const passingMs: Partial<Record<BoardEvent["type"], number>> = {
+  TURF_CLAIMED: 300,
+  TURF_TAKEN_OVER: 700,
+  TURF_EXTENDED: 500,
+};
+
+export function watchMsOf(event: BoardEvent): number {
+  const isPassing = "isPassing" in event && event.isPassing;
+  return (isPassing && passingMs[event.type]) || watchMs[event.type];
+}

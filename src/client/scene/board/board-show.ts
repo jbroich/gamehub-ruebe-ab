@@ -215,7 +215,7 @@ export class BoardShow implements Show {
     const changes = [
       gang.advance(director, seconds, isCalm),
       this.#dice.advance(director, gang, seconds, isCalm),
-      this.#flags.advance(director, seconds, isCalm),
+      this.#flags.advance(director, seconds, isCalm, this.#shot === "MAP"),
       this.#cash.advance(director, gang, isCalm),
       this.#loot.advance(director, gang, seconds, isCalm),
       this.#rings.show(this.#findShiningPads()),

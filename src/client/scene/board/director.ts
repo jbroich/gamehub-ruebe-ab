@@ -2,7 +2,7 @@ import {
   type BoardEvent,
   type BoardView,
   type TurnView,
-  watchMs,
+  watchMsOf,
 } from "../../../shared/board.ts";
 
 /** One event while the audience watches it, in milliseconds of the show. */
@@ -33,6 +33,7 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   CASH_FOUND: 1300,
   TURF_CLAIMED: 1700,
   TURF_TAKEN_OVER: 1900,
+  TURF_EXTENDED: 1500,
   DUEL_WON: 2400,
   DUEL_DRAWN: 1600,
   PAID_OUT: 2600,
@@ -59,6 +60,8 @@ class Picture {
   readonly pads: number[];
   /** Who owns which turf, by the number of the pad. */
   readonly owners: Map<number, number>;
+  /** Every turf with a watchtower, by the number of the pad. */
+  readonly towers: Set<number>;
   /** The last round of every padlock, by the number of the pad. */
   readonly locks: Map<number, number>;
   /** Figures that are glued to their pad */
@@ -68,6 +71,9 @@ class Picture {
   constructor({ figures, turfs, turn }: BoardView) {
     this.pads = figures.map(({ pad }) => pad);
     this.owners = new Map(turfs.map(({ pad, owner }) => [pad, owner]));
+    this.towers = new Set(
+      turfs.filter(({ isExtended }) => isExtended).map(({ pad }) => pad),
+    );
     this.locks = new Map(
       turfs.flatMap(({ pad, lockedUntil }) =>
         lockedUntil === undefined ? [] : [[pad, lockedUntil] as const],
@@ -125,6 +131,9 @@ class Picture {
         this.owners.set(event.pad, event.figure);
         this.locks.delete(event.pad);
         return;
+      case "TURF_EXTENDED":
+        this.towers.add(event.pad);
+        return;
       case "MINIGAME_STARTED":
         this.turn = undefined;
         return;
@@ -140,8 +149,8 @@ class Picture {
       this.pads.every((pad, figure) => pad === other.pads[figure]) &&
       isSameMap(this.owners, other.owners) &&
       isSameMap(this.locks, other.locks) &&
-      this.stuck.size === other.stuck.size &&
-      [...this.stuck].every((figure) => other.stuck.has(figure)) &&
+      isSameSet(this.towers, other.towers) &&
+      isSameSet(this.stuck, other.stuck) &&
       isSameTurn(this.turn, other.turn)
     );
   }
@@ -155,6 +164,13 @@ function isSameMap(
     one.size === other.size &&
     [...one].every(([key, value]) => other.get(key) === value)
   );
+}
+
+function isSameSet(
+  one: ReadonlySet<number>,
+  other: ReadonlySet<number>,
+): boolean {
+  return one.size === other.size && [...one].every((value) => other.has(value));
 }
 
 function isSameTurn(
@@ -205,6 +221,11 @@ export class Director {
 
   get owners(): ReadonlyMap<number, number> {
     return this.#shown.owners;
+  }
+
+  /** Every turf with a watchtower. */
+  get towers(): ReadonlySet<number> {
+    return this.#shown.towers;
   }
 
   /** Every locked turf, and the last round of its padlock. */
@@ -295,7 +316,7 @@ export class Director {
     const startsAt = isTogether
       ? latest.startsAt
       : Math.max(this.#time, this.#freeAt);
-    const holdsMs = watchMs[event.type];
+    const holdsMs = watchMsOf(event);
     const endsAt = startsAt + (longerMs[event.type] ?? holdsMs);
     const cue = { event, startsAt, endsAt, receivedAt: now };
     this.#freeAt = startsAt + holdsMs;

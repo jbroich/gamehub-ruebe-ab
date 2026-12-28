@@ -55,6 +55,10 @@ const scenes: readonly { title: string; events: readonly BoardEvent[] }[] = [
     events: [{ type: "TURF_CLAIMED", figure: 1, pad: 3, price: 8 }],
   },
   {
+    title: "Somebody builds a watchtower",
+    events: [{ type: "TURF_EXTENDED", figure: 1, pad: 3, price: 10 }],
+  },
+  {
     title: "Somebody takes over a turf",
     events: [
       {

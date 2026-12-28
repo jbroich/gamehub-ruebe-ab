@@ -17,6 +17,9 @@ export function FinalRanking({
         {ranking.map((player) => {
           const { figure, name, placement, turfCount, cash } = player;
           const own = awards.filter(({ figures }) => figures.includes(figure));
+          const { length: towerCount } = board.turfs.filter(
+            ({ owner, isExtended }) => owner === figure && isExtended,
+          );
           return (
             <li key={figure} className={player.placement === 1 ? "here" : ""}>
               <b>{placement === undefined ? name : `${placement}. ${name}`}</b>
@@ -25,6 +28,12 @@ export function FinalRanking({
                 {turfCount} {turfCount === 1 ? "Revier" : "Reviere"}, {cash}{" "}
                 Kohle{describeAbsence(player)}
               </span>
+              {towerCount > 0 && (
+                <span>
+                  Davon doppelt: {towerCount}{" "}
+                  {towerCount === 1 ? "Wachturm" : "Wachtürme"}
+                </span>
+              )}
               {own.length > 0 && (
                 <span>
                   Davon geschenkt:{" "}

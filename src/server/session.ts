@@ -24,7 +24,7 @@ const emptyMs = 60_000;
 const defaultRounds: RoundCount = 8;
 /**
  * More than all the cash a game can ever hold: 6 × 10 at the beginning and at
- * most 6 × (10 + 3) in each of 12 rounds, if everybody shares the first place of
+ * most 6 × (8 + 3) in each of 12 rounds, if everybody shares the first place of
  * every minigame.
  */
 export const mostCash = 1000;

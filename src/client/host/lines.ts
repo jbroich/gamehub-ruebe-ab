@@ -82,6 +82,28 @@ export const lines = {
     "Neues Revier für {name}. Der Hausmeister kündigt.",
     "{name} investiert. In Pfützen, soweit ich sehe.",
   ],
+  claimedInPassing: [
+    "{name} kauft im Gehen. Andere finden da Kaugummi.",
+    "Fahne rein, weiterlatschen. {name} hat's eilig.",
+    "Ein Revier zum Mitnehmen für {name}. Tüte kostet extra.",
+    "{name} bleibt nicht mal stehen. Eiskalt.",
+    "Zack, gekauft. {name} hat nicht mal hingeguckt.",
+  ],
+  extended: [
+    "Ein Wachturm! {name} hat wohl was zu verstecken.",
+    "{name} baut. Drei Nägel, null Genehmigung.",
+    "Hübsch, der Turm von {name}. Steht der so schief?",
+    "Ab jetzt guckt {name} auf euch runter. Auch von da.",
+    "{name} stockt auf. Der Wegzoll übrigens auch.",
+    "Vier Latten und ein Dach. {name} nennt es Festung.",
+  ],
+  towerTaken: [
+    "Samt Turm! {other} hat gebaut, {name} zieht ein.",
+    "{name} holt sich den Turm. {other} hat noch den Bon.",
+    "Schöner Turm, {other}. Gewesen. Jetzt guckt {name} raus.",
+    "Der Turm fällt an {name}. {other} fällt vom Glauben ab.",
+    "{other} hat für {name} gebaut. Nett. Und saudumm.",
+  ],
   takeover: [
     "{name} nimmt sich das einfach. Hat keiner Halt gesagt.",
     "Feindliche Übernahme! {name} hat sogar gelächelt.",

@@ -43,7 +43,8 @@ export function askPlayer(
   const ways = district[own?.pad ?? 0]?.next ?? [];
   const nameWay = (pad: Choice) =>
     ways.find(({ to }) => to === pad)?.label ?? "Weiter";
-  const nothing = "Wer pennt, geht leer aus.";
+  const isPassing = (board.turn?.stepsLeft ?? 0) > 0;
+  const towerWorth = "Zählt doppelt, Wegzoll auch";
   /** `PASS` is always the last option, if it is one at all. */
   const describe = (
     pass: string,
@@ -51,7 +52,7 @@ export function askPlayer(
     detail?: (option: number) => string,
   ) =>
     decision.options.map((choice) =>
-      choice === "PASS"
+      typeof choice !== "number"
         ? { choice, label: pass }
         : {
             choice,
@@ -83,20 +84,52 @@ export function askPlayer(
         warning: `Wer pennt, läuft so: ${nameWay(fallback)}.`,
       };
     case "TURF": {
-      const owner = board.turfs.find(({ pad }) => pad === own?.pad)?.owner;
-      const isFree = owner === undefined;
-      const hasCrowbar = !isFree && own?.items?.includes("CROWBAR");
+      const turf = board.turfs.find(({ pad }) => pad === own?.pad);
+      const hasCrowbar = turf && own?.items?.includes("CROWBAR");
+      const { credit = 0 } = decision;
+      const details = [
+        credit > 0 && `${credit} Wegzoll schon abgezogen`,
+        turf?.isExtended && "Wachturm inklusive, zählt doppelt",
+      ].filter(Boolean);
+      const label = turf
+        ? `Weg da, ${price} Kohle!${hasCrowbar ? " (Brecheisen)" : ""}`
+        : `Her damit für ${price} Kohle`;
       return {
-        title: isFree
-          ? "Das Revier ist frei. Krallen?"
-          : `Das Revier gehört ${nameOf(players, owner)}. Abnehmen?`,
-        options: describe("Lass stecken", () =>
-          isFree
-            ? `Her damit für ${price} Kohle`
-            : `Weg da, ${price} Kohle!${hasCrowbar ? " (Brecheisen)" : ""}`),
-        warning: nothing,
+        title: turf
+          ? `Das Revier gehört ${nameOf(players, turf.owner)}. Abnehmen?`
+          : "Das Revier ist frei. Krallen?",
+        options: decision.options.map((choice) =>
+          choice === "PASS"
+            ? { choice, label: isPassing ? "Weiter" : "Lass stecken" }
+            : choice === "WITH_TOWER"
+              ? {
+                  choice,
+                  label: `Mit Turm, ${price + rules.extensionPrice} Kohle`,
+                  detail: towerWorth,
+                }
+              : {
+                  choice,
+                  label,
+                  ...(details.length > 0 && { detail: details.join(". ") }),
+                },
+        ),
+        warning: isPassing
+          ? "Wer pennt, läuft weiter."
+          : "Wer pennt, geht leer aus.",
       };
     }
+    case "EXTEND":
+      return {
+        title: "Dein Revier. Wachturm drauf?",
+        options: describe(
+          isPassing ? "Weiter" : "Reicht so",
+          () => `Ausbauen für ${price} Kohle`,
+          () => towerWorth,
+        ),
+        warning: isPassing
+          ? "Wer pennt, läuft weiter."
+          : "Wer pennt, baut nichts.",
+      };
     case "SWAP":
       return {
         title: "Mit wem tauschst du den Platz?",
@@ -156,6 +189,9 @@ export function askPlayer(
         title: "Wohin mit der Karre?",
         options: describe("Doch nicht", areaOf, (pad) => {
           const turf = board.turfs.find((one) => one.pad === pad);
+          if (turf?.owner === board.you) {
+            return `deins, Wachturm für ${rules.extensionPrice} Kohle`;
+          }
           return turf
             ? `gehört ${nameOf(players, turf.owner)}, ${turf.takeoverPrice - saved} Kohle`
             : `frei, ${rules.turfPrice} Kohle`;
