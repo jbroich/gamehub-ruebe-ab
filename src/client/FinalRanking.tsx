@@ -35,6 +35,9 @@ export function FinalRanking({
           );
         })}
       </ol>
+      {awards.length > 0 && (
+        <p>Gleichstand? Gekauft schlägt geschenkt, danach zählt die Kohle.</p>
+      )}
       <Tallies ranking={ranking} board={board} />
       <BackToLobby />
     </Sheet>

@@ -94,7 +94,9 @@ export function planSounds(
       return [{ at: 0, design: isOwn ? board.ownTurn : board.otherTurn }];
     }
     case "ROLLED":
-      return [...listDieHits(0, 1), ...listDieHits(secondThrowMs, 1.13)];
+      return event.dice.flatMap((_, index) =>
+        listDieHits(index * secondThrowMs, 1 + index * 0.13),
+      );
     case "PICKED":
       return [
         { at: 0, design: board.diePicked },
