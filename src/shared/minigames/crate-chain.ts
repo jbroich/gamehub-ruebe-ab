@@ -36,15 +36,22 @@ interface Goods {
 /** Every number of the rules. Lengths are in meters, times in steps. */
 export const crateChain = {
   goods: {
-    CRATE: { flight: 27, gravity: 13, tolerance: 6, longestHold: Infinity },
-    MELON: { flight: 21, gravity: 11, tolerance: 5, longestHold: Infinity },
-    // Flies high, and nobody holds on to it for long.
-    FISH: { flight: 34, gravity: 12, tolerance: 5, longestHold: 26 },
+    CRATE: { flight: 26, gravity: 13, tolerance: 4, longestHold: Infinity },
+    // Comes in a straight line, and earlier than everybody thinks.
+    MELON: { flight: 21, gravity: 6, tolerance: 4, longestHold: Infinity },
+    // Flies as high as the roof, and wriggles out of everybody's hands.
+    FISH: { flight: 38, gravity: 14, tolerance: 4, longestHold: 14 },
   } satisfies Record<GoodsKind, Goods>,
+  /**
+   * With each thing that comes, everything flies faster by this share, down to
+   * the shortest one. Both teams get the same, so it is fair.
+   */
+  hurry: 0.02,
+  shortestFlight: 0.78,
   /** Comes over and over, shuffled each time. The same for both teams. */
   load: ["CRATE", "CRATE", "MELON", "MELON", "FISH"],
   /** So many have to be on the truck, with two and with three in a chain. */
-  fullTruck: { 2: 16, 3: 14 },
+  fullTruck: { 2: 20, 3: 17 },
   /** Between two of a chain, and from the last one to the truck. */
   spacing: { 2: 3.6, 3: 2.7 },
   /** The middle of the chain is here. The trucks stand to the right of it. */
@@ -61,8 +68,11 @@ export const crateChain = {
   truckHeight: 1.25,
   /** The arms have to swing before something flies. */
   swing: 3,
-  /** Whoever catches something exactly can throw it on at once. */
-  perfectCatch: 2,
+  /**
+   * Whoever catches something exactly can throw it on at once. If all of a chain
+   * did that with the same thing, it counts twice.
+   */
+  perfectCatch: 1,
   usualHold: 5,
   /**
    * Whoever grabs at nothing needs a moment. If something is on its way to them
@@ -74,6 +84,11 @@ export const crateChain = {
   secondPress: 6,
   /** And whoever has just been hit on the foot even more. */
   hurtFoot: 18,
+  /**
+   * Nothing overtakes anything. So much time is between two things that arrive in
+   * the same hands, or nobody could catch both of them.
+   */
+  arrivalGap: 13,
   /** Between the first one throwing something on and the next one coming. */
   refill: 5,
   gameSteps: 40 * stepsPerSecond,
@@ -94,8 +109,14 @@ export interface Flight {
   readonly to: number;
   readonly leavesAt: number;
   readonly arrivesAt: number;
+  /** Whether everybody so far has caught it exactly, and at least one has. */
+  readonly isGolden: boolean;
   /** When somebody had it in their hands, or when it was on the truck. */
   readonly caughtAt?: number;
+  /** Whether they caught it exactly, */
+  readonly isExact?: boolean;
+  /** and whether that is true for everybody before them as well. */
+  readonly wasExact?: boolean;
   /** When it was lost, because nobody caught it or held it for too long. */
   readonly lostAt?: number;
 }
@@ -108,6 +129,7 @@ export interface Hands {
     readonly since: number;
     /** From then on, they may throw it. */
     readonly readyAt: number;
+    readonly isGolden: boolean;
   };
   /** Until then, nobody can count on them. */
   readonly busyUntil: number;
@@ -126,7 +148,10 @@ export interface Chain {
   readonly sent: number;
   /** When the next one comes. Unknown as long as the first one is busy. */
   readonly nextAt: number | undefined;
-  /** What is on the truck, in the order in which it got there. */
+  /**
+   * What is on the truck, in the order in which it got there. Whatever counts
+   * twice is there twice.
+   */
   readonly loaded: readonly GoodsKind[];
   readonly lost: number;
 }
@@ -323,13 +348,16 @@ export class Chains {
 
     const throwOn = (
       from: number,
-      goods: { id: number; kind: GoodsKind },
+      { id, kind, isGolden }: Pick<Flight, "id" | "kind" | "isGolden">,
       leavesAt: number,
     ) => {
-      const { flight } = crateChain.goods[goods.kind];
-      const arrivesAt = leavesAt + flight;
-      const { id, kind } = goods;
-      flights.push({ id, kind, from, to: from + 1, leavesAt, arrivesAt });
+      const to = from + 1;
+      const before = flights.filter((flight) => flight.to === to);
+      const latest = Math.max(...before.map((flight) => flight.arrivesAt));
+      const earliest = to < this.length ? latest + crateChain.arrivalGap : 0;
+      const usual = leavesAt + findFlightSteps(kind, id);
+      const arrivesAt = Math.max(usual, earliest);
+      flights.push({ id, kind, from, to, leavesAt, arrivesAt, isGolden });
     };
     const lose = (flight: Flight) => {
       flights[flights.indexOf(flight)] = { ...flight, lostAt: step };
@@ -365,13 +393,19 @@ export class Chains {
       }
       const isPerfect =
         Math.abs(step - coming.arrivesAt) <= crateChain.perfectCatch;
+      const isGolden = isPerfect && (at.place === 0 || coming.isGolden);
       const since = Math.max(step, coming.arrivesAt);
       const hold = isPerfect ? 1 : crateChain.usualHold;
       const { id, kind } = coming;
-      flights[flights.indexOf(coming)] = { ...coming, caughtAt: since };
+      flights[flights.indexOf(coming)] = {
+        ...coming,
+        caughtAt: since,
+        isExact: isPerfect,
+        wasExact: isGolden,
+      };
       change(
         at.place,
-        { holds: { id, kind, since, readyAt: since + hold } },
+        { holds: { id, kind, since, readyAt: since + hold, isGolden } },
         isPerfect ? "PERFECT" : "CATCH",
       );
     }
@@ -383,6 +417,7 @@ export class Chains {
         if (step < arrivesAt) continue;
         flights[flights.indexOf(flight)] = { ...flight, caughtAt: step };
         loaded.push(kind);
+        if (flight.isGolden) loaded.push(kind);
         continue;
       }
       // Nobody can catch anything with their hands full.
@@ -403,7 +438,8 @@ export class Chains {
       // It slips through the fingers, right in front of whoever held it.
       const { id, kind, since } = holds;
       const slip = { id, kind, from: place, to: place };
-      flights.push({ ...slip, leavesAt: since, arrivesAt: step, lostAt: step });
+      const at = { leavesAt: since, arrivesAt: step, lostAt: step };
+      flights.push({ ...slip, ...at, isGolden: false });
       lost++;
       change(place, { busyUntil: step + crateChain.hurtFoot }, "LOSE");
       if (place === 0) nextAt = step + crateChain.hurtFoot;
@@ -411,7 +447,7 @@ export class Chains {
 
     if (nextAt !== undefined && step >= nextAt) {
       const [kind = "CRATE"] = this.listWaiting({ sent }, 1);
-      throwOn(-1, { id: sent, kind }, step);
+      throwOn(-1, { id: sent, kind, isGolden: false }, step);
       sent++;
       nextAt = undefined;
     }
@@ -446,9 +482,26 @@ function findComing(
     .toSorted((one, other) => one.arrivesAt - other.arrivesAt)[0];
 }
 
-/** Every place on the way of something, one for each step. */
-export function findBow(from: Place, to: Place, kind: GoodsKind): Place[] {
-  const { flight, gravity } = crateChain.goods[kind];
+/** How long something flies. The later it comes, the faster it is. */
+export function findFlightSteps(kind: GoodsKind, id: number): number {
+  const { goods, hurry, shortestFlight } = crateChain;
+  return Math.round(
+    goods[kind].flight * Math.max(shortestFlight, 1 - id * hurry),
+  );
+}
+
+/**
+ * Every place on the way of something, one for each step. The bow stays the same
+ * however fast it is, so that everybody recognizes it.
+ */
+export function findBow(
+  from: Place,
+  to: Place,
+  kind: GoodsKind,
+  flight: number,
+): Place[] {
+  const { flight: usualFlight, gravity: usualGravity } = crateChain.goods[kind];
+  const gravity = usualGravity * (usualFlight / flight) ** 2;
   const material = { radius: 0, gravity, friction: 0, bounce: 0, skid: 0 };
   const thrown = { ...from, ...throwAt(from, to, flight, gravity) };
   return predictPath(thrown, material, flight, () => false);

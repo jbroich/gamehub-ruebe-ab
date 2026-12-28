@@ -1,7 +1,8 @@
 import { type Bone, Group, MathUtils, Vector3 } from "three";
-import type {
-  Chains,
-  GoodsKind,
+import {
+  type Chains,
+  crateChain as rules,
+  type GoodsKind,
 } from "../../../shared/minigames/crate-chain.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import {
@@ -30,6 +31,7 @@ import { Shower, type ShowerPlan } from "../minigame/shower.ts";
 import { createBall, createBlock, createCone } from "../shapes/geometries.ts";
 import { ArrivalRing } from "./arrival-ring.ts";
 import { goodsReach, GoodsStock } from "./goods.ts";
+import { Halos } from "./halos.ts";
 import { buildLoadingYard, findWaiting } from "./loading-yard.ts";
 import { Truck } from "./truck.ts";
 
@@ -79,6 +81,7 @@ function createScenery(
     (team) => [team, new Truck(pieces, chains, team)] as const,
   );
   const ring = new ArrivalRing(pieces);
+  const halos = new Halos(pieces);
   const splashes: Readonly<Record<GoodsKind, Shower>> = {
     CRATE: new Shower(pieces, breaking([board(0.34), board(0.24)])),
     MELON: new Shower(
@@ -118,6 +121,9 @@ function createScenery(
     if (isLost && kind !== "FISH" && age > fallSteps) return hidePiece(joint);
     const lift = isLost ? goodsReach[kind] * 0.7 : 0;
     joint.position.set(place.x, place.y + lift, place.z);
+    if (goods.isGolden && holder === undefined) {
+      halos.show(joint.position, beat, camera.camera.quaternion);
+    }
     spin(joint, goods);
     if (isLost && age > lyingSteps) {
       joint.scale.setScalar(Math.max(0, 1 - (age - lyingSteps) / 12));
@@ -175,7 +181,7 @@ function createScenery(
   function carry(
     figure: Figure,
     joint: Bone,
-    { kind, age, place }: ShownGoods,
+    { kind, age, place, isGolden }: ShownGoods,
   ): void {
     const { heading } = figure;
     findHeldPlace(figure, hand);
@@ -186,9 +192,14 @@ function createScenery(
       MathUtils.lerp(place.y, hand.y, share),
       MathUtils.lerp(place.z, hand.z, share),
     );
-    const wriggle = kind === "FISH" ? Math.sin(beat * 26) * 0.3 : 0;
-    const slant = kind === "FISH" ? 0.25 : 0;
-    joint.rotation.set(0, heading + wriggle, slant + wriggle);
+    if (kind === "FISH") {
+      // Wilder and wilder, until it is above the hands and out of them.
+      const panic = Math.min(1, age / rules.goods.FISH.longestHold);
+      const wriggle = Math.sin(beat * 34) * (0.3 + 0.5 * panic);
+      joint.position.y += 0.34 * panic * panic;
+      joint.rotation.set(0, heading + wriggle, 0.25 + wriggle);
+    } else joint.rotation.set(0, heading, 0);
+    if (isGolden) halos.show(joint.position, beat, camera.camera.quaternion);
   }
 
   return {
@@ -241,6 +252,7 @@ function createScenery(
       const { phase, seenStep, winners } = moment;
       beat += isCalm ? 0 : seconds;
       stock.putAllBack();
+      halos.hideAll();
       held.clear();
       // Afterwards, everybody needs their hands to cheer or to complain.
       const isOver = phase === "RANKING";

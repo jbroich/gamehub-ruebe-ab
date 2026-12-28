@@ -14,9 +14,9 @@ interface Weaknesses {
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
-  WEAK: { catchError: 8.2, hesitation: 9, mood: 10 },
-  AVERAGE: { catchError: 7, hesitation: 7, mood: 8 },
-  STRONG: { catchError: 5.8, hesitation: 5, mood: 7 },
+  WEAK: { catchError: 6, hesitation: 9, mood: 10 },
+  AVERAGE: { catchError: 5, hesitation: 7, mood: 8 },
+  STRONG: { catchError: 3.8, hesitation: 5, mood: 7 },
 };
 
 /** Plays Kistenkette with nothing but the one key a player has. */
@@ -40,7 +40,9 @@ export function createCrateChainBot(
     if (!own || !me) return idle;
     if (own.holds) {
       const { id, readyAt } = own.holds;
-      const wait = hesitation + mood * random();
+      // Even a bot knows that a fish does not wait.
+      const share = own.holds.kind === "FISH" ? 0.8 : 1;
+      const wait = share * (hesitation + mood * random());
       // Whoever comes next still has their hands full.
       const isNextBusy =
         chain.hands[place + 1]?.holds !== undefined &&
