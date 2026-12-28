@@ -19,6 +19,8 @@ import {
 import { stepsPerSecond, type Pawn } from "../../../shared/movement.ts";
 import { plungeInto, toppleOver, type Fall } from "../toppling.ts";
 
+/** From here on, everybody sees that it does not take much anymore. */
+export const scary = 0.6;
 /** How deep a board sags in the middle of a gap before it snaps, in meters. */
 const deepestSag = 0.17;
 

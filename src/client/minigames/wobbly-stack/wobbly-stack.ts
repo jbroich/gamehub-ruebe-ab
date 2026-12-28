@@ -10,6 +10,8 @@ import { idle, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Meter, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatWobblyStack } from "./flat-picture.ts";
+import { createWobblyStackSounds } from "./sounds.ts";
+import { scary } from "./stack-view.ts";
 
 export const wobblyStack: Minigame = {
   title: "Wackelstapel",
@@ -43,6 +45,7 @@ export const wobblyStack: Minigame = {
         return { build: buildWobblyStackScenery(course), fieldOfView };
       },
       flatPicture: createFlatWobblyStack(course),
+      sounds: createWobblyStackSounds(course),
     };
   },
 };
@@ -64,9 +67,6 @@ function readMeter(course: Course, { step }: Moment): Meter {
       return { value: "…", caption: "Luft anhalten" };
   }
 }
-
-/** From here on, everybody sees that it does not take much anymore. */
-const scary = 0.6;
 
 function describePawn(
   course: Course,
