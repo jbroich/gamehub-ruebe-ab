@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { MinigameRules } from "../../shared/minigames/rules.ts";
 import type { Input, MovePawns, Pawn } from "../../shared/movement.ts";
 import type { BuildScenery } from "../scene/minigame/minigame-scene.ts";
 import type { Contender } from "./contender.ts";
@@ -16,6 +17,13 @@ export interface Minigame {
   readonly title: string;
   /** One line below the title that says what to do. */
   readonly motto: string;
+  /**
+   * How somebody wins, in one sentence of at most 60 characters. It is the first
+   * thing everybody reads.
+   */
+  readonly goal?: string;
+  /** Shows how it is played, while the game is explained. */
+  readonly demo?: Demo;
   /** What is not obvious from the motto, in two or three short sentences. */
   readonly explanation: string;
   /** Empty if every team has its own. */
@@ -40,6 +48,39 @@ export interface Minigame {
     figureCount: number,
     privateDetails?: unknown,
   ): MinigameRound;
+}
+
+/**
+ * An example that the page plays on its own, again and again, until everybody is
+ * ready. It has rules of its own and always runs the same way, so it tells
+ * nothing about the round that is about to begin.
+ */
+export interface Demo {
+  /**
+   * Is called whenever it starts from the beginning.
+   * @param own The position of the own pawn, or -1. Whoever will steer the crane
+   * wants to see how the crane is steered.
+   */
+  start(figureCount: number, own: number): DemoRound;
+}
+
+export interface DemoRound {
+  readonly rules: MinigameRules;
+  /** Whose keys are shown, by the position of the pawns. */
+  readonly star: number;
+  /** What everybody does in a step, in the order of the pawns. */
+  steer(pawns: readonly Pawn[], step: number): Input[];
+  /** In steps. After eight to fifteen seconds, it begins again. */
+  readonly length: number;
+  /** Two to four of them, one after the other. */
+  readonly captions: readonly DemoCaption[];
+}
+
+export interface DemoCaption {
+  /** From this step on, until the next one. */
+  readonly from: number;
+  /** What happens right now and why, in at most 45 characters. */
+  readonly text: string;
 }
 
 export interface KeyHelp {
@@ -90,6 +131,24 @@ export interface MinigameRound {
    */
   describeTag?(position: number, moment: Moment): string;
   /**
+   * How somebody is doing, as a number. The frame writes it onto their card, and
+   * whenever it changes, everybody sees and hears by how much. In a game with
+   * teams, it is the one of the whole team.
+   */
+  readScore?(position: number, moment: Moment): Score | undefined;
+  /**
+   * What has happened between two moments, for everything that nobody must miss:
+   * taking something, bringing it home, being hit. Is called once per frame, and
+   * every happening may only be told once. What changes the score is announced
+   * anyway.
+   */
+  findHappenings?(moment: Moment, before: Moment): readonly Happening[];
+  /**
+   * Where the player should go next. The frame points there in the beginning, and
+   * whenever somebody seems to be lost.
+   */
+  findTarget?(own: number, moment: Moment): ScenePlace | undefined;
+  /**
    * What was just decided, such as who won a round. Nothing once it is no news
    * anymore. Without it, only those are news who are out.
    */
@@ -105,6 +164,33 @@ export interface MinigameRound {
   readonly flatPicture: FlatPicture;
   /** What can be heard besides what the frame brings for every game. */
   readonly sounds?: MinigameSounds;
+}
+
+export interface Score {
+  readonly value: number;
+  /** Whoever gets there has won, if there is such a number. */
+  readonly goal?: number;
+  /** How it is written, such as "1,50 €". Without it, it is just the number. */
+  readonly text?: string;
+  /** For blisters and mistakes: whoever has the fewest is ahead. */
+  readonly isLowBest?: boolean;
+}
+
+export type ScenePlace = readonly [x: number, y: number, z: number];
+
+export interface Happening {
+  /**
+   * TAKE for having something new in one's hands, BRING for leaving it where it
+   * counts, HIT for being hit, LOSE for losing something, WARN for what is about
+   * to happen.
+   */
+  readonly kind: "TAKE" | "BRING" | "HIT" | "LOSE" | "WARN";
+  /** Who did it, or whom it happened to, by the position of the pawns. */
+  readonly position?: number;
+  /** Where it happened, if not right at that figure. */
+  readonly at?: ScenePlace;
+  /** What flies up there, in a few characters, such as "Klemmt!" */
+  readonly text?: string;
 }
 
 export interface OverlayProps {

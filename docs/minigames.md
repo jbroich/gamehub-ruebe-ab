@@ -64,8 +64,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `groundBelow` | How high the marker of the own figure lies. Without it, on whatever the pawn stands on, or stood on before it jumped |
 | `dress` | Puts something onto a figure or into its hands, once it is where it belongs |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
-| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK`, `LISTEN`, `SNEAK`, `REACH`, `SAW`, or `HAUL` on a rope that hangs at its `ropePlaces`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
-| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK`, `LISTEN` or `PUSH`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
+| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK`, `LISTEN`, `SNEAK`, `REACH`, `SAW`, `PUSH`, or `HAUL` on a rope that hangs at its `ropePlaces`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
 | `coatFor` | What somebody is covered in, such as soot or paint |
 | `direct` | Moves a figure itself, instead of letting it follow its pawn. For seats on something that moves (`RIDE`, `DRIVE`, `ROW`, see `seatHeightOf`), and if everything is decided at once and secretly, so that the scene shows afterwards how it went, as in Finte. Returns whether it did |
 | `turnToCamera` | By which angle everybody turns the face to the camera while looking to the side. 0.6 is a good value for two who face each other |
