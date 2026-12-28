@@ -21,27 +21,28 @@ import type {
   Team,
 } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { foremanDemo } from "./demo.ts";
 import { createFlatForeman } from "./flat-picture.ts";
 import { rideAlong } from "./ride.ts";
 import { createForemanSounds } from "./sounds.ts";
 
 const leaderKeys: readonly KeyHelp[] = [
-  { keys: "W, S oder ↑, ↓", meaning: "Zu einer anderen Bahn fahren" },
-  { keys: "Leertaste", meaning: "Kiste oder Fass, kostet 1" },
+  { keys: "W, S oder ↑, ↓", meaning: "Bahn wechseln" },
+  { keys: "Leertaste", meaning: "Kiste, kostet 1" },
   { keys: "Umschalt oder J", meaning: "Kühlschrank, kostet 3" },
 ];
 const crewKeys: readonly KeyHelp[] = [
-  { keys: "D oder →", meaning: "Rennen, weg vom Container" },
-  { keys: "W, S oder ↑, ↓", meaning: "Ausweichen" },
-  { keys: "Leertaste", meaning: "Springen, außer am Kühlschrank" },
-  { keys: "Umschalt oder J", meaning: "Kollegen schubsen, auch vor" },
+  { keys: "WASD oder Pfeile", meaning: "Rennen, ausweichen" },
+  { keys: "Leertaste", meaning: "Springen" },
 ];
 
 export const foreman: Minigame = {
   title: "Schichtleiter",
   motto: "Alles Gute kommt von oben. Kühlschränke auch",
+  goal: "Alle runter vom Band, oder die Belegschaft gewinnt",
+  demo: foremanDemo,
   explanation:
-    "Oben wird geschmissen, unten wird gerannt. Zum Schluss dreht das Band auf.",
+    "Zum Schluss dreht das Band auf. Wer vorn läuft, hat dann noch Platz.",
   keys: [],
   verdicts: { winner: "Feierabend!", others: "Überstunden" },
 

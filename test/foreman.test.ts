@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import {
+  createForemanPawns,
   createForemanRules,
   endX,
   findDropX,
@@ -387,6 +388,18 @@ describe("the crew", () => {
     expect(moved[2]?.x).toBeGreaterThan(before.x + 0.5);
     // The cabin is far above all that.
     expect(moved[0]?.staggerSteps).toBe(0);
+  });
+
+  test("knows who shoved it, although the leaders come first", () => {
+    const { shift } = createForemanRules({ figureCount: 6 });
+    const pawns = createForemanPawns(6);
+    const [one, other] = [pawns[2], pawns[3]] as [Pawn, Pawn];
+    pawns[3] = { ...other, x: one.x + 1.1, z: one.z };
+    const inputs = pawns.map((_, position) => ({
+      ...idle,
+      shove: position === 2,
+    }));
+    expect(shift.move(pawns, inputs, 1)[3]).toMatchObject({ shovedBy: 2 });
   });
 
   test("falls off at the end, and nowhere else", () => {
