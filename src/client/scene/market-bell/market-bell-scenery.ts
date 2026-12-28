@@ -14,7 +14,6 @@ import type {
 } from "../minigame/minigame-scene.ts";
 import { Pieces } from "../minigame/pieces.ts";
 import { Bulbs } from "./bulbs.ts";
-import { Impacts } from "./impacts.ts";
 import { Instruments, signalSeconds } from "./signals.ts";
 import { buildSquare } from "./square.ts";
 
@@ -55,7 +54,6 @@ function createScenery(
   const pieces = new Pieces();
   const instruments = new Instruments(pieces);
   const bulbs = new Bulbs(pieces);
-  const impacts = new Impacts(pieces);
   pieces.bake(baker, materials);
   let time = 0;
   /** The step of the last blow that everybody has felt. */
@@ -78,7 +76,7 @@ function createScenery(
       };
     },
 
-    advance({ phase, seenStep, pawns }, seconds, isCalm) {
+    advance({ phase, seenStep }, seconds, isCalm) {
       time += seconds;
       const { log } = readDetails();
       const signal =
@@ -90,13 +88,6 @@ function createScenery(
       const blow = findBlow(log, seenStep);
       if (blow && blow.step > shakenIn) camera.shake(0.08);
       shakenIn = blow?.step ?? 0;
-      const age = (seenStep - shakenIn) / stepsPerSecond;
-      impacts.show(
-        pawns,
-        pawns.map((_, position) =>
-          blow && !isWinner(blow, position) ? age : undefined,
-        ),
-      );
     },
   };
 }
@@ -134,8 +125,4 @@ function findBlow(log: readonly MarketBellEvent[], seenStep: number) {
     (event) =>
       "reason" in event && event.reason !== "ASLEEP" && event.step <= seenStep,
   );
-}
-
-function isWinner(event: MarketBellEvent, position: number): boolean {
-  return "winner" in event && event.winner === position;
 }
