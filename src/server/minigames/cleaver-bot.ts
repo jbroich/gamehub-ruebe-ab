@@ -41,12 +41,12 @@ const leaderWeaknesses: Record<BotStrength, LeaderWeaknesses> = {
   AVERAGE: {
     reaction: 11,
     foresight: 1,
-    nerve: 0.22,
+    nerve: 0.11,
   },
   STRONG: {
     reaction: 7,
     foresight: 0.95,
-    nerve: 0.3,
+    nerve: 0.22,
   },
 };
 
