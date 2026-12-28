@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
-import { designsOf, MinigameListener } from "../../sound/minigame-sounds.ts";
+import {
+  designsOf,
+  findMusic,
+  MinigameListener,
+} from "../../sound/minigame-sounds.ts";
 import { pageSound } from "../../sound/page-sound.ts";
 import type { Play } from "./play.ts";
+import { useMoment } from "./use-play.ts";
 
 /**
  * Lets a minigame be heard for as long as the calling component is on the page.
@@ -30,6 +35,12 @@ export function useMinigameSound(
   useEffect(
     () => play.subscribe(() => listener.hear(play.moment, performance.now())),
     [play, listener],
+  );
+  // The page notices the start signal a bit earlier than the server says so.
+  const isPlaying = useMoment(play, ({ phase }) => phase === "PLAYING");
+  useEffect(
+    () => pageSound.mixer.requestMusic(findMusic(sounds, isPlaying)),
+    [sounds, isPlaying],
   );
   return listener;
 }

@@ -188,7 +188,10 @@ export class Mixer implements Speaker {
   }
 
   #updateMusic(): void {
-    void this.#desk?.band.play(this.#requests.at(-1) ?? {});
+    const request =
+      this.#requests.findLast(({ isInFront }) => isInFront) ??
+      this.#requests.at(-1);
+    void this.#desk?.band.play(request ?? {});
   }
 
   get #shouldRun(): boolean {
@@ -233,7 +236,7 @@ export class Mixer implements Speaker {
       return gain;
     };
     const { music, effects } = this.#volumes;
-    const master = createGain(0, createLimiter(context));
+    const master = createGain(0, connectLimiter(context));
     const effectsGain = createGain(toGain(effects), master);
     const musicGain = createGain(toGain(music), master);
     const duck = createGain(1, musicGain);
@@ -312,22 +315,26 @@ export class Mixer implements Speaker {
 }
 
 /** Half way up the slider is about half as loud. */
-function toGain(volume: number): number {
+export function toGain(volume: number): number {
   return volume ** 2;
 }
 
+/** In decibels, from where on the limiter holds back. */
+const limit = -6;
+const limiterRatio = 20;
+
 /** Keeps the sum of everything from clipping. Usually, it has nothing to do. */
-function createLimiter(context: AudioContext): AudioNode {
+export function connectLimiter(context: BaseAudioContext): AudioNode {
   const limiter = context.createDynamicsCompressor();
-  limiter.threshold.value = -4;
+  limiter.threshold.value = limit;
   limiter.knee.value = 0;
-  limiter.ratio.value = 20;
-  limiter.attack.value = 0.002;
+  limiter.ratio.value = limiterRatio;
+  limiter.attack.value = 0.001;
   limiter.release.value = 0.15;
   // Browsers make everything louder afterwards, as the standard demands. This
   // is that number, turned around.
   const makeUp = context.createGain();
-  makeUp.gain.value = 10 ** ((-0.6 * 4 * (1 - 1 / 20)) / 20);
+  makeUp.gain.value = 10 ** ((0.6 * limit * (1 - 1 / limiterRatio)) / 20);
   limiter.connect(makeUp).connect(context.destination);
   return limiter;
 }

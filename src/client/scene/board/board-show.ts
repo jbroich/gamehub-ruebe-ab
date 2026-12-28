@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import type { BoardEvent, BoardView } from "../../../shared/board.ts";
 import { district as pads } from "../../../shared/map.ts";
+import { panOf } from "../../sound/speaker.ts";
 import type { Show, Stage } from "../district-scene.ts";
 import type { Cover } from "../view.ts";
 import { Cash } from "./cash.ts";
@@ -37,6 +38,8 @@ export interface ScreenPoint {
 export class BoardShow implements Show {
   /** Is called whenever something may have moved, to place the labels. */
   onFrame: (() => void) | undefined;
+  /** Is called for every frame of the show, for whatever sounds along. */
+  onAdvance: ((director: Director) => void) | undefined;
   /** Counts what the server said. */
   revision = 0;
 
@@ -169,6 +172,12 @@ export class BoardShow implements Show {
     return this.#scene.view.project(this.#place);
   }
 
+  /** How far left or right a figure is to be seen, from -1 to 1. */
+  findPan(figure: number): number {
+    const x = this.projectHead(figure)?.x ?? 0.5;
+    return panOf(x - 0.5, 0.5);
+  }
+
   project(x: number, y: number, z: number): ScreenPoint | undefined {
     return this.#scene.view.project(this.#place.set(x, y, z));
   }
@@ -188,6 +197,7 @@ export class BoardShow implements Show {
     const director = this.#director;
     const gang = this.#gang;
     director.advance(this.#now());
+    this.onAdvance?.(director);
     // All of them have to move, so nothing here may stop at the first change.
     const changes = [
       gang.advance(director, seconds, isCalm),

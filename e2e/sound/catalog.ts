@@ -1,6 +1,8 @@
 import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { SoundDesign } from "../../src/client/sound/design.ts";
+import * as board from "../../src/client/sound/effects/board.ts";
 import * as frame from "../../src/client/sound/effects/frame.ts";
+import * as house from "../../src/client/sound/effects/house.ts";
 import * as moves from "../../src/client/sound/effects/moves.ts";
 import { steps } from "../../src/client/sound/effects/steps.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
@@ -25,6 +27,8 @@ function designsOf(game: Minigame): readonly SoundDesign[] {
 
 /** Every effect of the game, also those of minigames that are yet to come. */
 export const catalog: readonly CatalogEntry[] = [
+  ...group("house", Object.values(house)),
+  ...group("board", Object.values(board)),
   ...group("steps", Object.values(steps)),
   ...group("moves", Object.values(moves)),
   ...group("frame", Object.values(frame)),

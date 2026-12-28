@@ -115,6 +115,8 @@ describe("what every minigame gets for free", () => {
     show({ pawns });
     // Falling further is no news.
     expect(show({ pawns: change(0, { y: -3, velocityY: -4 }) })).toEqual([]);
+    // Neither is somebody who comes back.
+    expect(show({ pawns: start.pawns })).toEqual([]);
   });
 
   test("the result depends on who listens", () => {
@@ -122,6 +124,8 @@ describe("what every minigame gets for free", () => {
     expect(listen({ own: 1 }).show(over)).toEqual(["you won"]);
     expect(listen({ own: 0 }).show(over)).toEqual(["you lost"]);
     expect(listen({ own: -1 }).show(over)).toEqual(["minigame is over"]);
+    const draw = { phase: "RANKING", winners: [0, 1] } as const;
+    expect(listen({ own: 0 }).show(draw)).toEqual(["minigame is over"]);
   });
 
   test("everybody sounds from where they are, the own figure is louder", () => {

@@ -6,8 +6,10 @@ import type {
   PlayerView,
   RoundCount,
 } from "../shared/messages.ts";
-import { figureStyleOf } from "./characters.ts";
+import { characterNameOf, figureStyleOf } from "./characters.ts";
 import { Sheet } from "./Sheet.tsx";
+import { steps } from "./sound/effects/steps.ts";
+import { pageSound } from "./sound/page-sound.ts";
 
 const roundNames: Record<RoundCount, string> = {
   5: "kurz",
@@ -29,7 +31,10 @@ export function WaitingRoom({
       <Gang players={players} />
       <CharacterChoice
         players={players}
-        pick={(character) => send({ type: "PICK_CHARACTER", character })}
+        pick={(character) => {
+          introduce(character);
+          send({ type: "PICK_CHARACTER", character });
+        }}
       />
       {phase.inCharge ? (
         <div className="charge">
@@ -60,6 +65,14 @@ export function WaitingRoom({
   );
 }
 
+/** Whoever is picked walks up with the steps that belong to them. */
+function introduce(character: number): void {
+  const step = steps[characterNameOf(character)];
+  for (const [index, volume] of [0.9, 1.4, 2].entries()) {
+    pageSound.mixer.play(step, { volume, delay: 0.05 + index * 0.3 });
+  }
+}
+
 function Gang({ players }: { players: PlayerView[] }) {
   return (
     <ul className="gang pairs">
@@ -88,7 +101,7 @@ function CharacterChoice({
   pick: (character: number) => void;
 }) {
   return (
-    <fieldset>
+    <fieldset data-sound="own">
       <legend>Welche Visage?</legend>
       <div className="choices">
         {gang.map(({ id, name, vegetable }, character) => {

@@ -7,6 +7,10 @@ import type { Note, Piece } from "./piece.ts";
  * page for that long, and the music must not falter then.
  */
 const headStartSeconds = 2.5;
+/** Planning a whole bar at once would cost a frame, so it is spread out. */
+const notesPerTurn = 10;
+/** Whatever begins that soon cannot wait for the next turn. */
+const urgentSeconds = 0.5;
 /** Too short to notice, long enough for the first notes to be in time. */
 const breathSeconds = 0.05;
 const usualFadeSeconds = 0.6;
@@ -16,14 +20,26 @@ export interface MusicRequest {
   readonly piece?: Piece;
   /** 1 is the usual one. */
   readonly volume?: number;
-  /** Starts at the first bar and at once, instead of going on softly. */
-  readonly isFromTheTop?: boolean;
+  /** Starts there and at once, instead of going on softly where it was. */
+  readonly fromBar?: number;
+  /** Goes before all others that are not, no matter who asked last. */
+  readonly isInFront?: boolean;
+}
+
+interface PlannedNote {
+  readonly note: Note;
+  /** Both in seconds, on the clock of the context */
+  readonly startsAt: number;
+  readonly endsAt: number;
 }
 
 interface Performance {
   readonly piece: Piece;
   readonly output: GainNode;
   readonly seats: Map<Instrument, AudioNode>;
+  /** In the order in which they begin */
+  planned: PlannedNote[];
+  /** The first one that is not planned yet */
   bar: number;
   barStartsAt: number;
 }
@@ -48,27 +64,30 @@ export class Band {
 
   /** May be called again with the same piece, to change how loud it is. */
   async play(request: MusicRequest): Promise<void> {
+    // Somebody else may have changed their mind, and nothing is to start again.
+    if (request === this.#request) return;
     this.#request = request;
-    const { piece, volume = 1, isFromTheTop = false } = request;
-    if (piece && piece === this.#performance?.piece && !isFromTheTop) {
+    const { piece, volume = 1, fromBar } = request;
+    const isAtOnce = fromBar !== undefined;
+    if (piece && piece === this.#performance?.piece && !isAtOnce) {
       const { gain } = this.#performance.output;
       gain.setTargetAtTime(volume, this.#context.currentTime, 0.2);
       return;
     }
-    this.#leave(isFromTheTop ? breathSeconds : usualFadeSeconds);
+    this.#leave(isAtOnce ? breathSeconds : usualFadeSeconds);
     if (!piece) return;
     const designs = piece.instruments.flatMap(({ designs }) => designs);
     await Promise.all(designs.map((design) => this.#library.load(design)));
     // Recording takes a moment, and meanwhile something else may be wanted.
     if (this.#request !== request) return;
-    this.#begin(piece, volume, isFromTheTop);
+    this.#begin(piece, volume, fromBar);
   }
 
-  #begin(piece: Piece, volume: number, isFromTheTop: boolean): void {
+  #begin(piece: Piece, volume: number, fromBar?: number): void {
     const now = this.#context.currentTime;
     const output = this.#context.createGain();
-    output.gain.value = isFromTheTop ? volume : 0;
-    if (!isFromTheTop) {
+    output.gain.value = fromBar === undefined ? 0 : volume;
+    if (fromBar === undefined) {
       output.gain.setTargetAtTime(volume, now, usualFadeSeconds);
     }
     output.connect(this.#output);
@@ -76,7 +95,8 @@ export class Band {
       piece,
       output,
       seats: new Map(),
-      bar: isFromTheTop ? 0 : (this.#bookmarks.get(piece) ?? 0),
+      planned: [],
+      bar: fromBar ?? this.#bookmarks.get(piece) ?? 0,
       barStartsAt: now + breathSeconds,
     };
     this.advance();
@@ -104,31 +124,52 @@ export class Band {
     this.#leaving = this.#leaving.filter(({ until }) => now < until);
     const performance = this.#performance;
     if (!performance) return;
-    const { piece } = performance;
+    this.#planBars(performance, now);
+    for (let count = 0; ; count++) {
+      const [next] = performance.planned;
+      const headStart = count < notesPerTurn ? headStartSeconds : urgentSeconds;
+      if (!next || next.startsAt >= now + headStart) return;
+      performance.planned.shift();
+      this.#playNote(performance, next);
+    }
+  }
+
+  #planBars(performance: Performance, now: number): void {
+    const { piece, planned } = performance;
     // The page was blocked for too long. Catching up would be a mess.
     performance.barStartsAt = Math.max(performance.barStartsAt, now);
     while (
       performance.bar < (piece.barCount ?? Infinity) &&
       performance.barStartsAt < now + headStartSeconds
     ) {
-      const secondsPerBeat = 60 / piece.tempoAt(performance.bar);
-      for (const note of piece.compose(performance.bar)) {
-        this.#playNote(performance, note, secondsPerBeat);
-      }
+      const { bar, barStartsAt } = performance;
+      const secondsPerBeat = 60 / piece.tempoAt(bar);
+      const notes = piece.compose(bar).map((note) => {
+        const startsAt = barStartsAt + note.at * secondsPerBeat;
+        return {
+          note,
+          startsAt,
+          endsAt: startsAt + note.beats * secondsPerBeat,
+        };
+      });
+      planned.push(
+        ...notes.sort((one, other) => one.startsAt - other.startsAt),
+      );
       performance.barStartsAt += piece.beatsPerBar * secondsPerBeat;
       performance.bar++;
     }
   }
 
   #playNote(
-    { output, seats, barStartsAt }: Performance,
-    { at, beats, instrument, pitch, volume }: Note,
-    secondsPerBeat: number,
+    { output, seats }: Performance,
+    { note, startsAt, endsAt }: PlannedNote,
   ): void {
+    const { instrument, pitch, volume } = note;
     const { design, speed } = instrument.find(pitch);
     const recording = this.#library.find(design);
-    if (!recording) return;
-    const startsAt = barStartsAt + at * secondsPerBeat;
+    // Whatever was missed while the page was blocked would all come at once.
+    const isTooLate = startsAt < this.#context.currentTime - breathSeconds;
+    if (!recording || isTooLate) return;
     const source = this.#context.createBufferSource();
     source.buffer = recording;
     source.playbackRate.value = speed;
@@ -139,7 +180,6 @@ export class Band {
     source.start(startsAt);
     const { release } = instrument;
     if (release === undefined) return;
-    const endsAt = startsAt + beats * secondsPerBeat;
     gain.gain.setTargetAtTime(0, endsAt, release / 5);
     source.stop(endsAt + release);
   }
