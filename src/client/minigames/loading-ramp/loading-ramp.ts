@@ -6,10 +6,15 @@ import {
   type Loss,
   Ramp,
 } from "../../../shared/minigames/loading-ramp.ts";
-import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
+import {
+  hasFallen,
+  type Pawn,
+  stepsPerSecond,
+} from "../../../shared/movement.ts";
 import { formatTime } from "../frame/numbers.ts";
-import type { Minigame } from "../minigame.ts";
+import type { Happening, Minigame, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { loadingRampDemo } from "./demo.ts";
 import { createFlatLoadingRamp } from "./flat-picture.ts";
 import { createLoadingRampSounds } from "./sounds.ts";
 
@@ -18,13 +23,15 @@ const newsSteps = 1.6 * stepsPerSecond;
 
 export const loadingRamp: Minigame = {
   title: "Rampensau",
-  motto: "Schubs alle von der Rampe, bevor sie wegfährt",
+  motto: "Wer runterfällt, steht im Dunkeln",
+  goal: "Wer am Ende im Rampenlicht steht, gewinnt.",
   explanation:
-    "Jeder Abwurf bringt einen Punkt, jeder Sturz kostet einen. Wer führt, steht im Scheinwerfer und bringt doppelt. Und blinkt deine Platte, holt sie gleich ein Laster ab.",
+    "Im Licht steht, wer am seltensten gefallen ist. Blinkt eine Platte, holt sie gleich ein Laster ab.",
+  demo: loadingRampDemo,
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Laufen" },
-    { keys: "Umschalt oder J", meaning: "Schubsen, wer vor dir steht" },
-    { keys: "Leertaste", meaning: "Springen, auch über die Lücken" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
+    { keys: "Leertaste", meaning: "Springen" },
   ],
   verdicts: { winner: "Größte Rampensau", others: "Abgeladen" },
 
@@ -33,9 +40,13 @@ export const loadingRamp: Minigame = {
 
   start(details, figureCount) {
     const ramp = new Ramp(details as LoadingRampDetails);
+    const reporter = new Reporter(ramp);
     return {
       move: ramp.move,
       waitingPawns: createLoadingRampPawns(figureCount),
+      join(own) {
+        reporter.own = own;
+      },
       update(news) {
         ramp.details = news as LoadingRampDetails;
       },
@@ -46,7 +57,13 @@ export const loadingRamp: Minigame = {
         ),
         caption: "bis Feierabend",
       }),
-      describePawn: (position) => describePoints(ramp, position),
+      describePawn: (position) => describeFalls(ramp, position),
+      readScore(position) {
+        const value = ramp.details.falls[position] ?? 0;
+        return { value, text: `${value}×`, isLowBest: true };
+      },
+      findHappenings: (moment) => reporter.findHappenings(moment),
+      findTarget: (own, moment) => findWayOut(ramp, own, moment),
       tellNews: (moment, names) => tellNews(ramp, moment, names),
       async loadScenery() {
         const { buildLoadingRampScenery, fieldOfView } =
@@ -76,10 +93,64 @@ export function rideAlong(
   return { ...pawn, z: pawn.z + to - from.z };
 }
 
-function describePoints(ramp: Ramp, position: number): string {
-  const count = ramp.details.points[position] ?? 0;
-  if (ramp.leader === position) return `führt mit ${count}`;
-  return count === 1 ? "1 Punkt" : `${count} Punkte`;
+function describeFalls(ramp: Ramp, position: number): string {
+  if (ramp.leader === position) return "im Rampenlicht";
+  const count = ramp.details.falls[position] ?? 0;
+  return count === 0 ? "noch nie gefallen" : `${count}× gefallen`;
+}
+
+/** From a platform that is about to leave to the closest one that stays. */
+function findWayOut(
+  ramp: Ramp,
+  own: number,
+  { pawns, step }: Moment,
+): ScenePlace | undefined {
+  const pawn = pawns[own];
+  if (!pawn || !isInDanger(ramp, pawn, step)) return undefined;
+  const [closest] = ramp
+    .safeBaysAt(step)
+    .map((bay) => ramp.findBayX(bay))
+    .toSorted(
+      (one, other) => Math.abs(one - pawn.x) - Math.abs(other - pawn.x),
+    );
+  return closest === undefined ? undefined : [closest, 0, 0];
+}
+
+function isInDanger(ramp: Ramp, pawn: Pawn, step: number): boolean {
+  return !hasFallen(pawn) && ramp.findUrgency(ramp.findBay(pawn.x), step) > 0;
+}
+
+/** Tells who has thrown somebody off, and warns the own player of a truck. */
+class Reporter {
+  own = -1;
+  readonly #ramp: Ramp;
+  #toldLoss = 0;
+  #isWarned = false;
+
+  constructor(ramp: Ramp) {
+    this.#ramp = ramp;
+  }
+
+  findHappenings({ phase, pawns, step }: Moment): Happening[] {
+    if (phase !== "PLAYING") return [];
+    const happenings: Happening[] = [];
+    const { lastLoss } = this.#ramp.details;
+    if (lastLoss && lastLoss.step > this.#toldLoss && step >= lastLoss.step) {
+      this.#toldLoss = lastLoss.step;
+      const { by } = lastLoss;
+      const isNews = by !== undefined && step < lastLoss.step + newsSteps;
+      if (isNews) {
+        happenings.push({ kind: "BRING", position: by, text: "Und tschüs" });
+      }
+    }
+    const pawn = pawns[this.own];
+    const isWarned = pawn !== undefined && isInDanger(this.#ramp, pawn, step);
+    if (isWarned && !this.#isWarned) {
+      happenings.push({ kind: "WARN", position: this.own, text: "Weg da!" });
+    }
+    this.#isWarned = isWarned;
+    return happenings;
+  }
 }
 
 function tellNews(
@@ -95,7 +166,7 @@ function tellNews(
 }
 
 function describeLoss(
-  { position, by, worth, isTaken }: Loss,
+  { position, by, isTaken }: Loss,
   names: readonly string[],
 ): string {
   const loser = names[position] ?? "";
@@ -105,10 +176,5 @@ function describeLoss(
       : `${loser} fällt ganz von allein.`;
   }
   const winner = names[by] ?? "";
-  if (worth > rules.usualWorth) {
-    return `${winner} schubst ${loser} aus dem Rampenlicht: +${worth}!`;
-  }
-  return isTaken
-    ? `${winner} verlädt ${loser}: +${worth}`
-    : `${winner} räumt ${loser} ab: +${worth}`;
+  return `${winner} ${isTaken ? "verlädt" : "räumt"} ${loser}${isTaken ? "" : " ab"}.`;
 }

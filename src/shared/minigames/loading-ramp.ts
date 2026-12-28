@@ -1,7 +1,7 @@
 // Rampensau: a loading ramp made of loose platforms. Trucks back up to it, take
-// a platform and drive off with it, together with whoever is too slow. Shoving
-// somebody off scores, and whoever leads stands in the spotlight and is worth
-// double. Whoever falls comes back through one of the gates.
+// a platform and drive off with it, together with whoever is too slow. Whoever
+// falls comes back through one of the gates. Whoever has fallen the fewest times
+// stands in the spotlight, and whoever stands there in the end wins.
 
 import {
   bodyRadius,
@@ -31,8 +31,8 @@ export const loadingRamp = {
   /** The first platform leaves in this step, */
   firstLeaveStep: 5 * stepsPerSecond,
   /** and the pause until the next one gets shorter and shorter. */
-  firstPause: 4 * stepsPerSecond,
-  lastPause: 2.7 * stepsPerSecond,
+  firstPause: 3.4 * stepsPerSecond,
+  lastPause: 2.2 * stepsPerSecond,
   /** So long before it leaves, everybody sees the truck back up. */
   announcedSteps: 2.4 * stepsPerSecond,
   /** Once too few are left, a truck brings one back first. */
@@ -45,9 +45,11 @@ export const loadingRamp = {
   farthestRide: 5.6,
   /** Whoever falls within this time after a shove was shoved off. */
   creditSeconds: 2.5,
-  /** What a shove off the ramp is worth, for the leader and for the others. */
-  leaderWorth: 2,
-  usualWorth: 1,
+  /** So much of their speed, whoever slides on a platform keeps in every step. */
+  grip: 0.9,
+  /** How whoever has shoved somebody stumbles on. */
+  lungeSpeed: 11,
+  lungeSteps: 14,
   /** How fast whoever returns stumbles out of the gate. */
   returnSpeed: 4,
 } as const;
@@ -76,8 +78,6 @@ export interface Loss {
   readonly position: number;
   /** Who shoved them, if anybody did. */
   readonly by?: number;
-  /** How many points that was worth. */
-  readonly worth: number;
   /** Whether a truck took them along. */
   readonly isTaken?: true;
 }
@@ -90,20 +90,22 @@ export interface LoadingRampDetails {
    * seen, so nobody learns from a message where it is safe to stand.
    */
   readonly hauls: readonly Haul[];
-  /** By the position of the pawns. */
-  readonly points: readonly number[];
+  /** How often everybody has fallen, by the position of the pawns. */
+  readonly falls: readonly number[];
+  /** When they fell the last time, or 0. */
+  readonly fellAt: readonly number[];
   readonly lastLoss?: Loss;
   readonly isOver?: true;
 }
 
 /** With so many platforms, the game begins. */
 export function countBays(figureCount: number): number {
-  return figureCount < 3 ? 4 : figureCount < 5 ? 5 : 6;
+  return figureCount < 3 ? 4 : figureCount < 5 ? 5 : figureCount + 1;
 }
 
 /** Fewer than this never stay. */
 export function countLastBays(figureCount: number): number {
-  return figureCount < 5 ? 2 : 3;
+  return Math.max(2, figureCount - 2);
 }
 
 /** A platform as it is during a step. */
@@ -186,12 +188,25 @@ export class Ramp {
       .map(({ bay }) => bay);
   }
 
-  /** Who is worth more, if nobody else has as many points. */
+  /**
+   * Everybody, whoever is ahead first. Among those who have fallen equally often,
+   * it is the one who has been standing up there for the longest time. So the
+   * spotlight only ever shows one of them, and seldom two share a place.
+   */
+  rank(): number[][] {
+    const { falls, fellAt } = this.details;
+    const rate = (at: number) =>
+      (falls[at] ?? 0) * 2 * loadingRamp.lastStep + (fellAt[at] ?? 0);
+    const everybody = [...falls.keys()];
+    return [...new Set(everybody.map(rate))]
+      .toSorted((one, other) => one - other)
+      .map((rating) => everybody.filter((at) => rate(at) === rating));
+  }
+
+  /** Whoever stands in the spotlight. Nobody as long as two are ahead. */
   get leader(): number | undefined {
-    const { points } = this.details;
-    const most = Math.max(...points);
-    const leaders = [...points.keys()].filter((at) => points[at] === most);
-    return most > 0 && leaders.length === 1 ? leaders[0] : undefined;
+    const [ahead = []] = this.rank();
+    return ahead.length === 1 ? ahead[0] : undefined;
   }
 
   readonly move: MovePawns = (pawns, inputs, step) => {
@@ -202,7 +217,8 @@ export class Ramp {
         ? this.#return(position, pawns, step)
         : ride(pawn, before, platforms),
     );
-    return movePawns(carried, inputs, arena).map((pawn) => {
+    return movePawns(carried, inputs, arena).map((moved, position) => {
+      const pawn = lunge(moved, pawns[position] as Pawn);
       if (pawn.y !== 0) return pawn;
       const platform = findPlatform(pawn, platforms);
       if (!platform) return dropOff(pawn);
@@ -285,7 +301,32 @@ function ride(
   if (!from || !to) return pawn;
   const isSettingOff = from.z === 0 && to.z > 0;
   const staggerSteps = isSettingOff ? loadingRamp.jerkSteps : pawn.staggerSteps;
-  return { ...pawn, staggerSteps, z: round(pawn.z + to.z - from.z) };
+  // The treads are good for something: nobody slides across half of the ramp.
+  const isSliding = pawn.staggerSteps > 0 && !pawn.stopSteps;
+  const grip = isSliding ? loadingRamp.grip : 1;
+  return {
+    ...pawn,
+    staggerSteps,
+    z: round(pawn.z + to.z - from.z),
+    velocityX: round(pawn.velocityX * grip),
+    velocityZ: round(pawn.velocityZ * grip),
+  };
+}
+
+/** Whoever shoves somebody stumbles after them, so nobody does it at an edge. */
+function lunge(pawn: Pawn, before: Pawn): Pawn {
+  const hasHit =
+    pawn.stopSteps !== undefined &&
+    before.stopSteps === undefined &&
+    pawn.shovedBy === undefined;
+  if (!hasHit || pawn.y !== 0) return pawn;
+  const { lungeSpeed, lungeSteps } = loadingRamp;
+  return {
+    ...pawn,
+    velocityX: round(pawn.facingX * lungeSpeed),
+    velocityZ: round(pawn.facingZ * lungeSpeed),
+    staggerSteps: lungeSteps,
+  };
 }
 
 /** Begins to fall exactly as everywhere else. */
@@ -358,7 +399,8 @@ export function createLoadingRampRules({
   const ramp = new Ramp({
     figureCount,
     hauls: [],
-    points: everybody.map(() => 0),
+    falls: everybody.map(() => 0),
+    fellAt: everybody.map(() => 0),
   });
   const plan = planHauls(random, figureCount);
   const shoves = new ShoveWatch(loadingRamp.creditSeconds);
@@ -375,19 +417,18 @@ export function createLoadingRampRules({
   function countLoss(position: number, pawn: Pawn, step: number): void {
     const isTaken = findPlatform(pawn, ramp.platformsAt(step)) !== undefined;
     const by = shoves.takeCulprit(position, step);
-    const { leaderWorth, usualWorth } = loadingRamp;
-    const worth = ramp.leader === position ? leaderWorth : usualWorth;
-    const points = ramp.details.points.map((count, at) => {
-      if (at === position) return Math.max(0, count - 1);
-      return at === by ? count + worth : count;
-    });
+    const falls = ramp.details.falls.map((count, at) =>
+      at === position ? count + 1 : count,
+    );
     ramp.details = {
       ...ramp.details,
-      points,
+      falls,
+      fellAt: ramp.details.fellAt.map((last, at) =>
+        at === position ? step : last,
+      ),
       lastLoss: {
         step,
         position,
-        worth,
         ...(by !== undefined && { by }),
         ...(isTaken && { isTaken }),
       },
@@ -420,11 +461,6 @@ export function createLoadingRampRules({
     get isOver() {
       return ramp.details.isOver === true;
     },
-    rank() {
-      const { points } = ramp.details;
-      return [...new Set(points)]
-        .toSorted((one, other) => other - one)
-        .map((count) => everybody.filter((at) => points[at] === count));
-    },
+    rank: () => ramp.rank(),
   };
 }

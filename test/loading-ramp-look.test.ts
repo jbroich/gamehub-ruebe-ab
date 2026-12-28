@@ -11,6 +11,8 @@ import {
   fieldOfView,
   findSlip,
 } from "../src/client/scene/loading-ramp/loading-ramp-scenery.ts";
+import type { Figure } from "../src/client/scene/figures/figure.ts";
+import { Falls } from "../src/client/scene/minigame/falls.ts";
 import { MinigameCamera } from "../src/client/scene/minigame/minigame-camera.ts";
 import {
   backZ,
@@ -27,7 +29,8 @@ const pawns = createLoadingRampPawns(3);
 const details: LoadingRampDetails = {
   figureCount: 3,
   hauls: [{ kind: "LEAVE", bay: 1, step: 100 }],
-  points: [1, 4, 0],
+  falls: [1, 0, 3],
+  fellAt: [40, 0, 90],
 };
 const moment: Moment = {
   phase: "PLAYING",
@@ -37,13 +40,49 @@ const moment: Moment = {
   pawns,
   winners: [],
 };
+const nobody = { falls: [], fellAt: [] };
 const names = ["Mia", "Jonas", "Lena"];
 
 describe("what the page says", () => {
-  test("tells the points, and who leads", () => {
+  test("tells who has fallen how often, and who has the light", () => {
     const game = loadingRamp.start(details, 3);
     const texts = [0, 1, 2].map((at) => game.describePawn(at, moment));
-    expect(texts).toEqual(["1 Punkt", "führt mit 4", "0 Punkte"]);
+    expect(texts).toEqual(["1× gefallen", "im Rampenlicht", "3× gefallen"]);
+    expect(game.readScore?.(2, moment)).toEqual({
+      value: 3,
+      text: "3×",
+      isLowBest: true,
+    });
+  });
+
+  test("shows the way off a platform that is about to leave", () => {
+    const game = loadingRamp.start(details, 3);
+    const ramp = new Ramp(details);
+    const stand = (bay: number, step: number): Moment => ({
+      ...moment,
+      step,
+      pawns: pawns.map((pawn) => ({ ...pawn, x: ramp.findBayX(bay) + 0.3 })),
+    });
+    expect(game.findTarget?.(0, stand(1, 90))).toEqual([
+      ramp.findBayX(2),
+      0,
+      0,
+    ]);
+    expect(game.findTarget?.(0, stand(2, 90))).toBeUndefined();
+    game.join?.(0);
+    const find = (now: Moment) => game.findHappenings?.(now, moment) ?? [];
+    expect(find(stand(1, 88)).map(({ kind }) => kind)).toEqual(["WARN"]);
+    expect(find(stand(1, 89))).toEqual([]);
+  });
+
+  test("tells once who has thrown somebody off", () => {
+    const lastLoss = { step: 99, position: 2, by: 0 };
+    const game = loadingRamp.start({ ...details, lastLoss }, 3);
+    const find = () => game.findHappenings?.(moment, moment);
+    expect(find()).toEqual([
+      { kind: "BRING", position: 0, text: "Und tschüs" },
+    ]);
+    expect(find()).toEqual([]);
   });
 
   test("tells how much time is left", () => {
@@ -55,13 +94,12 @@ describe("what the page says", () => {
   });
 
   test.each<[Partial<Loss>, string]>([
-    [{ by: 0 }, "Mia räumt Lena ab: +1"],
-    [{ by: 0, worth: 2 }, "Mia schubst Lena aus dem Rampenlicht: +2!"],
-    [{ by: 0, isTaken: true }, "Mia verlädt Lena: +1"],
+    [{ by: 0 }, "Mia räumt Lena ab."],
+    [{ by: 0, isTaken: true }, "Mia verlädt Lena."],
     [{ isTaken: true }, "Lena fährt mit. Gute Reise!"],
     [{}, "Lena fällt ganz von allein."],
   ])("tells who is to blame", (loss, text) => {
-    const lastLoss = { step: 90, position: 2, worth: 1, ...loss };
+    const lastLoss = { step: 90, position: 2, ...loss };
     const game = loadingRamp.start({ ...details, lastLoss }, 3);
     expect(game.tellNews?.(moment, names)).toBe(text);
     const later = { ...moment, step: 100 + 2 * stepsPerSecond };
@@ -101,7 +139,7 @@ test("a truck is below its platform before that leaves, and stays there", () => 
 test.each([2, 4, 6])(
   "the whole ramp is in the picture (%i figures)",
   (count) => {
-    const ramp = new Ramp({ figureCount: count, hauls: [], points: [] });
+    const ramp = new Ramp({ figureCount: count, hauls: [], ...nobody });
     const camera = new MinigameCamera(fieldOfView);
     camera.show(createGameShot(ramp));
     camera.advance(0, Infinity);
@@ -120,15 +158,15 @@ test.each([2, 4, 6])(
       }
       // Below the title and the clock, even for the tallest one.
       const head = placeOf(side * ramp.halfWidth, 2.4, backZ);
-      expect(head.y).toBeGreaterThan(0.15);
+      expect(head.y).toBeGreaterThan(0.14);
     }
     const size = placeOf(0, 0, 0).y - placeOf(0, 1.8, 0).y;
-    expect(size).toBeGreaterThan(0.17);
+    expect(size).toBeGreaterThan(count > 4 ? 0.155 : 0.17);
   },
 );
 
 test("nobody falls through the platform next to them", () => {
-  const ramp = new Ramp({ figureCount: 3, hauls: [], points: [] });
+  const ramp = new Ramp({ figureCount: 3, hauls: [], ...nobody });
   const platforms = ramp.platformsAt(0).filter(({ bay }) => bay !== 2);
   // Off the front edge, and into a hole from both of its sides.
   const front = findSlip({ x: ramp.findBayX(1), z: frontZ + 0.2 }, platforms);
@@ -140,4 +178,42 @@ test("nobody falls through the platform next to them", () => {
     expect(slip.x * side).toBeLessThan(-0.3);
     expect(slip.z).toBe(0);
   }
+});
+
+test("whoever falls stays where they hit the ground", () => {
+  const falls = new Falls(-1.45);
+  const [pawn] = pawns;
+  if (!pawn) throw new Error("Nobody is there");
+  const place = { x: 0, y: 0, z: 0 };
+  const figure = {
+    object: { rotation: { x: 0 }, visible: false },
+    position: {
+      ...place,
+      set: (x: number, y: number, z: number) =>
+        Object.assign(place, { x, y, z }),
+    },
+    perform: () => undefined,
+  } as unknown as Figure;
+  const shoved = { ...pawn, x: 1, z: 2.7, velocityX: 0, velocityZ: 10 };
+  falls.begin(0, shoved);
+  const landings: number[] = [];
+  let highest = 0;
+  for (let step = 0; step < 34; step++) {
+    const seconds = step / stepsPerSecond;
+    // The pawn slides on and on, because nothing stops it in the air.
+    const now = { ...shoved, y: -seconds * 9, z: 2.7 + 10 * seconds };
+    const exit = { figure, position: 0, pawn: now, seconds };
+    if (falls.show(exit)) landings.push(step);
+    if (step === 0) expect(place.y).toBeCloseTo(0);
+    highest = Math.max(highest, place.y);
+  }
+  expect(landings).toHaveLength(1);
+  // As fast as whoever jumps down from there.
+  expect(falls.seconds).toBeGreaterThan(0.3);
+  expect(falls.seconds).toBeLessThan(0.6);
+  // Flat on the road, not far from the edge.
+  expect(place.y).toBeGreaterThan(-1.45);
+  expect(place.y).toBeLessThan(-1);
+  expect(place.z).toBeLessThan(2.7 + 3.6);
+  expect(figure.object.rotation.x).toBeCloseTo(Math.PI / 2);
 });

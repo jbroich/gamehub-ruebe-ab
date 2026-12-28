@@ -14,7 +14,8 @@ import { listenToGame } from "./listen-to-game.ts";
 const quiet: LoadingRampDetails = {
   figureCount: 4,
   hauls: [],
-  points: [0, 0, 0, 0],
+  falls: [0, 0, 0, 0],
+  fellAt: [0, 0, 0, 0],
 };
 const leave: Haul = { kind: "LEAVE", bay: 1, step: 150 };
 
@@ -71,12 +72,12 @@ test("whoever comes back opens a gate", () => {
 
 test("a new leader is announced, but not that there is none", () => {
   const { ramp, show } = open();
-  const score = (step: number, ...points: number[]) => {
-    ramp.details = { ...quiet, points };
+  const score = (step: number, ...falls: number[]) => {
+    ramp.details = { ...quiet, falls };
     return show({ step }).names;
   };
-  expect(score(10, 1, 0, 0, 0)).toEqual(["Rampensau new leader"]);
-  expect(score(11, 2, 0, 0, 0)).toEqual([]);
-  expect(score(12, 2, 2, 0, 0)).toEqual([]);
-  expect(score(13, 2, 3, 0, 0)).toEqual(["Rampensau new leader"]);
+  expect(score(10, 0, 1, 1, 1)).toEqual(["Rampensau new leader"]);
+  expect(score(11, 1, 2, 2, 2)).toEqual([]);
+  expect(score(12, 2, 2, 2, 2)).toEqual([]);
+  expect(score(13, 3, 2, 3, 3)).toEqual(["Rampensau new leader"]);
 });

@@ -36,38 +36,40 @@ interface Weaknesses {
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
-    reaction: 13,
-    carelessness: 96,
-    aggression: 0.16,
-    impatience: 0.06,
-    caution: 0.35,
+    reaction: 16,
+    carelessness: 140,
+    aggression: 0.03,
+    impatience: 0.02,
+    caution: 0.2,
     agility: 0.02,
   },
   AVERAGE: {
     reaction: 10,
-    carelessness: 78,
-    aggression: 0.3,
-    impatience: 0.12,
-    caution: 0.6,
+    carelessness: 60,
+    aggression: 0.035,
+    impatience: 0.006,
+    caution: 0.65,
     agility: 0.05,
   },
   STRONG: {
     reaction: 7,
-    carelessness: 48,
-    aggression: 0.5,
-    impatience: 0.2,
-    caution: 0.85,
+    carelessness: 42,
+    aggression: 0.07,
+    impatience: 0.01,
+    caution: 0.9,
     agility: 0.09,
   },
 };
 
 /** A bit less than a shove reaches, because nobody estimates that perfectly. */
 const shoveRange = 1.7;
-/** About as far, somebody slides after a shove. */
-const slideLength = 2.1;
+/** About as far, somebody slides after a shove, */
+const slideLength = 1.6;
+/** and whoever shoved them stumbles after them. */
+const lungeLength = 1.7;
 const shortestMood = 0.5 * stepsPerSecond;
 const longestMood = 1.4 * stepsPerSecond;
-/** The leader is worth a longer way, in meters. */
+/** For whoever leads, a longer way is worth it, in meters. */
 const leaderPull = 3;
 const tolerance = 0.15;
 /** So far before the edge, it takes off. */
@@ -246,6 +248,9 @@ export function createLoadingRampBot(
       x: (other.x - me.x) / distance,
       z: (other.z - me.z) / distance,
     };
+    // Whoever shoves stumbles on, and who thinks of that in time?
+    const isRisky = findRunway(me, direction, ground) < lungeLength;
+    if (isRisky && isCautious) return false;
     const isDecisive = findRunway(other, direction, ground) < slideLength;
     return random() < (isDecisive ? weakness.aggression : weakness.impatience);
   }

@@ -1,5 +1,6 @@
 import { Group, MathUtils, Vector3 } from "three";
 import {
+  backZ,
   type Haul,
   loadingRamp,
   type Platform,
@@ -17,7 +18,9 @@ import type {
   Scenery,
   Workshop,
 } from "../minigame/minigame-scene.ts";
+import { Falls } from "../minigame/falls.ts";
 import { Pieces } from "../minigame/pieces.ts";
+import { stopTumbling } from "../minigame/tumble.ts";
 import { cabZ, roadY, roofY } from "./measures.ts";
 import { Platforms } from "./platforms.ts";
 import { Trucks } from "./trucks.ts";
@@ -28,11 +31,11 @@ export const fieldOfView = 34;
 const { bayWidth, bayDepth } = loadingRamp;
 
 const narrowShot: Shot = { position: [0, 5.6, 12.1], target: [0, 0, -1.15] };
-const wideShot: Shot = { position: [0, 6.2, 14.1], target: [0, 0, -0.15] };
+const wideShot: Shot = { position: [0, 6.2, 14.15], target: [0, 0, -0.12] };
 
 /** The whole ramp, between the title and the cards. */
 export function createGameShot({ halfWidth }: Pick<Ramp, "halfWidth">): Shot {
-  const share = MathUtils.clamp((halfWidth - 5.5) / 1.1, 0, 1);
+  const share = Math.max(0, (halfWidth - 5.5) / 1.1);
   const mix = (from: Shot["position"], to: Shot["position"]) =>
     [0, 1, 2].map((axis) =>
       MathUtils.lerp(from[axis] ?? 0, to[axis] ?? 0, share),
@@ -46,14 +49,27 @@ export function createGameShot({ halfWidth }: Pick<Ramp, "halfWidth">): Shot {
 /** How quickly the beam follows whoever leads, as a rate. */
 const beamPace = 7;
 
-/** So quickly, whoever falls gets away from the edge. */
-const slipSeconds = 0.16;
 /** So far from an edge, nobody falls through the platform. */
-const slipDistance = 0.62;
+const slipDistance = 0.7;
+/** So much room is left between the ramp and the containers next to it. */
+const besides = 0.85;
+/** Further away than this, a truck has left the picture. */
+const outOfSight = 13;
+
+/** Somebody who ended up on the roof of a truck. */
+interface Ride {
+  readonly haul: Haul;
+  readonly x: number;
+  readonly z: number;
+}
+
+/** So quickly, they land in the middle of it. */
+const landingSeconds = 0.3;
 
 /** A figure on a truck that drives off. */
 interface Trip {
   readonly bay: number;
+  readonly x: number;
   /** How far behind the middle of the platform it stands. */
   readonly aside: number;
 }
@@ -81,9 +97,8 @@ function createScenery(workshop: Workshop, ramp: Ramp): Scenery {
   /** By position. Nothing for whoever only fell on the road. */
   const trips = new Map<number, Trip>();
   /** By position, whose fall ended on the roof of a truck. */
-  const roofs = new Map<number, Haul>();
-  /** By position, how far somebody slips away from the edge while falling. */
-  const slips = new Map<number, { x: number; z: number }>();
+  const roofs = new Map<number, Ride>();
+  const falls = new Falls(roadY);
   let shownStep = 0;
 
   function moveBeam(pawns: readonly Pawn[], seconds: number): void {
@@ -96,6 +111,35 @@ function createScenery(workshop: Workshop, ramp: Ramp): Scenery {
       beam.position.z += (pawn.z - beam.position.z) * share;
     }
     beam.visible = isThere;
+  }
+
+  /** On a truck, onto the roof of one, or flat onto the road. */
+  function startExit(position: number, pawn: Pawn): void {
+    trips.delete(position);
+    roofs.delete(position);
+    // Nobody falls that far away from the ramp, only a truck gets there.
+    if (pawn.z > bayDepth / 2 + 0.9) {
+      const aside = pawn.z - loadingRamp.farthestRide;
+      trips.set(position, {
+        bay: ramp.findBay(pawn.x),
+        x: pawn.x,
+        aside: MathUtils.clamp(aside, -2.4, 2.4),
+      });
+      return;
+    }
+    const isInFront = pawn.z > bayDepth / 2 - 0.1;
+    const haul = isInFront ? findRoof(ramp, pawn.x, shownStep) : undefined;
+    if (haul) {
+      roofs.set(position, { haul, x: pawn.x, z: pawn.z });
+      return;
+    }
+    falls.begin(position, pawn, (place) => {
+      const slip = findSlip(place, ramp.platformsAt(shownStep));
+      const z = Math.max(place.z + slip.z, backZ + slipDistance);
+      const mostX = ramp.halfWidth + besides;
+      const x = MathUtils.clamp(place.x + slip.x, -mostX, mostX);
+      return { x, z };
+    });
   }
 
   return {
@@ -136,67 +180,45 @@ function createScenery(workshop: Workshop, ramp: Ramp): Scenery {
       moveBeam(pawns, seconds);
     },
 
-    takeOut({ figure, position, pawn, seconds }: Exit) {
-      if (seconds === 0) {
-        // Nobody falls that far away from the ramp, only a truck gets there.
-        if (pawn.z > bayDepth / 2 + 0.9) {
-          const aside = pawn.z - loadingRamp.farthestRide;
-          const bay = ramp.findBay(pawn.x);
-          trips.set(position, {
-            bay,
-            aside: MathUtils.clamp(aside, -2.4, 2.4),
-          });
-        } else {
-          trips.delete(position);
-          const isInFront = Math.abs(pawn.z) > bayDepth / 2 - 0.1;
-          const roof = isInFront && findRoof(ramp, pawn.x, shownStep);
-          if (roof) roofs.set(position, roof);
-          else roofs.delete(position);
-          slips.set(position, findSlip(pawn, ramp.platformsAt(shownStep)));
-          trucks.puff(pawn.x, pawn.z);
-          camera.shake(0.04);
-        }
-      }
+    dress(figure, position, { pawns }) {
+      const pawn = pawns[position];
+      if (!pawn || hasFallen(pawn)) return;
+      stopTumbling(figure);
+      falls.forget(position);
+    },
+
+    takeOut(exit: Exit) {
+      const { figure, position, pawn, seconds } = exit;
+      if (seconds === 0) startExit(position, pawn);
       const trip = trips.get(position);
+      const roof = roofs.get(position);
+      if (!trip && !roof) {
+        const place = falls.show(exit);
+        if (!place) return;
+        trucks.puff(place.x, place.z);
+        camera.shake(0.05);
+        return;
+      }
+      // Whoever cannot change it anymore can at least wave.
+      figure.heading = 0;
+      figure.speed = 0;
+      figure.perform("CHEER");
       if (trip) {
         const offset = ramp.offsetAt(trip.bay, shownStep);
         figure.object.visible = offset !== undefined;
-        figure.position.set(pawn.x, 0, (offset ?? 0) + trip.aside);
-        // Whoever cannot change it anymore can at least wave.
-        figure.heading = 0;
-        figure.speed = 0;
-        figure.perform("CHEER");
-        return;
-      }
-      figure.object.visible = true;
-      const isDown = pawn.y <= roadY;
-      const roof = roofs.get(position);
-      if (roof) {
-        const offset = findTruckOffset(roof, shownStep);
-        const share = Math.min(1, seconds / slipSeconds);
-        const roofZ = (cabZ.from + cabZ.to) / 2 + offset;
+        figure.position.set(trip.x, 0, (offset ?? 0) + trip.aside);
+      } else if (roof) {
+        const offset = findTruckOffset(roof.haul, shownStep);
+        const share = Math.min(1, seconds / landingSeconds);
+        const z = (cabZ.from + cabZ.to) / 2 + offset;
+        const x = ramp.findBayX(roof.haul.bay);
+        figure.object.visible = offset < outOfSight;
         figure.position.set(
-          pawn.x,
-          Math.max(roofY, pawn.y),
-          pawn.z + (roofZ - pawn.z) * share,
+          roof.x + (x - roof.x) * share,
+          roofY * share + 1.6 * share * (1 - share),
+          roof.z + (z - roof.z) * share,
         );
-        if (pawn.y > roofY - 1) return;
-        figure.heading = 0;
-        figure.speed = 0;
-        figure.perform("CHEER");
-        return;
       }
-      const slip = slips.get(position) ?? { x: 0, z: 0 };
-      const share = Math.min(1, seconds / slipSeconds);
-      figure.position.set(
-        pawn.x + slip.x * share,
-        Math.max(roadY, pawn.y),
-        pawn.z + slip.z * share,
-      );
-      if (!isDown) return;
-      figure.heading = 0;
-      figure.speed = 0;
-      figure.perform("SULK");
     },
   };
 }

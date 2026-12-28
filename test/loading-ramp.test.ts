@@ -57,9 +57,11 @@ function startGame(figureCount = 4, seed = 1) {
   };
 }
 
+const unhurt = { falls: [0, 0, 0, 0], fellAt: [0, 0, 0, 0] };
+
 /** A ramp about which everything is known already. */
 function createKnownRamp(hauls: LoadingRampDetails["hauls"]): Ramp {
-  return new Ramp({ figureCount: 4, hauls, points: [0, 0, 0, 0] });
+  return new Ramp({ figureCount: 4, hauls, ...unhurt });
 }
 
 const steady = { velocityX: 0, velocityY: 0, velocityZ: 0, staggerSteps: 0 };
@@ -239,24 +241,27 @@ describe("whoever falls", () => {
     expect(hasFallen(game.pawnOf(1))).toBe(false);
   });
 
-  test("pays a point, and whoever shoved gets one", () => {
+  test("is counted, and whoever stands up there longest has the light", () => {
     const game = startGame();
+    expect(game.ramp.leader).toBeUndefined();
     shoveOff(game, 0, 1);
-    expect(game.details().points).toEqual([1, 0, 0, 0]);
-    expect(game.details().lastLoss).toMatchObject({
-      position: 1,
-      by: 0,
-      worth: 1,
-    });
-    game.passUntil(() => !hasFallen(game.pawnOf(1)));
-    // Now the first one leads alone, and that is worth more.
-    expect(game.ramp.leader).toBe(0);
-    shoveOff(game, 1, 0);
-    expect(game.details().points).toEqual([0, 2, 0, 0]);
-    expect(game.details().lastLoss?.worth).toBe(loadingRamp.leaderWorth);
+    expect(game.details().falls).toEqual([0, 1, 0, 0]);
+    expect(game.details().lastLoss).toMatchObject({ position: 1, by: 0 });
+    // Three of them are still equally good.
+    expect(game.ramp.leader).toBeUndefined();
+    expect(game.rules.rank()).toEqual([[0, 2, 3], [1]]);
+    for (const [fall, position] of [2, 3, 0].entries()) {
+      game.passUntil(() => !hasFallen(game.pawnOf(position)));
+      game.place(position, { ...steady, x: 0, z: frontZ + 2, y: 0 });
+      game.pass(1);
+      if (fall === 1) expect(game.ramp.leader).toBe(0);
+    }
+    // All of them fell once, and the first one has been back for longest.
+    expect(game.rules.rank()).toEqual([[1], [2], [3], [0]]);
+    expect(game.ramp.leader).toBe(1);
   });
 
-  test("gives nothing to somebody who shoved them long ago", () => {
+  test("is not the fault of somebody who shoved them long ago", () => {
     const game = startGame();
     const x = game.ramp.findBayX(0);
     game.place(0, { ...steady, x, z: -1.6, facingZ: 1, facingX: 0 });
@@ -267,18 +272,22 @@ describe("whoever falls", () => {
     game.place(1, { ...steady, z: frontZ + 1, y: 0 });
     game.pass(1);
     expect(hasFallen(game.pawnOf(1))).toBe(true);
-    expect(game.details().points).toEqual([0, 0, 0, 0]);
     expect(game.details().lastLoss?.by).toBeUndefined();
   });
 });
 
-test("equal points share a place, and nobody leads alone then", () => {
-  const ramp = new Ramp({ figureCount: 4, hauls: [], points: [2, 3, 3, 0] });
-  expect(ramp.leader).toBeUndefined();
-  ramp.details = { ...ramp.details, points: [2, 4, 3, 0] };
-  expect(ramp.leader).toBe(1);
-  ramp.details = { ...ramp.details, points: [0, 0, 0, 0] };
-  expect(ramp.leader).toBeUndefined();
+test("whoever shoves somebody stumbles after them", () => {
+  const game = startGame();
+  const x = game.ramp.findBayX(1);
+  const looks = { ...steady, x, y: 0, facingX: 0, facingZ: 1 };
+  game.place(0, { ...looks, z: -1.6, shoveCoolDownSteps: 0 });
+  game.place(1, { ...looks, z: -0.5 });
+  game.pass(1, [{ shove: true }]);
+  game.pass(20);
+  expect(game.pawnOf(0).z).toBeGreaterThan(-0.7);
+  // The victim gets further, but not over the edge from there.
+  expect(game.pawnOf(1).z).toBeGreaterThan(0.5);
+  expect(hasFallen(game.pawnOf(1))).toBe(false);
 });
 
 test("pages guess the way of their own pawn, even over a bad connection", () => {
