@@ -43,6 +43,7 @@ export function MinigameScreen({
   );
   const { list, placeTag } = useNameTags();
   const { phase } = contest;
+  const { Overlay } = play.round;
   // Nobody changes their looks in the middle of a game.
   const [characters] = useState(() =>
     contenders.map(({ character }) => character),
@@ -131,6 +132,7 @@ export function MinigameScreen({
       <p className="for-ears" role="status">
         {announcePhase(contest, contenders)}
       </p>
+      {Overlay && <Overlay play={play} contenders={contenders} />}
       <PlayerCards
         play={play}
         contenders={contenders}

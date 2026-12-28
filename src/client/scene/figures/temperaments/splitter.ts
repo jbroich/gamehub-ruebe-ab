@@ -1,3 +1,4 @@
+import { splitterBrawl } from "../brawls/splitter.ts";
 import type { LimbPose } from "../pose.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -119,6 +120,7 @@ export const splitterTemperament: Temperament = {
       ],
     },
   },
+  brawl: splitterBrawl,
   breath: { depth: 0.012, seconds: 1.5 },
   landing: { depth: 0.26, seconds: 0.055, squash: 0 },
   // Twitches, looks over his shoulder, and twitches again.

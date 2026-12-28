@@ -1,3 +1,4 @@
+import { baronBrawl } from "../brawls/baron.ts";
 import type { LimbPose } from "../pose.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -112,6 +113,7 @@ export const baronTemperament: Temperament = {
       ],
     },
   },
+  brawl: baronBrawl,
   breath: { depth: 0.012, seconds: 4.6 },
   landing: { depth: 0.12, seconds: 0.08, squash: 0 },
   // Looks at his nails, then straightens the collar.

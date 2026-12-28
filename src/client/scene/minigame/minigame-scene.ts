@@ -67,6 +67,12 @@ export interface Scenery {
   performFor?(position: number, moment: Moment): Performance | undefined;
   /** Moves everything except the figures. Is called for every frame. */
   advance(moment: Moment, seconds: number, isCalm: boolean): void;
+  /**
+   * Also moves a figure to places its pawn knows nothing about, because the rules
+   * only know the outcome. If nothing but the action differs, `performFor` is
+   * enough. Returns whether it did. Is called for every frame.
+   */
+  direct?(figure: Figure, position: number, moment: Moment): boolean;
   /** How high the ground is below a pawn, in case it is not flat. */
   groundBelow?(pawn: Pawn, moment: Moment): number;
   /**
@@ -185,6 +191,10 @@ export class MinigameScene implements StageScene {
     const figure = this.figures[position];
     const pawn = moment.pawns[position];
     if (!figure || !pawn) return;
+    if (this.#scenery.direct?.(figure, position, moment)) {
+      figure.advance(seconds, this.isCalm);
+      return;
+    }
     const isResting = moment.phase === "RANKING" && actionOf(pawn) === "STAND";
     if (isResting) {
       figure.position.set(pawn.x, pawn.y, pawn.z);
@@ -227,7 +237,8 @@ export class MinigameScene implements StageScene {
         placeTag(position);
         continue;
       }
-      this.#tagPosition.set(pawn.x, pawn.y + height, pawn.z);
+      this.#tagPosition.copy(this.figures[position]?.position ?? pawn);
+      this.#tagPosition.y += height;
       const isAhead = this.camera.project(this.#tagPosition, this.#place);
       placeTag(position, isAhead ? this.#place : undefined);
     }

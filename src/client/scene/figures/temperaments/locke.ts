@@ -1,3 +1,4 @@
+import { lockeBrawl } from "../brawls/locke.ts";
 import type { LimbPose } from "../pose.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -136,6 +137,7 @@ export const lockeTemperament: Temperament = {
       ],
     },
   },
+  brawl: lockeBrawl,
   breath: { depth: 0.01, seconds: 3.9 },
   landing: { depth: 0.1, seconds: 0.07, squash: 0.025 },
   // Looks at somebody over her glasses, puts them back in place, and lets the

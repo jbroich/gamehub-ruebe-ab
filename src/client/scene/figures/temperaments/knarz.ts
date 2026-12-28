@@ -1,3 +1,4 @@
+import { knarzBrawl } from "../brawls/knarz.ts";
 import type { LimbPose } from "../pose.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -119,6 +120,7 @@ export const knarzTemperament: Temperament = {
       ],
     },
   },
+  brawl: knarzBrawl,
   breath: { depth: 0.012, seconds: 3.4 },
   landing: { depth: 0.15, seconds: 0.07, squash: 0.035 },
   // Shifts his weight, then grinds one fist into the other hand.

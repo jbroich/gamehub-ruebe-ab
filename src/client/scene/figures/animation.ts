@@ -1,4 +1,5 @@
 import { MathUtils } from "three";
+import type { Brawl } from "./brawls/brawl.ts";
 import { Clip, type ClipPlan } from "./clip.ts";
 import type { FigureDesign } from "./design.ts";
 import { Gait } from "./gait.ts";
@@ -20,6 +21,9 @@ export const actions = [
   "SURF",
   "DUCK",
   "SHOCK",
+  "GUARD",
+  "BLOCK",
+  "FEINT",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -73,7 +77,8 @@ export class Animation {
     | "duck"
     | "shock",
     Clip
-  >;
+  > &
+    Record<keyof Brawl, Clip>;
   /** Legs that go on walking while the arms do something else. */
   readonly #walking = createPose();
 
@@ -94,6 +99,9 @@ export class Animation {
       surf: createClip(temperament.surf),
       duck: createClip(temperament.duck),
       shock: createClip(shockClip),
+      guard: createClip(temperament.brawl.guard),
+      block: createClip(temperament.brawl.block),
+      feint: createClip(temperament.brawl.feint),
     };
   }
 
@@ -136,6 +144,15 @@ export class Animation {
       case "DUCK":
         this.#clips.duck.sample(target, moment.seconds);
         return;
+      case "GUARD":
+        this.#repeat(target, this.#clips.guard, moment);
+        break;
+      case "BLOCK":
+        this.#clips.block.sample(target, moment.seconds);
+        break;
+      case "FEINT":
+        this.#clips.feint.sample(target, moment.seconds);
+        break;
     }
     this.#land(target, moment.secondsSinceLanding);
   }

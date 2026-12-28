@@ -1,6 +1,9 @@
+import type { ComponentType } from "react";
 import type { MovePawns, Pawn } from "../../shared/movement.ts";
 import type { BuildScenery } from "../scene/minigame/minigame-scene.ts";
+import type { Contender } from "./contender.ts";
 import type { FlatPicture } from "./frame/flat-picture.ts";
+import type { Play } from "./frame/play.ts";
 import type { Moment } from "./moment.ts";
 
 /**
@@ -67,10 +70,21 @@ export interface MinigameRound {
    * anymore. Without it, only those are news who are out.
    */
   tellNews?(moment: Moment, names: readonly string[]): string;
+  /**
+   * Whatever else has to be read, such as a choice between several things. Lies
+   * above the scene and above the flat picture, so neither has to show it.
+   */
+  readonly Overlay?: ComponentType<OverlayProps>;
   /** Scenes are large, so they are only loaded when their game begins. */
   loadScenery(): Promise<SceneryPlan>;
   /** For browsers and computers that cannot show the scene. */
   readonly flatPicture: FlatPicture;
+}
+
+export interface OverlayProps {
+  /** Read it with `useMoment` and `useGlance`. */
+  readonly play: Play;
+  readonly contenders: readonly Contender[];
 }
 
 /** Two of these play against each other, and they may differ in size. */

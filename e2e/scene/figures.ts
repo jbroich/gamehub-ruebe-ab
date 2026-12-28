@@ -133,7 +133,7 @@ const columns = 8;
 /** Which moments of an action tell the most, in seconds */
 function momentsOf(name: FigureName, action: Action): number[] {
   const { temperament, size } = figureDesigns[name];
-  const { habits, cheer, sulk, surf, walk, run } = temperament;
+  const { habits, cheer, sulk, surf, walk, run, brawl } = temperament;
   const spread = (from: number, to: number) =>
     Array.from(
       { length: columns },
@@ -169,7 +169,11 @@ function momentsOf(name: FigureName, action: Action): number[] {
       return spread(0.5, 0.5 + (sulk.loopSeconds ?? 0));
     case "SURF":
       return spread(0.3, 0.3 + (surf.loopSeconds ?? 0));
+    case "GUARD":
+      return spread(0.3, 0.3 + (brawl.guard.loopSeconds ?? 0));
     case "DUCK":
+    case "BLOCK":
+    case "FEINT":
       return spread(0.02, 0.5);
     case "SHOCK":
       return spread(0.05, 0.45);
