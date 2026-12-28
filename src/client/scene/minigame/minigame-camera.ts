@@ -21,6 +21,22 @@ export interface ScreenPlace {
   y: number;
 }
 
+/**
+ * Goes further away in the same direction, so that a larger field fits into the
+ * picture. If the field got wider than deep, less than that is enough.
+ */
+export function stepBack({ position, target }: Shot, scale: number): Shot {
+  const [x, y, z] = target;
+  return {
+    target,
+    position: [
+      x + (position[0] - x) * scale,
+      y + (position[1] - y) * scale,
+      z + (position[2] - z) * scale,
+    ],
+  };
+}
+
 /** The camera of a minigame. It glides from one shot to the next one. */
 export class MinigameCamera {
   readonly camera: PerspectiveCamera;
