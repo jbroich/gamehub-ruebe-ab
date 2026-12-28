@@ -1,6 +1,7 @@
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
 import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
+import { tick } from "../../sound/effects/house.ts";
 import { knife, type Look, type OnionWatch } from "./onion-watch.ts";
 
 /** Everybody presses to this one, so it has to be there without any delay. */
@@ -78,30 +79,6 @@ const knifeRises: SoundDesign = {
   },
 };
 
-/** Up the nose with it, and nobody has seen anything. */
-const sniffs: SoundDesign = {
-  name: "Zwiebeltränen sniff",
-  seconds: 0.28,
-  level: "ACTION",
-  build(studio) {
-    studio.noise({
-      volume: [
-        [0, 0.4],
-        [0.09, 1],
-        [0.24, 0],
-      ],
-      into: studio.filter(
-        "bandpass",
-        [
-          [0, 1300],
-          [0.22, 2900],
-        ],
-        1.6,
-      ),
-    });
-  },
-};
-
 /** The same with a lot more in it, twice. */
 const snivels: SoundDesign = {
   name: "Zwiebeltränen snivel",
@@ -123,30 +100,6 @@ const snivels: SoundDesign = {
         into: studio.flutter(31, 0.8, nose),
       });
     }
-  },
-};
-
-/** The lip trembles already. */
-const whimpers: SoundDesign = {
-  name: "Zwiebeltränen whimper",
-  seconds: 0.62,
-  level: "EVENT",
-  build(studio) {
-    studio.tone({
-      pitch: [
-        [0, 610],
-        [0.15, 760],
-        [0.55, 540],
-      ],
-      shape: "triangle",
-      volume: [
-        [0, 0.2],
-        [0.06, 1],
-        [0.4, 0.8],
-        [0.58, 0],
-      ],
-      into: studio.flutter(11, 0.8, studio.filter("lowpass", 2600)),
-    });
   },
 };
 
@@ -257,98 +210,61 @@ const tearsRun: SoundDesign = {
   },
 };
 
-/** Out of the box, and it will not come back. */
-const tissueGoes: SoundDesign = {
-  name: "Zwiebeltränen tissue",
-  seconds: 0.4,
-  level: "EVENT",
-  build(studio) {
-    studio.noise({
-      volume: [
-        [0, 0.6],
-        [0.1, 1],
-        [0.2, 0.15],
-        [0.24, 0.7],
-        [0.36, 0],
-      ],
-      into: studio.flutter(47, 0.6, studio.filter("bandpass", 3200, 0.6)),
-    });
-    studio.strike(materials.bone, { at: 0.2, pitch: 560, force: 0.5 });
-  },
-};
-
-/** How it sounds once a face looks like this. */
-const stageSounds = [undefined, sniffs, snivels, whimpers] as const;
 /** They stand on the left and on the right. */
 const pans = [-0.45, 0.45] as const;
+/** How often it ticks while the ring closes, the knife is the last one. */
+const beats = 3;
 
 /**
- * Only what everybody sees: the knife, both faces and the tissues. Whether the
- * player of this page was in time with the knife, only the page shows. Whoever
- * sits next to them would hear it as well, and know what the calm face is worth.
+ * Only what everybody sees. The ticks count along with the ring, so that the
+ * knife comes exactly when somebody who hears them expects it.
  */
 export function createOnionTearsSounds(watch: OnionWatch): MinigameSounds {
   let looks: Look[] = [0, 0];
-  /** Which onion they were staring at, by its first cut. */
-  let onionAt: number | undefined;
-  let tissues: readonly number[] | undefined;
 
   return {
     designs: [
+      tick,
       knifeCuts,
       knifeFalls,
       knifeRises,
-      sniffs,
       snivels,
-      whimpers,
       breathesOut,
       eyesShut,
       bawls,
       tearsRun,
-      tissueGoes,
     ],
     // The knife is all the rhythm that anybody needs.
     music: "SILENCE",
 
     play(speaker, { now, before }) {
       if (now.phase !== "PLAYING") return;
-      const { cuts, result } = watch.findOnion(now);
-      for (const cut of result ? result.cuts : cuts) {
-        const isAt = (step: number) => hasPassed(step, before.step, now.step);
-        const riseAt = cut + knife.restSteps;
-        if (isAt(cut - knife.fallSteps)) speaker.play(knifeFalls);
-        if (isAt(cut)) speaker.play(knifeCuts);
-        if (isAt(riseAt) && !result) speaker.play(knifeRises);
+      const { cut, result } = watch.findSlice(now);
+      const isAt = (step: number) =>
+        hasPassed(step, before.seenStep, now.seenStep);
+      const { ringAt, cutAt } = cut;
+      for (let beat = 0; beat < beats; beat++) {
+        const at = ringAt + ((cutAt - ringAt) * beat) / beats;
+        if (isAt(at)) speaker.play(tick, { pitch: 1 + 0.12 * beat });
       }
+      if (isAt(cutAt - knife.fallSteps)) speaker.play(knifeFalls);
+      if (isAt(cutAt)) speaker.play(knifeCuts);
+      if (isAt(cutAt + knife.restSteps)) speaker.play(knifeRises);
 
-      const isSameOnion = cuts[0] === onionAt;
-      onionAt = cuts[0];
-      const left = watch.readTissues(now);
       for (const [position, pan] of pans.entries()) {
         const seat = position === 0 ? 0 : 1;
         const [look, last] = [watch.findLook(seat, now), looks[seat] ?? 0];
         looks = looks.with(seat, look);
         if (look === "WEEPING") speaker.keep(tearsRun, { pan, voice: seat });
-        if (look !== last) {
-          if (look === "WEEPING") speaker.play(bawls, { pan });
-          else if (look === "SHUT") speaker.play(eyesShut, { pan });
-          // Between two onions, faces only recover from the one before.
-          else if (typeof last === "number" && isSameOnion) {
-            const worse = look > last ? stageSounds[look] : undefined;
-            if (worse) speaker.play(worse, { pan });
-            else if (look === 0) speaker.play(breathesOut, { pan });
-          }
-        }
-        const lost = (tissues?.[seat] ?? left[seat]) - left[seat];
-        for (let tissue = 0; tissue < lost; tissue++) {
-          speaker.play(tissueGoes, {
-            pan,
-            delay: 0.35 + 0.22 * tissue,
-            pitch: 1 + 0.12 * tissue,
-          });
-        }
+        if (look === last) continue;
+        if (look === "WEEPING") speaker.play(bawls, { pan });
+        else if (look === "SHUT") speaker.play(eyesShut, { pan });
+        else if (last !== "SHUT") continue;
+        // Whoever opens their eyes again was brave enough, or was not.
+        else if (result?.endings[seat] === "BRAVE") {
+          speaker.play(breathesOut, { pan });
+        } else speaker.play(snivels, { pan });
       }
-      tissues = left;
     },
   };
 }

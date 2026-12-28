@@ -1,6 +1,5 @@
 import { Group, Vector3 } from "three";
 import { onionTears } from "../../../shared/minigames/onion-tears.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
 import type {
   Look,
   OnionWatch,
@@ -48,9 +47,6 @@ const tremble: Readonly<Record<Look, number>> = {
   SHUT: 0.004,
   WEEPING: 0.01,
 };
-/** While it is explained, everybody sees where this leads. */
-const demonstration = { steps: 170, cuts: [20, 44, 67, 88] } as const;
-
 /** Zwiebeltränen: a guillotine for onions, and two who look on. */
 export function buildOnionTearsScenery(watch: OnionWatch): BuildScenery {
   return (workshop) => createScenery(workshop, watch);
@@ -71,21 +67,11 @@ function createScenery(workshop: Workshop, watch: OnionWatch): Scenery {
 
   /** The onion as it lies there, also before anything counts. */
   function findState(moment: Moment): GuillotineState {
-    if (moment.phase !== "EXPLAINING") {
-      return { step: moment.step, cuts: watch.findOnion(moment).cuts };
+    if (moment.phase === "EXPLAINING" || moment.phase === "COUNTDOWN") {
+      return { step: 0, cuts: [] };
     }
-    const step = (time * stepsPerSecond) % demonstration.steps;
-    return { step, cuts: demonstration.cuts };
-  }
-
-  function findLook(position: 0 | 1, moment: Moment): Look {
-    if (moment.phase === "COUNTDOWN") return 0;
-    if (moment.phase !== "EXPLAINING") return watch.findLook(position, moment);
-    const { step, cuts } = findState(moment);
-    const count = cuts.filter((cut) => cut <= step).length;
-    // The second one is a bit better at this, but only a bit.
-    const stage = Math.max(0, position === 0 ? count - 1 : count - 2);
-    return Math.min(3, stage) as Look;
+    const cuts = watch.listCuts(moment);
+    return { step: moment.seenStep, cuts, ring: watch.findRing(moment) };
   }
 
   return {
@@ -101,7 +87,7 @@ function createScenery(workshop: Workshop, watch: OnionWatch): Scenery {
 
     direct(figure, position, moment) {
       const seat = position === 0 ? 0 : 1;
-      const look = findLook(seat, moment);
+      const look = watch.findLook(seat, moment);
       // Even in the end, red eyes stay red eyes.
       films[position]?.show(figure, look);
       if (moment.phase === "RANKING") return false;
@@ -121,7 +107,7 @@ function createScenery(workshop: Workshop, watch: OnionWatch): Scenery {
       guillotine.show(state);
       const cutCount = state.cuts.filter((cut) => cut <= state.step).length;
       fumes.show(time, Math.min(1, 0.2 + cutCount * 0.13), isCalm);
-      const looks = [findLook(0, moment), findLook(1, moment)];
+      const looks = [watch.findLook(0, moment), watch.findLook(1, moment)];
       drops.show(time, films, looks);
       const latest = state.cuts.findLast((cut) => cut <= state.step) ?? 0;
       if (moment.phase === "PLAYING" && latest > shakenAt) camera.shake(0.014);
@@ -135,7 +121,7 @@ function findAction(
   position: 0 | 1,
   moment: Moment,
 ): Action {
-  const { result } = watch.findOnion(moment);
-  if (!result || moment.phase !== "PLAYING") return "STARE";
-  return result.endings[position] === "HELD" ? "CHEER" : "WEEP";
+  if (moment.phase !== "PLAYING") return "STARE";
+  if (watch.findLook(position, moment) === "WEEPING") return "WEEP";
+  return watch.isDecided && watch.findSlice(moment).result ? "CHEER" : "STARE";
 }

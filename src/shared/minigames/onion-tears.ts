@@ -1,99 +1,91 @@
-// Zwiebeltränen: an onion is cut between two who stare at each other. Every slice
-// burns, and the knife gets faster. Whoever closes the eyes first loses a tissue,
-// and whoever waits until the tears come loses two. Both only have two.
+// Zwiebeltränen: an onion is cut between two who stare at each other. Whoever still
+// has their eyes open when the knife comes down gets it right into them. So both
+// have to close them before that, but whoever does so first is the coward. Either
+// way, that is a tear, and with the second one somebody cries.
 //
-// Whoever pulls themselves together exactly when the knife comes down, feels much
-// less of it, and nobody sees anything. So a calm face means that somebody still
-// feels fine, or that they are good at this. How bad it really is, each of them
-// only knows about their own eyes.
+// Everybody sees exactly when the knife comes, and whether the other one still
+// stares. So nobody has to guess, all that is left is how long they dare.
 //
-// The knife follows from the number of the step and from what both pages know, so
-// a slow connection makes nobody miss a cut.
+// What counts is what was on the screen when a key went down, with fractions of a
+// step. So a slow connection makes nobody a coward, and nobody late.
 
-import { createPawn, stepsPerSecond, type Input } from "../movement.ts";
+import { createPawn, round, stepsPerSecond } from "../movement.ts";
+import type { Input } from "../movement.ts";
 import type { Random } from "../random.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
+import { Sight } from "./sight.ts";
 
 /** Every number of the rules. Times are in steps. */
 export const onionTears = {
-  /** Whoever has none left loses. */
-  tissues: 2,
-  /** Giving up costs one of them, and crying is worse. */
-  closedCost: 1,
-  criedCost: 2,
-  /** From the beginning of an onion to the first cut. */
-  firstCutSteps: 0.7 * stepsPerSecond,
-  /** From one cut to the next one, every time a bit less, */
-  slowestCutSteps: 0.7 * stepsPerSecond,
-  fasterBySteps: 2,
-  fastestCutSteps: 0.5 * stepsPerSecond,
-  /** and never quite in time, or nobody would have to look. */
-  rhythmError: 3,
-  /** So far off, somebody still was in time with the knife. */
-  toleranceSteps: 3,
-  /** How much a slice burns, where 1 is more than anybody can take. */
-  burn: { least: 0.06, most: 0.24 },
-  /** Every further slice of the same onion burns this much more. */
-  sharper: 0.031,
-  /** What is left of it for whoever was in time, */
-  cleanFactor: 0.74,
-  /** and what it is for whoever tried it at the wrong moment. */
-  missedFactor: 1.12,
-  /** How much of it is still there when the next onion comes. */
-  leftover: 0.42,
-  /** A face looks up to this much better or worse than it feels. */
-  disguise: 0.1,
-  /** From each of these on, a face looks one stage worse. */
-  stages: [0.3, 0.55, 0.78],
-  /** So close, two who give up were equally fast. */
-  sharedSteps: 0.1 * stepsPerSecond,
-  /** To see who it was, before the next onion comes. */
-  showSteps: 1.3 * stepsPerSecond,
+  /** With so many of them, somebody has lost. */
+  mostTears: 2,
+  /** The first slices do not count, so that everybody finds the key. */
+  practiceCount: 2,
+  /** Before the ring begins to close, both look at each other for so long. */
+  stare: { shortest: 0.3 * stepsPerSecond, longest: 0.7 * stepsPerSecond },
+  /**
+   * The ring closes in so many steps, and then the knife is down. Every slice has
+   * a pace of its own, or it would be the same press again and again.
+   */
+  ring: { shortest: 0.7 * stepsPerSecond, longest: 1.4 * stepsPerSecond },
+  practiceRing: 1.4 * stepsPerSecond,
+  /** Whoever is only so much too late was still in time, as far as they saw. */
+  tolerance: 2,
+  /** So close, nobody was braver than the other one. */
+  shared: 0.6,
+  /** Nobody waits longer than that for somebody with a bad connection. */
+  longestDelay: 1 * stepsPerSecond,
+  /** To compare both, before the next slice. */
+  showSteps: 1.2 * stepsPerSecond,
   /** The last tears have to fall before the ranking covers them. */
-  finaleSteps: 1.1 * stepsPerSecond,
+  finaleSteps: 1.6 * stepsPerSecond,
+  /** Two who are always equal have to come to an end. */
+  mostSlices: 9,
   /** So far from the middle, both stand. */
   homeX: 0.9,
   /** Next to the front of the table, or it would hide the lower faces. */
   homeZ: 0.3,
 } as const;
 
-/** From 0, as if nothing was wrong, to 3, about to cry. */
-export type Stage = 0 | 1 | 2 | 3;
 export type Pair<Item> = readonly [first: Item, second: Item];
 
-/** How an onion ended for somebody. */
-export type Ending = "HELD" | "CLOSED" | "CRIED";
+/**
+ * How somebody got through a slice: with a tear, because they were too late or
+ * the first one to close their eyes, or without one.
+ */
+export type Ending = "LATE" | "COWARD" | "BRAVE";
 
-/** How somebody took the last slice. */
-export type Grip = "NONE" | "CLEAN" | "MISSED";
+/** When a slice is cut, with everything that announces it. */
+export interface Cut {
+  /** From this step on, everybody may close their eyes. */
+  readonly opensAt: number;
+  /** The ring begins to close, */
+  readonly ringAt: number;
+  /** and here it is closed, and the knife is down. */
+  readonly cutAt: number;
+}
 
-export interface OnionResult {
+export interface Slice extends Cut {
+  /** When all of this was decided. */
   readonly step: number;
+  /** What both saw when they closed their eyes, or -1 if they never did. */
+  readonly closedAt: Pair<number>;
   readonly endings: Pair<Ending>;
-  /** When the knife came down, and what both faces showed in the end. */
-  readonly cuts: readonly number[];
-  readonly faces: Pair<Stage>;
+  readonly isPractice: boolean;
 }
 
 export interface OnionTearsDetails {
-  /** From this step on, the current onion lies between both. */
-  readonly opensAt: number;
-  /** When the knife comes down, once for every slice so far and the next one. */
-  readonly cuts: readonly number[];
-  /** What both faces show. That is not always the truth. */
-  readonly faces: Pair<Stage>;
-  readonly log: readonly OnionResult[];
-}
-
-export interface OnionTearsPrivateDetails {
-  /** From 0 to 1, where the tears come. */
-  readonly burn: number;
-  readonly grip: Grip;
+  /** So many slices come first and do not count. */
+  readonly practiceCount: number;
+  /** The next slice. */
+  readonly cut: Cut;
+  /** Both see each other, so both know who has closed their eyes. */
+  readonly closedAt: Pair<number>;
+  readonly log: readonly Slice[];
 }
 
 export interface OnionTearsRules extends MinigameRules {
   readonly details: OnionTearsDetails;
-  privateDetailsFor(position: number): OnionTearsPrivateDetails;
 }
 
 /** The first one stands on the left, like its card on the page. */
@@ -105,196 +97,129 @@ export function createOnionTearsPawns() {
   }));
 }
 
-export function closesEyes({ jump }: Input): boolean {
-  return jump;
-}
-
-export function pullsTogether({ z, shove }: Input): boolean {
-  return z > 0 || shove;
-}
-
-/** How many tissues both still have after everything up to this step. */
-export function countTissues(
-  log: readonly OnionResult[],
+/** How many tears both have shed after every slice up to this step. */
+export function countTears(
+  log: readonly Slice[],
   seenStep = Infinity,
 ): Pair<number> {
-  const { tissues, closedCost, criedCost } = onionTears;
-  const costs = { HELD: 0, CLOSED: closedCost, CRIED: criedCost };
-  const over = log.filter(({ step }) => step <= seenStep);
-  const countFor = (position: 0 | 1): number =>
-    over.reduce<number>(
-      (left, { endings }) => left - costs[endings[position]],
-      tissues,
-    );
-  return [Math.max(0, countFor(0)), Math.max(0, countFor(1))];
+  const counted = log.filter(
+    ({ isPractice, step }) => !isPractice && step <= seenStep,
+  );
+  const countFor = (position: 0 | 1) =>
+    counted.filter(({ endings }) => endings[position] !== "BRAVE").length;
+  return [countFor(0), countFor(1)];
 }
 
-/** How bad somebody looks who feels like this. */
-export function findStage(burn: number): Stage {
-  const { length } = onionTears.stages.filter((limit) => burn >= limit);
-  return Math.min(3, length) as Stage;
+/**
+ * How long before the knife somebody closed their eyes, in steps. Undefined if
+ * that was too late, or never.
+ */
+export function findMargin(
+  { cutAt, closedAt }: Pick<Slice, "cutAt" | "closedAt">,
+  position: 0 | 1,
+): number | undefined {
+  const at = closedAt[position];
+  if (at < 0 || at > cutAt + onionTears.tolerance) return undefined;
+  return Math.max(0, cutAt - at);
 }
 
-/** What only one of them knows, and nobody else. */
-interface Eyes {
-  burn: number;
-  grip: Grip;
-  /** By how much this face exaggerates, for as long as this onion lasts. */
-  disguise: number;
-  /** When a key went down for the next slice, if it did. */
-  pressedAt: number | undefined;
-  isPressing: boolean;
-  /** When they were closed, if they were. */
-  closedAt: number | undefined;
+export function judgeSlice(
+  slice: Pick<Slice, "cutAt" | "closedAt">,
+): Pair<Ending> {
+  const judge = (own?: number, other?: number): Ending => {
+    if (own === undefined) return "LATE";
+    // It takes nothing to be braver than somebody with onion in their eyes.
+    if (other === undefined) return "BRAVE";
+    return own > other + onionTears.shared ? "COWARD" : "BRAVE";
+  };
+  const [first, second] = [findMargin(slice, 0), findMargin(slice, 1)];
+  return [judge(first, second), judge(second, first)];
 }
 
-export function createOnionTearsRules({
-  figureCount,
-  random,
-}: MinigameStart): OnionTearsRules {
+const staring: Pair<number> = [-1, -1];
+
+/** @param practiceCount Examples have no time for slices that do not count. */
+export function createOnionTearsRules(
+  { figureCount, random }: MinigameStart,
+  practiceCount: number = onionTears.practiceCount,
+): OnionTearsRules {
   if (figureCount !== 2) throw new RangeError("Two figures stare");
-  const eyes: Pair<Eyes> = [openEyes(random, 0), openEyes(random, 0)];
-  let log: readonly OnionResult[] = [];
-  let opensAt = 1;
-  let cuts: readonly number[] = [opensAt + onionTears.firstCutSteps];
+  const sight = new Sight(figureCount);
+  let log: readonly Slice[] = [];
+  let cut = planCut(1, practiceCount > 0, random);
+  let closedAt = staring;
+  /** Holding the key down is no way to be brave. */
+  let isDown: readonly boolean[] = [false, false];
   /** When the ranking may come, once it is decided. */
   let endsAt = Infinity;
   let isOver = false;
 
-  function listen(own: Eyes, input: Input | undefined, step: number): void {
-    const isPressing = input !== undefined && pullsTogether(input);
-    // Holding the key down is no way to be in time with anything.
-    if (isPressing && !own.isPressing) own.pressedAt ??= step;
-    own.isPressing = isPressing;
-    // Without a single slice, nobody has shown anything.
-    if (cuts.length > 1 && input && closesEyes(input)) own.closedAt ??= step;
+  function finish(step: number): void {
+    const isPractice = log.length < practiceCount;
+    const endings = judgeSlice({ ...cut, closedAt });
+    log = [...log, { ...cut, step, closedAt, endings, isPractice }];
+    const isDecided =
+      Math.max(...countTears(log)) >= onionTears.mostTears ||
+      log.length >= onionTears.mostSlices;
+    if (isDecided) endsAt = step + onionTears.finaleSteps;
+    const isNextPractice = log.length < practiceCount;
+    cut = planCut(step + onionTears.showSteps, isNextPractice, random);
+    closedAt = staring;
   }
 
-  /** Once it is clear who was in time, the slice burns. */
-  function burn(cutAt: number): void {
-    const { least, most } = onionTears.burn;
-    const sharpness = onionTears.sharper * (cuts.length - 1);
-    for (const own of eyes) {
-      own.grip = findGrip(own.pressedAt, cutAt);
-      own.pressedAt = undefined;
-      const amount = least + random() * (most - least) + sharpness;
-      own.burn += amount * factorOf(own.grip);
-    }
-  }
-
-  function planNextCut(): void {
-    const { slowestCutSteps, fasterBySteps, fastestCutSteps, rhythmError } =
-      onionTears;
-    const pace = slowestCutSteps - fasterBySteps * (cuts.length - 1);
-    const error = Math.round(rhythmError * (2 * random() - 1));
-    const gap = Math.max(fastestCutSteps, pace + error);
-    cuts = [...cuts, Math.round((cuts.at(-1) ?? 0) + gap)];
-  }
-
-  /** Nothing as long as both still hold out. */
-  function judge(step: number): Pair<Ending> | undefined {
-    const [first, second] = eyes;
-    const worst = Math.max(first.burn, second.burn);
-    if (worst >= 1) {
-      // If it is too much for both, the tears come first where it is worse.
-      return [
-        first.burn === worst ? "CRIED" : "HELD",
-        second.burn === worst ? "CRIED" : "HELD",
-      ];
-    }
-    const [one = Infinity, other = Infinity] = [
-      first.closedAt,
-      second.closedAt,
-    ];
-    // Somebody else may have been just as fast.
-    if (step < Math.min(one, other) + onionTears.sharedSteps) return undefined;
-    return [
-      one < Infinity ? "CLOSED" : "HELD",
-      other < Infinity ? "CLOSED" : "HELD",
-    ];
-  }
-
-  function finish(endings: Pair<Ending>, step: number): void {
-    const faces: Pair<Stage> = [showFace(eyes[0]), showFace(eyes[1])];
-    // The last one of them is only planned, unless it was the one too many.
-    log = [
-      ...log,
-      { step, endings, cuts: cuts.filter((cut) => cut <= step), faces },
-    ];
-    opensAt = step + onionTears.showSteps;
-    cuts = [opensAt + onionTears.firstCutSteps];
-    for (const own of eyes) {
-      const left = Math.min(1, own.burn) * onionTears.leftover;
-      Object.assign(own, openEyes(random, left));
-    }
-    if (countTissues(log).includes(0)) endsAt = step + onionTears.finaleSteps;
+  /** Whether nobody can still have closed their eyes in time. */
+  function isSettled(step: number): boolean {
+    const latest = cut.cutAt + onionTears.tolerance;
+    if (step <= latest) return false;
+    return sight.latest > latest || step > latest + onionTears.longestDelay;
   }
 
   return {
     pawns: createOnionTearsPawns(),
     get details() {
-      return {
-        opensAt,
-        cuts,
-        faces: [showFace(eyes[0]), showFace(eyes[1])] as const,
-        log,
-      };
+      return { practiceCount, cut, closedAt, log };
     },
-    privateDetailsFor(position) {
-      const { burn, grip } = position === 0 ? eyes[0] : eyes[1];
-      return { burn: Math.round(100 * Math.min(1, burn)) / 100, grip };
-    },
-    // The pawns never move, or they would tell what somebody is up to.
+    // The pawns never move, only their eyelids do.
     step(pawns, inputs, step) {
       if (step >= endsAt) isOver = true;
-      if (endsAt < Infinity || step < opensAt) return [...pawns];
-      listen(eyes[0], inputs[0], step);
-      listen(eyes[1], inputs[1], step);
-      const nextCut = cuts.at(-1) ?? Infinity;
-      const haveClosed = eyes.some(({ closedAt }) => closedAt !== undefined);
-      if (!haveClosed && step === nextCut + onionTears.toleranceSteps) {
-        burn(nextCut);
-        planNextCut();
-      }
-      const endings = judge(step);
-      if (endings) finish(endings, step);
+      const wasDown = isDown;
+      isDown = inputs.map(closesEyes);
+      sight.update(inputs, step);
+      if (endsAt < Infinity) return [...pawns];
+      const close = (position: 0 | 1): number => {
+        const before = closedAt[position];
+        if (before >= 0 || !isDown[position] || wasDown[position]) {
+          return before;
+        }
+        const seenStep = inputs[position]?.seenStep ?? step;
+        // Whoever still looks at the slice before cannot mean this one.
+        return seenStep < cut.opensAt ? before : round(seenStep);
+      };
+      closedAt = [close(0), close(1)];
+      if (isSettled(step)) finish(step);
       return [...pawns];
     },
     get isOver() {
       return isOver;
     },
     rank() {
-      const [first, second] = countTissues(log);
+      const [first, second] = countTears(log);
       if (first === second) return [[0, 1]];
-      return first > second ? [[0], [1]] : [[1], [0]];
+      return first < second ? [[0], [1]] : [[1], [0]];
     },
   };
 }
 
-function openEyes(random: Random, burn: number): Eyes {
-  return {
-    burn,
-    grip: "NONE",
-    disguise: onionTears.disguise * (2 * random() - 1),
-    pressedAt: undefined,
-    isPressing: false,
-    closedAt: undefined,
-  };
+export function closesEyes({ jump }: Input): boolean {
+  return jump;
 }
 
-function findGrip(pressedAt: number | undefined, cutAt: number): Grip {
-  if (pressedAt === undefined) return "NONE";
-  const isInTime = Math.abs(pressedAt - cutAt) <= onionTears.toleranceSteps;
-  return isInTime ? "CLEAN" : "MISSED";
-}
-
-export function factorOf(grip: Grip): number {
-  if (grip === "NONE") return 1;
-  return grip === "CLEAN" ? onionTears.cleanFactor : onionTears.missedFactor;
-}
-
-function showFace({ burn, grip, disguise }: Eyes): Stage {
-  if (grip === "CLEAN") return 0;
-  // Nobody looks bad before the first slice, however sensitive they are.
-  return findStage(burn + (burn > 0 ? disguise : 0));
+function planCut(opensAt: number, isPractice: boolean, random: Random): Cut {
+  const { stare, ring, practiceRing } = onionTears;
+  const draw = ({ shortest, longest }: typeof stare | typeof ring) =>
+    Math.round(shortest + random() * (longest - shortest));
+  const start = Math.round(opensAt);
+  const ringAt = start + draw(stare);
+  const cutAt = ringAt + (isPractice ? practiceRing : draw(ring));
+  return { opensAt: start, ringAt, cutAt };
 }

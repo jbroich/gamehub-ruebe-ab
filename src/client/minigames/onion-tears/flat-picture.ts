@@ -1,5 +1,6 @@
 import {
   drawFlatPawn,
+  flatAcid as acid,
   flatBone as bone,
   type FlatPicture,
   flatInk as ink,
@@ -35,14 +36,17 @@ export function createFlatOnionTears(watch: OnionWatch): FlatPicture {
     height,
     draw(paper, moment) {
       drawKitchen(paper);
-      const slices = watch.countSlices(moment);
+      const cuts = watch.listCuts(moment);
+      const slices = cuts.filter((cut) => cut <= moment.seenStep).length;
+      const ring = watch.findRing(moment);
       drawOnion(paper, slices);
-      drawKnife(paper, watch.findStepsToCut(moment));
+      drawKnife(paper, ring);
+      if (ring !== undefined) drawRing(paper, ring);
       for (const position of [0, 1] as const) {
         drawFlatPawn(paper, projection, moment, position, 0);
         const look = watch.findLook(position, moment);
         const x = projection.toX(moment.pawns[position]?.x ?? 0);
-        drawTears(paper, x, dropCounts[look], moment.step);
+        drawTears(paper, x, dropCounts[look], moment.seenStep);
         const isShut = look === "SHUT" || look === "WEEPING";
         if (isShut) {
           const text = look === "SHUT" ? "Augen zu!" : "Heulsuse!";
@@ -89,17 +93,30 @@ function drawOnion(paper: CanvasRenderingContext2D, slices: number): void {
   }
 }
 
-function drawKnife(
-  paper: CanvasRenderingContext2D,
-  stepsLeft: number | undefined,
-): void {
-  const height = Math.min(1, Math.max(0, (stepsLeft ?? 20) / 20));
+/** @param ring How far it is closed. The knife is down as soon as it is. */
+function drawKnife(paper: CanvasRenderingContext2D, ring = 0): void {
   paper.fillStyle = "#c3d2d6";
   paper.strokeStyle = ink;
   paper.lineWidth = 6;
-  const y = 300 - height * 170;
+  const y = 120 + 60 * ring + (ring === 1 ? 70 : 0);
   paper.fillRect(middle.x - 90, y, 180, 34);
   paper.strokeRect(middle.x - 90, y, 180, 34);
+}
+
+function drawRing(paper: CanvasRenderingContext2D, share: number): void {
+  for (const [radius, color] of [
+    [90, bone],
+    [90 + 190 * (1 - share), acid],
+  ] as const) {
+    paper.beginPath();
+    paper.arc(middle.x, 250, radius, 0, 2 * Math.PI);
+    paper.strokeStyle = ink;
+    paper.lineWidth = 18;
+    paper.stroke();
+    paper.strokeStyle = color;
+    paper.lineWidth = 9;
+    paper.stroke();
+  }
 }
 
 function drawTears(

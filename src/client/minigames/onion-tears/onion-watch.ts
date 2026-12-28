@@ -1,134 +1,140 @@
 import {
-  countTissues,
+  closesEyes,
+  countTears,
+  type Cut,
   type Ending,
   onionTears,
-  type OnionResult,
   type OnionTearsDetails,
-  type OnionTearsPrivateDetails,
   type Pair,
-  type Stage,
+  type Slice,
 } from "../../../shared/minigames/onion-tears.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
+import { type Input, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Moment } from "../moment.ts";
 
 /** In steps: how long the knife falls, stays down and goes up again. */
-export const knife = { fallSteps: 5, restSteps: 3, riseSteps: 7 } as const;
+export const knife = { fallSteps: 5, restSteps: 5, riseSteps: 9 } as const;
+/** So long, whoever was in time keeps their eyes shut, to be on the safe side. */
+const shutSeconds = 0.5;
 
-/** The onion everybody looks at. */
-export interface Onion {
-  /** When the knife came down, and when it does next. */
-  readonly cuts: readonly number[];
-  /** How it ended. Missing as long as both hold out. */
-  readonly result?: OnionResult | undefined;
+/** The slice everybody looks at. */
+export interface ShownSlice {
+  readonly cut: Cut;
+  /** Beginning with 0. */
+  readonly number: number;
+  /** How it ended. Missing as long as nobody knows. */
+  readonly result?: Slice | undefined;
   /** Since then. */
   readonly secondsOver: number;
 }
 
+/** From 0, as if nothing was wrong, to 3, about to cry. */
+export type Stage = 0 | 1 | 2 | 3;
 /** What a face shows at the moment. */
 export type Look = Stage | "SHUT" | "WEEPING";
 
 /**
  * What this page knows about a round of Zwiebeltränen, and what of that is
- * already to be seen. The scene, the flat picture and the cards all ask here.
+ * already to be seen. Knife, ring and both faces belong to `seenStep`, because
+ * that is what the server compares.
  */
 export class OnionWatch {
   details: OnionTearsDetails;
-  /** Missing for whoever only watches. */
-  privateDetails: OnionTearsPrivateDetails | undefined;
-  /** The own eyes at the end of every onion, by its number. */
-  readonly #burns = new Map<number, number>();
+  #own = -1;
+  /** Which slice the own eyes are closed for. The server hears of it later. */
+  #closedFor = -1;
+  #isDown = false;
+  #latestStep = 0;
+  /** What is on the screen right now. */
+  #seenStep = 0;
 
-  constructor(
-    details: OnionTearsDetails,
-    privateDetails?: OnionTearsPrivateDetails,
-  ) {
+  constructor(details: OnionTearsDetails) {
     this.details = details;
-    this.update(details, privateDetails);
   }
 
-  update(
-    details: OnionTearsDetails,
-    privateDetails?: OnionTearsPrivateDetails,
-  ): void {
-    this.details = details;
-    this.privateDetails = privateDetails;
-    if (privateDetails) {
-      this.#burns.set(details.log.length, privateDetails.burn);
-    }
+  join(own: number): void {
+    this.#own = own;
   }
 
-  /**
-   * How bad it is for the player of this page, on the onion that is shown. The
-   * server is already at the next one while the page still shows how this ended.
-   */
-  readOwnBurn(own: number, moment: Moment): number {
-    const { result } = this.findOnion(moment);
-    if (result?.endings[own === 0 ? 0 : 1] === "CRIED") return 1;
-    const { length } = this.details.log;
-    const number = this.#isLatestShown(moment) ? length - 1 : length;
-    return this.#burns.get(number) ?? this.privateDetails?.burn ?? 0;
+  /** The own eyelids must not wait for an answer. */
+  note(inputs: readonly Input[], step: number): void {
+    const input = inputs[this.#own];
+    // Prediction repeats steps, but ends with the latest one.
+    if (!input || step <= this.#latestStep) return;
+    this.#latestStep = step;
+    const isPress = closesEyes(input) && !this.#isDown;
+    this.#isDown = closesEyes(input);
+    const { cut, log } = this.details;
+    // The server only counts it if this slice was already to be seen.
+    if (isPress && this.#seenStep >= cut.opensAt) this.#closedFor = log.length;
   }
 
-  #isLatestShown({ seenStep }: Moment): boolean {
-    const latest = this.details.log.at(-1);
-    // After the last one, nobody clears the table.
-    return (
-      latest !== undefined &&
-      (this.isDecided || seenStep < latest.step + onionTears.showSteps)
-    );
-  }
-
-  findOnion(moment: Moment): Onion {
-    const { seenStep } = moment;
-    const { log, cuts } = this.details;
+  findSlice({ seenStep }: Moment): ShownSlice {
+    this.#seenStep = seenStep;
+    const { cut, log } = this.details;
     const latest = log.at(-1);
-    // The page hears of the end a bit before it shows it.
-    if (latest && this.#isLatestShown(moment)) {
-      const isOver = seenStep >= latest.step;
-      return {
-        cuts: latest.cuts,
-        result: isOver ? latest : undefined,
-        secondsOver: (seenStep - latest.step) / stepsPerSecond,
-      };
+    // After the last one, nobody clears the table.
+    const isShown = this.isDecided || seenStep < cut.opensAt;
+    if (!latest || !isShown) {
+      return { cut, number: log.length, secondsOver: 0 };
     }
-    return { cuts, secondsOver: 0 };
+    return {
+      cut: latest,
+      number: log.length - 1,
+      result: seenStep >= latest.step ? latest : undefined,
+      secondsOver: Math.max(0, seenStep - latest.step) / stepsPerSecond,
+    };
   }
 
   /** Whether the duel is over, apart from the last tears. */
   get isDecided(): boolean {
-    return countTissues(this.details.log).includes(0);
+    const { log } = this.details;
+    const isLast = log.length >= onionTears.mostSlices;
+    return isLast || Math.max(...countTears(log)) >= onionTears.mostTears;
+  }
+
+  isShut(position: 0 | 1, moment: Moment): boolean {
+    const { number } = this.findSlice(moment);
+    if (position === this.#own && this.#closedFor === number) return true;
+    const slice = this.details.log[number];
+    const closedAt = (slice ?? this.details).closedAt[position];
+    return closedAt >= 0 && moment.seenStep >= closedAt;
   }
 
   findLook(position: 0 | 1, moment: Moment): Look {
-    const { result } = this.findOnion(moment);
-    const latest = this.details.log.at(-1);
-    if (!result) {
-      const isAhead = latest !== undefined && latest.step > moment.seenStep;
-      return (isAhead ? latest : this.details).faces[position];
+    if (moment.phase !== "PLAYING" && moment.phase !== "RANKING") return 0;
+    const { result, secondsOver } = this.findSlice(moment);
+    const tears = this.readTears(moment)[position];
+    const isLost = this.isDecided && tears >= onionTears.mostTears;
+    if (result && (isLost || result.endings[position] === "LATE")) {
+      return "WEEPING";
     }
-    const ending: Ending = result.endings[position];
-    if (ending === "CRIED") return "WEEPING";
-    return ending === "CLOSED" ? "SHUT" : result.faces[position];
+    const stage: Stage = tears === 0 ? 0 : 2;
+    if (result && secondsOver > shutSeconds) return stage;
+    return this.isShut(position, moment) ? "SHUT" : stage;
   }
 
-  readTissues({ seenStep }: Moment): Pair<number> {
-    return countTissues(this.details.log, seenStep);
+  readTears({ seenStep }: Moment): Pair<number> {
+    return countTears(this.details.log, seenStep);
   }
 
-  /** In steps, until the knife comes down. Missing if it does not. */
-  findStepsToCut(moment: Moment): number | undefined {
-    const { cuts, result } = this.findOnion(moment);
-    const next = cuts.at(-1);
-    if (moment.phase !== "PLAYING" || result || next === undefined) {
-      return undefined;
-    }
-    // Everybody has to be in time with their own step, like with every key.
-    return next - moment.step;
+  /** How far the ring is closed, from 0 to 1. Missing if there is none. */
+  findRing(moment: Moment): number | undefined {
+    const { cut, result } = this.findSlice(moment);
+    if (moment.phase !== "PLAYING" || result) return undefined;
+    const { ringAt, cutAt } = cut;
+    const share = (moment.seenStep - ringAt) / (cutAt - ringAt);
+    return share < 0 ? undefined : Math.min(1, share);
   }
 
-  /** How many slices lie on the table. */
-  countSlices(moment: Moment): number {
-    return this.findOnion(moment).cuts.filter((cut) => cut <= moment.step)
-      .length;
+  /** When the knife came down so far, and when it does next. */
+  listCuts(moment: Moment): number[] {
+    const { number, cut } = this.findSlice(moment);
+    const before = this.details.log.slice(0, number).map(({ cutAt }) => cutAt);
+    return [...before, cut.cutAt];
+  }
+
+  /** How somebody got through the slice that has just been cut. */
+  findEnding(position: 0 | 1, moment: Moment): Ending | undefined {
+    return this.findSlice(moment).result?.endings[position];
   }
 }

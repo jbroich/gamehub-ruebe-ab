@@ -4,8 +4,8 @@ import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
 
 export const onionTears: Example = {
-  // One of them is about to cry, and the other one pretends that nothing is wrong.
-  referenceStep: 92,
+  // The ring is almost closed, and only one of them still dares to look.
+  referenceStep: 229,
   seed: 2,
   figureCount: 2,
   // Two large faces, and neither of them is an onion.
@@ -13,14 +13,14 @@ export const onionTears: Example = {
   own: 1,
   createRandom,
 
-  /** The one on the left just suffers, the other one is always in time. */
+  /** The one on the left always closes the eyes a bit too early. */
   steer(rules) {
     return (_, step) => {
-      const { cuts } = rules.details as OnionTearsDetails;
-      const next = cuts.at(-1) ?? 0;
-      const isInTime = step >= next && step < next + 2;
-      const press: Input = isInTime ? { ...idle, z: 1 } : idle;
-      return [idle, cuts.length % 2 === 0 ? press : idle];
+      const { cut, log } = rules.details as OnionTearsDetails;
+      return [13, log.length === 3 ? -9 : 4].map((margin): Input => {
+        const closesAt = cut.cutAt - margin;
+        return { ...idle, jump: step >= closesAt && step < closesAt + 4 };
+      });
     };
   },
 };

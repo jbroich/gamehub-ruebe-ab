@@ -32,16 +32,20 @@ const toppleSteps = 7;
 
 /** What the onion has to go through. */
 export interface GuillotineState {
-  /** Of the own page, like every key. */
+  /** The one in which both are seen, because that is what counts. */
   readonly step: number;
   /** When it came down, and when it does next. */
   readonly cuts: readonly number[];
+  /** How far the ring is closed, from 0 to 1. Missing if there is none. */
+  readonly ring?: number | undefined;
 }
 
 /** The knife, the onion and what is left of it. */
 export class Guillotine {
   readonly #blade: Bone;
   readonly #onion: Bone;
+  readonly #ring: Bone;
+  readonly #goal: Bone;
   readonly #slices: readonly {
     joint: Bone;
     x: number;
@@ -52,6 +56,8 @@ export class Guillotine {
   constructor(pieces: Pieces) {
     this.#blade = pieces.add(buildBlade);
     this.#onion = pieces.add(buildOnion);
+    this.#ring = pieces.add((ring) => buildRing(ring, palette.acid));
+    this.#goal = pieces.add((ring) => buildRing(ring, palette.bone));
     const { between } = createRandom(13);
     this.#slices = Array.from({ length: mostSlices }, (_, index) => ({
       joint: pieces.add(buildSlice),
@@ -61,11 +67,15 @@ export class Guillotine {
     }));
   }
 
-  show({ step, cuts }: GuillotineState): void {
+  show({ step, cuts, ring }: GuillotineState): void {
+    this.#showRing(ring);
     const over = cuts.filter((cut) => cut <= step);
     const next = cuts.find((cut) => cut > step);
     const latest = over.at(-1);
-    this.#blade.position.set(0, findBladeY(step, latest, next), bladeZ);
+    // It sinks together with the ring, and only the last bit is quick.
+    const sunk = sinking * (ring ?? 0);
+    const bladeY = Math.min(bladeTopY - sunk, findBladeY(step, latest, next));
+    this.#blade.position.set(0, bladeY, bladeZ);
     const share = clamp(1 - over.length * 0.085, 0.24, 1);
     this.#onion.position.set(0, tableY + onionRadius, bladeZ - 0.03);
     this.#onion.scale.set(1, 1, share);
@@ -89,6 +99,36 @@ export class Guillotine {
       );
     });
   }
+
+  /** Both rings lie in front of the onion, and are one when the knife is down. */
+  #showRing(share: number | undefined): void {
+    if (share === undefined) {
+      hidePiece(this.#ring);
+      hidePiece(this.#goal);
+      return;
+    }
+    this.#ring.position.set(...ringPlace);
+    this.#ring.scale.setScalar(ringSize * lerp(widestRing, 1, share));
+    this.#goal.position.set(...ringPlace);
+    this.#goal.scale.setScalar(ringSize);
+  }
+}
+
+/** How far the knife comes down while the ring closes, in meters. */
+const sinking = 0.3;
+/** How many times larger than the onion the ring is at first. */
+const widestRing = 2.7;
+/**
+ * In front of the table and of all hands, so closer to the camera than the onion.
+ * That is why the rings are smaller and higher: seen from there, they lie exactly
+ * around it.
+ */
+const ringPlace = [0, 1.09, 0.72] as const;
+const ringSize = 0.84;
+
+function buildRing(ring: Thing, color: string): void {
+  const shape = createRing(onionRadius * 1.12, 0.026, 6, 40);
+  addPart(ring, shape, flat(color)).castShadow = false;
 }
 
 function findBladeY(
