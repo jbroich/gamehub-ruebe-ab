@@ -400,7 +400,10 @@ export class Shift {
       hasFallen(pawn) ? pawn : { ...pawn, x: pawn.x - distance },
     );
     const speed = this.speedAt(step);
-    return movePawns(carried, inputs, arena).map((moved, position) => {
+    // Whoever is shoved has to know by whom, and the leaders come first.
+    const positions = pawns.map((_, index) => index + this.leaderCount);
+    const everybody = movePawns(carried, inputs, arena, positions);
+    return everybody.map((moved, position) => {
       if (hasFallen(moved)) return moved;
       if (moved.x <= endX && distance > 0) return takeOut(moved);
       const pawn = brakeLanding(pawns[position], moved);

@@ -43,7 +43,7 @@ export const ratRaceDemo: Demo = {
 type Script = Pick<DemoRound, "rules" | "steer">;
 
 /** What has to be told, and when it happens. */
-export interface Story {
+interface Story {
   readonly jump: number;
   readonly crash: number;
   readonly meal: number;
@@ -52,7 +52,7 @@ export interface Story {
   readonly hasWon: boolean;
 }
 
-export function play(seed: number, figureCount: number): Script {
+function play(seed: number, figureCount: number): Script {
   const rules = createRatRaceRules(
     // The rules draw nothing but the seed of the yard.
     { figureCount, random: () => seed / 2 ** 31 },
@@ -107,7 +107,7 @@ export function play(seed: number, figureCount: number): Script {
 }
 
 /** Plays it once in advance, to find out when something has to be explained. */
-export function findStory({ rules, steer }: Script): Story {
+function findStory({ rules, steer }: Script): Story {
   let { pawns } = rules;
   const steps = { jump: 0, crash: 0, meal: 0, bite: 0, arrival: 0 };
   for (let step = 1; !rules.isOver && step < 600; step++) {
