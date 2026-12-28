@@ -10,6 +10,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { KeyHelp, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatGuardDog } from "./flat-picture.ts";
+import { createGuardDogSounds } from "./sounds.ts";
 
 const dogKeys: readonly KeyHelp[] = [
   { keys: "WASD oder Pfeile", meaning: "Rennen, so weit die Kette reicht" },
@@ -59,6 +60,7 @@ export const guardDog: Minigame = {
         return { build: buildGuardDogScenery(yard), fieldOfView };
       },
       flatPicture: createFlatGuardDog(yard),
+      sounds: createGuardDogSounds(yard),
     };
   },
 };
