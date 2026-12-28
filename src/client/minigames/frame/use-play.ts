@@ -4,7 +4,7 @@ import type { Connection } from "../../connection.ts";
 import { Keys, listenToKeys } from "../../keyboard.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
-import { Play } from "./play.ts";
+import { LivePlay, type Play } from "./play.ts";
 
 const phases: readonly ContestPhase[] = [
   "EXPLAINING",
@@ -44,7 +44,7 @@ export function usePlay(
 ): Play {
   const [play] = useState(
     () =>
-      new Play({
+      new LivePlay({
         round: minigame.start(
           contest.details,
           contest.figures.length,

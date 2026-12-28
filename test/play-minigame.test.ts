@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { announceStart } from "../src/client/minigames/frame/Announcements.tsx";
-import { Play } from "../src/client/minigames/frame/play.ts";
+import { LivePlay } from "../src/client/minigames/frame/play.ts";
 import { isNextContest } from "../src/client/minigames/frame/use-play.ts";
 import { minigames as looks } from "../src/client/minigames/list.ts";
 import { characterNameOf, colorOf } from "../src/client/characters.ts";
@@ -55,7 +55,7 @@ const contest: ContestView = {
 function startPlay(own = 1, changes: Partial<MinigameRound> = {}) {
   const sent: ClientMessage[] = [];
   const send = (message: ClientMessage) => sent.push(message);
-  const play = new Play({
+  const play = new LivePlay({
     round: { ...round, ...changes },
     contest,
     own,

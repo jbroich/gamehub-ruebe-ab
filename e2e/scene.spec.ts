@@ -377,28 +377,123 @@ test("both sides of a game with teams read what they have to do", async ({
   address,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  for (const { you, own, other } of [
-    { you: 0, own: "Schichtleitung", other: "Belegschaft" },
-    { you: 4, own: "Belegschaft", other: "Schichtleitung" },
+  for (const { you, own } of [
+    { you: 0, own: "Schichtleitung" },
+    { you: 4, own: "Belegschaft" },
   ]) {
     // The second seed keeps both of them on these sides.
     const query = `game=foreman&figures=6&you=${you}&seed=2&manual`;
     await page.goto(`${address}minigame.html?${query}`);
-    const panel = page.locator(".minigame-panel");
-    const tasks = panel.locator(".team-task");
-    await expect(tasks.first()).toContainText(`Du: ${own}`);
-    await expect(tasks.last()).toContainText(other);
+    // With an example or without one.
+    const panel = page.locator(".lesson-panel, .minigame-panel");
+    await expect(panel.locator(".team-name").first()).toHaveText(`Du: ${own}`);
     // Only the own keys, or nobody would know which ones count.
-    expect(await tasks.first().locator("dt").count()).toBeGreaterThan(1);
-    await expect(tasks.last().locator("dt")).toHaveCount(0);
-    const [explained, cards] = await Promise.all([
-      panel.boundingBox(),
-      page.locator(".player-cards .team-name").first().boundingBox(),
-    ]);
-    if (!explained || !cards) throw new Error("There is nothing to read");
-    expect(explained.y + explained.height).toBeLessThan(cards.y);
-    await expect(page.getByRole("list", { name: own })).toBeVisible();
+    const keys = page.locator(".keyboard dt, .team-task.own dt");
+    expect(await keys.count()).toBeGreaterThan(1);
+    await expect(page.locator(".team-task:not(.own) dt")).toHaveCount(0);
+    const box = await panel.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 720)).toBeLessThan(720);
   }
+});
+
+test("an example explains the game until everybody is ready", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // Without a graphics card, so in the flat picture.
+  await page.goto(`${address}minigame.html?figures=6&manual`);
+  const pass = (milliseconds: number) =>
+    page.evaluate((time) => window.minigame.pass(time), milliseconds);
+  await expect
+    .poll(async () => {
+      await pass(30);
+      return page.locator(".flat-view").isVisible();
+    })
+    .toBe(true);
+  await pass(300);
+  const keysDown = page.locator(".key.down");
+  // Both the letter and the arrow, because both of them do the same.
+  await expect(keysDown).toHaveText(["S", "↓"]);
+  await pass(1200);
+  await expect(keysDown).toContainText(["Leertaste"]);
+  await expect(page.locator(".caption")).toContainText("Kiste");
+
+  // Nothing of the explanation covers the picture.
+  const boxOf = async (selector: string) => {
+    const box = await page.locator(selector).boundingBox();
+    if (!box) throw new Error(`There is no ${selector}`);
+    return box;
+  };
+  const [picture, panel, keyboard] = await Promise.all(
+    [".picture", ".lesson-panel", ".keyboard"].map(boxOf),
+  );
+  if (!picture || !panel || !keyboard) throw new Error("Something is missing");
+  expect(panel.x + panel.width).toBeLessThan(picture.x);
+  expect(keyboard.y).toBeGreaterThan(picture.y + picture.height);
+
+  // Everybody else is a bot, and those are always ready.
+  await expect(page.locator(".readers .ready")).toHaveCount(5);
+  await page.keyboard.press("Enter");
+  await pass(100);
+  await expect(page.locator(".minigame")).toHaveAttribute(
+    "data-phase",
+    "COUNTDOWN",
+  );
+  await expect(page.locator(".shutter")).toHaveAttribute(
+    "data-state",
+    "CLOSING",
+  );
+  await pass(1000);
+  await expect(page.locator(".shutter")).toHaveCount(0);
+  await expect(page.locator(".television, .keyboard")).toHaveCount(0);
+  await expect(page.locator(".player-cards li")).toHaveCount(6);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Häcksler");
+});
+
+test("the examples and the game share a single graphics context", async ({
+  page,
+  address,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 320, height: 180 });
+  await watchGraphics(page);
+  await page.goto(`${address}minigame.html?manual`);
+  const pass = (milliseconds: number) =>
+    page.evaluate((time) => window.minigame.pass(time, 100), milliseconds);
+  await expect
+    .poll(async () => {
+      await pass(1);
+      return page.locator(".minigame .stage.live").count();
+    }, slowScene)
+    .toBe(1);
+  const canvas = await page.locator(".stage canvas").elementHandle();
+  // One example, the break after it, and the beginning of the next one.
+  await pass(11_100);
+  await expect(page.locator(".test-card")).toBeVisible();
+  await expect
+    .poll(async () => {
+      await pass(100);
+      return page.locator(".test-card").count();
+    }, slowScene)
+    .toBe(0);
+  expect(await countOpenContexts(page)).toBe(1);
+
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => {
+      await pass(100);
+      return page.locator('[data-act="GAME"] .shutter').count();
+    }, slowScene)
+    .toBe(0);
+  const before = await countDrawCalls(page);
+  await pass(200);
+  expect(await countDrawCalls(page)).toBeGreaterThan(before);
+  expect(await countOpenContexts(page)).toBe(1);
+  // It is still the same one, only larger.
+  expect(await canvas?.evaluate((element) => element.isConnected)).toBe(true);
+  await page.evaluate(() => window.minigame.close());
+  await expect.poll(() => countOpenContexts(page)).toBe(0);
 });
 
 test("the frame rate only appears after pressing F2", async ({

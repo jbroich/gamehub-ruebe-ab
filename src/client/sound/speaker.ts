@@ -39,3 +39,14 @@ const widestPan = 0.75;
 export function panOf(x: number, halfWidth: number): number {
   return Math.min(1, Math.max(-1, x / halfWidth)) * widestPan;
 }
+
+/** Passes everything on, only quieter. */
+export function softenSpeaker(speaker: Speaker, share: number): Speaker {
+  const soften = <Options extends { readonly volume?: number }>(
+    options?: Options,
+  ) => ({ ...options, volume: (options?.volume ?? 1) * share });
+  return {
+    play: (design, options) => speaker.play(design, soften(options)),
+    keep: (design, options) => speaker.keep(design, soften(options)),
+  };
+}

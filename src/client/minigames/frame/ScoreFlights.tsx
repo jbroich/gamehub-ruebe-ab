@@ -83,11 +83,16 @@ function move(
     // Above the name, so that both can be read.
     const start = head
       ? { x: head.x, y: head.y - (flight.isOwn ? 0.085 : 0.05) }
-      : aboveCard(goal);
-    const { way, rise, scale, turn, opacity } = poseFlight(flight, now);
-    const x = start.x + (goal.x - start.x) * way;
-    const y = start.y + (goal.y - start.y) * way;
-    place(element, { x, y }, { rise, scale, turn, opacity });
+      : aboveCard(goal ?? { x: 0.5, y: 0.95 });
+    const pose = poseFlight(flight, now);
+    if (!goal) {
+      // An example has no cards, so the number just goes up and away.
+      place(element, start, { ...pose, opacity: pose.opacity - pose.way });
+      continue;
+    }
+    const x = start.x + (goal.x - start.x) * pose.way;
+    const y = start.y + (goal.y - start.y) * pose.way;
+    place(element, { x, y }, pose);
   }
   for (const { id, position, at, startedAt } of feedback.words) {
     const element = findElement(layer, `[data-word="${id}"]`);
@@ -115,12 +120,12 @@ function findElement(
   return layer.querySelector<HTMLElement>(selector) ?? undefined;
 }
 
-/** The middle of the number on a card, or the lower edge if there is none. */
-function findCard(layer: HTMLElement, side: number): ScreenPlace {
+/** The middle of the number on a card, if there is one. */
+function findCard(layer: HTMLElement, side: number): ScreenPlace | undefined {
   const card = layer.parentElement?.querySelector(
     `[data-score-side="${side}"] .score`,
   );
-  if (!card) return { x: 0.5, y: 0.95 };
+  if (!card) return undefined;
   const frame = layer.getBoundingClientRect();
   const { left, top, width, height } = card.getBoundingClientRect();
   return {

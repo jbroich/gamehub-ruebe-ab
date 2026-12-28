@@ -1,16 +1,18 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ContestView } from "../../../shared/contest.ts";
 import type { Connection } from "../../connection.ts";
 import { SceneStage } from "../../scene/SceneStage.tsx";
-import type { MinigameScene } from "../../scene/minigame/minigame-scene.ts";
-import type { CreateScene } from "../../scene/stage.ts";
 import { choose } from "../../sound/effects/house.ts";
 import { pageSound } from "../../sound/page-sound.ts";
 import type { Contender } from "../contender.ts";
 import type { Minigame } from "../minigame.ts";
 import { Countdown, Exits, RoundNews } from "./Announcements.tsx";
+import { castDemo } from "./cast.ts";
 import { FlatView } from "./FlatView.tsx";
 import "./feedback.css";
+import { findKeyHelp, Keyboard } from "./Keyboard.tsx";
+import { LessonPanel, Readers } from "./LessonPanel.tsx";
+import "./lesson.css";
 import "./minigame.css";
 import { NameTags, useNameTags } from "./NameTags.tsx";
 import { Places } from "./places.ts";
@@ -20,6 +22,9 @@ import { PlayerCards } from "./PlayerCards.tsx";
 import { ReadyCheck } from "./ReadyCheck.tsx";
 import { ScoreFlights } from "./ScoreFlights.tsx";
 import { TeamScores } from "./TeamScores.tsx";
+import { ShutterDoor } from "./ShutterDoor.tsx";
+import { Broadcast, Television } from "./Television.tsx";
+import { employNobody, useLesson, useTheater } from "./use-lesson.ts";
 import { useGlance, usePlay } from "./use-play.ts";
 import { useMinigameSound } from "./use-minigame-sound.ts";
 
@@ -33,6 +38,10 @@ export interface MinigameScreenProps {
   /** The figure of this player. If it does not take part, the player watches. */
   readonly you: number;
   readonly connection: Pick<Connection, "send" | "onSnapshot">;
+}
+
+interface Cast {
+  readonly contenders: readonly Contender[];
 }
 
 /** Any minigame from its explanation to its ranking. */
@@ -62,68 +71,115 @@ export function MinigameScreen({
     connection.send({ type: "READY" });
   }, [connection]);
   const listener = useMinigameSound(play, characters, picture === "SCENE");
+  const { lesson, staging } = useLesson(minigame, contest, play, characters);
+  const { show, card, shutter } = staging;
+  const useFlatPicture = useCallback(() => setPicture("FLAT"), []);
+  const { loadScene, employ } = useTheater({
+    play,
+    lesson,
+    characters,
+    placeTag,
+    listener,
+    onTrouble: useFlatPicture,
+  });
+  const hasScene = picture !== "FLAT";
+  useEffect(() => {
+    if (!hasScene) employNobody(lesson);
+  }, [hasScene, lesson]);
 
-  const loadScene = useCallback(async (): Promise<
-    CreateScene<MinigameScene>
-  > => {
-    const [{ MinigameScene }, plan] = await Promise.all([
-      import("../../scene/minigame/minigame-scene.ts"),
-      play.round.loadScenery(),
-    ]);
-    return (canvas, context) =>
-      new MinigameScene(canvas, context, {
-        ...plan,
-        characters,
-        own: play.own,
-        readMoment: () => play.moment,
-        placeTag,
-        feedback: play.feedback,
-        teams: play.round.teams,
-        onStep: (position) => listener.step(position),
-      });
-  }, [play, characters, placeTag, listener]);
+  /** What is in the picture right now, and who plays in it. */
+  const shown = show ?? play;
+  const cast = show ? castDemo(contenders, play.own, show.own) : contenders;
+  const isWatching = play.own < 0;
+  const readyCheck = phase === "EXPLAINING" && (
+    <ReadyCheck
+      contest={contest}
+      receivedAt={receivedAt}
+      contenders={contenders}
+      you={you}
+      confirm={confirm}
+    />
+  );
 
   return (
-    <main className="minigame" data-phase={phase}>
-      {picture === "FLAT" ? (
-        <FlatView play={play} contenders={contenders} places={places} />
-      ) : (
+    <main
+      className="minigame"
+      data-phase={phase}
+      data-act={show ? "LESSON" : "GAME"}
+    >
+      <div className="picture">
+        {hasScene ? (
+          <>
+            <SceneStage
+              layer="MINIGAME"
+              loadScene={loadScene}
+              needsGraphicsCard
+              onReady={(theater) => {
+                places.find = (place) => theater.camera.findPlace(place);
+                setPicture("SCENE");
+                employ(theater);
+              }}
+              onTrouble={useFlatPicture}
+            />
+            <NameTags
+              list={list}
+              contenders={cast}
+              play={shown}
+              // Whoever watches does not see themselves.
+              ownLabel={show && isWatching ? cast[show.own]?.name : "Du"}
+            />
+          </>
+        ) : (
+          <FlatView play={shown} contenders={cast} places={places} />
+        )}
+        {show && (
+          <>
+            <Meter play={show} />
+            <TeamScores play={show} />
+            <Example show={show} contenders={cast} />
+            <ScoreFlights play={show} places={places} contenders={cast} />
+            <Broadcast show={show} card={card} />
+          </>
+        )}
+      </div>
+      {show ? (
         <>
-          <SceneStage
-            layer="MINIGAME"
-            loadScene={loadScene}
-            needsGraphicsCard
-            onReady={({ camera }) => {
-              places.find = (place) => camera.findPlace(place);
-              setPicture("SCENE");
-            }}
-            onTrouble={() => setPicture("FLAT")}
+          <Television />
+          <Keyboard
+            helps={findKeyHelp(minigame.keys, show.round.teams, show.own)}
+            show={show}
           />
-          <NameTags list={list} contenders={contenders} play={play} />
+          <LessonPanel
+            minigame={minigame}
+            teams={play.round.teams}
+            own={play.own}
+          >
+            <Readers contenders={contenders} unready={contest.unready} />
+            {readyCheck}
+          </LessonPanel>
+        </>
+      ) : (
+        <header className="minigame-title">
+          <h1>{minigame.title}</h1>
+          <p>{minigame.motto}</p>
+        </header>
+      )}
+      {!show && phase !== "EXPLAINING" && (
+        <>
+          <Meter play={play} />
+          <TeamScores play={play} />
         </>
       )}
-      <header className="minigame-title">
-        <h1>{minigame.title}</h1>
-        <p>{minigame.motto}</p>
-      </header>
-      {phase !== "EXPLAINING" && <Meter play={play} />}
-      {phase !== "EXPLAINING" && <TeamScores play={play} />}
       {picture === "LOADING" && phase !== "EXPLAINING" && (
         <p className="loading-note">Bühne wird noch gefegt …</p>
       )}
-      {phase === "EXPLAINING" && (
+      {!show && phase === "EXPLAINING" && (
         <Explanation
           minigame={minigame}
           teams={play.round.teams}
           own={play.own}
         >
-          <ReadyCheck
-            contest={contest}
-            receivedAt={receivedAt}
-            contenders={contenders}
-            you={you}
-            confirm={confirm}
-          />
+          {readyCheck}
         </Explanation>
       )}
       {phase === "RANKING" && (
@@ -144,15 +200,26 @@ export function MinigameScreen({
       <p className="for-ears" role="status">
         {announcePhase(contest, contenders)}
       </p>
-      {Overlay && <Overlay play={play} contenders={contenders} />}
-      <PlayerCards
-        play={play}
-        contenders={contenders}
-        unready={phase === "EXPLAINING" ? contest.unready : undefined}
-      />
-      <ScoreFlights play={play} places={places} contenders={contenders} />
+      {!show && Overlay && <Overlay play={play} contenders={contenders} />}
+      {!show && (
+        <PlayerCards
+          play={play}
+          contenders={contenders}
+          unready={phase === "EXPLAINING" ? contest.unready : undefined}
+        />
+      )}
+      {!show && (
+        <ScoreFlights play={play} places={places} contenders={contenders} />
+      )}
+      <ShutterDoor shutter={shutter} title={minigame.title} />
     </main>
   );
+}
+
+/** What the game itself lays above its picture, for a round of its own. */
+function Example({ show, contenders }: { show: Play } & Cast) {
+  const { Overlay } = show.round;
+  return Overlay ? <Overlay play={show} contenders={contenders} /> : null;
 }
 
 /** For whoever listens to the page. Everybody else sees it. */

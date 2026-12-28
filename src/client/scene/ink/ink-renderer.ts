@@ -182,6 +182,10 @@ export class InkRenderer {
     this.#scene.add(...objects);
   }
 
+  remove(...objects: Object3D[]): void {
+    this.#scene.remove(...objects);
+  }
+
   /**
    * Sets how many pixels are rendered.
    * @param lineHeight The height that decides how thick the lines are. It

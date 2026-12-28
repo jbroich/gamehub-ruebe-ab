@@ -13,8 +13,13 @@
   font-size: max(11px, min(1.25vw, 2.2222dvh));
   line-height: 1.35;
 }
-.minigame > * {
+.minigame > *,
+.picture > * {
   position: absolute;
+}
+/* The scene and everything that belongs to it, usually the whole page. */
+.picture {
+  inset: 0;
 }
 .minigame .notice,
 .minigame .frame-rate {

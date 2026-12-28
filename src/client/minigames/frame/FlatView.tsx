@@ -27,14 +27,20 @@ export function FlatView({
     if (!paper) return;
     const answers = new FlatAnswers();
     const sheet = paper.canvas;
-    /** From the paper to the window. */
+    /** From the paper to the picture, which is the window or a television. */
     const findPlace = (x: number, y: number) => {
       const { left, top, width, height } = sheet.getBoundingClientRect();
+      const picture =
+        sheet.parentElement?.getBoundingClientRect() ?? new DOMRect();
       // On a phone, the picture does not fill the whole paper.
       const scale = Math.min(width / sheet.width, height / sheet.height);
       return {
-        x: (left + width / 2 + (x - sheet.width / 2) * scale) / innerWidth,
-        y: (top + height / 2 + (y - sheet.height / 2) * scale) / innerHeight,
+        x:
+          (left - picture.left + width / 2 + (x - sheet.width / 2) * scale) /
+          picture.width,
+        y:
+          (top - picture.top + height / 2 + (y - sheet.height / 2) * scale) /
+          picture.height,
       };
     };
     return play.subscribe(() => {

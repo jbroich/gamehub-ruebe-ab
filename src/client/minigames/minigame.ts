@@ -24,9 +24,11 @@ export interface Minigame {
   readonly goal?: string;
   /** Shows how it is played, while the game is explained. */
   readonly demo?: Demo;
-  /** What is not obvious from the motto, in two or three short sentences. */
+  /** What neither the goal nor the demo says, in one or two short sentences. */
   readonly explanation: string;
-  /** Empty if every team has its own. */
+  /**
+   * At most three, with two or three words each. Empty if every team has its own.
+   */
   readonly keys: readonly KeyHelp[];
   /**
    * What the ranking says about whoever won, and about everybody else. If all are
@@ -84,6 +86,7 @@ export interface DemoCaption {
 }
 
 export interface KeyHelp {
+  /** Is drawn if `findKeyCaps` knows it, such as "S oder ↓". */
   readonly keys: string;
   readonly meaning: string;
 }

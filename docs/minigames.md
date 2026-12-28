@@ -71,6 +71,24 @@ Nobody may have to guess whether something has worked. A round only says what is
 - Shoves that meet somebody are answered in every game, without doing anything for it.
 - `Outlived` is the score for games in which the last one wins, `answer-looks.ts` has all shapes.
 
+## Example: `src/client/minigames/<game>/demo.ts`
+
+While a game is explained, the page shows it on an old television, again and again: the real scene, with rules of its own. Next to it are only `title`, `goal` and `explanation`, in games with teams also the task of the own side. Nobody reads more than that, so whatever matters has to be **seen**.
+
+`demo.start(figureCount, own)` returns a `DemoRound`: `rules` with a fixed seed, `steer` for everybody, the `star` whose keys are shown, `length` and `captions`. `shredder/demo.ts` and `pallet-sumo/demo.ts` are examples.
+
+- **Tell the point of the game within ten seconds:** do it right once, be hit or fail once, and show how it is won. The first two seconds are calm, because everybody looks for the star first.
+- **The star only uses what the keyboard can do**, so directions are -1, 0 or 1. Every key the game names is pressed at least once. The keys light up by themselves, so no caption has to name them.
+- **The star has the same job as whoever watches.** With teams or jobs, choose it by `own`. The frame puts the character of the player into its place.
+- **React instead of counting steps** wherever you can: jump when the crate is close, shove when somebody is in reach. Then it still works after somebody has changed a number of the rules. If chance decides, look for a good seed with a small script, one for each number of figures if necessary.
+- **Captions** say what happens right now and why, in at most 45 characters. Each one stays for at least 1.4 seconds. They cover the same lowest seventh of the picture as the cards do in the game.
+- If the rules are over before the example is, everybody cheers and sulks until `length`, like in the game. That is a good ending.
+- `keys` are drawn, so they have to be keys: `WASD oder Pfeile`, `A, D oder ←, →`, `S oder ↓`, `Leertaste`, `Umschalt oder J`, and after any of them `halten`. At most three, with a meaning of two or three words.
+
+`test/demos.test.ts` checks all of that for every game with a demo. To see it: `npx vite e2e/scene`, then `/minigame.html?game=<id>&figures=6`. In a browser without a graphics card, the same example plays in the flat picture.
+
+For the scene, an example looks like a game that is running: `phase` is `PLAYING`. It is built anew for every repetition, so it does not have to be able to go back in time. What is only right for the explanation, such as a shot with room for a panel on the left, is still used by games without a demo, and disappears with the last one of them.
+
 ## Scene: `src/client/scene/<game>/`
 
 A function that gets a `Workshop` and returns the `Scenery`:

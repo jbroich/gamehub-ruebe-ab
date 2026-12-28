@@ -14,6 +14,7 @@ import type { Happening, Minigame, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { formatSpeed, formatTime } from "../frame/numbers.ts";
 import { Outlived } from "../outlived.ts";
+import { shredderDemo } from "./demo.ts";
 import { createFlatShredder } from "./flat-picture.ts";
 import { rideAlong } from "./ride.ts";
 import { createShredderSounds } from "./sounds.ts";
@@ -21,16 +22,13 @@ import { createShredderSounds } from "./sounds.ts";
 export const shredder: Minigame = {
   title: "Häcksler",
   motto: "Renn gegen das Band, sonst gibt’s Salat",
-  explanation:
-    "Die Messer nehmen jeden, und das Band wird immer schneller. Wer als Letztes am Stück ist, gewinnt.",
+  goal: "Bleib als Letztes am Stück!",
+  demo: shredderDemo,
+  explanation: "Die Messer nehmen jeden, und das Band wird immer schneller.",
   keys: [
-    { keys: "S oder ↓", meaning: "Rennen, weg von den Messern" },
-    {
-      keys: "A, D oder ←, →",
-      meaning: "Ausweichen. Kisten tun das nämlich nicht",
-    },
-    { keys: "Leertaste", meaning: "Springen, drüber oder obendrauf" },
-    { keys: "Umschalt oder J", meaning: "Schubsen. Entschuldigen geht später" },
+    { keys: "WASD oder Pfeile", meaning: "Rennen, ausweichen" },
+    { keys: "Leertaste", meaning: "Springen" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
   ],
   verdicts: { winner: "Noch am Stück", others: "Salat" },
 

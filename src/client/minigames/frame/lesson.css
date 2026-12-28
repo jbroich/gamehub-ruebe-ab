@@ -1,0 +1,388 @@
+/* While a game is explained: a television with an example on the right, and what
+   it is about on the left. Everything is measured in the same unit, 80 by 45 of
+   them fit into the window, however large it is. */
+.minigame[data-act="LESSON"] {
+  --unit: min(1.25vw, 2.2222dvh);
+  --left: calc(50% - 40 * var(--unit));
+  --top: calc(50% - 22.5 * var(--unit));
+  font-size: var(--unit);
+  /* The board goes on behind it, but nobody has to look at it now. */
+  background:
+    repeating-linear-gradient(
+      118deg,
+      #2a213600 0 1.1em,
+      #2a2136 1.1em 1.24em,
+      #2a213600 1.24em 2.3em
+    ),
+    #120d18e8;
+}
+/* As large as the page in its own unit, so that everything in it looks exactly
+   like in the game. */
+[data-act="LESSON"] .picture {
+  --scale: 0.66875;
+  inset: calc(var(--top) + 2.9 * var(--unit)) auto auto
+    calc(var(--left) + 24.3 * var(--unit));
+  width: calc(53.5 * var(--unit));
+  height: calc(30.1 * var(--unit));
+  font-size: calc(var(--scale) * var(--unit));
+  background: var(--ink);
+  overflow: hidden;
+  isolation: isolate;
+}
+[data-act="LESSON"] .picture .stage {
+  position: absolute;
+}
+/* Only the star matters. What a game says about the others stays. */
+[data-act="LESSON"] .name-tags li:not(.own) b {
+  display: none;
+}
+[data-act="LESSON"] .name-tags .own b {
+  font-size: 2em;
+}
+[data-act="LESSON"] .flat-view {
+  top: 0;
+  height: 100%;
+  border: 0;
+}
+.television {
+  top: calc(var(--top) + 1.6 * var(--unit));
+  left: calc(var(--left) + 22.9 * var(--unit));
+  width: calc(56.3 * var(--unit));
+  height: calc(42 * var(--unit));
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* What the television writes on its picture */
+.broadcast {
+  inset: 0;
+}
+.broadcast > * {
+  position: absolute;
+}
+.stamp {
+  top: 0.55em;
+  left: 0.6em;
+  padding: 0.1em 0.45em 0.18em;
+  background: var(--red);
+  border: 0.09em solid var(--bone);
+  outline: 0.1em solid var(--ink);
+  color: var(--bone);
+  font: 900 3.6em/1.05 var(--headline);
+  text-transform: uppercase;
+  transform: rotate(-5deg);
+}
+.caption {
+  bottom: 0.7em;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  font: 900 3.7em/1.05 var(--headline);
+  text-align: center;
+}
+.caption span {
+  max-width: 92%;
+  padding: 0.16em 0.6em 0.26em;
+  background: var(--ink);
+  color: var(--bone);
+  clip-path: polygon(0 7%, 98.5% 0, 100% 94%, 1% 100%);
+  animation: caption 0.18s ease-out;
+}
+@keyframes caption {
+  from {
+    transform: translateY(35%) rotate(-1.5deg) scale(1.08);
+  }
+}
+.test-card {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 76% / 100% 0.5em no-repeat,
+    linear-gradient(
+        90deg,
+        #1c1722 0 14.3%,
+        var(--bone) 14.3% 28.6%,
+        #1c1722 28.6% 42.9%,
+        var(--red) 42.9% 57.1%,
+        #1c1722 57.1% 71.4%,
+        var(--acid) 71.4% 85.7%,
+        #1c1722 85.7%
+      )
+      0 100% / 100% 24% no-repeat,
+    linear-gradient(
+      90deg,
+      var(--bone) 0 14.3%,
+      var(--acid) 14.3% 28.6%,
+      #2f7f92 28.6% 42.9%,
+      #6b9a35 42.9% 57.1%,
+      #8a5aa8 57.1% 71.4%,
+      #c9402a 71.4% 85.7%,
+      #27506a 85.7%
+    );
+  animation: test-card 0.12s steps(3);
+}
+@keyframes test-card {
+  from {
+    clip-path: inset(48% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.test-card p {
+  padding: 0.2em 0.8em 0.35em;
+  background: var(--ink);
+  color: var(--acid);
+  font: 900 5em/1.05 var(--headline);
+  transform: rotate(-2deg);
+  clip-path: polygon(0 6%, 98% 0, 100% 95%, 2% 100%);
+}
+
+/* The keys lie on the television, below its picture. */
+.keyboard {
+  top: calc(var(--top) + 34.3 * var(--unit));
+  left: calc(var(--left) + 25.2 * var(--unit));
+  width: calc(42 * var(--unit));
+  height: calc(7.4 * var(--unit));
+  display: flex;
+  align-items: stretch;
+  justify-content: space-evenly;
+  gap: 1.2em;
+}
+.keyboard > div {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  gap: 0.35em;
+}
+.keyboard dt,
+.key-groups {
+  display: flex;
+  align-items: center;
+}
+.key-groups {
+  gap: 1em;
+}
+.key-group {
+  display: flex;
+  gap: 0.25em;
+}
+.key-group.cross {
+  display: grid;
+  grid-template: ". up ." "left down right" / 1fr 1fr 1fr;
+}
+.key-group.cross :first-child {
+  grid-area: up;
+}
+.key-group.cross :nth-child(2) {
+  grid-area: left;
+}
+.key-group.cross :nth-child(3) {
+  grid-area: down;
+}
+.key-group.cross :nth-child(4) {
+  grid-area: right;
+}
+.key {
+  min-width: 2.2em;
+  height: 2.2em;
+  display: grid;
+  place-items: center;
+  padding: 0 0.4em;
+  background: var(--bone);
+  border: 0.14em solid var(--ink);
+  border-radius: 0.28em 0.36em 0.3em 0.4em;
+  /* The side of the cap, which disappears when it goes down. */
+  box-shadow:
+    0 0.32em 0 #a89a72,
+    0 0.32em 0 0.14em var(--ink);
+  color: var(--ink);
+  font: 900 1em/1 var(--headline);
+}
+/* A letter is as large as an arrow, which other fonts bring along. */
+.key:not(.wide) {
+  font-size: 1.05em;
+}
+.key.wide {
+  padding: 0 1em;
+}
+.key.down {
+  background: var(--acid);
+  box-shadow:
+    0 0 0 #a89a72,
+    0 0 0 0.14em var(--ink),
+    0 0 0 0.34em var(--red);
+  transform: translateY(0.32em);
+}
+.key-text {
+  padding: 0.3em 0.6em 0.4em;
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1.2em/1.1 var(--headline);
+}
+.keyboard dd {
+  color: var(--bone);
+  font: 400 1.55em/1.1 var(--headline);
+  white-space: nowrap;
+}
+.keyboard dd b {
+  color: var(--acid);
+  text-transform: capitalize;
+}
+
+/* What the television cannot say */
+.lesson-panel {
+  top: calc(var(--top) + 1.6 * var(--unit));
+  bottom: calc(var(--top) + 1.4 * var(--unit));
+  left: calc(var(--left) + 1.6 * var(--unit));
+  width: calc(20 * var(--unit));
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  font-size: 1.05em;
+}
+.lesson-panel h1 {
+  font: 900 3.3em/0.95 var(--headline);
+  color: var(--bone);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.lesson-panel .goal {
+  padding: 0.35em 0.6em 0.5em 0.5em;
+  background: var(--acid);
+  color: var(--ink);
+  font: 900 1.95em/1.05 var(--headline);
+  clip-path: polygon(0 1.5%, 99% 0, 100% 97%, 1.5% 100%);
+}
+.lesson-panel .team-name {
+  margin-right: 0.2em;
+}
+.lesson-panel .readers {
+  margin-top: auto;
+}
+.lesson-panel .ready-check {
+  gap: 0.5em 1em;
+}
+.lesson-panel .ready-check button {
+  width: 100%;
+  font-size: 2em;
+}
+.lesson-panel .ready-check .starts-in {
+  margin-left: auto;
+  font-size: 1em;
+  opacity: 0.8;
+}
+.lesson-panel .starts-in .seconds {
+  font-size: 1.3em;
+}
+.readers {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 0.3em;
+}
+.readers li {
+  position: relative;
+  width: 2.95em;
+}
+.readers .portrait {
+  display: block;
+  width: 100%;
+  height: 3.1em;
+  object-fit: cover;
+  background: var(--figure);
+  border: 0.15em solid var(--ink);
+  outline: 0.12em solid #5c5648;
+  filter: grayscale(0.9) brightness(0.6);
+}
+.readers .ready .portrait {
+  outline-color: var(--acid);
+  filter: none;
+}
+.readers b {
+  position: absolute;
+  right: -0.2em;
+  bottom: -0.3em;
+  min-width: 1.25em;
+  background: #5c5648;
+  color: var(--bone);
+  font:
+    700 1.05em/1.25 "Outfit Variable",
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+.readers .ready b {
+  background: var(--acid);
+  color: var(--ink);
+}
+
+/* Between the example and the game. The times are the ones in `lesson.ts`. */
+.shutter {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.shutter div {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-bottom: 1.4em solid var(--ink);
+  background:
+    repeating-linear-gradient(
+        -45deg,
+        var(--acid) 0 1.6em,
+        var(--ink) 1.6em 3.2em
+      )
+      0 100% / 100% 1.6em no-repeat,
+    repeating-linear-gradient(
+      #6d8289 0 0.35em,
+      #5a6a70 0.35em 1.5em,
+      #42505a 1.5em 1.95em,
+      var(--ink) 1.95em 2.15em
+    );
+}
+.shutter b {
+  color: var(--bone);
+  font: 900 11em/1 var(--headline);
+  -webkit-text-stroke: 0.09em var(--ink);
+  paint-order: stroke fill;
+  transform: translateY(20%) rotate(-3deg);
+}
+/* The graphics card moves it, so it does not stop while the page is busy. */
+.shutter[data-state="CLOSING"] div {
+  animation: shutter 0.26s cubic-bezier(0.5, 0, 0.9, 0.6) backwards;
+}
+.shutter[data-state="OPENING"] div {
+  animation: shutter 0.32s cubic-bezier(0.3, 0, 0.7, 0.4) reverse forwards;
+}
+@keyframes shutter {
+  from {
+    transform: translateY(-102%);
+  }
+}
+
+/* On a phone, everything lies below each other. */
+@media (max-aspect-ratio: 1) {
+  .minigame[data-act="LESSON"] {
+    --unit: min(1.66vw, 1.15dvh);
+    --left: calc(50% - 51.5 * var(--unit));
+    --top: 1em;
+  }
+  .lesson-panel {
+    top: calc(var(--top) + 45 * var(--unit));
+    bottom: 1em;
+    left: 5%;
+    width: 90%;
+    font-size: 1.7em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caption span,
+  .test-card,
+  .shutter div {
+    animation: none !important;
+  }
+}

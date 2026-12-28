@@ -11,26 +11,67 @@ import type { MinigameRound } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { Feedback } from "./feedback.ts";
 
+/**
+ * A minigame that somebody watches, be it the game itself or the example that
+ * explains it. Everything on the page only knows this much, so it shows both.
+ */
+export interface Play {
+  readonly round: MinigameRound;
+  /** The position of the own pawn, or -1 for whoever only watches. */
+  readonly own: number;
+  /** Now, for everything that moves. */
+  readonly moment: Moment;
+  /** A moment ago, for texts that would flicker otherwise. */
+  readonly glance: Moment;
+  /** What everybody has to notice about the current moment. */
+  readonly feedback: Feedback;
+  /** Calls `listener` after every frame, until the returned function is called. */
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
 /** Nobody can read a text that changes more often. */
 const glanceMs = 250;
+
+/** Keeps a moment for as long as it takes to read it. */
+export class Glance {
+  #moment: Moment;
+  #takenAt = -Infinity;
+
+  constructor(moment: Moment) {
+    this.#moment = moment;
+  }
+
+  get moment(): Moment {
+    return this.#moment;
+  }
+
+  /** @param now In milliseconds, on any clock */
+  follow(moment: Moment, now: number): void {
+    const before = this.#moment;
+    // Whoever is out must not be called a leader any longer.
+    const isTurningPoint =
+      moment.phase !== before.phase ||
+      countFallen(moment) !== countFallen(before);
+    if (!isTurningPoint && now - this.#takenAt < glanceMs) return;
+    this.#moment = moment;
+    this.#takenAt = now;
+  }
+}
 
 /**
  * A running minigame on this page. Once per frame, it turns what the server says
  * and what the player does into the moment that has to be shown. Knows neither
  * the page nor its clock.
  */
-export class Play {
+export class LivePlay implements Play {
   readonly round: MinigameRound;
-  /** The position of the own pawn, or -1 for whoever only watches. */
   readonly own: number;
-  /** What everybody has to notice about the current moment. */
   readonly feedback: Feedback;
   readonly #mirror: RoomMirror;
   readonly #listeners = new Set<() => void>();
+  readonly #glance: Glance;
   #contest: ContestView;
   #moment: Moment;
-  #glance: Moment;
-  #glancedAt = -Infinity;
 
   constructor(options: {
     round: MinigameRound;
@@ -56,20 +97,18 @@ export class Play {
         if (own >= 0) send(message);
       },
     });
-    this.#moment = this.#glance = this.#findMoment();
+    this.#moment = this.#findMoment();
+    this.#glance = new Glance(this.#moment);
   }
 
-  /** Now, for everything that moves. */
   get moment(): Moment {
     return this.#moment;
   }
 
-  /** A moment ago, for texts that would flicker otherwise. */
   get glance(): Moment {
-    return this.#glance;
+    return this.#glance.moment;
   }
 
-  /** Calls `listener` after every frame, until the returned function is called. */
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -91,16 +130,8 @@ export class Play {
       // Once it is over, everybody stops, so that the winner can celebrate.
       return this.#contest.phase === "RANKING" ? idle : input;
     });
-    const before = this.#moment;
     this.#moment = this.#findMoment();
-    // Whoever is out must not be called a leader any longer.
-    const isTurningPoint =
-      this.#moment.phase !== before.phase ||
-      countFallen(this.#moment) !== countFallen(before);
-    if (isTurningPoint || now - this.#glancedAt >= glanceMs) {
-      this.#glance = this.#moment;
-      this.#glancedAt = now;
-    }
+    this.#glance.follow(this.#moment, now);
     this.feedback.update(this.#moment, now);
     for (const listener of this.#listeners) listener();
   }

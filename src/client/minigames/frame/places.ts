@@ -2,7 +2,7 @@ import type { ScreenPlace } from "../../scene/minigame/minigame-camera.ts";
 import type { ScenePlace } from "../minigame.ts";
 
 /**
- * Where something of the game appears in the window: from 0, left and top, to 1,
+ * Where something of the game appears in the picture: from 0, left and top, to 1,
  * right and bottom. Undefined if it is not in the picture.
  */
 export type FindScreenPlace = (place: ScenePlace) => ScreenPlace | undefined;

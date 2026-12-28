@@ -39,10 +39,13 @@ export function NameTags({
   list,
   contenders,
   play,
+  ownLabel = "Du",
 }: {
   list: RefObject<HTMLUListElement | null>;
   contenders: readonly Contender[];
   play: Play;
+  /** Instead of the name of the own figure. */
+  ownLabel?: string;
 }) {
   const { own, round } = play;
   const { teams = [] } = round;
@@ -63,7 +66,7 @@ export function NameTags({
         >
           {round.describeTag && <TagNote play={play} position={position} />}
           <b>
-            <span>{position === own ? "Du" : name}</span>
+            <span>{position === own ? ownLabel : name}</span>
           </b>
         </li>
       ))}

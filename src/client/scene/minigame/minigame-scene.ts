@@ -1,5 +1,4 @@
-import type { Group, Object3D } from "three";
-import { Vector3 } from "three";
+import { Group, type Object3D, Vector3 } from "three";
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import { characterNameOf, colorOf } from "../../characters.ts";
 import type { Moment } from "../../minigames/moment.ts";
@@ -154,6 +153,9 @@ export class MinigameScene implements StageScene {
   readonly figures: readonly Figure[];
 
   readonly #renderer: InkRenderer;
+  readonly #ownsRenderer: boolean;
+  /** Everything to be seen, so that two scenes can take turns. */
+  readonly #everything = new Group();
   readonly #materials = new InkMaterials();
   readonly #options: MinigameSceneOptions;
   readonly #scenery: Scenery;
@@ -168,13 +170,19 @@ export class MinigameScene implements StageScene {
   readonly #tagPosition = new Vector3();
   readonly #place: ScreenPlace = { x: 0, y: 0 };
 
+  /**
+   * @param renderer Shared with other scenes, of which only one may be visible.
+   * Whoever brings one also frees it.
+   */
   constructor(
     canvas: HTMLCanvasElement,
     context: WebGL2RenderingContext,
     options: MinigameSceneOptions,
+    renderer?: InkRenderer,
   ) {
     this.#options = options;
-    this.#renderer = new InkRenderer(canvas, context);
+    this.#renderer = renderer ?? new InkRenderer(canvas, context);
+    this.#ownsRenderer = renderer === undefined;
     this.camera = new MinigameCamera(options.fieldOfView);
     const cast = options.characters.map(characterNameOf);
     const baker = new Baker();
@@ -218,15 +226,24 @@ export class MinigameScene implements StageScene {
         hasScarves: !hasOwnTeamWear,
         hasRings: !hasOwnTeamRings,
       });
-      this.#renderer.add(this.#teamSigns.object);
+      this.#everything.add(this.#teamSigns.object);
     }
-    this.#renderer.add(
+    this.#everything.add(
       this.#answers.object,
       ...this.#scenery.objects,
       ...this.figures.map(({ object }) => object),
       this.#marker,
     );
+    this.#renderer.add(this.#everything);
     this.advance(0);
+  }
+
+  get isVisible(): boolean {
+    return this.#everything.visible;
+  }
+
+  set isVisible(isVisible: boolean) {
+    this.#everything.visible = isVisible;
   }
 
   async prepare(): Promise<void> {
@@ -335,7 +352,8 @@ export class MinigameScene implements StageScene {
   }
 
   dispose(): void {
+    this.#renderer.remove(this.#everything);
     this.#materials.dispose();
-    this.#renderer.dispose();
+    if (this.#ownsRenderer) this.#renderer.dispose();
   }
 }
