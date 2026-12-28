@@ -208,6 +208,25 @@ describe("shoving", () => {
     expect(flightWith(-0.5, 0.5)).toBeLessThan(alone + 0.3);
   });
 
+  test("whoever was shoved stands firm for a moment", () => {
+    /** How far the second of two shoves sends somebody, so many steps later. */
+    const flightAfter = (steps: number, arena = plane) => {
+      const pawns = [facingRight, createPawn(1.4, 0)];
+      const waiting = lastOf(run(movePawns(pawns, [shove], arena), [], steps));
+      const victim = waiting[1] as Pawn;
+      const again = { ...facingRight, x: victim.x - 1.4 };
+      const shoved = movePawns([again, victim], [shove], arena);
+      return (lastOf(run(shoved, [], 40))[1]?.x ?? 0) - victim.x;
+    };
+    const usual = flightAfter(60);
+    expect(usual).toBeGreaterThan(2);
+    expect(flightAfter(24)).toBeLessThan(usual / 3);
+    // Still, everybody sees that there was a shove.
+    expect(flightAfter(24)).toBeGreaterThan(0.2);
+    expect(flightAfter(36)).toBeCloseTo(usual, 1);
+    expect(flightAfter(24, { ...plane, isRough: true })).toBeCloseTo(usual, 1);
+  });
+
   test("nobody can be hit again while they still fly", () => {
     const pawns = [facingRight, createPawn(1.4, 0), createPawn(1.4, 1.5)];
     const upwards = { ...shove, z: -1 };

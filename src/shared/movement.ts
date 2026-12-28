@@ -42,8 +42,16 @@ const slideFriction = 18;
  */
 export const hitStopSteps = 2;
 export const staggerDuration = 12 + hitStopSteps;
-/** With so few steps of it left, somebody can be shoved again. */
+/** With so few steps of it left, somebody can be touched again. */
 const shovableAgain = 4;
+/**
+ * Whoever was shoved stands firm for so long, counted from the hit. A shove then
+ * only moves them a bit. Without that, whoever hammers the key next to somebody
+ * would never let them do anything again.
+ */
+const firmDuration = 36;
+/** In meters per second. */
+const nudgeSpeed = 5;
 export const shoveCoolDown = 24;
 /** Whoever presses the key a bit too early shoves as soon as possible. */
 const shovePatience = 8;
@@ -145,6 +153,10 @@ export interface PawnExtras {
   shoveReachSteps?: number;
   /** By whom, as long as it staggers from a shove. */
   shovedBy?: number;
+  /** For how many more steps no shove can make it stagger. */
+  firmSteps?: number;
+  /** By whom, for as long as it stands still because of a shove in vain. */
+  nudgedBy?: number;
   /** For how many more steps it stands still, because a shove has just hit. */
   stopSteps?: number;
 }
@@ -188,6 +200,11 @@ export interface Arena {
   edge: "WALL" | "DROP";
   /** Where they are during this step, if there are any. */
   obstacles?: readonly Obstacle[];
+  /**
+   * For games that are about nothing but shoving somebody around: nobody stands
+   * firm after they were shoved.
+   */
+  isRough?: true;
 }
 
 /** A box on the plane. It stops pawns, and whoever jumps high enough stands on it. */
@@ -245,7 +262,7 @@ export function movePawns(
   const moved = pawns.map((pawn, index) =>
     walk(pawn, inputs[index] ?? idle, arena),
   );
-  shove(moved, pawns, inputs, positions);
+  shove(moved, pawns, inputs, positions, arena);
   separate(moved, arena);
   return moved.map(roundPawn);
 }
@@ -321,6 +338,8 @@ function rest(pawn: Pawn, input: Input) {
     shoveWaitSteps,
     shoveReachSteps: countDown(pawn.shoveReachSteps),
     shovedBy: staggerSteps > 0 ? pawn.shovedBy : undefined,
+    firmSteps: countDown(pawn.firmSteps),
+    nudgedBy: countDown(pawn.stopSteps) ? pawn.nudgedBy : undefined,
     stopSteps: countDown(pawn.stopSteps),
   };
 }
@@ -366,6 +385,7 @@ function shove(
   before: readonly Pawn[],
   inputs: readonly Input[],
   positions: readonly number[],
+  { isRough }: Arena,
 ): void {
   const hits = moved.flatMap((pawn, by) => {
     if (!isShoving(pawn, before[by] as Pawn)) return [];
@@ -390,11 +410,19 @@ function shove(
     const z = own.reduce((sum, hit) => sum + hit.z, 0);
     // Nobody flies twice as fast because two of them had the same idea.
     const strength = shoveSpeed / Math.max(1, Math.sqrt(x * x + z * z));
+    const by = positions[closest.by];
+    pawn.stopSteps = hitStopSteps;
+    if (pawn.firmSteps) {
+      pawn.nudgedBy = by;
+      pawn.velocityX += (x * strength * nudgeSpeed) / shoveSpeed;
+      pawn.velocityZ += (z * strength * nudgeSpeed) / shoveSpeed;
+      return;
+    }
     pawn.velocityX = x * strength;
     pawn.velocityZ = z * strength;
+    if (!isRough) pawn.firmSteps = firmDuration;
     pawn.staggerSteps = staggerDuration;
-    pawn.stopSteps = hitStopSteps;
-    pawn.shovedBy = positions[closest.by];
+    pawn.shovedBy = by;
   });
 }
 
@@ -574,7 +602,7 @@ function wayBetween(from: Pawn, to: Pawn) {
  */
 function roundPawn(pawn: Pawn): Pawn {
   const { isShoveDown, shoveWaitSteps, shoveReachSteps } = pawn;
-  const { shovedBy, stopSteps } = pawn;
+  const { shovedBy, firmSteps, nudgedBy, stopSteps } = pawn;
   return {
     x: round(pawn.x),
     y: round(pawn.y),
@@ -591,6 +619,8 @@ function roundPawn(pawn: Pawn): Pawn {
     ...(shoveWaitSteps && { shoveWaitSteps }),
     ...(shoveReachSteps && { shoveReachSteps }),
     ...(shovedBy !== undefined && { shovedBy }),
+    ...(firmSteps && { firmSteps }),
+    ...(nudgedBy !== undefined && { nudgedBy }),
     ...(stopSteps && { stopSteps }),
   };
 }

@@ -275,6 +275,20 @@ test("a star appears where both of them touch, whoever told about it", () => {
   expect(at({ x: 2, z: 0 })).toEqual({ x: 2, z: 0 });
 });
 
+test("whoever shoves somebody in vain reads why", () => {
+  for (const own of [0, 1]) {
+    const { feedback, pass } = start({ own });
+    const firm = { ...createPawn(1.2, 0), firmSteps: 10 };
+    pass(100, { pawns: [createPawn(0, 0), firm] });
+    const nudged = { ...firm, stopSteps: 2, nudgedBy: 0 };
+    pass(frameMs, { pawns: [createPawn(0, 0), nudged] });
+    pass(frameMs, { pawns: [createPawn(0, 0), nudged] });
+    expect(feedback.happenings).toEqual([]);
+    const words = feedback.words.map(({ text, position }) => [text, position]);
+    expect(words).toEqual(own === 0 ? [["Steht!", 1]] : []);
+  }
+});
+
 describe("the arrow", () => {
   const findTarget = () => [8, 0, 0] as const;
 

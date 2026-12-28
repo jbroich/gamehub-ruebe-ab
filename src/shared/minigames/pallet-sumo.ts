@@ -116,6 +116,7 @@ export class Pallet {
       halfWidth: round(width / 2),
       halfDepth: round((front + back) / 2),
       edge: "DROP",
+      isRough: true,
     };
   }
 

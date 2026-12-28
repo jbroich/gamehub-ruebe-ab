@@ -82,7 +82,9 @@ export class Blows {
       if (pawn.shoveReachSteps && !before.shoveReachSteps) {
         this.#miss(pawn, position);
       }
-      if (pawn.staggerSteps > before.staggerSteps) this.#hit(pawns, position);
+      const isNudged = pawn.nudgedBy !== undefined && !before.stopSteps;
+      const isShoved = pawn.staggerSteps > before.staggerSteps;
+      if (isNudged || isShoved) this.#hit(pawns, position);
     });
     this.#before = pawns;
     this.#strokes.forEach((stroke, position) =>
@@ -124,7 +126,7 @@ export class Blows {
 
   #hit(pawns: readonly Pawn[], position: number): void {
     const victim = pawns[position];
-    const by = victim?.shovedBy;
+    const by = victim?.nudgedBy ?? victim?.shovedBy;
     const pawn = by === undefined ? undefined : pawns[by];
     if (!victim || !pawn || by === undefined) return;
     const x = victim.x - pawn.x;
