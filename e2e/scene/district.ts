@@ -13,6 +13,8 @@ export interface DistrictRequest {
   readonly turn?: number;
   /** Which figure the camera shows, or the whole map without one. */
   readonly focus?: number;
+  /** How far the player turned the camera, to the side and upwards */
+  readonly look?: readonly [sideways: number, upwards: number];
   /** Whether half of the turfs already have a flag */
   readonly hasFlags?: boolean;
   /** Lets the district live for a while before the picture is taken. */
@@ -56,7 +58,7 @@ window.drawDistrict = async (request) => {
   if (!context) throw new Error("WebGL 2 is missing");
   const scene = new DistrictScene(canvas, context);
   scene.resize(request.width, request.height);
-  const { pads: places, focus, seconds = 0 } = request;
+  const { pads: places, focus, look, seconds = 0 } = request;
   if (places) {
     let now = 0;
     const characters = [...places.keys()];
@@ -73,6 +75,7 @@ window.drawDistrict = async (request) => {
   } else if (focus === undefined) scene.view.showOverview();
   else scene.view.focusOn(scene.figures.ZUNDER.position);
   scene.advance(0);
+  if (look) scene.view.turn(...look);
   for (let passed = 0; passed < seconds; passed += 0.05) scene.advance(0.05);
   scene.view.cut();
   scene.advance(0);
