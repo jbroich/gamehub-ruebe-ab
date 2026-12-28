@@ -1,11 +1,11 @@
-// Rohrbruch: three heavy pipes lie on the floor and swing around their joints.
-// Water falls into one of them at a time. If it is pushed to the left, the first
-// team gets the water, if it is pushed to the right, the second one.
+// Rohrbruch: one huge pipe swings like the needle of a gauge, and it never stops
+// gushing. The teams stand on both sides of it and push against each other. If it
+// gets all the way over, the tank there gets a load of water, and whoever was
+// pushed aside is washed away. The first full tank wins.
 //
-// Pipes are pushed with the whole body, like a gate. So the far end is the better
-// place, because the longer lever wins, and nobody gets past a pipe without
-// jumping or going around it, where the water shoots out. Both tanks leak: the
-// fuller, the faster. So it matters most who has the water late.
+// Pushing is steady but weak. Whoever takes a run-up rams the pipe, and everybody
+// who leans against the other side of it is thrown back. So one of a team should
+// hold while the other one runs.
 
 import {
   bodyRadius,
@@ -18,192 +18,257 @@ import {
   type Input,
   type Pawn,
 } from "../movement.ts";
-import type { Random } from "../random.ts";
-import { approach, packKeys, roundVehicle } from "../vehicle.ts";
+import { packKeys, roundVehicle } from "../vehicle.ts";
+import { findGrowth } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
-import { cosineOf, sineOf } from "./trigonometry.ts";
+import { cosineOf, sineOf, sineOfTurns } from "./trigonometry.ts";
 
 /** Every number of the rules. Lengths are in meters, times in seconds. */
 export const pipeBurst = {
-  /** From its joint to its open end. */
-  pipeLength: 3,
-  pipeRadius: 0.3,
-  /** Whoever jumps higher than that gets across. */
-  pipeHeight: 0.5,
-  /** From the middle to where a pipe rests, in radians. */
-  widestSwing: 0.4668,
-  /** From here on, a pipe rests in a drain. */
-  dockedFrom: 0.97,
+  pipeRadius: 0.6,
+  /** From the middle to where the pipe lands, in radians. */
+  widestSwing: 0.84,
   /**
-   * It takes more than this to get a resting pipe out of its drain. One who leans
-   * against it is enough to hold it against one who pushes, but not against two.
+   * How much water a tank gets, one time after the other. The sum is odd, so there
+   * is always a winner, and the last one decides more than half of all rounds.
    */
-  holdForce: 0.4,
+  loads: [1, 1, 2, 2, 3],
+  /** So much is a full tank: more than half of everything. */
+  fullTank: 5,
   /**
-   * Water that shoots out of an open end presses the pipe to the closer side, as
-   * strongly as this share of somebody at the far end. So whoever gets a pipe past
-   * the middle has help, and two who are equally strong do not stand there forever.
+   * How quickly the pipe gets faster, in half swings, if a whole team pushes at
+   * its end and nobody else does.
    */
-  recoil: 0.35,
-  /** Without water, its weight still pulls a pipe the last bit of the way. */
-  slidesFrom: 0.8,
-  slidePace: 0.6,
-  /** How fast it swings, in half swings, for one who pushes at its far end. */
-  pushPace: 2.6,
-  /** Two are faster than one, but not twice as fast. */
-  pushWeight: 0.7,
-  /** The water starts once everybody has found their keys. */
-  startsAt: 1.5,
-  /** How long the water falls into one pipe, and how long it takes to the next. */
-  staySeconds: 4.7,
-  travelSeconds: 1.1,
-  /** How many pipes get water, one after the other. */
-  stopCount: 7,
-  /** Until the water has run through a pipe. */
-  runSeconds: 0.45,
-  /** How far it splashes out of an open end, and how fast it washes away. */
-  jet: { reach: 2.9, halfWidth: 0.85, speed: 7, grip: 0.4 },
-  /** In percent per second. */
-  tankInflow: 14,
-  /** The share of a tank that runs out per second. */
-  tankLeak: 1 / 11,
-  seconds: 42,
+  pushStrength: 1.1,
+  /** How quickly it loses its speed again. */
+  drag: 3,
+  /** How fast it is at once if one of two rams it with a full run-up. */
+  ramStrength: 1.2,
+  /** So long, somebody has to run for that, and so long at least to ram at all. */
+  runUp: { full: 0.5, least: 0.2 },
+  /** How fast whoever leans against the other side is thrown back. */
+  knockSpeed: 7,
+  knockSeconds: 0.4,
+  /**
+   * The water presses the pipe to the closer side. The longer nobody wins, the
+   * more, so nobody stands there forever.
+   */
+  recoil: { first: 0.15, perSecond: 0.12 },
+  /** From the third load on, it bucks to both sides, stronger every time. */
+  bucking: { perLoad: 0.55, seconds: 1.3 },
+  /** How long the pipe lies over a tank, and how long it swings back. */
+  gushSeconds: 1.6,
+  returnSeconds: 0.9,
+  /** How far the losers fly, and how fast. */
+  wash: { reach: 4.5, speed: 8, lift: 6, seconds: 0.9 },
+  /** What comes out of the open end washes everybody to the back wall. */
+  jet: { halfWidth: 0.7, speed: 4, aside: 7, lift: 4, seconds: 0.5 },
 } as const;
 
-const { pipeLength, pipeRadius, widestSwing } = pipeBurst;
-const pipeCount = 3;
-const pipeNumbers = Array.from({ length: pipeCount }, (_, pipe) => pipe);
-const pipeDistance = 3.55;
+const { pipeRadius, widestSwing } = pipeBurst;
 
-/** Around these, the pipes swing. From above, the water falls into them. */
-export const joints: readonly { readonly x: number; readonly z: number }[] =
-  pipeNumbers.map((pipe) => ({
-    x: (pipe - (pipeCount - 1) / 2) * pipeDistance,
-    z: -2.4,
-  }));
-
-export const arena: Arena & { center: { x: number; z: number } } = {
-  center: { x: 0, z: -0.2 },
-  halfWidth: 6.3,
-  halfDepth: 3.2,
-  edge: "WALL",
-};
-
-/** Everything about the pipes at one moment. */
-export interface Network {
-  /** From -1, resting on the left, to 1. */
-  readonly swings: readonly number[];
-  /**
-   * How far the water is: up to 0.5, it runs in, and from there on it comes out.
-   * Once nothing follows, it goes back to 0.5, until the end of it has left.
-   */
-  readonly waters: readonly number[];
-  /** Of the first and the second team, in percent. */
-  readonly tanks: readonly [number, number];
-}
-
-/** The first pawn carries the network, so that every page can calculate it. */
-export function readNetwork(pawns: readonly Pawn[]): Network {
-  const gauges = pawns[0]?.ride?.gauges ?? [];
-  const count = joints.length;
-  const [first = 0, second = 0] = gauges.slice(2 * count);
-  return {
-    swings: pipeNumbers.map((pipe) => gauges[pipe] ?? 0),
-    waters: pipeNumbers.map((pipe) => gauges[count + pipe] ?? 0),
-    tanks: [first, second],
+/** Everything that is larger for six. */
+export interface Cellar {
+  /** Around it, the pipe swings. Its supply comes from the front. */
+  readonly joint: { readonly x: 0; readonly z: number };
+  /** From the joint to the open end. */
+  readonly pipeLength: number;
+  /** How far the water shoots out of it. */
+  readonly jetReach: number;
+  readonly arena: Arena & { readonly center: { x: number; z: number } };
+  /** In the corners at the back. The one on the right belongs to the first team. */
+  readonly tank: {
+    readonly x: number;
+    readonly z: number;
+    readonly radius: number;
   };
 }
 
-/** Which pipe somebody pushes right now, if any. */
-export function readPushed(pawn: Pawn): number | undefined {
-  const [, pushed = 0] = pawn.ride?.marks ?? [];
-  return pushed > 0 ? pushed - 1 : undefined;
+const small = createCellar(1);
+/** Everything around the joint grows alike, like a round floor. */
+const large = createCellar(findGrowth(6).radius);
+
+function createCellar(size: number): Cellar {
+  const joint = { x: 0, z: 2.7 * size } as const;
+  const tank = { x: 6.1 * size, z: -3.05 * size, radius: 1.15 };
+  const [back, front] = [-3.3 * size, 3.35 * size];
+  return {
+    joint,
+    pipeLength: 4.2 * size,
+    jetReach: 3.2 * size,
+    tank,
+    arena: {
+      center: { x: 0, z: (front + back) / 2 },
+      halfWidth: 6 * size,
+      halfDepth: (front - back) / 2,
+      edge: "WALL",
+      obstacles: [
+        ...[-1, 1].map((side) => ({
+          x: side * tank.x,
+          z: tank.z,
+          // It is round, and boxes are not.
+          halfWidth: 0.9 * tank.radius,
+          halfDepth: 0.9 * tank.radius,
+          height: 4,
+        })),
+        // Nobody gets around the joint.
+        {
+          x: 0,
+          z: joint.z + 2,
+          halfWidth: pipeRadius,
+          halfDepth: 2,
+          height: 4,
+        },
+      ],
+    },
+  };
 }
 
-/** Whether a jet of water carries somebody away. */
-export function isWashed(pawn: Pawn): boolean {
-  return pawn.ride?.marks[2] === 1;
-}
-
-/** Where a pipe points to, with a length of 1. */
-export function directionOf(swing: number): { x: number; z: number } {
-  const angle = swing * widestSwing;
-  return { x: sineOf(angle), z: cosineOf(angle) };
-}
-
-/** -1 or 1 if the open end rests in a drain, otherwise 0. */
-export function dockOf(swing: number): -1 | 0 | 1 {
-  if (Math.abs(swing) < pipeBurst.dockedFrom) return 0;
-  return swing < 0 ? -1 : 1;
-}
-
-export function isRunningOut(water: number): boolean {
-  return water >= 0.5;
+export function findCellar(figureCount: number): Cellar {
+  return figureCount > 4 ? large : small;
 }
 
 /** What pages have to know. Everything else follows from the pawns. */
 export interface PipeBurstDetails {
-  /**
-   * Into which pipes the water falls, one after the other. Only the next one is
-   * known, and everybody can see it: the spout points there.
-   */
-  readonly stops: readonly number[];
+  /** Every time the pipe landed over a tank: when, and on which side. */
+  readonly landings: readonly Landing[];
 }
 
-/** Where the spout is, with fractions while it travels. */
-export function findSpout(
-  { stops }: PipeBurstDetails,
-  step: number,
-): { place: number; pipe: number | undefined; next: number | undefined } {
-  const { startsAt, staySeconds, travelSeconds } = pipeBurst;
-  const seconds = Math.max(0, step / stepsPerSecond - startsAt);
-  const turn = staySeconds + travelSeconds;
-  const number = Math.min(Math.floor(seconds / turn), stops.length - 1);
-  const pipe = stops[number] ?? 1;
-  const next = stops[number + 1];
-  // The last pipe has the water until the end.
-  const stay = next === undefined ? Infinity : staySeconds;
-  const travelled = Math.max(0, seconds - number * turn - stay);
-  const share = Math.min(1, travelled / travelSeconds);
-  const eased = share * share * (3 - 2 * share);
-  const isFalling = step >= startsAt * stepsPerSecond && travelled === 0;
+export interface Landing {
+  readonly step: number;
+  readonly side: -1 | 1;
+  /** To which side it bucks first after that. Pure chance, so that it is fair. */
+  readonly buck: -1 | 1;
+}
+
+/** The first pawn carries the pipe: -1 is all the way to the left, 1 right. */
+export function readSwing(pawns: readonly Pawn[]): number {
+  return pawns[0]?.ride?.gauges[0] ?? 0;
+}
+
+/** What somebody did or suffered. Each one counts down to 0. */
+export interface Struggle {
+  /** How long somebody has been running towards the pipe, in steps. */
+  readonly runUp: number;
+  readonly isPushing: boolean;
+  /** Since a ram, and how strong it was, from 0 to 1. */
+  readonly ramSteps: number;
+  readonly ramStrength: number;
+  /** Since being thrown back by one. */
+  readonly knockSteps: number;
+  /** Since being washed away. */
+  readonly washSteps: number;
+}
+
+export function readStruggle(pawn: Pawn): Struggle {
+  const [, runUp = 0, pushing = 0, ramSteps = 0, ram = 0, knock = 0, wash = 0] =
+    pawn.ride?.marks ?? [];
   return {
-    place: pipe + ((next ?? pipe) - pipe) * eased,
-    pipe: isFalling ? pipe : undefined,
-    next,
+    runUp,
+    isPushing: pushing === 1,
+    ramSteps,
+    ramStrength: ram / 100,
+    knockSteps: knock,
+    washSteps: wash,
   };
 }
 
-/** Where somebody touches a pipe. */
+function writeStruggle(input: Input, struggle: Struggle): number[] {
+  return [
+    packKeys(input),
+    struggle.runUp,
+    struggle.isPushing ? 1 : 0,
+    struggle.ramSteps,
+    Math.round(struggle.ramStrength * 100),
+    struggle.knockSteps,
+    struggle.washSteps,
+  ];
+}
+
+/** Where the pipe points to, with a length of 1. In the middle, to the back. */
+export function directionOf(swing: number): { x: number; z: number } {
+  const angle = swing * widestSwing;
+  return { x: sineOf(angle), z: -cosineOf(angle) };
+}
+
+/** Towards which side somebody pushes. Their tank is there. */
+export function sideOf(position: number, figureCount: number): -1 | 1 {
+  return position < figureCount / 2 ? 1 : -1;
+}
+
+export function loadOf(landing: number): number {
+  return pipeBurst.loads[landing] ?? 0;
+}
+
+/** How much water the tank on this side has got until this step. */
+export function countWater(
+  { landings }: PipeBurstDetails,
+  side: number,
+  step = Infinity,
+): number {
+  let water = 0;
+  landings.forEach((landing, index) => {
+    if (landing.side === side && landing.step <= step) water += loadOf(index);
+  });
+  return water;
+}
+
+const stepsOf = (seconds: number) => Math.round(seconds * stepsPerSecond);
+const gushSteps = stepsOf(pipeBurst.gushSeconds);
+const returnSteps = stepsOf(pipeBurst.returnSeconds);
+/** From here, `Struggle.ramSteps` counts down after a ram. */
+export const ramSteps = stepsOf(0.4);
+
+export interface Turn {
+  /** Free while everybody may push it. */
+  readonly state: "FREE" | "GUSHING" | "RETURNING";
+  /** Since when, in steps. */
+  readonly age: number;
+  /** Where it landed the last time. */
+  readonly side: -1 | 0 | 1;
+  readonly buck: -1 | 0 | 1;
+  /** How many loads have been decided. */
+  readonly count: number;
+}
+
+/** What the pipe is doing in this step. */
+export function findTurn({ landings }: PipeBurstDetails, step: number): Turn {
+  const past = landings.filter((landing) => landing.step <= step);
+  const last = past.at(-1);
+  const count = past.length;
+  if (!last) return { state: "FREE", age: step, side: 0, buck: 0, count };
+  const { side, buck } = last;
+  const age = step - last.step;
+  // Over a full tank, it stays where it is.
+  const isFull = countWater({ landings }, side, step) >= pipeBurst.fullTank;
+  if (age < gushSteps || isFull)
+    return { state: "GUSHING", age, side, buck, count };
+  if (age < gushSteps + returnSteps) {
+    return { state: "RETURNING", age: age - gushSteps, side, buck, count };
+  }
+  return {
+    state: "FREE",
+    age: age - gushSteps - returnSteps,
+    side,
+    buck,
+    count,
+  };
+}
+
+/** Where somebody touches the pipe. */
 interface Contact {
-  readonly pawn: number;
-  readonly pipe: number;
   /** From the pipe to the pawn, with a length of 1. */
   readonly x: number;
   readonly z: number;
-  readonly overlap: number;
+  readonly distance: number;
   /** How far from the joint, from 0 to 1. */
   readonly lever: number;
   /** On which side of the pipe. */
-  readonly side: number;
+  readonly side: -1 | 1;
 }
 
-const touchDistance = pipeRadius + bodyRadius;
-/** Whoever lands on a pipe slips off it, instead of jumping aside. */
-const largestCorrection = 0.3;
-/** In the middle of a jump, or below everything. */
-const isOutOfReach = (pawn: Pawn) =>
-  hasFallen(pawn) || pawn.y >= pipeBurst.pipeHeight;
-
-function findContact(
-  pawns: readonly Pawn[],
-  position: number,
-  pipe: number,
-  swing: number,
-): Contact | undefined {
-  const pawn = pawns[position];
-  const joint = joints[pipe];
-  if (!pawn || !joint || isOutOfReach(pawn)) return undefined;
+function measureContact(pawn: Pawn, swing: number, cellar: Cellar): Contact {
+  const { joint, pipeLength } = cellar;
   const direction = directionOf(swing);
   const [fromJointX, fromJointZ] = [pawn.x - joint.x, pawn.z - joint.z];
   const along = fromJointX * direction.x + fromJointZ * direction.z;
@@ -211,114 +276,243 @@ function findContact(
   const x = fromJointX - nearest * direction.x;
   const z = fromJointZ - nearest * direction.z;
   const distance = Math.sqrt(x * x + z * z);
-  if (distance >= touchDistance) return undefined;
-  const across = x * direction.z - z * direction.x;
-  const side = across < 0 ? -1 : 1;
+  const side = x * direction.z - z * direction.x > 0 ? -1 : 1;
   return {
-    pawn: position,
-    pipe,
     // Exactly on top of it, one side is as good as the other.
-    x: distance > 0 ? x / distance : side * direction.z,
-    z: distance > 0 ? z / distance : -side * direction.x,
-    overlap: touchDistance - distance,
+    x: distance > 0 ? x / distance : -side * direction.z,
+    z: distance > 0 ? z / distance : side * direction.x,
+    distance,
     lever: nearest / pipeLength,
     side,
   };
 }
 
-/** How strongly somebody pushes a pipe, with the direction it swings to. */
-function findPush(contact: Contact, pawn: Pawn, input: Input): number {
-  if (pawn.staggerSteps > 0) return 0;
-  const length = Math.sqrt(input.x * input.x + input.z * input.z);
-  if (length === 0) return 0;
-  // Only what goes right against the pipe counts.
-  const against = -(input.x * contact.x + input.z * contact.z) / length;
-  return against > 0.3 ? -contact.side * against * contact.lever : 0;
+const touchDistance = pipeRadius + bodyRadius;
+/** Whoever leans against it stands right next to it, but rounding is not exact. */
+const leaningDistance = touchDistance + 0.12;
+
+/** Where somebody stands who pushes there, or so many meters away from it. */
+export function placeAtPipe(
+  swing: number,
+  lever: number,
+  /** Towards which side they push. */
+  side: number,
+  { joint, pipeLength }: Cellar,
+  distance = 0,
+): { x: number; z: number } {
+  const { x, z } = directionOf(swing);
+  const away = side * (touchDistance + distance);
+  return {
+    x: joint.x + lever * pipeLength * x + away * z,
+    z: joint.z + lever * pipeLength * z - away * x,
+  };
 }
 
-/** Moves everybody, the pipes, the water and the tanks by one step. */
+/** Even next to the joint, somebody still helps a bit. */
+const strengthAt = (lever: number) => 0.35 + 0.65 * lever;
+
+/** Moves everybody and the pipe by one step. */
 export function moveInCellar(
   pawns: readonly Pawn[],
   inputs: readonly Input[],
   step: number,
   details: PipeBurstDetails,
 ): Pawn[] {
-  const before = readNetwork(pawns);
-  const isOver = step > pipeBurst.seconds * stepsPerSecond;
-  const moved = movePawns(pawns, inputs, arena).map((pawn) => ({ ...pawn }));
-  const pushed = moved.map(() => 0);
-
-  const swings = before.swings.map((swing, pipe) => {
-    if (isOver) return swing;
-    let force = 0;
-    moved.forEach((pawn, position) => {
-      const contact = findContact(moved, position, pipe, swing);
-      const input = inputs[position];
-      const push = contact && input ? findPush(contact, pawn, input) : 0;
-      force += push;
-      if (push !== 0) pushed[position] = pipe + 1;
-    });
-    const isShooting =
-      dockOf(swing) === 0 && isRunningOut(before.waters[pipe] ?? 0);
-    const recoil = isShooting ? Math.sign(swing) * pipeBurst.recoil : 0;
-    return swingBy(swing, force + recoil);
+  const cellar = findCellar(pawns.length);
+  const half = pawns.length / 2;
+  const [swing = 0, speed = 0] = pawns[0]?.ride?.gauges ?? [];
+  const turn = findTurn(details, step);
+  const moved = movePawns(pawns, inputs, cellar.arena).map((pawn) => ({
+    ...pawn,
+  }));
+  const struggles = moved.map((pawn, position): Struggle => {
+    const before = readStruggle(pawns[position] ?? pawn);
+    return {
+      runUp: findRunUp(before.runUp, pawn, swing, inputs[position], cellar),
+      isPushing: false,
+      ramSteps: Math.max(0, before.ramSteps - 1),
+      ramStrength: before.ramStrength,
+      knockSteps: Math.max(0, before.knockSteps - 1),
+      washSteps: Math.max(0, before.washSteps - 1),
+    };
   });
 
-  pushOut(moved, swings);
-  const waters = runWater(before.waters, findSpout(details, step).pipe);
-  const washed = moved.map((pawn) =>
-    isOver ? false : washAway(pawn, swings, waters),
-  );
-  const tanks = isOver ? before.tanks : fillTanks(before.tanks, swings, waters);
+  const contacts = moved.map((pawn) => measureContact(pawn, swing, cellar));
+  let push = 0;
+  let kick = 0;
+  const rams: number[] = [0, 0];
+  contacts.forEach((contact, position) => {
+    const [pawn, input] = [moved[position], inputs[position]];
+    const struggle = struggles[position];
+    if (!pawn || !input || !struggle) return;
+    if (contact.distance > leaningDistance || pawn.staggerSteps > 0) return;
+    const against = findPush(contact, input);
+    if (against === 0) return;
+    const strength =
+      (-contact.side * against * strengthAt(contact.lever)) / half;
+    push += strength;
+    const { full, least } = pipeBurst.runUp;
+    const isRam = struggle.runUp >= least * stepsPerSecond;
+    const share = Math.min(1, struggle.runUp / (full * stepsPerSecond));
+    struggles[position] = {
+      ...struggle,
+      isPushing: true,
+      runUp: 0,
+      ...(isRam && { ramSteps, ramStrength: share }),
+    };
+    if (!isRam) return;
+    kick += 2 * strength * share;
+    const team = contact.side < 0 ? 0 : 1;
+    rams[team] = Math.max(rams[team] ?? 0, share);
+  });
+
+  const [nextSwing, nextSpeed] = swingOn(turn, swing, speed, push, kick);
+  // Whoever leans against the other side feels it, unless both rammed at once.
+  contacts.forEach((contact, position) => {
+    const [pawn, struggle] = [moved[position], struggles[position]];
+    if (!pawn || !struggle || contact.distance > leaningDistance) return;
+    const mine = rams[contact.side < 0 ? 0 : 1] ?? 0;
+    const theirs = rams[contact.side < 0 ? 1 : 0] ?? 0;
+    const strength = theirs - mine;
+    if (strength <= 0.2 || turn.state !== "FREE") return;
+    pawn.velocityX = contact.x * pipeBurst.knockSpeed * strength;
+    pawn.velocityZ = contact.z * pipeBurst.knockSpeed * strength;
+    pawn.staggerSteps = stepsOf(pipeBurst.knockSeconds * strength);
+    struggles[position] = {
+      ...struggle,
+      runUp: 0,
+      knockSteps: pawn.staggerSteps,
+    };
+  });
+
+  moved.forEach((pawn, position) => {
+    const struggle = struggles[position];
+    if (!struggle) return;
+    const goal = sideOf(position, pawns.length);
+    if (washAway(pawn, nextSwing, turn, cellar, goal)) {
+      struggles[position] = {
+        ...struggle,
+        runUp: 0,
+        washSteps: stepsOf(pipeBurst.wash.seconds),
+      };
+    }
+    if (struggles[position]?.isPushing) holdOn(pawn, swing, nextSwing, cellar);
+    for (let pass = 0; pass < 2; pass++) keepOut(pawn, nextSwing, cellar);
+  });
   return moved.map((pawn, position) =>
     roundVehicle({
       ...pawn,
       ride: {
-        gauges: position === 0 ? [...swings, ...waters, ...tanks] : [],
-        marks: [
-          packKeys(inputs[position] ?? idle),
-          pushed[position] ?? 0,
-          washed[position] ? 1 : 0,
-        ],
+        gauges: position === 0 ? [nextSwing, nextSpeed] : [],
+        marks: writeStruggle(
+          inputs[position] ?? idle,
+          struggles[position] ?? readStruggle(pawn),
+        ),
       },
     }),
   );
 }
 
-function swingBy(swing: number, force: number): number {
-  const { pushPace, pushWeight, holdForce, slidesFrom, slidePace } = pipeBurst;
-  const needed = dockOf(swing) === 0 ? 0.02 : holdForce;
-  if (Math.abs(force) < needed) {
-    const isSliding = Math.abs(swing) >= slidesFrom;
-    const goal = isSliding ? Math.sign(swing) : swing;
-    return approach(swing, goal, slidePace / stepsPerSecond);
-  }
-  const pace = (pushPace * force) / (pushWeight + Math.abs(force));
-  return Math.min(1, Math.max(-1, swing + pace / stepsPerSecond));
+/** How many steps somebody has been running towards the pipe. */
+function findRunUp(
+  before: number,
+  pawn: Pawn,
+  swing: number,
+  input: Input | undefined,
+  cellar: Cellar,
+): number {
+  const contact = measureContact(pawn, swing, cellar);
+  const approach = -(pawn.velocityX * contact.x + pawn.velocityZ * contact.z);
+  // A pawn that already touches the pipe has just lost its speed.
+  const isThere = contact.distance <= leaningDistance;
+  if (!input || findPush(contact, input) === 0 || pawn.staggerSteps > 0)
+    return 0;
+  if (isThere) return before;
+  const most = pipeBurst.runUp.full * stepsPerSecond;
+  return approach > 3 ? Math.min(most, before + 1) : before;
 }
 
-/** Changes the given pawns. */
-function pushOut(pawns: Pawn[], swings: readonly number[]): void {
-  // Twice, because whoever slips off one pipe may land on the next.
-  for (let pass = 0; pass < 2; pass++) {
-    for (const pipe of pipeNumbers) {
-      for (const [position, pawn] of pawns.entries()) {
-        const contact = findContact(pawns, position, pipe, swings[pipe] ?? 0);
-        if (contact) keepOut(pawn, contact);
-      }
-    }
-  }
+/** How much of somebody's strength goes against the pipe, from 0 to 1. */
+function findPush(contact: Contact, input: Input): number {
+  const length = Math.sqrt(input.x * input.x + input.z * input.z);
+  if (length === 0) return 0;
+  const against = -(input.x * contact.x + input.z * contact.z) / length;
+  // Diagonal keys are as good as straight ones, because the pipe is at an angle.
+  return against > 0.35 ? Math.min(1, against * 1.3) : 0;
 }
 
-function keepOut(pawn: Pawn, { x, z, overlap }: Contact): void {
-  const way = Math.min(largestCorrection, overlap);
+function swingOn(
+  turn: Turn,
+  swing: number,
+  speed: number,
+  push: number,
+  kick: number,
+): [swing: number, speed: number] {
+  if (turn.state === "GUSHING") return [turn.side, 0];
+  if (turn.state === "RETURNING") {
+    const share = Math.min(1, (turn.age + 1) / returnSteps);
+    return [turn.side * (1 - share * share * (3 - 2 * share)), 0];
+  }
+  // Only the server says whether it has really landed, so nobody turns it back.
+  if (Math.abs(swing) >= 1) return [Math.sign(swing), 0];
+  const { pushStrength, drag, ramStrength, recoil, bucking } = pipeBurst;
+  const seconds = turn.age / stepsPerSecond;
+  const wildness = Math.max(0, turn.count - 1) * bucking.perLoad;
+  const buck = turn.buck * wildness * sineOfTurns(seconds / bucking.seconds);
+  const change =
+    push * pushStrength +
+    swing * (recoil.first + recoil.perSecond * seconds) * drag +
+    buck -
+    speed * drag;
+  const next = speed + change / stepsPerSecond + kick * ramStrength;
+  const place = swing + next / stepsPerSecond;
+  return [Math.min(1, Math.max(-1, place)), next];
+}
+
+/**
+ * Whoever pushes something that is at an angle would slide along it, all the way
+ * to the joint, where nobody has any strength. Hands do not slip that easily, so
+ * they stay where they are on the pipe, wherever it swings.
+ */
+function holdOn(
+  pawn: Pawn,
+  before: number,
+  now: number,
+  { joint, pipeLength }: Cellar,
+): void {
+  const old = directionOf(before);
+  const slip = pawn.velocityX * old.x + pawn.velocityZ * old.z;
+  const along =
+    (pawn.x - joint.x) * old.x +
+    (pawn.z - joint.z) * old.z -
+    slip / stepsPerSecond;
+  const place = Math.min(pipeLength, Math.max(0.6, along));
+  const side =
+    (pawn.x - joint.x) * old.z - (pawn.z - joint.z) * old.x > 0 ? 1 : -1;
+  const next = directionOf(now);
+  pawn.velocityX -= old.x * slip;
+  pawn.velocityZ -= old.z * slip;
+  pawn.x = joint.x + place * next.x + side * touchDistance * next.z;
+  pawn.z = joint.z + place * next.z - side * touchDistance * next.x;
+}
+
+/** Keeps somebody out of the pipe, which is too high to jump over. */
+function keepOut(
+  pawn: Pawn,
+  swing: number,
+  { arena, ...cellar }: Cellar,
+): void {
+  if (hasFallen(pawn)) return;
+  const { x, z, distance } = measureContact(pawn, swing, { arena, ...cellar });
+  const overlap = touchDistance - distance;
+  if (overlap <= 0) return;
   const limitX = arena.halfWidth - bodyRadius;
   const limitZ = arena.halfDepth - bodyRadius;
   const { center } = arena;
-  pawn.x = Math.min(limitX, Math.max(-limitX, pawn.x + x * way));
+  pawn.x = Math.min(limitX, Math.max(-limitX, pawn.x + x * overlap));
   pawn.z = Math.min(
     center.z + limitZ,
-    Math.max(center.z - limitZ, pawn.z + z * way),
+    Math.max(center.z - limitZ, pawn.z + z * overlap),
   );
   const inwards = pawn.velocityX * x + pawn.velocityZ * z;
   if (inwards >= 0) return;
@@ -326,82 +520,66 @@ function keepOut(pawn: Pawn, { x, z, overlap }: Contact): void {
   pawn.velocityZ -= z * inwards;
 }
 
-function runWater(
-  waters: readonly number[],
-  fedPipe: number | undefined,
-): number[] {
-  const pace = 0.5 / (pipeBurst.runSeconds * stepsPerSecond);
-  return waters.map((water, pipe) => {
-    if (pipe === fedPipe) return Math.min(1, water + pace);
-    const left = water - pace;
-    // Whatever has not reached the end trickles away.
-    return left < 0.5 ? Math.max(0, Math.min(water, 0.5) - 3 * pace) : left;
-  });
-}
-
-/** Whoever stands in front of an open end takes a bath. */
+/** Whether somebody takes a bath, and where that carries them. */
 function washAway(
   pawn: Pawn,
-  swings: readonly number[],
-  waters: readonly number[],
+  swing: number,
+  turn: Turn,
+  cellar: Cellar,
+  /** Towards which side they push. */
+  goal: -1 | 1,
 ): boolean {
-  const { reach, halfWidth, speed, grip } = pipeBurst.jet;
-  let isHit = false;
-  joints.forEach((joint, pipe) => {
-    const swing = swings[pipe] ?? 0;
-    if (dockOf(swing) !== 0 || !isRunningOut(waters[pipe] ?? 0)) return;
-    const { x, z } = directionOf(swing);
-    const [fromX, fromZ] = [
-      pawn.x - joint.x - pipeLength * x,
-      pawn.z - joint.z - pipeLength * z,
-    ];
-    const along = fromX * x + fromZ * z;
-    const across = Math.abs(fromX * z - fromZ * x);
-    const isInJet = along > 0.1 && along < reach && across < halfWidth;
-    if (!isInJet || hasFallen(pawn) || pawn.y > 1) return;
-    const missing = speed - (pawn.velocityX * x + pawn.velocityZ * z);
-    if (missing > 0) {
-      pawn.velocityX += x * missing * grip;
-      pawn.velocityZ += z * missing * grip;
-    }
-    isHit = true;
-  });
-  return isHit;
-}
-
-function fillTanks(
-  tanks: Network["tanks"],
-  swings: readonly number[],
-  waters: readonly number[],
-): [number, number] {
-  const inflows = [0, 0];
-  for (const pipe of pipeNumbers) {
-    const dock = dockOf(swings[pipe] ?? 0);
-    if (dock === 0 || !isRunningOut(waters[pipe] ?? 0)) continue;
-    inflows[dock < 0 ? 0 : 1] = pipeBurst.tankInflow;
+  if (hasFallen(pawn)) return false;
+  const contact = measureContact(pawn, swing, cellar);
+  const { wash, jet } = pipeBurst;
+  if (turn.state === "GUSHING") {
+    // The pipe bursts on the side of those who could not hold it.
+    if (turn.age !== 1 || contact.side !== turn.side) return false;
+    if (contact.distance > wash.reach) return false;
+    pawn.velocityX = contact.x * wash.speed;
+    pawn.velocityZ = contact.z * wash.speed;
+    pawn.velocityY = wash.lift;
+    pawn.y += wash.lift / stepsPerSecond;
+    pawn.staggerSteps = stepsOf(wash.seconds);
+    return true;
   }
-  const fill = (tank: 0 | 1) => {
-    const change = (inflows[tank] ?? 0) - tanks[tank] * pipeBurst.tankLeak;
-    return Math.min(100, Math.max(0, tanks[tank] + change / stepsPerSecond));
-  };
-  return [fill(0), fill(1)];
+  const { x, z } = directionOf(swing);
+  const [fromX, fromZ] = [
+    pawn.x - cellar.joint.x - cellar.pipeLength * x,
+    pawn.z - cellar.joint.z - cellar.pipeLength * z,
+  ];
+  const along = fromX * x + fromZ * z;
+  const across = fromX * z - fromZ * x;
+  if (along < 0.1 || along > cellar.jetReach) return false;
+  if (Math.abs(across) > jet.halfWidth) return false;
+  // Back to where they came from, so nobody ever gets across.
+  pawn.velocityX = x * jet.speed + z * goal * jet.aside;
+  pawn.velocityZ = z * jet.speed - x * goal * jet.aside;
+  pawn.velocityY = jet.lift;
+  pawn.y += jet.lift / stepsPerSecond;
+  pawn.staggerSteps = stepsOf(jet.seconds);
+  return true;
 }
 
-/** Both teams in front of their own wall, everybody opposite somebody else. */
+/** Everybody on their own side of the pipe, opposite somebody else. */
 export function createPlumbers(figureCount: number): Pawn[] {
   const half = figureCount / 2;
-  const space = 2;
+  const { arena, joint, pipeLength } = findCellar(figureCount);
   return Array.from({ length: figureCount }, (_, position) => {
-    const side = position < half ? -1 : 1;
-    const row = (position % half) - (half - 1) / 2;
-    const pawn = createPawn(side * 5.6, arena.center.z + row * space);
-    const gauges = position === 0 ? joints.map(() => 0) : [];
-    const rest = position === 0 ? [...gauges, 0, 0] : [];
+    const side = sideOf(position, figureCount);
+    const share = 0.92 - (position % half) * (half > 2 ? 0.26 : 0.38);
+    const pawn = createPawn(
+      -side * (arena.halfWidth - 2.1),
+      joint.z - share * pipeLength,
+    );
     return {
       ...pawn,
-      facingX: -side,
+      facingX: side,
       facingZ: 0,
-      ride: { gauges: [...gauges, ...rest], marks: [4, 0, 0] },
+      ride: {
+        gauges: position === 0 ? [0, 0] : [],
+        marks: [packKeys(idle), 0, 0, 0, 0, 0, 0],
+      },
     };
   });
 }
@@ -409,49 +587,49 @@ export function createPlumbers(figureCount: number): Pawn[] {
 export function createPipeBurstRules({
   figureCount,
   random,
-}: MinigameStart): MinigameRules & { readonly details: PipeBurstDetails } {
+}: MinigameStart): MinigameRules & {
+  readonly details: PipeBurstDetails;
+} {
   const half = figureCount / 2;
   const team = (from: number) =>
     Array.from({ length: half }, (_, index) => from + index);
-  const stops = drawStops(random);
-  let tanks: Network["tanks"] = [0, 0];
-  let current = 0;
+  let details: PipeBurstDetails = { landings: [] };
+  let swing = 0;
   let isOver = false;
-  /** The current stop and the next one. */
-  const findDetails = (): PipeBurstDetails => {
-    const { startsAt, staySeconds, travelSeconds } = pipeBurst;
-    const seconds = Math.max(0, current / stepsPerSecond - startsAt);
-    const number = Math.floor(seconds / (staySeconds + travelSeconds));
-    return { stops: stops.slice(0, number + 2) };
-  };
   return {
     pawns: createPlumbers(figureCount),
     get details() {
-      return findDetails();
+      return details;
     },
     step: (pawns, inputs, step) => {
-      current = step;
-      const moved = moveInCellar(pawns, inputs, step, findDetails());
-      ({ tanks } = readNetwork(moved));
-      isOver = step >= pipeBurst.seconds * stepsPerSecond;
+      const moved = moveInCellar(pawns, inputs, step, details);
+      swing = readSwing(moved);
+      const { state, count, side, age } = findTurn(details, step);
+      const { fullTank } = pipeBurst;
+      if (state === "FREE" && Math.abs(swing) >= 1 && !isOver) {
+        const landing = {
+          step: step + 1,
+          side: swing < 0 ? -1 : 1,
+          buck: random() < 0.5 ? -1 : 1,
+        } as const;
+        details = { landings: [...details.landings, landing] };
+      }
+      // Everybody wants to see the last load run in.
+      const isFull = side !== 0 && countWater(details, side) >= fullTank;
+      if (count > 0 && isFull && state === "GUSHING" && age >= gushSteps - 1) {
+        isOver = true;
+      }
       return moved;
     },
     get isOver() {
       return isOver;
     },
     rank() {
-      const [first, second] = tanks;
-      if (first === second) return [[...team(0), ...team(half)]];
-      return first > second ? [team(0), team(half)] : [team(half), team(0)];
+      const [first, second] = [1, -1].map((side) => countWater(details, side));
+      // If the time is up, the pipe itself decides.
+      const lead = (first ?? 0) - (second ?? 0) || swing;
+      if (lead === 0) return [[...team(0), ...team(half)]];
+      return lead > 0 ? [team(0), team(half)] : [team(half), team(0)];
     },
   };
-}
-
-/**
- * Begins and ends in the middle. In between, the outer pipes take turns: each of
- * them is a bit easier to defend for the team on its side.
- */
-function drawStops(random: Random): number[] {
-  const pair = () => (random() < 0.5 ? [0, 2] : [2, 0]);
-  return [1, ...pair(), 1, ...pair(), 1];
 }
