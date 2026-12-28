@@ -207,6 +207,17 @@ One package per building block, each with all games of the block. The order brin
 
 The Track block comes first, because Häcksler already laid its ground and the owner approved how it feels: Kanalratte (everyone) and Schichtleiter, the first game with teams. With it, the kind of game is drawn each round.
 
+Since 2026-12-28, several packages are built at the same time, each on its own branch. A branch only reaches `main` once the owner has approved the look of its games.
+
+| Branch | Package |
+|---|---|
+| `duels` | 2.1: Palettensumo, Marktglocke |
+| `track` | 2.8: Kanalratte, Schichtleiter, drawing the kind, payout for teams |
+| `memory` | 2.6: Kurzschluss, Inventur, Falschgeld, Tresorknacker |
+| `bluff` | 2.4 without Maulwurf, which needs the teams first: Schwarzmarkt, Finte, Zwiebeltränen, and what only one player may know |
+| `stack` | 2.9 without Rohrbruch, for the same reason: Stapelwahn, Wackelstapel |
+| `sound` | 2.10 |
+
 For each game:
 - [ ] Rules tested, also with two and three players and bots in the teams
 - [ ] A new player understands it from the explanation alone
