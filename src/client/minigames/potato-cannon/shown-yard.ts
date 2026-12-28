@@ -11,6 +11,7 @@ import {
 } from "../../../shared/minigames/potato-cannon.ts";
 import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import { findJourneyStep } from "../journey.ts";
+import type { Happening, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 
 /** Within this distance of its way, a potato is about the own figure, */
@@ -181,4 +182,39 @@ export function findAimLength(
     if (besides < halfDepth + 0.1) length = Math.min(length, front);
   });
   return length;
+}
+
+/** The wall for everybody who runs, and whoever is closest to it for a gunner. */
+export function findGoal(
+  yard: Yard,
+  own: number,
+  { pawns }: Pick<Moment, "pawns">,
+): ScenePlace | undefined {
+  const me = pawns[own];
+  if (!me) return undefined;
+  if (!yard.isGunner(own)) return [rules.wallX, 0.6, me.z];
+  const [prey] = pawns
+    .filter((pawn, position) => !yard.isGunner(position) && !pawn.staggerSteps)
+    .toSorted((one, other) => other.x - one.x);
+  return prey && [prey.x, 1.2, prey.z];
+}
+
+/** Tells every hit and every stone once. */
+export function createReporter(yard: Yard, readOwn: () => number) {
+  return (moment: Moment, before: Moment): readonly Happening[] => {
+    const own = readOwn();
+    return [...moment.pawns.keys()].flatMap((position): Happening[] => {
+      if (yard.isGunner(position)) return [];
+      const [from, to] = [before, moment].map((clock) =>
+        findShownStep(position, own, clock),
+      ) as [number, number];
+      const isNews = (step = -Infinity) => from < step && step <= to;
+      const hit = yard.findLatestHit(position, to);
+      if (isNews(hit?.step)) return [{ kind: "HIT", position, text: "Brei!" }];
+      const knock = yard
+        .knocksUntil(to)
+        .findLast((one) => one.position === position);
+      return isNews(knock?.step) ? [{ kind: "BRING", position }] : [];
+    });
+  };
 }

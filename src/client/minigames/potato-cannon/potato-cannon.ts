@@ -6,14 +6,17 @@ import {
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { potatoCannonDemo } from "./demo.ts";
 import { createFlatPotatoCannon } from "./flat-picture.ts";
-import { findShownStep } from "./shown-yard.ts";
+import { createReporter, findGoal, findShownStep } from "./shown-yard.ts";
 
 export const potatoCannon: Minigame = {
   title: "Kartoffelkanone",
   motto: "Von Deckung zu Deckung, sonst gibt’s Brei",
+  goal: "Die einen stürmen die Mauer, die anderen schießen zurück",
   explanation:
-    "Wer es bis zur Mauer schafft, tritt einen Stein raus. Fehlen genug Steine, kippt sie um, samt Kanone.",
+    "Wer die Mauer berührt, tritt einen Stein raus. Wer getroffen wird, fängt von vorn an.",
+  demo: potatoCannonDemo,
   keys: [],
   verdicts: { winner: "Alles richtig gemacht", others: "Zu Brei verarbeitet" },
 
@@ -38,6 +41,13 @@ export const potatoCannon: Minigame = {
       readMeter: (moment) => readMeter(yard, moment),
       describePawn: (position, moment) =>
         describePawn(yard, position, own, moment),
+      // Whoever shoots has no number to reach, only the time.
+      readScore: (position, { seenStep }) =>
+        yard.isGunner(position)
+          ? undefined
+          : { value: yard.knocksUntil(seenStep).length, goal: rules.stones },
+      findHappenings: createReporter(yard, () => own),
+      findTarget: (position, moment) => findGoal(yard, position, moment),
       tellNews: (moment, names) => tellNews(yard, moment, names),
       async loadScenery() {
         const { buildPotatoCannonScenery, fieldOfView } =
@@ -57,19 +67,19 @@ function createTeams(yard: Yard, figureCount: number): Team[] {
   return [
     {
       name: "Kanone",
-      task: "Hält die Mauer, bis die Zeit um ist. Alles, was rennt, wird Brei.",
+      task: "Hält die Mauer, bis die Zeit um ist.",
       keys: [
         { keys: "W, S oder ↑, ↓", meaning: "Rohr drehen" },
-        { keys: "Leertaste", meaning: "Feuer! Die Lunte braucht einen Moment" },
+        { keys: "Leertaste", meaning: "Feuer!" },
       ],
       positions: everybody.filter((position) => yard.isGunner(position)),
     },
     {
       name: "Meute",
-      task: "Rennt zur Mauer. Wer getroffen wird, fliegt zurück an den Start.",
+      task: `Rennt zur Mauer und tritt ${rules.stones} Steine raus.`,
       keys: [
-        { keys: "WASD oder Pfeile", meaning: "Rennen, bis hinter die Kisten" },
-        { keys: "Leertaste", meaning: "Springen, aber nur alle 2 Sekunden" },
+        { keys: "WASD oder Pfeile", meaning: "Rennen" },
+        { keys: "Leertaste", meaning: "Springen" },
       ],
       positions: everybody.filter((position) => !yard.isGunner(position)),
     },

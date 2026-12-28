@@ -17,6 +17,9 @@ import {
   type Pawn,
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
+import { potatoCannonDemo } from "../src/client/minigames/potato-cannon/demo.ts";
+import { createReporter } from "../src/client/minigames/potato-cannon/shown-yard.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 
 type Steer = (pawn: Pawn, position: number, step: number) => Input;
 
@@ -439,4 +442,23 @@ describe("what the page shows", () => {
     expect(findFuse(yard, burning)).toBe(1);
     play(1);
   });
+});
+
+test("the page tells every hit and every stone once", () => {
+  const { rules, steer, length } = potatoCannonDemo.start(4, 1);
+  const { yard } = rules as ReturnType<typeof createPotatoCannonRules>;
+  const report = createReporter(yard, () => 1);
+  const told: string[] = [];
+  let { pawns } = rules;
+  let before = { step: 0, seenStep: 0, pawns };
+  for (let step = 1; step <= length; step++) {
+    pawns = rules.step(pawns, steer(pawns, step), step);
+    const now = { step, seenStep: Math.max(0, step - 9), pawns };
+    const usual = { phase: "PLAYING", startsIn: 0, winners: [] } as const;
+    const moment: Moment = { ...usual, ...now };
+    const last: Moment = { ...usual, ...before };
+    told.push(...report(moment, last).map(({ kind }) => kind));
+    before = now;
+  }
+  expect(told).toEqual(["HIT", "BRING"]);
 });
