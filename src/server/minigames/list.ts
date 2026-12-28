@@ -16,6 +16,7 @@ import { nightWatchman } from "./night-watchman.ts";
 import { onionTears } from "./onion-tears.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { peeler } from "./peeler.ts";
+import { pickleJar } from "./pickle-jar.ts";
 import { potatoCannon } from "./potato-cannon.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
@@ -58,4 +59,5 @@ export const minigames: readonly Minigame[] = [
   onionTears,
   crosscut,
   guardDog,
+  pickleJar,
 ];

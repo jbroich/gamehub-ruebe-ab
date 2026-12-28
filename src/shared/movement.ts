@@ -108,6 +108,10 @@ export interface PawnExtras {
   loot?: number;
   /** For how many steps it has been pulling at something. */
   pullSteps?: number;
+  /** Only in the pickle jar: how sour somebody is by now, in percent. */
+  sourness?: number;
+  /** Only in the pickle jar, from falling in until they stand on a slice. */
+  isWet?: true;
 }
 
 /** What only a game with vehicles understands about a pawn. */

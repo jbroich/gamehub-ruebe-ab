@@ -12,7 +12,7 @@ A function that takes `{ figureCount, random }` and returns `MinigameRules`: whe
 
 What players change for everybody, such as a crate that somebody drops, belongs into `details` together with its step. Only `step` on the server adds it, and the `move` of the pages reads it. It reaches the pages a moment late, so let it begin slowly, and nobody notices. Schichtleiter shows how.
 
-What several games need is already there: `track.ts` has something that gets faster and faster, crates and barrels, and the ranking for games in which the last one wins.
+What several games need is already there: `track.ts` has something that gets faster and faster, crates and barrels, and the ranking for games in which the last one wins. `circle.ts` is for round floors, `createRoundShot` shows them.
 
 **Reactions:** who was faster must not depend on the connection. Show a signal when `moment.seenStep` reaches its step, not `moment.step`. In the rules, `input.seenStep` says what was on the screen when the key went down, with fractions, and the server has already checked that it is plausible. Compare those instead of the steps in which the inputs arrive, and wait with a decision until both have seen enough. Bots have no `seenStep`, unless they set it to be more exact than a step. Marktglocke shows how, and `Sight` in `sight.ts` remembers up to which step everybody has seen everything.
 
@@ -121,6 +121,6 @@ const sounds: MinigameSounds = {
 
 **The reference picture:** describe a round that always runs the same way in `e2e/scene/examples/<game>.ts`, add one line in `list.ts` next to it, and `e2e/scene.spec.ts` compares it from then on. `node e2e/scene/render-minigame.ts <game>` renders the reference, the same command with a folder, a size and some steps shows any other moment.
 
-**Helpers for tests:** `test/duel.ts` plays duels between bots and compares both sides. `test/network.ts` lets pages play over slow connections, a different one for each player if you want.
+**Helpers for tests:** `test/duel.ts` plays duels between bots and compares both sides. `test/network.ts` lets pages play over slow connections, a different one for each player if you want. `test/crowd.ts` plays games for everybody and tells whether they are fair, whether strength counts, and whether they stay open until the end.
 
 It is finished once it has tests for its rules with two to six figures, a reference picture, and the approval of the owner for its look.

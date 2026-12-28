@@ -4,6 +4,7 @@ import { Clip, type ClipPlan } from "./clip.ts";
 import type { FigureDesign } from "./design.ts";
 import { Gait } from "./gait.ts";
 import { listenClip } from "./listen.ts";
+import { paddleClip } from "./paddle.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
 import { shockClip } from "./shock.ts";
@@ -43,6 +44,7 @@ export const actions = [
   "REACH",
   "SAW",
   "TUG",
+  "PADDLE",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -107,7 +109,8 @@ export class Animation {
     | "throwOn"
     | "haul"
     | "reach"
-    | "saw",
+    | "saw"
+    | "paddle",
     Clip
   > &
     Record<keyof Brawl | keyof Riding | keyof Tugging, Clip>;
@@ -136,6 +139,7 @@ export class Animation {
       reach: createClip(temperament.reach),
       saw: createClip(temperament.saw),
       shock: createClip(shockClip),
+      paddle: createClip(paddleClip),
       guard: createClip(temperament.brawl.guard),
       block: createClip(temperament.brawl.block),
       feint: createClip(temperament.brawl.feint),
@@ -193,6 +197,9 @@ export class Animation {
       case "WEEP":
         this.#repeat(target, this.#clips.weep, moment);
         break;
+      case "PADDLE":
+        this.#repeat(target, this.#clips.paddle, moment);
+        return;
       case "CHEER":
         this.#repeat(target, this.#clips.cheer, moment);
         break;

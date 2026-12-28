@@ -16,6 +16,7 @@ import { nightWatchman } from "./night-watchman/night-watchman.ts";
 import { onionTears } from "./onion-tears/onion-tears.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
 import { peeler } from "./peeler/peeler.ts";
+import { pickleJar } from "./pickle-jar/pickle-jar.ts";
 import { potatoCannon } from "./potato-cannon/potato-cannon.ts";
 import { ratRace } from "./rat-race/rat-race.ts";
 import { riggedScales } from "./rigged-scales/rigged-scales.ts";
@@ -61,4 +62,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "onion-tears": onionTears,
   crosscut,
   "guard-dog": guardDog,
+  "pickle-jar": pickleJar,
 };
