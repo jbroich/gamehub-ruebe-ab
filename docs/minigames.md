@@ -57,11 +57,12 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `advance` | Moves everything for the current `Moment`. Use `moment.step`, or `moment.seenStep` for what somebody has to react to, never a clock of your own |
 | `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
-| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK` or `LISTEN`, and `heading` for where they look. Nothing for everybody who just walks, jumps and shoves |
+| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK` or `LISTEN`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
 | `coatFor` | What somebody is covered in, such as soot or paint |
 | `direct` | Moves a figure itself, instead of letting it follow its pawn. For seats on something that moves (`RIDE`, `DRIVE`, `ROW`, see `seatHeightOf`), and if everything is decided at once and secretly, so that the scene shows afterwards how it went, as in Finte. Returns whether it did |
 | `turnToCamera` | By which angle everybody turns the face to the camera while looking to the side. 0.6 is a good value for two who face each other |
 
+- Whatever leans, swings or falls for longer than a moment has to follow from `details` on both sides. `Math.sin` differs in its last digit from browser to browser, `trigonometry.ts` does not.
 - `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.
 - `minigameScale` makes everybody about as wide as their body in the rules, half a meter around the center. Never show a figure in another size, or hits look wrong.
 - Whatever comes from outside of the picture has to be announced a second before it matters. Write a test for that, as in `test/scene/shredder-view.test.ts`.

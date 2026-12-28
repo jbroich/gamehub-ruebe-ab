@@ -38,6 +38,8 @@ export interface Workshop {
   readonly camera: MinigameCamera;
   /** Who takes part, in the order of the pawns. */
   readonly cast: readonly FigureName[];
+  /** The position of the own pawn, or -1. */
+  readonly own: number;
 }
 
 /** A figure that is out, and since when. */
@@ -149,7 +151,9 @@ export class MinigameScene implements StageScene {
     const cast = options.characters.map(characterNameOf);
     const baker = new Baker();
     const materials = this.#materials;
-    const workshop = { baker, materials, camera: this.camera, cast };
+    const { camera } = this;
+    const { own } = options;
+    const workshop = { baker, materials, camera, cast, own };
     this.#scenery = options.build(workshop);
     this.figures = cast.map((name) =>
       createFigure(name, baker, materials, minigameScale[name]),
@@ -207,6 +211,12 @@ export class MinigameScene implements StageScene {
       return;
     }
     const isResting = moment.phase === "RANKING" && actionOf(pawn) === "STAND";
+    const performance = isResting
+      ? undefined
+      : this.#scenery.performFor?.(position, moment);
+    // The figure turns first and leans then, whatever direction it looks in.
+    figure.object.rotation.order = "ZYX";
+    figure.object.rotation.z = performance?.tilt ?? 0;
     if (isResting) {
       figure.position.set(pawn.x, pawn.y, pawn.z);
       // Towards the camera, because this is what everybody was fighting for.
@@ -215,7 +225,6 @@ export class MinigameScene implements StageScene {
       figure.perform(moment.winners.includes(position) ? "CHEER" : "SULK");
     } else {
       const { turnToCamera } = this.#scenery;
-      const performance = this.#scenery.performFor?.(position, moment);
       const { action, seconds: since, heading } = performance ?? {};
       followPawn(figure, pawn, turnToCamera, action, since);
       if (heading !== undefined) figure.heading = heading;

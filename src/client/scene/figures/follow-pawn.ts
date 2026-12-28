@@ -61,6 +61,11 @@ export interface Performance {
   readonly seconds?: number;
   /** Where it looks, if not where its pawn does. At 0, into the camera. */
   readonly heading?: number;
+  /**
+   * How far whatever is below the feet leans, as an angle around z. Positive to
+   * the left side of the picture.
+   */
+  readonly tilt?: number;
 }
 
 /** The angle a pawn looks at, as a figure understands it. */
