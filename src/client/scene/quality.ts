@@ -17,6 +17,8 @@ const measuredFrames = 4;
 /** After a change, frames are slower at first and say nothing. */
 const warmUpMs = 400;
 const warmUpFrames = 3;
+/** With each step, a slow computer renders so much less. */
+const reduction = 0.84;
 /** Longer breaks are no frames. The computer was asleep, for example. */
 const longestFrameMs = 2500;
 
@@ -35,10 +37,25 @@ export class QualityControl {
   #scale = 1;
   #warmUp = { frames: 0, milliseconds: 0 };
   #frames: number[] = [];
+  #usualHeight: number | undefined;
+
+  /**
+   * @param usualHeight What the scene before had to be content with. Without it,
+   * every scene would start with too many pixels and be slow for seconds. It
+   * begins a step above that, because not every scene is as much work.
+   */
+  constructor(usualHeight?: number) {
+    this.#usualHeight = usualHeight;
+  }
 
   /** How many rows of pixels to render. */
   get height(): number {
     return Math.round(this.#full * this.#scale);
+  }
+
+  /** For the scene after this one. Undefined if it could have every pixel. */
+  get usualHeight(): number | undefined {
+    return this.#scale < 1 ? this.height : undefined;
   }
 
   /** Whether there is nothing left to save. */
@@ -51,7 +68,9 @@ export class QualityControl {
     const wanted = stageHeight * Math.max(pixelRatio, leastPixelRatio);
     this.#full = MathUtils.clamp(wanted, lowest, highest);
     this.#least = Math.min(this.#full, lowestWhenSlow);
-    this.#rescale(this.#scale);
+    const start = (this.#usualHeight ?? Infinity) / reduction / this.#full;
+    this.#usualHeight = undefined;
+    this.#rescale(Math.min(this.#scale, start));
   }
 
   /** Renders as few pixels as possible, without trying more first. */
@@ -83,7 +102,7 @@ export class QualityControl {
     const usualFrameMs = medianOf(this.#frames);
     this.#frames = [];
     if (usualFrameMs > verySlowFrameMs) this.#rescale(0);
-    else if (usualFrameMs > slowFrameMs) this.#rescale(this.#scale * 0.84);
+    else if (usualFrameMs > slowFrameMs) this.#rescale(this.#scale * reduction);
     return framesPerSecond;
   }
 

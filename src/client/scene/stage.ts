@@ -11,6 +11,9 @@ const frozenMs = 2500;
 /** After a longer break, the scene goes on where it was instead of jumping. */
 const longestStepSeconds = 0.05;
 
+/** What this computer could do in the game before, see `QualityControl`. */
+let usualHeight: number | undefined;
+
 export interface Measurement {
   /** Missing until enough frames came together. */
   readonly framesPerSecond?: number;
@@ -188,7 +191,7 @@ function play<Scene extends StageScene>(
   },
   { onReady, onMeasure, onTooSlow }: StageListener<Scene>,
 ): () => void {
-  const quality = new QualityControl();
+  const quality = new QualityControl(isGame ? usualHeight : undefined);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let request: number | undefined;
   let lastFrameAt: number | undefined;
@@ -293,6 +296,8 @@ function play<Scene extends StageScene>(
   updateRunning();
 
   return () => {
+    // A scene that was never seen says nothing about this computer.
+    if (isGame && isReady) usualHeight = quality.usualHeight;
     if (request !== undefined) cancelAnimationFrame(request);
     sizeObserver.disconnect();
     visibilityObserver.disconnect();
