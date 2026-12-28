@@ -7,8 +7,10 @@ import {
   createBarrelHockeyRules,
   doubleStep,
   findContact,
+  type Goal,
   lastStep,
   readBarrel,
+  readBarrels,
   Rink,
 } from "../src/shared/minigames/barrel-hockey.ts";
 import { packPawn, unpackPawn } from "../src/shared/messages.ts";
@@ -78,6 +80,12 @@ function startRound(
     rules,
     rink: rules.rink,
     barrel: () => readBarrel(pawns),
+    barrels: () => readBarrels(pawns),
+    giveSecond(second: Partial<Barrel>) {
+      pawns = pawns.map((pawn, position) =>
+        position === 1 ? giveBarrel(pawn, second) : pawn,
+      );
+    },
     pawn: (position: number) => pawns[position] as Pawn,
     skipTo(next: number) {
       step = next;
@@ -180,7 +188,8 @@ describe("a barrel", () => {
     (count) => {
       const { pass, barrel, pawn, rink } = startRound(count);
       const wander = createWanderers(4, { shoveShare: 0.7, jumpShare: 0.1 });
-      const { halfDepth, goalDepth, barrel: kind } = numbers;
+      const { goalDepth, barrel: kind } = numbers;
+      const { halfDepth } = rink;
       for (let step = 1; step < 1500; step++) {
         const inputs = Object.fromEntries(
           Array.from({ length: count }, (_, player) => {
@@ -227,9 +236,9 @@ describe("a goal", () => {
   test("counts once, for whoever has shot it", () => {
     const { pass, rink, barrel } = startRound(4, { ...shot, touchedBy: 1 });
     pass(20);
-    expect(rink.details.goals).toEqual([
-      { step: expect.any(Number) as number, team: 0, by: 1, worth: 1 },
-    ]);
+    const [goal, ...others] = rink.details.goals;
+    expect(goal).toMatchObject({ team: 0, by: 1, worth: 1, barrel: 0 });
+    expect(others).toEqual([]);
     expect([rink.countGoals(0), rink.countGoals(1)]).toEqual([1, 0]);
     pass(10);
     expect(rink.details.goals).toHaveLength(1);
@@ -268,7 +277,14 @@ describe("a goal", () => {
 });
 
 describe("the end", () => {
-  const goal = (team: 0 | 1, worth = 1) => ({ step: 1, team, by: -1, worth });
+  const goal = (team: 0 | 1, number = 0): Goal => ({
+    step: 1,
+    team,
+    by: -1,
+    worth: 1,
+    barrel: 0,
+    number,
+  });
 
   test("comes after the time, if somebody leads", () => {
     const { rules, rink, pass, skipTo } = startRound(6);
@@ -296,7 +312,9 @@ describe("the end", () => {
 
   test("comes at once with enough goals", () => {
     const { rules, rink, pass } = startRound(4);
-    const goals = Array.from({ length: numbers.goalsToWin }, () => goal(0));
+    const goals = Array.from({ length: numbers.goalsToWin }, (_, at) =>
+      goal(0, at),
+    );
     rink.details = { ...rink.details, goals };
     pass(1);
     expect(rules.isOver).toBe(true);
@@ -304,6 +322,40 @@ describe("the end", () => {
       [0, 1],
       [2, 3],
     ]);
+  });
+});
+
+describe("two barrels", () => {
+  test("only come with six, each in its own place", () => {
+    const [first, second, ...others] = startRound(6).barrels();
+    expect(others).toEqual([]);
+    expect(second?.z).toBe(numbers.dropRow);
+    expect(first?.number).toBe(0);
+    expect(startRound(4).barrels()).toHaveLength(1);
+  });
+
+  test("push each other away, and none of them gets lost", () => {
+    const { pass, barrels, giveSecond } = startRound(6, {
+      x: -1.5,
+      velocityX: 6,
+      turns: crosswise,
+    });
+    giveSecond({ x: 0.4, z: 0, turns: crosswise });
+    pass(12);
+    const [first, second] = barrels();
+    expect(second?.velocityX).toBeGreaterThan(2);
+    expect(first?.velocityX).toBeLessThan(3);
+    const gap = (second?.x ?? 0) - (first?.x ?? 0);
+    expect(gap).toBeGreaterThan(2 * numbers.barrel.radius - 0.05);
+  });
+
+  test("both count, also in the same step", () => {
+    const shot = { velocityX: 9, turns: crosswise, x: 6.8 };
+    const { pass, rink, giveSecond } = startRound(6, { ...shot, z: -1.2 });
+    giveSecond({ ...shot, z: 1.2 });
+    pass(20);
+    expect(rink.details.goals.map(({ barrel }) => barrel)).toEqual([0, 1]);
+    expect(rink.countGoals(0)).toBe(2);
   });
 });
 

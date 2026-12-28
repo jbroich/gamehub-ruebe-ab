@@ -1,4 +1,4 @@
-// Fasshockey: two teams, one barrel and the ice of the cold store. There are no
+// Fasshockey: two teams, the ice of the cold store and a barrel, or two of them. There are no
 // sticks, everybody uses what they have. A barrel rolls as if there was no
 // tomorrow, but only to its side. Whoever wants it to go lengthwise has to push.
 
@@ -17,6 +17,7 @@ import {
 } from "../movement.ts";
 import type { Random } from "../random.ts";
 import { packKeys } from "../vehicle.ts";
+import { findGrowth, growField } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { sineOfTurns } from "./trigonometry.ts";
 
@@ -29,9 +30,6 @@ export const barrelHockey = {
   goalsToWin: 5,
   /** In the last seconds, every goal counts twice. So no lead is safe. */
   doubleSeconds: 10,
-  halfDepth: 3.4,
-  /** Half of the opening between the posts. */
-  goalHalfWidth: 2.4,
   goalDepth: 1.7,
   postRadius: 0.14,
   barrel: {
@@ -54,9 +52,12 @@ export const barrelHockey = {
   /** How fast a shove makes it. */
   kickSpeed: 11,
   /** So far, a shove reaches beyond the body. */
-  kickReach: 0.75,
-  /** Cosine of the largest angle between the face and the barrel. */
-  kickSpread: 0.35,
+  kickReach: 0.9,
+  /**
+   * Cosine of the largest angle between the face and the barrel. Almost to the
+   * side, because nobody has the time to aim.
+   */
+  kickSpread: 0.1,
   /** Whoever is in the way of a barrel this fast gets flattened. */
   flattenSpeed: 6.2,
   flattenSteps: 20,
@@ -67,13 +68,26 @@ export const barrelHockey = {
   dropGravity: 34,
   /** So far from the middle, on the side of whoever has just scored. */
   dropDistance: 1.4,
+  /** If there are two, so far away from the middle on the other axis. */
+  dropRow: 1.8,
+  /** Six around a single barrel would only stand in each other's way. */
+  mostWithOneBarrel: 4,
 } as const;
 
-const halfWidths: Readonly<Record<number, number>> = { 4: 6.1, 6: 7.2 };
+interface RinkSize {
+  readonly halfWidth: number;
+  readonly halfDepth: number;
+  /** Half of the opening between the posts. */
+  readonly goalHalfWidth: number;
+}
+const smallRink = { halfWidth: 6.3, halfDepth: 3.5 } as const;
+const smallGoalHalfWidth = 2.5;
+
 export const lastStep = barrelHockey.seconds * stepsPerSecond;
 export const doubleStep =
   lastStep - barrelHockey.doubleSeconds * stepsPerSecond;
-const overtimeStep = lastStep + barrelHockey.overtimeSeconds * stepsPerSecond;
+export const overtimeStep =
+  lastStep + barrelHockey.overtimeSeconds * stepsPerSecond;
 /**
  * A fast barrel is hard to hit, and with a slow connection it is not quite where
  * a page shows it. So whoever shoves these steps too early or too late still
@@ -115,9 +129,13 @@ export interface Goal {
   /** Who has touched the barrel last, or -1. */
   readonly by: number;
   readonly worth: number;
+  /** Which barrel it was. */
+  readonly barrel: number;
+  /** How many of them came before it at the same place. */
+  readonly number: number;
 }
 
-/** What pages have to know. The barrel itself is with the first pawn. */
+/** What pages have to know. The barrels themselves are with the first pawns. */
 export interface BarrelHockeyDetails {
   figureCount: number;
   /** How the axle of every new barrel points, one after the other. */
@@ -125,9 +143,20 @@ export interface BarrelHockeyDetails {
   goals: readonly Goal[];
 }
 
-/** The first pawn carries the barrel, so that every step follows from the pawns. */
-export function readBarrel(pawns: readonly Pawn[]): Barrel {
-  const { gauges, marks } = pawns[0]?.ride ?? { gauges: [], marks: [] };
+/** The first pawns carry one each, so that every step follows from the pawns. */
+export function readBarrels(pawns: readonly Pawn[]): Barrel[] {
+  return Array.from({ length: countBarrels(pawns.length) }, (_, index) =>
+    readBarrel(pawns, index),
+  );
+}
+
+/** With more figures, there is more than one place worth running to. */
+export function countBarrels(figureCount: number): number {
+  return figureCount > barrelHockey.mostWithOneBarrel ? 2 : 1;
+}
+
+export function readBarrel(pawns: readonly Pawn[], index = 0): Barrel {
+  const { gauges, marks } = pawns[index]?.ride ?? { gauges: [], marks: [] };
   const [x = 0, y = 0, z = 0, velocityX = 0, velocityY = 0] = gauges;
   const [velocityZ = 0, turns = 0, spin = 0, rolled = 0] = gauges.slice(5);
   const [, number = 0, restSteps = 0, touchedBy = -1] = marks;
@@ -147,7 +176,7 @@ export function readBarrel(pawns: readonly Pawn[]): Barrel {
   };
 }
 
-/** Gives everybody their keys, for the guesses of the pages, and one the barrel. */
+/** Gives everybody their keys, for the guesses of the pages, and some a barrel. */
 function packRide(barrel: Barrel | undefined, input: Input): Pawn["ride"] {
   if (!barrel) return { gauges: [], marks: [packKeys(input)] };
   return {
@@ -176,20 +205,25 @@ export function findTeam(position: number, figureCount: number): TeamNumber {
 }
 
 /** The ice, its goals and everything that slides on it. */
-export class Rink {
+export class Rink implements RinkSize {
   readonly halfWidth: number;
+  readonly halfDepth: number;
+  readonly goalHalfWidth: number;
   /** Whatever the server says from now on, this is what counts. */
   details: BarrelHockeyDetails;
   readonly #arena: Arena;
 
   constructor(details: BarrelHockeyDetails) {
-    const halfWidth = halfWidths[details.figureCount];
-    if (!halfWidth) {
-      throw new RangeError(`${details.figureCount} are no two teams`);
+    const { figureCount } = details;
+    if (figureCount % 2 !== 0) {
+      throw new RangeError(`${figureCount} are no two teams`);
     }
     this.details = details;
+    const { halfWidth, halfDepth } = growField(smallRink, figureCount);
     this.halfWidth = halfWidth;
-    const { halfDepth } = barrelHockey;
+    this.halfDepth = halfDepth;
+    const { depth } = findGrowth(figureCount);
+    this.goalHalfWidth = round(smallGoalHalfWidth * depth);
     this.#arena = { halfWidth, halfDepth, edge: "WALL" };
   }
 
@@ -204,17 +238,22 @@ export class Rink {
     );
   }
 
-  /** How a barrel comes from above. @param side Below 0 on the left side. */
-  drop(number: number, side: number): Barrel {
-    const { dropDistance, dropHeight } = barrelHockey;
+  /**
+   * How a barrel comes from above.
+   * @param index Which one of them, because everyone has a place of its own.
+   * @param side Below 0 on the left side.
+   */
+  drop(index: number, number: number, side: number): Barrel {
+    const { dropDistance, dropRow, dropHeight } = barrelHockey;
+    const count = countBarrels(this.details.figureCount);
     return {
       x: side * dropDistance,
       y: dropHeight,
-      z: 0,
+      z: (2 * index - (count - 1)) * dropRow,
       velocityX: 0,
       velocityY: 0,
       velocityZ: 0,
-      turns: this.details.drops[number % knownDrops] ?? 0,
+      turns: this.details.drops[(number * count + index) % knownDrops] ?? 0,
       spin: 0,
       rolled: 0,
       number,
@@ -241,28 +280,26 @@ export class Rink {
     const moved = movePawns(pawns, wishes, this.#arena).map((pawn) => ({
       ...pawn,
     }));
-    let barrel = this.#slide(readBarrel(pawns));
-    barrel = this.#kick(barrel, pawns, moved);
-    barrel = this.#bump(barrel, moved);
-    barrel = this.#keepInside(barrel);
+    let barrels = readBarrels(pawns).map((barrel, index) => {
+      const kicked = this.#kick(this.#slide(barrel, index), pawns, moved);
+      return this.#bump(kicked, moved);
+    });
+    barrels = collide(barrels).map((barrel) => this.#keepInside(barrel));
     return moved.map((pawn, position) => ({
       ...pawn,
       x: round(pawn.x),
       z: round(pawn.z),
       velocityX: round(pawn.velocityX),
       velocityZ: round(pawn.velocityZ),
-      ride: packRide(
-        position === 0 ? barrel : undefined,
-        wishes[position] as Input,
-      ),
+      ride: packRide(barrels[position], wishes[position] as Input),
     }));
   };
 
   /** What it does as long as nobody touches it. */
-  #slide(barrel: Barrel): Barrel {
+  #slide(barrel: Barrel, index: number): Barrel {
     const { barrel: kind, pauseSteps, dropGravity } = barrelHockey;
     if (barrel.restSteps >= pauseSteps) {
-      return this.drop(barrel.number + 1, barrel.x > 0 ? -1 : 1);
+      return this.drop(index, barrel.number + 1, barrel.x > 0 ? -1 : 1);
     }
     if (barrel.y > 0) {
       const velocityY = barrel.velocityY - dropGravity / stepsPerSecond;
@@ -385,7 +422,8 @@ export class Rink {
 
   /** Both ends stay away from the boards, except between the posts. */
   #keepInside(barrel: Barrel): Barrel {
-    const { halfDepth, goalHalfWidth, goalDepth, postRadius } = barrelHockey;
+    const { halfDepth, goalHalfWidth } = this;
+    const { goalDepth, postRadius } = barrelHockey;
     const { radius, wallBounce } = barrelHockey.barrel;
     let inside = barrel;
     const pushOut = (at: number, x: number, z: number, overlap: number) => {
@@ -419,6 +457,44 @@ export class Rink {
     const spin = Math.min(fastestTurn, Math.max(-fastestTurn, inside.spin));
     return { ...inside, spin };
   }
+}
+
+/** Two barrels push each other away. With only one, nothing happens. */
+function collide(barrels: Barrel[]): Barrel[] {
+  const [one, other] = barrels;
+  if (!one || !other) return barrels;
+  const isUp = one.y > 0.5 || other.y > 0.5;
+  if (isUp || one.restSteps > 0 || other.restSteps > 0) return barrels;
+  // Two axles are closest where one of them ends, or in their middles.
+  const [closest] = [-1, 0, 1]
+    .flatMap((at) => {
+      const here = findContact(other, endOf(one, at));
+      const there = findContact(one, endOf(other, at));
+      return [
+        { x: here.x, z: here.z, distance: here.distance, at, otherAt: here.at },
+        {
+          x: -there.x,
+          z: -there.z,
+          distance: there.distance,
+          at: there.at,
+          otherAt: at,
+        },
+      ];
+    })
+    .toSorted((a, b) => a.distance - b.distance);
+  if (!closest) return barrels;
+  const { x, z, distance, at, otherAt } = closest;
+  const overlap = 2 * barrelHockey.barrel.radius - distance;
+  if (overlap <= 0) return barrels;
+  const half = overlap / 2;
+  const approach = speedAt(one, at, x, z) - speedAt(other, otherAt, x, z);
+  const change = approach > 0 ? approach * 0.8 : 0;
+  const moveOne = { ...one, x: one.x - x * half, z: one.z - z * half };
+  const moveOther = { ...other, x: other.x + x * half, z: other.z + z * half };
+  return [
+    push(moveOne, at, -x * change, -z * change),
+    push(moveOther, otherAt, x * change, z * change),
+  ];
 }
 
 /** Where it was or will be a few steps from now, if nobody touches it. */
@@ -500,7 +576,8 @@ export function createBarrelHockeyPawns(details: BarrelHockeyDetails): Pawn[] {
     const side = rink.teamOf(position) === 0 ? -1 : 1;
     const row = (position % size) - (size - 1) / 2;
     const pawn = createPawn(side * (3 + 0.6 * Math.abs(row)), row * 1.9);
-    const barrel = position === 0 ? rink.drop(0, 0) : undefined;
+    const isCarrier = position < countBarrels(figureCount);
+    const barrel = isCarrier ? rink.drop(position, 0, 0) : undefined;
     return {
       ...pawn,
       facingX: -side,
@@ -525,15 +602,20 @@ export function createBarrelHockeyRules({
   ) as [number[], number[]];
   let isOver = false;
 
-  function countGoal(pawns: readonly Pawn[], step: number): void {
-    const barrel = readBarrel(pawns);
-    const team = rink.findGoal(barrel);
-    const { goals } = rink.details;
-    // Every barrel only counts once.
-    if (team === undefined || goals.length > barrel.number) return;
-    const worth = step > doubleStep ? 2 : 1;
-    const goal: Goal = { step, team, by: barrel.touchedBy, worth };
-    rink.details = { ...rink.details, goals: [...goals, goal] };
+  function countGoals(pawns: readonly Pawn[], step: number): void {
+    readBarrels(pawns).forEach((barrel, index) => {
+      const team = rink.findGoal(barrel);
+      const { number, touchedBy: by } = barrel;
+      const { goals } = rink.details;
+      // Every barrel only counts once.
+      const isKnown = goals.some(
+        (goal) => goal.barrel === index && goal.number === number,
+      );
+      if (team === undefined || isKnown) return;
+      const worth = step > doubleStep ? 2 : 1;
+      const goal: Goal = { step, team, by, worth, barrel: index, number };
+      rink.details = { ...rink.details, goals: [...goals, goal] };
+    });
   }
 
   return {
@@ -548,7 +630,7 @@ export function createBarrelHockeyRules({
     step(pawns, inputs, step) {
       const moved = rink.move(pawns, inputs, step);
       if (isOver) return moved;
-      countGoal(moved, step);
+      countGoals(moved, step);
       const [left, right] = [rink.countGoals(0), rink.countGoals(1)];
       const isDecided = Math.max(left, right) >= barrelHockey.goalsToWin;
       const isTimeUp = step >= lastStep && left !== right;

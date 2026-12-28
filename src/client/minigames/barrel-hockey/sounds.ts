@@ -4,7 +4,7 @@ import {
   barrelHockey as rules,
   doubleStep,
   lastStep,
-  readBarrel,
+  readBarrels,
   type Rink,
 } from "../../../shared/minigames/barrel-hockey.ts";
 import { type Pawn, shoveCoolDown } from "../../../shared/movement.ts";
@@ -222,7 +222,7 @@ const shovedSteps = 12;
  */
 export function createBarrelHockeySounds(rink: Rink): MinigameSounds {
   let knownGoals: number | undefined;
-  let hitAt = -Infinity;
+  const hitAt = [-Infinity, -Infinity];
 
   function isAtBoards(barrel: Barrel): boolean {
     const { halfLength, radius } = rules.barrel;
@@ -231,7 +231,7 @@ export function createBarrelHockeySounds(rink: Rink): MinigameSounds {
     const reachZ = Math.abs(axle.z) * halfLength + radius + wallMargin;
     return (
       Math.abs(barrel.x) + reachX >= rink.halfWidth ||
-      Math.abs(barrel.z) + reachZ >= rules.halfDepth
+      Math.abs(barrel.z) + reachZ >= rink.halfDepth
     );
   }
 
@@ -291,24 +291,33 @@ export function createBarrelHockeySounds(rink: Rink): MinigameSounds {
       }
       if (phase !== "PLAYING") return;
 
-      const [barrel, last] = [readBarrel(pawns), readBarrel(before.pawns)];
-      const pan = panOf(barrel.x, halfWidth);
-      const hasLanded = last.y > 0.1 && barrel.y < 0.02;
-      if (hasLanded && barrel.number === last.number) {
-        speaker.play(barrelDrops, { pan });
-      }
-      const blow = findBlow(barrel, last, hasShoved(pawns, before.pawns));
-      const isKick = blow?.design === barrelIsKicked;
-      if (blow && (isKick || step - hitAt >= shortestRebound)) {
+      const barrels = readBarrels(pawns);
+      const lastBarrels = readBarrels(before.pawns);
+      barrels.forEach((barrel, index) => {
+        const last = lastBarrels[index] ?? barrel;
+        const pan = panOf(barrel.x, halfWidth);
+        const hasLanded = last.y > 0.1 && barrel.y < 0.02;
+        if (hasLanded && barrel.number === last.number) {
+          speaker.play(barrelDrops, { pan });
+        }
+        const blow = findBlow(barrel, last, hasShoved(pawns, before.pawns));
+        const isKick = blow?.design === barrelIsKicked;
+        const sinceHit = step - (hitAt[index] ?? -Infinity);
+        if (!blow || (!isKick && sinceHit < shortestRebound)) return;
         const { design, strength } = blow;
-        hitAt = step;
+        hitAt[index] = step;
         speaker.play(design, {
           pan,
           volume: 0.15 + 0.85 * strength,
           pitch: 0.92 + 0.16 * strength,
         });
-      }
-      if (barrel.y < 0.1) {
+      });
+      // If there are two, the faster one drowns out the other one.
+      const [barrel] = barrels
+        .filter(({ y }) => y < 0.1)
+        .toSorted((one, other) => speedOf(other) - speedOf(one));
+      if (barrel) {
+        const pan = panOf(barrel.x, halfWidth);
         const axle = axleOf(barrel);
         const { velocityX, velocityZ } = barrel;
         const slide = Math.abs(velocityX * axle.x + velocityZ * axle.z);
@@ -334,6 +343,10 @@ export function createBarrelHockeySounds(rink: Rink): MinigameSounds {
       }
     },
   };
+}
+
+function speedOf({ velocityX, velocityZ }: Barrel): number {
+  return Math.hypot(velocityX, velocityZ);
 }
 
 function hasShoved(pawns: readonly Pawn[], before: readonly Pawn[]): boolean {

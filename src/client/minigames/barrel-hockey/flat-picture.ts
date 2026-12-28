@@ -2,7 +2,7 @@ import {
   axleOf,
   type Barrel,
   barrelHockey,
-  readBarrel,
+  readBarrels,
   type Rink,
 } from "../../../shared/minigames/barrel-hockey.ts";
 import { bodyRadius } from "../../../shared/movement.ts";
@@ -19,7 +19,7 @@ const height = 560;
 /** Seen from above at an angle, so depth and height look shorter than width. */
 const depthScale = 0.9;
 const heightScale = 0.55;
-const { halfDepth, goalHalfWidth, goalDepth, barrel: kind } = barrelHockey;
+const { goalDepth, barrel: kind } = barrelHockey;
 /** Light on the left, dark on the right, like the scarves. */
 const colors = [
   { main: "#efe4c8", stripe: "#2c93b8" },
@@ -30,7 +30,7 @@ type Paper = CanvasRenderingContext2D;
 
 /** Fasshockey seen from above. */
 export function createFlatBarrelHockey(rink: Rink): FlatPicture {
-  const { halfWidth } = rink;
+  const { halfWidth, halfDepth, goalHalfWidth } = rink;
   const pixelsPerMeter = width / (2 * (halfWidth + goalDepth) + 0.6);
   const projection: Projection = {
     pixelsPerMeter,
@@ -55,18 +55,22 @@ export function createFlatBarrelHockey(rink: Rink): FlatPicture {
       paper.strokeStyle = main;
       paper.strokeRect(from, goalTop, goalDepth * pixelsPerMeter, goalSize);
     }
-    paper.fillStyle = "#b9dfe6";
     const size = toY(halfDepth) - top;
-    paper.fillRect(toX(-halfWidth), top, 2 * halfWidth * pixelsPerMeter, size);
+    const half = halfWidth * pixelsPerMeter;
+    paper.fillStyle = "#a5d6e6";
+    paper.fillRect(toX(-halfWidth), top, half, size);
+    paper.fillStyle = "#dfb9bb";
+    paper.fillRect(toX(0), top, half, size);
     paper.strokeStyle = "#c9402a";
     paper.lineWidth = 6;
     drawLine(paper, toX(0), top, toX(0), top + size);
-    paper.strokeStyle = "#f4d01c";
     paper.lineWidth = 10;
-    for (const y of [top, top + size]) {
-      drawLine(paper, toX(-halfWidth), y, toX(halfWidth), y);
-    }
-    for (const x of [-halfWidth, halfWidth]) {
+    for (const [team, { stripe }] of colors.entries()) {
+      const x = team === 0 ? -halfWidth : halfWidth;
+      paper.strokeStyle = stripe;
+      for (const y of [top, top + size]) {
+        drawLine(paper, toX(x), y, toX(0), y);
+      }
       drawLine(paper, toX(x), top, toX(x), goalTop);
       drawLine(paper, toX(x), goalTop + goalSize, toX(x), top + size);
     }
@@ -114,7 +118,7 @@ export function createFlatBarrelHockey(rink: Rink): FlatPicture {
     draw(paper, moment) {
       const { pawns } = moment;
       drawIce(paper);
-      drawBarrel(paper, readBarrel(pawns));
+      for (const barrel of readBarrels(pawns)) drawBarrel(paper, barrel);
       const inOrder = [...pawns.keys()].toSorted(
         (one, other) => (pawns[one]?.z ?? 0) - (pawns[other]?.z ?? 0),
       );

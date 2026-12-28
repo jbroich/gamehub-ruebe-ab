@@ -3,7 +3,7 @@ import {
   barrelHockey,
   type Barrel,
   findContact,
-  readBarrel,
+  readBarrels,
   type Rink,
 } from "../../shared/minigames/barrel-hockey.ts";
 import {
@@ -40,10 +40,10 @@ const weaknesses: Record<BotStrength, Weaknesses> = {
     agility: 0.03,
   },
   AVERAGE: {
-    reaction: 9,
-    aggression: 0.16,
-    aimError: 1.6,
-    discipline: 0.7,
+    reaction: 11,
+    aggression: 0.1,
+    aimError: 2.1,
+    discipline: 0.55,
     agility: 0.07,
   },
   STRONG: {
@@ -78,7 +78,7 @@ export function createBarrelHockeyBot(
   const team = rink.teamOf(position);
   /** To the goal of the others. */
   const ahead = team === 0 ? 1 : -1;
-  const memory: Barrel[] = [];
+  const memory: (readonly Barrel[])[] = [];
   let aim = 0;
   let isDisciplined = true;
   let moodEndsAt = -Infinity;
@@ -89,8 +89,9 @@ export function createBarrelHockeyBot(
     isDisciplined = random() < weakness.discipline;
   }
 
-  /** Only one of a team goes for the barrel, and that is whoever is closest. */
+  /** Only one of a team goes for a barrel, and that is whoever is closest. */
   function isAttacking(pawns: readonly Pawn[], barrel: Barrel): boolean {
+    if (barrel.restSteps > 0) return false;
     const wayOf = (pawn: Pawn) => {
       // Whoever is in front of it has to get around it first.
       const isInFront = (pawn.x - barrel.x) * ahead > 0;
@@ -146,7 +147,7 @@ export function createBarrelHockeyBot(
   }
 
   return (pawns, step) => {
-    memory.push(readBarrel(pawns));
+    memory.push(readBarrels(pawns));
     if (memory.length > weakness.reaction + 1) memory.shift();
     const me = pawns[position];
     const seen = memory[0];
@@ -154,11 +155,21 @@ export function createBarrelHockeyBot(
     if (step >= moodEndsAt) changeMood(step);
     // Everybody guesses where something is that moves evenly.
     const late = weakness.reaction / stepsPerSecond;
-    const barrel = {
-      ...seen,
-      x: seen.x + seen.velocityX * late,
-      z: seen.z + seen.velocityZ * late,
-    };
+    const barrels = seen
+      .map((one) => ({
+        ...one,
+        x: one.x + one.velocityX * late,
+        z: one.z + one.velocityZ * late,
+      }))
+      .toSorted((a, b) => distanceBetween(me, a) - distanceBetween(me, b));
+    const target = barrels.find((one) => isAttacking(pawns, one));
+    // Whoever stays behind looks at the one that is closer to their goal.
+    const [threat] = barrels
+      .filter(({ restSteps }) => restSteps === 0)
+      .toSorted((a, b) => (a.x - b.x) * ahead);
+    const [closest] = barrels;
+    const barrel = target ?? threat ?? closest;
+    if (!barrel) return idle;
     if (wantsToShove(me, barrel)) {
       const contact = findContact(barrel, me);
       return {
@@ -168,9 +179,7 @@ export function createBarrelHockeyBot(
         shove: true,
       };
     }
-    const goal = isAttacking(pawns, barrel)
-      ? attack(me, barrel)
-      : defend(barrel);
+    const goal = target ? attack(me, target) : defend(barrel);
     const jump = isInDanger(me, barrel) && random() < weakness.agility;
     return { ...walkTo(me, goal), jump };
   };

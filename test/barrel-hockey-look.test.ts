@@ -40,6 +40,8 @@ const goal = (changes: Partial<Goal> = {}): Goal => ({
   team: 0,
   by: 1,
   worth: 1,
+  barrel: 0,
+  number: 0,
   ...changes,
 });
 
@@ -49,20 +51,24 @@ test("both teams know their goal, and everybody the same keys", () => {
     [0, 1],
     [2, 3],
   ]);
-  expect(teams[0]?.task).toMatch(/hell.*rechts/);
-  expect(teams[1]?.task).toMatch(/dunkel.*links/);
-  expect(barrelHockey.keys.length).toBeGreaterThan(2);
+  expect(teams[0]?.task).toMatch(/Blauen.*rechts.*rote/);
+  expect(teams[1]?.task).toMatch(/Roten.*links.*blaue/);
+  expect(barrelHockey.keys.length).toBeGreaterThan(1);
 });
 
-test("the score is as large as it matters, the time is below", () => {
+test("the time runs, and the score belongs to the whole team", () => {
   const { round, createMoment } = startRound([
     goal(),
     goal({ team: 1, worth: 2 }),
   ]);
   const readAt = (step: number) => round.readMeter(createMoment({ step }));
-  expect(readAt(0)).toEqual({ value: "1:2", caption: "noch 0:40" });
-  expect(readAt(lastStep - 1).caption).toBe("noch 0:01");
-  expect(readAt(lastStep).caption).toBe("Verlängerung");
+  expect(readAt(0)).toEqual({ value: "0:40", caption: "Noch zu spielen" });
+  expect(readAt(doubleStep).caption).toBe("Tore zählen doppelt");
+  expect(readAt(lastStep)).toEqual({ value: "0:08", caption: "Verlängerung" });
+  const scores = [0, 1, 2, 3].map(
+    (position) => round.readScore?.(position, createMoment())?.value,
+  );
+  expect(scores).toEqual([1, 1, 2, 2]);
 });
 
 describe("the news", () => {
@@ -89,7 +95,6 @@ describe("the news", () => {
     const { round, createMoment } = startRound([goal()]);
     const over = createMoment({ step: lastStep + 5, phase: "RANKING" });
     expect(round.tellNews?.(over, names)).toBe("");
-    expect(round.readMeter(over).caption).toBe("Endstand");
   });
 });
 
@@ -112,4 +117,49 @@ test("the cards say what everybody is up to", () => {
   expect(describeWith({}, { phase: "RANKING", winners: [0, 1] })).toBe(
     "taut auf",
   );
+});
+
+describe("the example", () => {
+  test.each([4, 6])("shows everybody a goal and an accident (%i)", (count) => {
+    for (let own = 0; own < count; own++) {
+      const demo = barrelHockey.demo?.start(count, own);
+      if (!demo) throw new Error("There is no example");
+      expect(demo.star).toBe(own);
+      let { pawns } = demo.rules;
+      let wasFlattened = false;
+      for (let step = 1; step <= demo.length; step++) {
+        pawns = demo.rules.step(pawns, demo.steer(pawns, step), step);
+        wasFlattened ||= (pawns[own]?.staggerSteps ?? 0) > 15;
+      }
+      const [goal] = (demo.rules.details as BarrelHockeyDetails).goals;
+      expect(goal).toMatchObject({ by: own, team: own < count / 2 ? 0 : 1 });
+      expect(wasFlattened).toBe(true);
+      for (const { text } of demo.captions) {
+        expect(text.length).toBeLessThanOrEqual(45);
+      }
+    }
+  });
+});
+
+test("whoever is flattened or scores is told once", () => {
+  const { round, createMoment, pawns } = startRound();
+  const before = createMoment();
+  const flat = pawns.map((pawn, position) =>
+    position === 2 ? { ...pawn, staggerSteps: 20 } : pawn,
+  );
+  const now = createMoment({ step: 101 }, flat);
+  expect(round.findHappenings?.(now, before)).toEqual([
+    { kind: "HIT", position: 2, text: "Platt!" },
+  ]);
+  expect(round.findHappenings?.(now, now)).toEqual([]);
+  round.update({ figureCount: 4, drops: [], goals: [goal()] });
+  expect(round.findHappenings?.(now, now)).toEqual([
+    { kind: "BRING", position: 1 },
+  ]);
+  expect(round.findHappenings?.(now, now)).toEqual([]);
+});
+
+test("the arrow points at the barrel, as long as it is in play", () => {
+  const { round, createMoment } = startRound();
+  expect(round.findTarget?.(0, createMoment())).toEqual([0, 0, 0]);
 });

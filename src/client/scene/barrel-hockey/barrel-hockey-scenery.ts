@@ -2,7 +2,8 @@ import { Group, MathUtils, Vector3 } from "three";
 import {
   type Barrel,
   barrelHockey,
-  readBarrel,
+  countBarrels,
+  readBarrels,
   type Rink,
 } from "../../../shared/minigames/barrel-hockey.ts";
 import { shoveSpeed, type Pawn } from "../../../shared/movement.ts";
@@ -28,8 +29,8 @@ export const fieldOfView = 34;
 export function createGameShot(halfWidth: number): Shot {
   const more = halfWidth - 6.1;
   return {
-    position: [0, 7.9 + 0.75 * more, 13 + 1.6 * more],
-    target: [0, 0.75, 0.1],
+    position: [0, 7.9 + 1.15 * more, 13 + 1.6 * more],
+    target: [0, 0.75, 0.1 + 0.1 * more],
   };
 }
 
@@ -52,11 +53,14 @@ export function buildBarrelHockeyScenery(rink: Rink): BuildScenery {
 }
 
 function createScenery(workshop: Workshop, rink: Rink): Scenery {
-  const { baker, materials, camera, cast } = workshop;
+  const { baker, materials, camera, cast, own } = workshop;
   const store = new Group();
-  buildColdStore(store, rink);
+  buildColdStore(store, rink, own < 0 ? undefined : rink.teamOf(own));
   const pieces = new Pieces();
-  const barrelView = new BarrelView(pieces);
+  const barrelViews = Array.from(
+    { length: countBarrels(cast.length) },
+    () => new BarrelView(pieces),
+  );
   const scarves = cast.map(
     (name, position) =>
       new Scarf(pieces, name, teamColors[rink.teamOf(position)]),
@@ -98,15 +102,13 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
 
   const gameShot = createGameShot(rink.halfWidth);
   let beat = 0;
-  let before: Barrel | undefined;
+  let before: readonly Barrel[] = [];
   let knownGoals = 0;
   /** Since every fish was hung up. */
   let secondsSinceGoal = Infinity;
   const staggers = cast.map(() => 0);
 
-  function noticeBarrel(barrel: Barrel): void {
-    const last = before;
-    before = barrel;
+  function noticeBarrel(barrel: Barrel, last: Barrel | undefined): void {
     if (!last || last.number !== barrel.number) return;
     const { x, y, z } = barrel;
     if (last.y > 0.1 && y < 0.02) {
@@ -134,7 +136,7 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
       const place = [
         side * (rink.halfWidth + 0.6),
         0.8,
-        before?.z ?? 0,
+        before[goal?.barrel ?? 0]?.z ?? 0,
       ] as const;
       if (goal && !isCalm)
         herrings.burst(place, 14, [-side * 2.4, 5, 0.4], 2.8);
@@ -173,12 +175,16 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
 
     advance({ pawns, phase }, seconds, isCalm) {
       beat += seconds;
-      const barrel = readBarrel(pawns);
+      const barrels = readBarrels(pawns);
       // For the explanation, it already lies there. Then it goes up to the
       // ceiling and waits for the start signal.
       const isExplained = phase === "EXPLAINING";
-      barrelView.show(isExplained ? { ...barrel, y: 0 } : barrel, beat);
-      if (phase === "PLAYING") noticeBarrel(barrel);
+      barrels.forEach((barrel, index) => {
+        const shown = isExplained ? { ...barrel, y: 0 } : barrel;
+        barrelViews[index]?.show(shown, beat);
+        if (phase === "PLAYING") noticeBarrel(barrel, before[index]);
+      });
+      before = barrels;
       noticeGoals(isCalm, seconds);
       chips.advance(seconds);
       herrings.advance(seconds);

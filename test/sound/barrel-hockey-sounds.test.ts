@@ -104,7 +104,14 @@ test("a fast barrel flattens somebody, and that is heard once", () => {
 
 test("every goal blows the horn once, also if the page opens later", () => {
   const { rules, show } = startRound({});
-  const goal: Goal = { step: 100, team: 0, by: 0, worth: 1 };
+  const goal: Goal = {
+    step: 100,
+    team: 0,
+    by: 0,
+    worth: 1,
+    barrel: 0,
+    number: 0,
+  };
   const { rink } = rules;
   show({ step: 101 });
   rink.details = { ...rink.details, goals: [goal] };
@@ -122,7 +129,14 @@ test("the last seconds are announced, and overtime only comes if needed", () => 
   show({ step: lastStep - 1 });
   expect(show({ step: lastStep }).names).toEqual(["Fasshockey overtime"]);
   show({ step: lastStep - 1 });
-  const goal: Goal = { step: 100, team: 0, by: 0, worth: 1 };
+  const goal: Goal = {
+    step: 100,
+    team: 0,
+    by: 0,
+    worth: 1,
+    barrel: 0,
+    number: 0,
+  };
   rink.details = { ...rink.details, goals: [goal] };
   show({ step: lastStep - 1 });
   expect(show({ step: lastStep }).names).toEqual([]);

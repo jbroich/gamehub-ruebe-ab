@@ -15,7 +15,8 @@ import { bodyRadius } from "../../src/shared/movement.ts";
 const cardsBegin = 0.86;
 
 test.each([4, 6])("the ice and both goals are in the picture (%i)", (count) => {
-  const { halfWidth } = new Rink({ figureCount: count, drops: [], goals: [] });
+  const rink = new Rink({ figureCount: count, drops: [], goals: [] });
+  const { halfWidth, halfDepth } = rink;
   const camera = new MinigameCamera(fieldOfView);
   camera.show(createGameShot(halfWidth));
   camera.advance(0, Infinity);
@@ -24,7 +25,7 @@ test.each([4, 6])("the ice and both goals are in the picture (%i)", (count) => {
     expect(camera.project(new Vector3(x, y, z), place)).toBe(true);
     return place;
   };
-  const farZ = barrelHockey.halfDepth - bodyRadius;
+  const farZ = halfDepth - bodyRadius;
   for (const x of [-halfWidth + bodyRadius, 0, halfWidth - bodyRadius]) {
     for (const z of [-farZ, 0, farZ]) {
       const feet = placeOf(x, 0, z);

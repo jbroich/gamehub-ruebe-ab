@@ -30,7 +30,7 @@ import {
   wallZ,
 } from "./measures.ts";
 
-const { halfDepth, goalHalfWidth, goalDepth } = barrelHockey;
+const { goalDepth } = barrelHockey;
 
 /** Where the fish hang that count the goals, by team. */
 export function findHookPlace(team: number, goal: number): Vector3 {
@@ -39,13 +39,19 @@ export function findHookPlace(team: number, goal: number): Vector3 {
 }
 
 /** The cold store after closing time. Nothing in here moves. */
-export function buildColdStore(store: Object3D, rink: Rink): void {
+export function buildColdStore(
+  store: Object3D,
+  rink: Rink,
+  /** The team of the own player, or nothing for whoever only watches. */
+  ownTeam: 0 | 1 | undefined,
+): void {
   const { halfWidth } = rink;
   addHall(store);
-  addIce(store, halfWidth);
-  addBoards(store, halfWidth);
-  addGoal(store, halfWidth, 0);
-  addGoal(store, halfWidth, 1);
+  addIce(store, rink);
+  if (ownTeam !== undefined) addWay(store, rink, ownTeam);
+  addBoards(store, rink);
+  addGoal(store, rink, 0);
+  addGoal(store, rink, 1);
   addHooks(store);
   addShelves(store, -halfWidth - 0.6);
   addShelves(store, halfWidth + 0.6);
@@ -145,7 +151,10 @@ function addCooler(store: Object3D, x: number): void {
   }
 }
 
-function addIce(store: Object3D, halfWidth: number): void {
+function addIce(
+  store: Object3D,
+  { halfWidth, halfDepth, goalHalfWidth }: Rink,
+): void {
   const length = 2 * (halfWidth + goalDepth);
   const slab = createBox(2 * halfWidth, 0.3, 2 * halfDepth, 0.02);
   const ice = cel("#b9dfe6");
@@ -153,6 +162,7 @@ function addIce(store: Object3D, halfWidth: number): void {
   // The ice goes on inside of the goals.
   const tongue = createBox(length, 0.28, 2 * goalHalfWidth, 0.02);
   addPart(store, tongue, ice, [0, -0.142, 0]);
+  addHalves(store, halfWidth, halfDepth);
   const { between } = createRandom(71);
   for (let shine = 0; shine < 26; shine++) {
     const size = between(0.4, 1.5);
@@ -197,8 +207,56 @@ function addIce(store: Object3D, halfWidth: number): void {
   layDown(addDecal(store, createDisc(0.13, 18), chalk, [0, 0.009, 0]));
 }
 
+/**
+ * Every half has the color of whoever has to defend it. The right one is striped
+ * as well, like the scarves of its team.
+ */
+function addHalves(
+  store: Object3D,
+  halfWidth: number,
+  halfDepth: number,
+): void {
+  for (const team of teamColors.keys()) {
+    const side = team === 0 ? -1 : 1;
+    const half = createPanel(halfWidth, 2 * halfDepth);
+    const paint = cel(team === 0 ? "#9ad0e4" : "#e9a39a");
+    const place = [(side * halfWidth) / 2, 0.002, 0] as const;
+    layDown(addDecal(store, half, paint, place));
+    if (team === 0) continue;
+    const dark = flat(teamColors[1].main, { opacity: 0.16 });
+    for (let x = 0.75; x < halfWidth; x += 1.3) {
+      const bar = createPanel(0.5, 2 * halfDepth);
+      layDown(addDecal(store, bar, dark, [x, 0.003, 0]));
+    }
+  }
+}
+
+/** Arrows on the ice, so that nobody has to ask which goal is theirs. */
+function addWay(store: Object3D, { halfWidth }: Rink, ownTeam: 0 | 1): void {
+  const side = ownTeam === 0 ? 1 : -1;
+  const arrow: FlatPoint[] = [
+    [-0.45, -0.8],
+    [0.05, -0.8],
+    [0.6, 0],
+    [0.05, 0.8],
+    [-0.45, 0.8],
+    [0.1, 0],
+  ];
+  // Seen from above, a shape has to run around in the same direction.
+  const turned = arrow.map(([x, y]): FlatPoint => [-x, -y]);
+  const paint = flat(palette.acid, { opacity: 0.75 });
+  for (let step = 0; step < 3; step++) {
+    const x = side * (halfWidth * 0.32 + step * 0.95);
+    const shape = createCutout(side > 0 ? arrow : turned);
+    layDown(addDecal(store, shape, paint, [x, 0.0065, 0]));
+  }
+}
+
 /** Whoever built this had more tape than wood. */
-function addBoards(store: Object3D, halfWidth: number): void {
+function addBoards(
+  store: Object3D,
+  { halfWidth, halfDepth, goalHalfWidth }: Rink,
+): void {
   const wood = cel("#8fb3ba");
   const stripes = createHazardStripes(2 * halfWidth, 0.16, 46);
   for (const side of [-1, 1]) {
@@ -212,8 +270,12 @@ function addBoards(store: Object3D, halfWidth: number): void {
       y,
       0,
     ]);
-    const cap = createBox(length + 0.06, 0.09, boardWidth + 0.08, 0.03);
-    addPart(board, cap, cel(palette.acid), [0, boardHeight, 0]);
+    for (const [team, { stripe }] of teamColors.entries()) {
+      const half = (length + 0.06) / 2;
+      const cap = createBox(half, 0.13, boardWidth + 0.08, 0.03);
+      const x = ((team === 0 ? -1 : 1) * half) / 2;
+      addPart(board, cap, cel(stripe), [x, boardHeight, 0]);
+    }
     const strip = createPanel(length, 0.16);
     const tape = cel("#ffffff", { drawing: stripes, isPulledForward: true });
     addDecal(board, strip, tape, [0, 0.12, boardWidth / 2 + 0.006]);
@@ -227,14 +289,19 @@ function addBoards(store: Object3D, halfWidth: number): void {
       ]);
       const block = createBox(boardWidth, height, depth, 0.04);
       addPart(corner, block, wood, [0, y, 0]);
-      const top = createBox(boardWidth + 0.08, 0.09, depth, 0.03);
-      addPart(corner, top, cel(palette.acid), [0, boardHeight, 0]);
+      const top = createBox(boardWidth + 0.08, 0.13, depth, 0.03);
+      const { stripe } = teamColors[end < 0 ? 0 : 1];
+      addPart(corner, top, cel(stripe), [0, boardHeight, 0]);
     }
   }
 }
 
 /** An open container, painted in the colors of whoever has to defend it. */
-function addGoal(store: Object3D, halfWidth: number, team: 0 | 1): void {
+function addGoal(
+  store: Object3D,
+  { halfWidth, goalHalfWidth }: Rink,
+  team: 0 | 1,
+): void {
   const side = team === 0 ? -1 : 1;
   const { main, stripe } = teamColors[team];
   const goal = addThing(store, [side * halfWidth, 0, 0]);
@@ -271,7 +338,7 @@ function addGoal(store: Object3D, halfWidth: number, team: 0 | 1): void {
   }
   const from = new Vector3(0, goalHeight, -goalHalfWidth);
   const to = new Vector3(0, goalHeight, goalHalfWidth);
-  addRod(goal, from, to, 0.1, frame);
+  addRod(goal, from, to, 0.16, wall);
   // A net that once held oranges
   for (let string = 1; string < 9; string++) {
     const z = -goalHalfWidth + (string / 9) * 2 * goalHalfWidth;

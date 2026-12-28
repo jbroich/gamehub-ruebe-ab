@@ -7,7 +7,12 @@ import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, layDown, type Thing } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
-import { createBox, createCylinder, createRing } from "../shapes/geometries.ts";
+import {
+  createBox,
+  createCone,
+  createCylinder,
+  createRing,
+} from "../shapes/geometries.ts";
 import { barrelLength } from "./measures.ts";
 
 const { radius } = barrelHockey.barrel;
@@ -18,6 +23,7 @@ const visibleRest = 30;
 export class BarrelView {
   readonly #barrel: Bone;
   readonly #ring: Bone;
+  readonly #arrow: Bone;
   readonly #axle = new Vector3();
   readonly #up = new Vector3(0, 1, 0);
   readonly #ahead = new Vector3();
@@ -27,16 +33,23 @@ export class BarrelView {
   constructor(pieces: Pieces) {
     this.#barrel = pieces.add(buildBarrel);
     this.#ring = pieces.add(buildRing);
+    this.#arrow = pieces.add(buildArrow);
   }
 
   show(barrel: Barrel, beat: number): void {
     const { x, y, z, turns, rolled, restSteps } = barrel;
     const isVisible = y < barrelHockey.dropHeight - 0.5;
     const hasGone = restSteps > visibleRest;
-    // Before it comes down, everybody sees where.
-    const isComing = y > 0.4 && restSteps === 0;
+    // Before it comes down, everybody sees where. And afterwards, nobody has to
+    // search for it behind all those bodies.
+    const isComing = y > 0.4;
+    const isInPlay = restSteps === 0;
     this.#ring.position.set(x, 0.02, z);
-    this.#ring.scale.setScalar(isComing ? 1 + 0.12 * Math.sin(beat * 14) : 0);
+    this.#ring.scale.setScalar(
+      isInPlay ? 1 + (isComing ? 0.12 * Math.sin(beat * 14) : 0) : 0,
+    );
+    this.#arrow.position.set(x, 1.75 + 0.12 * Math.sin(beat * 7), z);
+    this.#arrow.scale.setScalar(isInPlay && !isComing ? 1 : 0);
     if (!isVisible || hasGone) return hidePiece(this.#barrel);
     const angle = turns * 2 * Math.PI;
     this.#axle.set(Math.sin(angle), 0, Math.cos(angle));
@@ -94,11 +107,19 @@ function buildBarrel(barrel: Thing): void {
 
 function buildRing(ring: Thing): void {
   for (const [size, thickness, color, y] of [
-    [0.95, 0.13, palette.ink, 0],
-    [0.95, 0.08, palette.red, 0.01],
+    [1.02, 0.17, palette.ink, 0],
+    [1.02, 0.11, palette.acid, 0.01],
   ] as const) {
     const paint = flat(color, { isPulledForward: true });
     const shape = createRing(size, thickness, 4, 36);
     layDown(addDecal(ring, shape, paint, [0, y, 0])).scale.z = 0.05;
   }
+}
+
+/** Points at the barrel from above everybody's heads. */
+function buildArrow(arrow: Thing): void {
+  const tip = createCone(0.3, 0.42, 4);
+  addPart(arrow, tip, cel(palette.acid), [0, 0, 0]).rotation.x = Math.PI;
+  const shaft = createBox(0.2, 0.32, 0.2, 0.03);
+  addPart(arrow, shaft, cel(palette.acid), [0, 0.34, 0]);
 }
