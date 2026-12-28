@@ -1,7 +1,8 @@
 // Schälmaschine: everybody has a hand in a peeling machine, and its roller comes
 // down on them. The longer somebody waits, the more they get, and whoever comes
 // out last gets it twice. Whoever is still in there when the roller arrives gets
-// nothing, except for a peeling.
+// nothing, except for a peeling. Before it strikes, it always stops and rattles.
+// But it also does that before it only twitches.
 //
 // How a slow connection stays fair
 //
@@ -33,13 +34,15 @@ export const peeler = {
   reveal: 1.7 * stepsPerSecond,
   /** At the latest, the roller strikes after so many steps. */
   longest: 6.5 * stepsPerSecond,
+  /** So long, it stops and rattles before it strikes or twitches. */
+  alarm: 9,
   /**
-   * How often it strikes instead of doing something else. The same at any time,
-   * so that nobody can count to a moment that is usually safe.
+   * How often it does that instead of something else. The same at any time, so
+   * that nobody can count to a moment that is usually safe.
    */
-  strikeShare: 0.11,
-  /** The same after a feint, when it is closer to the hands. */
-  strikeShareAfterFeint: 0.36,
+  alarmShare: 0.32,
+  /** How often it means it. */
+  strikeShare: 0.4,
   /** As fast it comes down when it strikes, and also for a feint. */
   strikeSpeed: 1 / 14,
   /**
@@ -47,7 +50,6 @@ export const peeler = {
    * one is over cannot save the hand anymore if it was none.
    */
   feint: { least: 3, most: 11 },
-  feintShare: 0.24,
   /** How it goes back up after a feint, unless it strikes. */
   recover: { least: 5, most: 18 },
   creepSpeed: { least: 0.003, most: 0.008 },
@@ -75,6 +77,8 @@ export interface RollerMove {
   height: number;
   /** Per step. Below 0, it comes down. */
   speed: number;
+  /** Whether it rattles, because something is about to happen. */
+  isAlarm?: true;
 }
 
 export interface PeelerResult {
@@ -123,6 +127,11 @@ export function findRoller(moves: readonly RollerMove[], step: number): number {
   if (!move) return 1;
   const height = move.height + move.speed * (step - move.step);
   return Math.min(1, Math.max(0, height));
+}
+
+/** Whether it stands still and rattles in this step. */
+export function isAlarmed(moves: readonly RollerMove[], step: number): boolean {
+  return moves.findLast((one) => one.step <= step)?.isAlarm ?? false;
 }
 
 /** When it arrived at the hands. Infinity as long as it has not. */
@@ -265,9 +274,9 @@ export function createPeelerRules({
 /** Longer than any page is behind. */
 const rememberedMoves = 6;
 
-type RollerMood = "HOLD" | "CREEP" | "FEINT" | "RECOVER" | "STRIKE";
+type RollerMood = "HOLD" | "CREEP" | "ALARM" | "FEINT" | "RECOVER" | "STRIKE";
 
-/** Creeps, stops, twitches and strikes. Only the server knows what comes next. */
+/** Creeps, rattles, twitches and strikes. Only the server knows what comes next. */
 class Roller {
   moves: readonly RollerMove[];
   readonly #random: Random;
@@ -286,12 +295,17 @@ class Roller {
   advance(step: number, isUseless: boolean): void {
     if (this.#mood === "STRIKE" || step <= this.#startsAt) return;
     const { longest, creep, hold, recover, creepSpeed, strikeSpeed } = peeler;
-    if (isUseless || step >= this.#startsAt + longest) {
-      return this.#strike(step);
+    if (isUseless) return this.#strike(step);
+    const isDue = step >= this.#startsAt + longest;
+    const isBusy = this.#mood === "ALARM" || this.#mood === "FEINT";
+    // Even the last one of all is told before it is too late.
+    if (isDue && !isBusy) {
+      this.#mood = "ALARM";
+      return this.#begin(step, 0, peeler.alarm, true);
     }
     if (step < this.#changesAt) return;
     const height = findRoller(this.moves, step);
-    this.#mood = this.#chooseMood(height);
+    this.#mood = this.#chooseMood(height, isDue);
     switch (this.#mood) {
       case "STRIKE":
         return this.#strike(step);
@@ -300,6 +314,8 @@ class Roller {
         const speed = least + this.#random() * (most - least);
         return this.#begin(step, -speed, this.#draw(creep));
       }
+      case "ALARM":
+        return this.#begin(step, 0, peeler.alarm, true);
       case "FEINT":
         return this.#begin(step, -strikeSpeed, this.#drawFeint(height));
       case "RECOVER":
@@ -309,25 +325,23 @@ class Roller {
     }
   }
 
-  #chooseMood(height: number): RollerMood {
-    const { closest, strikeShare, strikeShareAfterFeint, feintShare } = peeler;
-    const wasFeint = this.#mood === "FEINT";
-    const wasClose = wasFeint || this.#mood === "RECOVER";
-    const isStriking =
-      this.#random() < (wasClose ? strikeShareAfterFeint : strikeShare);
-    if (isStriking) return "STRIKE";
+  #chooseMood(height: number, isDue: boolean): RollerMood {
+    const { closest, alarmShare, strikeShare } = peeler;
+    if (this.#mood === "ALARM") {
+      return isDue || this.#random() < strikeShare ? "STRIKE" : "FEINT";
+    }
     // Whoever has just been frightened needs a moment to feel ashamed.
-    if (wasFeint || height <= closest) return "RECOVER";
-    const lot = this.#random();
-    if (lot < feintShare) return "FEINT";
-    if (this.#mood !== "HOLD" && lot < 0.6) return "HOLD";
-    return "CREEP";
+    if (this.#mood === "FEINT") return "RECOVER";
+    if (this.#random() < alarmShare) return "ALARM";
+    if (height <= closest) return "RECOVER";
+    return this.#mood !== "HOLD" && this.#random() < 0.4 ? "HOLD" : "CREEP";
   }
 
   #drawFeint(height: number): number {
     const { feint, nearest, strikeSpeed } = peeler;
     const room = Math.floor((height - nearest) / strikeSpeed);
-    return this.#draw({ ...feint, most: Math.min(feint.most, room) });
+    const most = Math.max(1, Math.min(feint.most, room));
+    return this.#draw({ least: Math.min(feint.least, most), most });
   }
 
   #strike(step: number): void {
@@ -335,10 +349,11 @@ class Roller {
     this.#begin(step, -peeler.strikeSpeed, Infinity);
   }
 
-  #begin(step: number, speed: number, length: number): void {
+  #begin(step: number, speed: number, length: number, isAlarm = false): void {
     const height = Math.round(findRoller(this.moves, step) * 1000) / 1000;
     this.#changesAt = step + length;
-    const move: RollerMove = { step, height, speed };
+    const alarm = isAlarm ? ({ isAlarm: true } as const) : {};
+    const move: RollerMove = { step, height, speed, ...alarm };
     this.moves = [...this.moves, move].slice(-rememberedMoves);
   }
 

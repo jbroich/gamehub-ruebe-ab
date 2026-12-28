@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { crosscut } from "../src/client/minigames/crosscut/crosscut.ts";
 import { floodlight } from "../src/client/minigames/floodlight/floodlight.ts";
 import { juicePress } from "../src/client/minigames/juice-press/juice-press.ts";
+import { peeler } from "../src/client/minigames/peeler/peeler.ts";
 import { riggedScales } from "../src/client/minigames/rigged-scales/rigged-scales.ts";
 import type { Demo } from "../src/client/minigames/minigame.ts";
 import {
@@ -20,6 +21,7 @@ import {
   type JuicePressDetails,
   readFlatSteps,
 } from "../src/shared/minigames/juice-press.ts";
+import type { PeelerDetails } from "../src/shared/minigames/peeler.ts";
 import type { RiggedScalesDetails } from "../src/shared/minigames/rigged-scales.ts";
 import type { MinigameRules } from "../src/shared/minigames/rules.ts";
 import type { Pawn } from "../src/shared/movement.ts";
@@ -131,6 +133,26 @@ test("Falsche Waage shows who adds up, and who forgets it", () => {
       expect(bill[0]?.weights.some((weight = 0) => weight <= 620)).toBe(true);
       // Everybody has to be able to read it.
       expect(length - billedAt).toBeGreaterThan(75);
+    }
+  }
+});
+
+test("Schälmaschine shows a bluff, a brave one and a peeled one", () => {
+  for (const figureCount of [2, 3, 4, 5, 6]) {
+    for (let own = 0; own < figureCount; own++) {
+      let details: PeelerDetails | undefined;
+      const demo = peeler.demo as Demo;
+      let alarms = 0;
+      const round = playDemo(demo, figureCount, own, (_, step, rules) => {
+        details = rules.details as PeelerDetails;
+        const isNew = details.moves.at(-1)?.step === step;
+        if (isNew && details.moves.at(-1)?.isAlarm) alarms++;
+      });
+      const [first, second] = details?.results ?? [];
+      expect(alarms).toBeGreaterThan(2);
+      expect(first).toMatchObject({ bravest: [own], peeled: [] });
+      expect(second?.peeled).toEqual([own]);
+      expect(round.captions).toHaveLength(4);
     }
   }
 });

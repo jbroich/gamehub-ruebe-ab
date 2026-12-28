@@ -5,11 +5,14 @@ import {
   findWorth,
   peeler as rules,
   type PeelerDetails,
+  type PeelerResult,
   stepsOutside,
   sumGains,
 } from "../../../shared/minigames/peeler.ts";
-import type { Minigame } from "../minigame.ts";
+import { handX, handZ, tableY } from "../../scene/peeler/measures.ts";
+import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { peelerDemo } from "./demo.ts";
 import { createFlatPeeler } from "./flat-picture.ts";
 import { findOwnImpact } from "./impact.ts";
 import { createPeelerSounds } from "./sounds.ts";
@@ -17,12 +20,11 @@ import { createPeelerSounds } from "./sounds.ts";
 export const peeler: Minigame = {
   title: "Schälmaschine",
   motto: "Zieh die Finger weg, bevor die Klinge kommt",
+  goal: "Zieh so spät raus wie möglich, aber vor der Walze.",
+  demo: peelerDemo,
   explanation:
-    "Wer länger wartet, kriegt mehr, und wer als Letztes rauszieht, kriegt das Doppelte. Wer die Walze trifft, kriegt nichts, außer geschält.",
-  keys: [
-    { keys: "Leertaste", meaning: "Hand rausziehen. Zurück geht nicht" },
-    { keys: "Zuckt sie?", meaning: "Blufft oft nur. Aber nicht immer" },
-  ],
+    "Je länger deine Hand drin bleibt, desto mehr Kohle, und der Letzte kriegt das Doppelte. Rattert die Walze, schlägt sie gleich zu, oder sie blufft.",
+  keys: [{ keys: "Leertaste", meaning: "Hand rausziehen" }],
   verdicts: { winner: "Alles noch dran", others: "Dünnhäutig" },
 
   // Nobody ever is.
@@ -38,6 +40,19 @@ export const peeler: Minigame = {
         known = news as PeelerDetails;
       },
       readMeter: (moment) => readMeter(known, moment),
+      readScore(position, { seenStep }) {
+        const gains = sumGains(findKnownResults(known, seenStep), figureCount);
+        const value = gains[position] ?? 0;
+        return { value, text: `${value} Kohle` };
+      },
+      findHappenings: (moment, before) => findHappenings(known, moment, before),
+      findTarget: (own, { pawns, step }) => {
+        const pawn = pawns[own];
+        const isLearning = known.rounds.length < 2 && step < rules.loading + 45;
+        return pawn && isLearning && stepsOutside(pawn) === 0
+          ? [pawn.x + handX, tableY + 0.25, handZ]
+          : undefined;
+      },
       describePawn: (position, moment) => describePawn(known, position, moment),
       tellNews: ({ seenStep }, names) => tellNews(known, seenStep, names),
       async loadScenery() {
@@ -50,6 +65,53 @@ export const peeler: Minigame = {
     };
   },
 };
+
+/** Of all rounds that everybody has seen the end of. */
+function findKnownResults(
+  { rounds, results }: PeelerDetails,
+  seenStep: number,
+): readonly PeelerResult[] {
+  return results.filter((_, number) => {
+    const { endsAt = Infinity } = rounds[number] ?? {};
+    return seenStep >= endsAt;
+  });
+}
+
+/** Everything that happens to a hand. */
+function findHappenings(
+  { rounds, moves, results }: PeelerDetails,
+  { pawns, seenStep }: Moment,
+  { pawns: pawnsBefore, seenStep: seenBefore }: Moment,
+): Happening[] {
+  const happenings: Happening[] = [];
+  const isNew = (step: number) => step > seenBefore && step <= seenStep;
+  const impact = findOwnImpact(rounds, moves, seenStep);
+  const alarm = moves.findLast(({ isAlarm }) => isAlarm);
+  pawns.forEach((pawn, position) => {
+    const before = pawnsBefore[position];
+    if (!before) return;
+    const isInside = stepsOutside(pawn) === 0;
+    if (!isInside && stepsOutside(before) === 0) {
+      happenings.push({ kind: "TAKE", position });
+    }
+    if (!isInside) return;
+    if (alarm && isNew(alarm.step)) happenings.push({ kind: "WARN", position });
+    if (isNew(impact)) {
+      happenings.push({ kind: "HIT", position, text: "Geschält!" });
+    }
+  });
+  const number = rounds.findIndex(({ endsAt = Infinity }) => isNew(endsAt));
+  results[number]?.gains.forEach((gain, position) => {
+    if (gain === 0) return;
+    const isDouble = results[number]?.bravest.includes(position);
+    happenings.push({
+      kind: "BRING",
+      position,
+      ...(isDouble && { text: "Doppelt!" }),
+    });
+  });
+  return happenings;
+}
 
 /** What the round is worth, until the roller has decided it. */
 function readMeter(

@@ -3,11 +3,18 @@ import { worthPerLamp } from "../../minigames/peeler/lamps.ts";
 import { createHazardStripes } from "../district/props.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addThing, type Thing } from "../ink/parts.ts";
+import {
+  addDecal,
+  addPart,
+  addThing,
+  layDown,
+  type Thing,
+} from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import {
   createBall,
   createBox,
+  createCutout,
   createCylinder,
   createPanel,
   createSlab,
@@ -79,6 +86,7 @@ export function buildMachineBody(
       postHeight / 2 + 0.1,
       handZ + 0.32,
     ]);
+    addHeightScale(machine, x);
     const cap = createBox(postWidth + 0.16, 0.16, 0.78, 0.04);
     addPart(machine, cap, steel, [x, postHeight, handZ]);
     for (const y of [0.55, 1.3, 2.05, 2.8]) {
@@ -96,6 +104,22 @@ export function buildMachineBody(
   }
 }
 
+/** How dangerous it is up there, down there and in between. */
+const zones = [
+  { from: 0, to: 0.4, color: "#e8321e" },
+  { from: 0.4, to: 0.7, color: palette.acid },
+  { from: 0.7, to: 1, color: "#58a03c" },
+] as const;
+
+/** On the post, right where the arrow of the roller goes up and down. */
+function addHeightScale(machine: Object3D, x: number): void {
+  for (const { from, to, color } of zones) {
+    const plate = createBox(0.2, (to - from) * rollerLift - 0.03, 0.04, 0.01);
+    const y = rollerY + ((from + to) / 2) * rollerLift;
+    addPart(machine, plate, flat(color), [x, y, handZ + 0.35]);
+  }
+}
+
 function lampSpan(halfWidth: number): number {
   return Math.min(5.4, 2 * halfWidth - 0.8);
 }
@@ -106,6 +130,9 @@ export class PeelingRoller {
   readonly #arms: readonly Bone[];
   readonly #lamps: readonly Bone[];
   readonly #alarms: readonly Bone[];
+  readonly #arrows: readonly Bone[];
+  /** What lies on the hands below it, and gets wider the closer it is. */
+  readonly #shadows: Readonly<Record<"CALM" | "ALARM", Bone>>;
   readonly #halfWidth: number;
   #turned = 0;
 
@@ -127,6 +154,25 @@ export class PeelingRoller {
       );
       return lamp;
     });
+    this.#arrows = [-1, 1].map((side) =>
+      pieces.add((piece) => {
+        const arrow = createCutout([
+          [side * 0.05, 0],
+          [side * -0.26, 0.16],
+          [side * -0.26, -0.16],
+        ]);
+        addPart(piece, arrow, flat(palette.bone));
+      }),
+    );
+    const buildShadow = (color: string, opacity: number) => (piece: Thing) => {
+      const strip = createPanel(length - 0.06, 1);
+      const paint = flat(color, { opacity });
+      layDown(addDecal(piece, strip, paint, [0, 0, 0]));
+    };
+    this.#shadows = {
+      CALM: pieces.add(buildShadow(palette.ink, 0.45)),
+      ALARM: pieces.add(buildShadow("#e8321e", 0.75)),
+    };
     this.#alarms = [-1, 1].map((side) => {
       const lamp = pieces.add((piece) => {
         addPart(piece, createBall(0.14, 14, 10), flat("#ff4a2a"));
@@ -150,11 +196,12 @@ export class PeelingRoller {
     worth: number,
     time: number,
     seconds: number,
-    isCalm: boolean,
+    { isCalm, isAlarm }: { isCalm: boolean; isAlarm: boolean },
   ): void {
     const hurry = Math.min(1, Math.abs(speed));
     this.#turned += seconds * (2.5 + 22 * hurry);
-    const rattle = isCalm ? 0 : 0.006 + 0.014 * hurry;
+    const unrest = isAlarm ? 0.035 : 0.006 + 0.014 * hurry;
+    const rattle = isCalm ? 0 : unrest;
     const y = rollerY + height * rollerLift + rattle * Math.sin(time * 61);
     this.#drum.position.set(0, y, handZ);
     this.#drum.rotation.x = isCalm ? 0 : this.#turned % (2 * Math.PI);
@@ -162,13 +209,26 @@ export class PeelingRoller {
       const side = index === 0 ? -1 : 1;
       arm.position.set(side * (this.#halfWidth + 0.05), y, handZ);
     });
+    this.#arrows.forEach((arrow, index) => {
+      const side = index === 0 ? -1 : 1;
+      const x = side * (this.#halfWidth + postWidth / 2 - 0.1);
+      arrow.position.set(x, y, handZ + 0.42);
+    });
+    const isRed = isAlarm || hurry > 0.5;
+    const { CALM, ALARM } = this.#shadows;
+    for (const shadow of [CALM, ALARM]) {
+      const isShown = (shadow === ALARM) === isRed;
+      const reach = 0.12 + 0.58 * (1 - Math.min(1, Math.max(0, height)));
+      shadow.position.set(0, tableY + 0.012, handZ);
+      shadow.scale.set(isShown ? 1 : 0, isShown ? 1 : 0, isShown ? reach : 0);
+    }
     this.#lamps.forEach((lamp, index) => {
       if (index * worthPerLamp >= worth) return hidePiece(lamp);
       lamp.scale.setScalar(1);
     });
-    const isBright = hurry > 0.5 && (isCalm || Math.sin(time * 34) > -0.2);
+    const isBright = isRed && (isCalm || Math.sin(time * 34) > -0.2);
     for (const alarm of this.#alarms) {
-      alarm.scale.setScalar(isBright ? 1.45 : 0.85);
+      alarm.scale.setScalar(isBright ? 1.9 : 0.85);
     }
   }
 }

@@ -1,6 +1,7 @@
 import {
   createPeelerPawns,
   findRoller,
+  isAlarmed,
   peeler as rules,
   type PeelerDetails,
   stepsOutside,
@@ -74,7 +75,8 @@ export function createFlatPeeler(
         });
       });
       const y = tableY - 56 - findRoller(moves, seenStep) * travel;
-      canvas.fillStyle = "#e5341c";
+      const isAlarm = impact === Infinity && isAlarmed(moves, seenStep);
+      canvas.fillStyle = isAlarm ? acid : "#e5341c";
       canvas.fillRect(left - 20, y, machine + 40, 44);
       canvas.strokeRect(left - 20, y, machine + 40, 44);
       canvas.lineWidth = 5;

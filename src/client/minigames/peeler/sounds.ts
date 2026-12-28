@@ -48,6 +48,37 @@ const rollerHums: SoundDesign = {
   },
 };
 
+/** It stops and shakes. Nobody knows yet what for. */
+const rollerRattles: SoundDesign = {
+  name: "Schälmaschine rattle",
+  seconds: 0.36,
+  level: "SIGNAL",
+  isImportant: true,
+  build(studio) {
+    for (let blow = 0; blow < 6; blow++) {
+      studio.strike(materials.sheet, {
+        at: blow * 0.05,
+        pitch: 470 + (blow % 2) * 130,
+        force: 0.7,
+        ringing: 0.15,
+      });
+    }
+    studio.tone({
+      pitch: 880,
+      shape: "square",
+      volume: [
+        [0, 0.35],
+        [0.12, 0.35],
+        [0.14, 0],
+        [0.18, 0.35],
+        [0.3, 0.35],
+        [0.34, 0],
+      ],
+      into: studio.filter("lowpass", 2400),
+    });
+  },
+};
+
 /**
  * Something rushes down. A feint and a blow begin alike, and this is over before
  * even the shortest feint is.
@@ -190,6 +221,7 @@ export function createPeelerSounds(
   let litCount = 0;
   /** In which steps the roller came down and hit, as far as it was heard. */
   let rushedAt = 0;
+  let rattledAt = 0;
   let hitAt = 0;
   /** How many rounds were counted. */
   let countedRounds = 0;
@@ -197,6 +229,7 @@ export function createPeelerSounds(
   return {
     designs: [
       rollerHums,
+      rollerRattles,
       rollerRushes,
       lampLights,
       handComesOut,
@@ -233,6 +266,13 @@ export function createPeelerSounds(
         pitch: 1 + 0.9 * haste,
         volume: 0.6 + 0.4 * haste,
       });
+      const alarm = moves.findLast(
+        ({ step, isAlarm }) => step <= seenStep && isAlarm,
+      );
+      if (alarm && alarm.step > rattledAt) {
+        rattledAt = alarm.step;
+        if (isRecent(alarm.step)) speaker.play(rollerRattles);
+      }
       const rush = moves.findLast(
         ({ step, speed }) => step <= seenStep && speed === -rules.strikeSpeed,
       );

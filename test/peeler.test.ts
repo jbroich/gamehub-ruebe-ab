@@ -70,7 +70,9 @@ describe("the roller", () => {
         const { moves } = machine.details();
         for (const move of moves) {
           // Whatever is in here gets to every page. There must not be more.
-          expect(Object.keys(move)).toEqual(["step", "height", "speed"]);
+          const { isAlarm, ...others } = move;
+          expect(Object.keys(others)).toEqual(["step", "height", "speed"]);
+          if (isAlarm) expect(move.speed).toBe(0);
           expect(move.step).toBeLessThanOrEqual(machine.now());
         }
         const move = moves.at(-1);
@@ -78,14 +80,19 @@ describe("the roller", () => {
         if (latest?.speed === -peeler.strikeSpeed && move.speed >= 0) {
           rushes.feints++;
         }
+        // Both begin in exactly the same way: it stops and rattles.
+        if (move.speed < -0.02) {
+          expect(move.speed).toBe(-peeler.strikeSpeed);
+          expect(latest?.isAlarm).toBe(true);
+          expect(move.step - (latest?.step ?? 0)).toBe(peeler.alarm);
+        }
         latest = move;
-        // Both begin in exactly the same way.
-        if (move.speed < -0.02) expect(move.speed).toBe(-peeler.strikeSpeed);
       }
       rushes.strikes += machine.details().results.length;
     }
     expect(rushes.strikes).toBe(12 * peeler.roundCount);
     expect(rushes.feints).toBeGreaterThan(rushes.strikes * 0.6);
+    expect(rushes.feints).toBeLessThan(rushes.strikes * 2.5);
   });
 
   test("strikes at uneven times, early or late", () => {
@@ -99,7 +106,9 @@ describe("the roller", () => {
       lengths.add(Math.round(length / 15));
       // Nobody has to react in the very moment in which it starts.
       expect(length).toBeGreaterThan(peeler.hold.least);
-      expect(length).toBeLessThan(peeler.longest + 1 / peeler.strikeSpeed);
+      expect(length).toBeLessThan(
+        peeler.longest + peeler.alarm + 1 / peeler.strikeSpeed + 30,
+      );
     }
     expect(lengths.size).toBeGreaterThan(5);
   });
