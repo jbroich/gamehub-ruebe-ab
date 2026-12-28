@@ -1,6 +1,7 @@
 import type { ContestPhase, ContestView } from "../../../shared/contest.ts";
 import {
   countGameSteps,
+  findCount,
   waitForStart,
 } from "../../../shared/minigames/countdown.ts";
 import type { ClientMessage, Snapshot } from "../../../shared/messages.ts";
@@ -151,9 +152,15 @@ export class LivePlay implements Play {
     const shown = this.#mirror.show();
     const pawns = round.arrange?.(shown) ?? shown;
     const [best = []] = ranking ?? [];
+    const phase = this.#findPhase(step);
+    const startsIn =
+      Math.max(0, countdownSteps - visibleSteps.own) / stepsPerSecond;
     return {
-      phase: this.#findPhase(step),
-      startsIn: Math.max(0, countdownSteps - visibleSteps.own) / stepsPerSecond,
+      phase,
+      startsIn,
+      ...(phase === "COUNTDOWN" && {
+        count: findCount(startsIn, countdownSteps),
+      }),
       step,
       seenStep,
       // Before the countdown, no room could say where they are.

@@ -11,6 +11,7 @@ import type {
 } from "../src/server/minigames/minigame.ts";
 import { createContestStarter } from "../src/server/minigames/starter.ts";
 import type { GameRequest } from "../src/shared/board.ts";
+import { findCount, openingSteps } from "../src/shared/minigames/countdown.ts";
 import {
   createPawn,
   hasFallen,
@@ -19,6 +20,7 @@ import {
   stepMs,
   type Arena,
   type Input,
+  stepsPerSecond,
 } from "../src/shared/movement.ts";
 import { countSmallerTeam } from "../src/shared/minigames/teams.ts";
 import { createRandom } from "../src/shared/random.ts";
@@ -113,15 +115,15 @@ function startContest({
 
 const { explanationMs, countdownSteps, rankingSteps } = findDurations(
   "EVERYONE",
-  false,
+  { isKnown: false, hasPlayers: true },
 );
-const countdownMs = countdownSteps * stepMs;
 /** So that rounding does not decide which step was the last one. */
 const spareMs = stepMs / 2;
 
 describe("the frame", () => {
   test("leads from the explanation to the ranking", () => {
     const { contest, pass, passSteps } = startContest({ bots: [0, 1, 2, 3] });
+    const { countdownSteps } = contest.view;
     expect(contest.room).toBeUndefined();
     expect(contest.view).toEqual({
       game: "staring",
@@ -137,7 +139,7 @@ describe("the frame", () => {
 
     pass(1 + spareMs);
     expect(contest.view.phase).toBe("COUNTDOWN");
-    expect(contest.view.remainingMs).toBeCloseTo(countdownMs);
+    expect(contest.view.remainingMs).toBeCloseTo(countdownSteps * stepMs);
     const waiting = contest.room?.pawns;
     passSteps(countdownSteps - 1);
     expect(contest.view.phase).toBe("COUNTDOWN");
@@ -167,6 +169,7 @@ describe("the frame", () => {
 
   test("bots stop once it is over, like everybody else", () => {
     const { contest, pass, passSteps } = startContest({ bots: [0, 1, 2, 3] });
+    const { countdownSteps } = contest.view;
     pass(explanationMs + spareMs);
     // The first bot jumps in step 40, the others wanted to jump right after it.
     passSteps(countdownSteps + 40);
@@ -258,7 +261,10 @@ describe("the frame", () => {
 });
 
 describe("the explanation", () => {
-  const { patienceMs } = findDurations("EVERYONE", false);
+  const { patienceMs } = findDurations("EVERYONE", {
+    isKnown: false,
+    hasPlayers: true,
+  });
 
   test("ends as soon as the last player is ready", () => {
     const { contest, pass } = startContest({ bots: [2], hasReaders: true });
@@ -328,11 +334,16 @@ describe("a duel takes less time", () => {
     }).view;
 
   test("from the explanation to the ranking", () => {
-    const usual = findDurations("EVERYONE", false);
+    const usual = findDurations("EVERYONE", {
+      isKnown: false,
+      hasPlayers: false,
+    });
     // Whoever knows a large minigame may still want to breathe before it.
-    expect(findDurations("EVERYONE", true)).toEqual(usual);
-    const first = findDurations("DUEL", false);
-    const known = findDurations("DUEL", true);
+    expect(
+      findDurations("EVERYONE", { isKnown: true, hasPlayers: false }),
+    ).toEqual(usual);
+    const first = findDurations("DUEL", { isKnown: false, hasPlayers: false });
+    const known = findDurations("DUEL", { isKnown: true, hasPlayers: false });
     expect(first.explanationMs).toBeLessThan(usual.explanationMs);
     expect(first.countdownSteps).toBeLessThan(usual.countdownSteps);
     expect(first.rankingSteps).toBeLessThan(usual.rankingSteps);
@@ -340,16 +351,49 @@ describe("a duel takes less time", () => {
   });
 
   test("and two bots only take long until everybody has seen it", () => {
-    const first = findDurations("DUEL", false).explanationMs;
-    const known = findDurations("DUEL", true).explanationMs;
+    const first = findDurations("DUEL", {
+      isKnown: false,
+      hasPlayers: false,
+    }).explanationMs;
+    const known = findDurations("DUEL", {
+      isKnown: true,
+      hasPlayers: false,
+    }).explanationMs;
     const starter = createContestStarter({ games: [...everyone, ...duels] });
     expect(start(starter, bots).remainingMs).toBe(first);
     expect(start(starter, bots).remainingMs).toBe(known);
     expect(start(starter, bots).remainingMs).toBe(known);
   });
 
+  test("and with a player, there is time to find the own figure", () => {
+    for (const kind of ["EVERYONE", "DUEL"] as const) {
+      const [player, bot] = [true, false].map(
+        (hasPlayers) =>
+          findDurations(kind, { isKnown: false, hasPlayers }).countdownSteps,
+      ) as [number, number];
+      // Nobody counts during the first moment, and then every number is there
+      // for a whole second.
+      const seconds = bot / stepsPerSecond;
+      expect(findCount(player / stepsPerSecond, player)).toBeUndefined();
+      const numbers = Array.from({ length: player }, (_, step) =>
+        findCount((player - step) / stepsPerSecond, player),
+      );
+      expect(numbers.filter((count) => count === undefined)).toHaveLength(
+        openingSteps,
+      );
+      for (let count = 1; count <= seconds; count++) {
+        const shown = numbers.filter((other) => other === count);
+        expect(shown).toHaveLength(stepsPerSecond);
+      }
+      expect(numbers).not.toContain(seconds + 1);
+    }
+  });
+
   test("and every page learns how long the countdown is", () => {
-    const { countdownSteps } = findDurations("DUEL", false);
+    const { countdownSteps } = findDurations("DUEL", {
+      isKnown: false,
+      hasPlayers: false,
+    });
     const { contest, passSteps, pass } = startContest({
       games: duels,
       kind: "DUEL",

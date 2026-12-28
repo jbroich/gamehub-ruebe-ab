@@ -209,13 +209,9 @@ export class MinigameListener {
 
   #hearFrame(now: Moment, before: Moment): void {
     const speaker = this.#speaker;
-    if (now.phase === "COUNTDOWN") {
-      const left = Math.ceil(now.startsIn);
-      const isNext =
-        before.phase !== "COUNTDOWN" || left !== Math.ceil(before.startsIn);
-      if (left > 0 && isNext) {
-        speaker.play(frame.count, { pitch: 1.3 - 0.1 * Math.min(3, left) });
-      }
+    const { count } = now;
+    if (count !== undefined && count !== before.count) {
+      speaker.play(frame.count, { pitch: 1.3 - 0.1 * Math.min(3, count) });
     }
     if (now.phase === "PLAYING" && before.phase !== "PLAYING") {
       speaker.play(frame.start);

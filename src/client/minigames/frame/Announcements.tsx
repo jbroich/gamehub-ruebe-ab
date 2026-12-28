@@ -19,8 +19,8 @@ export function Countdown({ play }: { play: Play }) {
   ) : null;
 }
 
-export function announceStart({ phase, startsIn, step }: Moment): string {
-  if (phase === "COUNTDOWN") return String(Math.max(1, Math.ceil(startsIn)));
+export function announceStart({ phase, count, step }: Moment): string {
+  if (count !== undefined) return String(count);
   const isStarting = step < startSignalSeconds * stepsPerSecond;
   return phase === "PLAYING" && isStarting ? "Los!" : "";
 }

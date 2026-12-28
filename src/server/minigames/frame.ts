@@ -1,6 +1,7 @@
 import type { ContestPhase, ContestView } from "../../shared/contest.ts";
 import {
   countGameSteps,
+  openingSteps,
   waitForStart,
 } from "../../shared/minigames/countdown.ts";
 import {
@@ -29,6 +30,7 @@ export interface Durations {
    * for so long.
    */
   readonly patienceMs: number;
+  /** With whatever has to happen before the first number, see `findCount`. */
   readonly countdownSteps: number;
   readonly rankingSteps: number;
 }
@@ -54,11 +56,21 @@ const duelDurations: Durations = {
 /** Whoever has already seen it only has to see which one it is. */
 const knownDuelMs = 3800;
 
-/** @param isKnown Whether it was already played in this session. */
-export function findDurations(kind: MinigameKind, isKnown: boolean): Durations {
-  if (kind !== "DUEL") return usualDurations;
-  if (!isKnown) return duelDurations;
-  return { ...duelDurations, explanationMs: knownDuelMs };
+/**
+ * @param isKnown Whether it was already played in this session.
+ * @param hasPlayers Whether anybody has to find their own figure. Bots do not.
+ */
+export function findDurations(
+  kind: MinigameKind,
+  { isKnown, hasPlayers }: { isKnown: boolean; hasPlayers: boolean },
+): Durations {
+  const durations = kind === "DUEL" ? duelDurations : usualDurations;
+  const { explanationMs, countdownSteps } = durations;
+  return {
+    ...durations,
+    explanationMs: kind === "DUEL" && isKnown ? knownDuelMs : explanationMs,
+    countdownSteps: countdownSteps + (hasPlayers ? openingSteps : 0),
+  };
 }
 
 /** Every game has to end by itself before that. This is only a safety net. */
@@ -117,7 +129,10 @@ export class MinigameContest implements Contest {
       figureCount: contestants.length,
       random: this.#random,
     });
-    this.#durations = findDurations(game.kind, options.isKnown);
+    this.#durations = findDurations(game.kind, {
+      isKnown: options.isKnown,
+      hasPlayers: this.#isBot.includes(false),
+    });
     const { countdownSteps } = this.#durations;
     this.#moveAfterStart = waitForStart(this.#round.rules.step, countdownSteps);
     this.#now = this.#openedAt = options.now;

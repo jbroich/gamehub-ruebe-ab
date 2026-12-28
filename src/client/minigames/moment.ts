@@ -6,6 +6,8 @@ export interface Moment {
   readonly phase: ContestPhase;
   /** In seconds, 0 from the start signal on. */
   readonly startsIn: number;
+  /** 3, 2, 1. Missing whenever nobody counts. */
+  readonly count?: number | undefined;
   /**
    * The step of the rules in which the own pawn is shown, with fractions.
    * Whatever follows from the number of the step has to be drawn for this one.

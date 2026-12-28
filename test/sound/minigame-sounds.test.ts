@@ -71,9 +71,12 @@ describe("what every minigame gets for free", () => {
     const { show } = listen();
     show({ phase: "EXPLAINING", startsIn: 3 });
     const heard: string[] = [];
+    // At first, a door opens and nobody counts.
+    expect(show({ phase: "COUNTDOWN", startsIn: 3.5 })).toEqual([]);
     for (let frame = 0; frame < 3 * stepsPerSecond; frame++) {
       const startsIn = 3 - frame / stepsPerSecond;
-      heard.push(...show({ phase: "COUNTDOWN", startsIn }));
+      const count = Math.ceil(startsIn);
+      heard.push(...show({ phase: "COUNTDOWN", startsIn, count }));
     }
     heard.push(...show({ phase: "PLAYING", startsIn: 0 }));
     heard.push(...show());
