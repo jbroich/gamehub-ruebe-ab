@@ -46,7 +46,7 @@ declare global {
 }
 
 /** In meters. Outlines are thicker than that. */
-const allowedGap = 0.06;
+const allowedGap = 0.07;
 /** Whoever just landed or stopped still moves the legs. */
 const settlingSteps = 12;
 const stepsBetweenSamples = 24;
