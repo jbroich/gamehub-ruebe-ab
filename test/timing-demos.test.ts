@@ -3,6 +3,7 @@ import { cranePull } from "../src/client/minigames/crane-pull/crane-pull.ts";
 import { crosscut } from "../src/client/minigames/crosscut/crosscut.ts";
 import { floodlight } from "../src/client/minigames/floodlight/floodlight.ts";
 import { juicePress } from "../src/client/minigames/juice-press/juice-press.ts";
+import { nightWatchman } from "../src/client/minigames/night-watchman/night-watchman.ts";
 import { peeler } from "../src/client/minigames/peeler/peeler.ts";
 import { riggedScales } from "../src/client/minigames/rigged-scales/rigged-scales.ts";
 import type { Demo } from "../src/client/minigames/minigame.ts";
@@ -27,6 +28,7 @@ import {
   type JuicePressDetails,
   readFlatSteps,
 } from "../src/shared/minigames/juice-press.ts";
+import type { NightWatchmanDetails } from "../src/shared/minigames/night-watchman.ts";
 import type { PeelerDetails } from "../src/shared/minigames/peeler.ts";
 import type { RiggedScalesDetails } from "../src/shared/minigames/rigged-scales.ts";
 import type { MinigameRules } from "../src/shared/minigames/rules.ts";
@@ -186,6 +188,25 @@ test("Kranziehen shows a pull too early, and a hammer that gets stuck", () => {
       expect(stumbles).toHaveLength(1 + figureCount / 2);
       const heights = findHeights(details?.verdicts ?? []);
       expect(heights[team]).toBeGreaterThan((heights[1 - team] ?? 0) + 0.2);
+    }
+  }
+});
+
+test("Nachtwächter shows a sack that gets out, and somebody who moves", () => {
+  for (const figureCount of [2, 3, 4, 5, 6]) {
+    for (let own = 0; own < figureCount; own++) {
+      let details: NightWatchmanDetails | undefined;
+      let homeAt = Infinity;
+      const demo = nightWatchman.demo as Demo;
+      const round = playDemo(demo, figureCount, own, (_, step, rules) => {
+        details = rules.details as NightWatchmanDetails;
+        const isHome = (details.thieves[own]?.bags ?? 0) > 0;
+        if (isHome) homeAt = Math.min(homeAt, step);
+      });
+      expect(homeAt).toBeLessThan(round.length - 25);
+      expect(details?.thieves[own]?.catches).toBe(0);
+      expect(details?.thieves.some(({ catches }) => catches > 0)).toBe(true);
+      expect(round.captions).toHaveLength(4);
     }
   }
 });

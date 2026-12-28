@@ -87,6 +87,32 @@ describe("Nachtwächter", () => {
     expect(readCards(round, isOver)[2]).toBe("2 Säcke, satt");
   });
 
+  test("answers everything that happens to somebody, once", () => {
+    const own = nightWatchman.start(details, 4);
+    const look = () =>
+      own
+        .findHappenings?.(createMoment(), createMoment({ seenStep: 95 }))
+        .map(({ kind, position }) => `${kind} ${position}`);
+    expect(look()).toEqual([]);
+    own.update({
+      ...details,
+      thieves: [
+        { bags: 0, hasLoot: true, catches: 0 },
+        { bags: 2, hasLoot: false, catches: 0 },
+        { bags: 2, hasLoot: false, catches: 1, restsUntil: 140 },
+        { bags: 0, hasLoot: false, catches: 2, caughtAt: 96 },
+      ],
+      watch: [{ step: 96, state: "STIRRING" }],
+    } satisfies NightWatchmanDetails);
+    expect(look()).toEqual(["TAKE 0", "BRING 1", "HIT 3", "WARN undefined"]);
+    expect(own.readScore?.(1, createMoment())?.value).toBe(2);
+    // Whoever has something is shown the way out.
+    const [box, exit] = [2, 0].map((position) =>
+      own.findTarget?.(position, createMoment()),
+    );
+    expect(exit?.[0]).toBeLessThan(box?.[0] ?? -Infinity);
+  });
+
   test("tells the news once they can be seen, and only for a moment", () => {
     const { news } = details;
     expect(tellNightNews(news, 49, names)).toBe("");
