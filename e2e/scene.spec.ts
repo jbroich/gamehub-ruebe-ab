@@ -384,6 +384,15 @@ for (const { game, figureCount } of [
         { intervals: [0], timeout: 60_000 },
       )
       .toBe(1);
+    // It slides into the picture first.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter(({ effect }) => effect?.getTiming().iterations !== Infinity)
+          .map(({ finished }) => finished.catch(() => undefined)),
+      ),
+    );
     await expectNothingOutside(page, "the stage of the winner");
   });
 }
