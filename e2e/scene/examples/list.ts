@@ -1,3 +1,4 @@
+import { crateCraze } from "./crate-craze.ts";
 import type { Example } from "./example.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
@@ -21,4 +22,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "short-circuit": shortCircuit,
   feint,
   "rat-race": ratRace,
+  "crate-craze": crateCraze,
 };
