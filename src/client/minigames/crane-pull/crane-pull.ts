@@ -7,7 +7,7 @@ import {
   teamOf,
   type Verdict,
 } from "../../../shared/minigames/crane-pull.ts";
-import type { Minigame, Team } from "../minigame.ts";
+import type { Meter, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatCrane } from "./flat-picture.ts";
 import { findTiming, freshSteps } from "./timings.ts";
@@ -46,13 +46,8 @@ export const cranePull: Minigame = {
       update(news) {
         known = news as CranePullDetails;
       },
-      readMeter({ seenStep }) {
-        const heights = findHeights(known.verdicts, seenStep);
-        return {
-          value: heights.map(toPercent).join(":"),
-          caption: "Prozent geschafft",
-        };
-      },
+      readMeter: ({ seenStep }) =>
+        readMeter(findHeights(known.verdicts, seenStep)),
       describePawn: (position, moment) =>
         describePawn(known.verdicts, position, moment),
       tellNews: ({ seenStep }) => tellNews(known.verdicts, seenStep),
@@ -65,6 +60,13 @@ export const cranePull: Minigame = {
     };
   },
 };
+
+/** Only the leading team, because two numbers next to each other are a clock. */
+function readMeter([left, right]: readonly [number, number]): Meter {
+  const value = `${toPercent(Math.max(left, right))} %`;
+  if (left === right) return { value, caption: "Gleichstand" };
+  return { value, caption: `${teamNames[left > right ? 0 : 1]} führt` };
+}
 
 function toPercent(height: number): number {
   const share = (height - rules.start) / (rules.top - rules.start);

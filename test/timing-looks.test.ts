@@ -116,7 +116,7 @@ describe("Kranziehen", () => {
   };
   const round = cranePull.start(details, 4);
 
-  test("says how the last pull went, and how far both crates are", () => {
+  test("says how the last pull went", () => {
     expect(readCards(round)).toEqual([
       "genau drauf",
       "etwas früh",
@@ -124,7 +124,14 @@ describe("Kranziehen", () => {
       "stolpert",
     ]);
     expect(readCards(round, { seenStep: 300 })[0]).toBe("hält das Seil");
-    expect(round.readMeter(createMoment()).value).toBe("4:50");
+  });
+
+  test("names the leading team, and nobody takes the score for a clock", () => {
+    const readAt = (seenStep: number) =>
+      round.readMeter(createMoment({ seenStep }));
+    expect(readAt(50)).toEqual({ value: "0 %", caption: "Gleichstand" });
+    expect(readAt(65)).toEqual({ value: "4 %", caption: "Frühschicht führt" });
+    expect(readAt(95)).toEqual({ value: "50 %", caption: "Spätschicht führt" });
   });
 
   test("tells who takes the lead, but not who begins with it", () => {
