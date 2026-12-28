@@ -15,7 +15,7 @@ import {
   buildMoleScenery,
   fieldOfView,
 } from "../../src/client/scene/mole/mole-scenery.ts";
-import { walkingSpeed } from "../../src/client/scene/mole/measures.ts";
+import { safeZ, walkingSpeed } from "../../src/client/scene/mole/measures.ts";
 import { frameHeight } from "../../src/client/scene/mole/tunnel.ts";
 import {
   createMolePawns,
@@ -139,10 +139,10 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
     expect(position[1]).toBeLessThan(frameHeight - 0.3);
   });
 
-  test("the next planks are in the picture for more than a second", () => {
+  test("the next planks are in the picture for two seconds", () => {
     const { show, placeOf } = openScene(figureCount);
     show(60);
-    const ahead = 1.4 * walkingSpeed;
+    const ahead = safeZ + 2 * walkingSpeed;
     expect(placeOf(0, 0, ahead).y).toBeLessThan(textsBegin);
   });
 
@@ -184,7 +184,7 @@ test("whoever points turns to the one it is about", () => {
 test("a mole sees the same picture as anybody else with this crack", () => {
   const [honest, sneaky, onlooker] = [
     secrets,
-    { ...secrets, isMole: true, partners: [3] },
+    { ...secrets, isMole: true, partners: [3], insight: 1 as const },
     undefined,
   ].map((own) => {
     const scene = openScene(6, {}, own);

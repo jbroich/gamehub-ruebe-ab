@@ -3,10 +3,14 @@ import type { LimbPose } from "./pose.ts";
 
 // What several of them do with something that is too heavy for one.
 
-/** Straight down, with both fists around a beam in front of the knees. */
-const lifting: LimbPose = [
-  [0.2, -0.95, 0.42],
-  [-0.06, -0.95, 0.36],
+/** The rope runs over the right shoulder, and both fists hold on to it. */
+const upperFist: LimbPose = [
+  [0.42, -0.62, 0.66],
+  [-0.42, 0.72, 0.55],
+];
+const lowerFist: LimbPose = [
+  [0.34, -0.72, 0.6],
+  [-0.62, 0.34, 0.7],
 ];
 
 /** Only the upper half counts. The legs go on walking. */
@@ -16,11 +20,11 @@ export const heaveClip: ClipPlan = {
     [
       0,
       {
-        hips: [0, -0.07, -0.04],
-        tilt: [0.05, 0, 0.02],
-        chest: [0.03, 0, 0],
-        leftArm: lifting,
-        rightArm: lifting,
+        hips: [0, -0.07, 0.02],
+        tilt: [0.2, 0, 0.02],
+        chest: [0.06, 0, 0],
+        leftArm: lowerFist,
+        rightArm: upperFist,
         crown: [0.06, 0.04],
         expression: "STRAINED",
       },
@@ -28,11 +32,11 @@ export const heaveClip: ClipPlan = {
     [
       0.55,
       {
-        hips: [0, -0.1, -0.04],
-        tilt: [0.08, 0, -0.02],
-        chest: [0.01, 0, 0],
-        leftArm: lifting,
-        rightArm: lifting,
+        hips: [0, -0.11, 0.05],
+        tilt: [0.27, 0, -0.02],
+        chest: [0.03, 0, 0],
+        leftArm: lowerFist,
+        rightArm: upperFist,
         crown: [0, -0.04],
         expression: "STRAINED",
       },

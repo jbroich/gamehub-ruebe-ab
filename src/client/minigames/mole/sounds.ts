@@ -11,7 +11,7 @@ import { tick } from "../../sound/effects/house.ts";
 import { materials } from "../../sound/materials.ts";
 import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
-import type { MoleWatch } from "./mole-watch.ts";
+import { type MoleWatch, spotSteps } from "./mole-watch.ts";
 
 /** All of them at once, more or less, because it is that heavy. */
 const bootsLand: SoundDesign = {
@@ -402,6 +402,14 @@ export function createMoleSounds(watch: MoleWatch): MinigameSounds {
           const at = endsAt - left * stepsPerSecond;
           if (!hasPassed(at, before.step, step)) continue;
           speaker.play(tick, { pitch: 1 + 0.14 * (lastSeconds - left) });
+        }
+      }
+
+      if (stage === "SUSPENSE") {
+        // With the light, which looks at one after the other.
+        const turn = Math.floor(step / spotSteps);
+        if (turn !== Math.floor(before.step / spotSteps)) {
+          speaker.play(tick, { pitch: 0.7 });
         }
       }
 

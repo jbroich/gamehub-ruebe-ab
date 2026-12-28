@@ -3,10 +3,10 @@ import type { Side } from "../../../shared/minigames/mole.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { addDecal, addPart, layDown, type Thing } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
-import { addWord } from "../market-bell/lettering.ts";
 import {
   createBlock,
   createCutout,
+  createDisc,
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
@@ -14,48 +14,39 @@ import { plankDepth, plankWidth } from "./measures.ts";
 
 const wood = "#d29a52";
 const darkness = "#0d0912";
+const danger = "#e5341c";
+const paper = "#efe4c8";
 const thickness = 0.05;
-
-/** As deep as the planks, so that nobody overlooks it. */
-const crackShape: readonly FlatPoint[] = [
-  [-0.12, -0.46],
-  [0.02, -0.46],
-  [0.16, -0.16],
-  [0.5, -0.08],
-  [0.18, -0.03],
-  [0.05, 0.12],
-  [0.2, 0.46],
-  [0.1, 0.46],
-  [-0.09, 0.14],
-  [-0.46, 0.2],
-  [-0.12, 0.05],
-  [0.04, -0.12],
-];
+/** Paint lies on the boards, one coat above the other. */
+const paintHeights = [thickness + 0.008, thickness + 0.016] as const;
 
 /** The two halves of a gate, and what can happen to each of them. */
 interface Half {
   readonly side: Side;
   readonly whole: Bone;
   readonly broken: Bone;
-  readonly crack: Bone;
-  readonly sign: Bone;
+  readonly rotten: Bone;
+  readonly unknown: Bone;
 }
 
 /** What is known about a gate. */
 export interface GateState {
-  /** In front of the gang, in meters. Below 0, it is behind them. */
+  /** How far it is in front of the middle of the scene, in meters. */
   readonly z: number;
   readonly broken: Side;
   /** On the page of whoever sees it, and on all of them once it is over. */
-  readonly crack: Side;
-  /** Whether nobody else sees it, and a sign has to say so. */
-  readonly isSecret: boolean;
+  readonly rotten: Side;
+  /** Whether both halves ask which one it is. */
+  readonly isUnknown: boolean;
   /** Which half the safe stands on, and how far that one bends, up to 1. */
   readonly load: Side;
   readonly bend: number;
 }
 
-/** Boards over holes that somebody would rather not have dug. */
+/**
+ * Boards over holes that somebody would rather not have dug. There are only three
+ * things to tell apart: a red cross for rotten, a question mark, and a hole.
+ */
 export class Planks {
   readonly #gates: readonly (readonly Half[])[];
 
@@ -65,16 +56,17 @@ export class Planks {
         side,
         whole: pieces.add(buildWhole),
         broken: pieces.add(buildBroken),
-        crack: pieces.add(buildCrack),
-        sign: pieces.add(buildSign),
+        rotten: pieces.add(buildCross),
+        unknown: pieces.add(buildQuestion),
       })),
     );
   }
 
-  show(states: readonly GateState[]): void {
+  /** @param states Without one, there are no planks at all. */
+  show(states: readonly (GateState | undefined)[]): void {
     this.#gates.forEach((halves, gate) => {
       const state = states[gate];
-      for (const { side, whole, broken, crack, sign } of halves) {
+      for (const { side, whole, broken, rotten, unknown } of halves) {
         const x = side * (plankWidth / 2 + 0.03);
         const isBroken = state?.broken === side;
         const place = (joint: Bone, isVisible: boolean) => {
@@ -85,12 +77,8 @@ export class Planks {
         };
         place(whole, !isBroken);
         place(broken, isBroken);
-        const hasCrack = !isBroken && state?.crack === side;
-        place(crack, hasCrack);
-        place(sign, hasCrack && state.isSecret);
-        // It is gone before anybody would have to walk through it.
-        const size = MathUtils.smoothstep(state?.z ?? 0, 0.7, 1.15);
-        if (hasCrack && state.isSecret) sign.scale.setScalar(size);
+        place(rotten, !isBroken && state?.rotten === side);
+        place(unknown, state?.isUnknown === true);
       }
     });
   }
@@ -110,42 +98,66 @@ function buildWhole(piece: Thing): void {
   }
 }
 
-function buildCrack(piece: Thing): void {
-  const crack = createCutout(crackShape);
-  layDown(addDecal(piece, crack, flat(darkness), [0, thickness + 0.008, 0]));
+/** Covers all of the boards, so that nobody has to look for it. */
+function buildCross(piece: Thing): void {
+  const [below, above] = paintHeights;
+  const [x, z] = [plankWidth / 2 - 0.03, plankDepth / 2 - 0.03];
+  const ground = createCutout(rectangle(x, z));
+  layDown(addDecal(piece, ground, flat(danger), [0, below, 0]));
+  const [reachX, reachZ, half] = [x - 0.4, z - 0.1, 0.24];
+  for (const turn of [-1, 1]) {
+    const bar: FlatPoint[] = [
+      [-reachX - half, -turn * reachZ],
+      [-reachX + half, -turn * reachZ],
+      [reachX + half, turn * reachZ],
+      [reachX - half, turn * reachZ],
+    ];
+    const corners = turn === 1 ? bar : bar.toReversed();
+    layDown(addDecal(piece, createCutout(corners), flat(paper), [0, above, 0]));
+  }
 }
 
-/** Right on the plank that it is about. Nobody else gets to see it. */
-function buildSign(piece: Thing): void {
-  const post = createBlock(0.07, 0.62, 0.06);
-  addPart(piece, post, cel("#8d5a2b"), [0, 0.31, 0]);
-  const paper = createBlock(0.98, 0.42, 0.05);
-  addPart(piece, paper, cel("#f4d01c"), [0, 0.74, 0.03]);
-  const style = { size: 0.23, color: darkness, paper: "#f4d01c" };
-  // As two words, because there is no paper between them to cut.
-  addWord(piece, "NUR", style, [-0.21, 0.74, 0.07]);
-  addWord(piece, "DU", style, [0.27, 0.74, 0.07]);
+/** As deep as the boards, because the camera looks at it from the side. */
+const hook: readonly FlatPoint[] = [
+  [-0.42, 0.3],
+  [-0.36, 0.52],
+  [-0.12, 0.64],
+  [0.18, 0.64],
+  [0.4, 0.5],
+  [0.44, 0.26],
+  [0.3, 0.06],
+  [0.13, -0.04],
+  [0.13, -0.24],
+  [-0.13, -0.24],
+  [-0.13, 0.08],
+  [0.08, 0.18],
+  [0.16, 0.3],
+  [0.08, 0.42],
+  [-0.08, 0.42],
+  [-0.16, 0.3],
+];
+
+function buildQuestion(piece: Thing): void {
+  const [, height] = paintHeights;
+  layDown(addDecal(piece, createCutout(hook), flat(darkness), [0, height, 0]));
+  const dot = createDisc(0.15, 14);
+  layDown(addDecal(piece, dot, flat(darkness), [0, height, 0.5]));
 }
 
 /** A hole with a rim of splinters. */
 function buildBroken(piece: Thing): void {
   const [x, z] = [plankWidth / 2, plankDepth / 2];
-  const hole: FlatPoint[] = [
-    [-x, -z],
-    [x, -z],
-    [x, z],
-    [-x, z],
-  ];
-  layDown(addDecal(piece, createCutout(hole), flat(darkness), [0, 0.014, 0]));
+  const hole = createCutout(rectangle(x, z));
+  layDown(addDecal(piece, hole, flat(darkness), [0, 0.014, 0]));
   for (const end of [-1, 1] as const) {
     for (const row of [-1, 0, 1]) {
       const length = 0.32 + ((row + 2 * end + 5) % 3) * 0.13;
       const stump: FlatPoint[] = [
-        [0, -0.14],
-        [length, -0.05],
-        [length * 0.7, 0.02],
-        [length * 1.15, 0.08],
-        [0, 0.14],
+        [0, -0.2],
+        [length, -0.08],
+        [length * 0.7, 0.03],
+        [length * 1.15, 0.12],
+        [0, 0.2],
       ];
       const board = layDown(
         addPart(piece, createSlab(stump, thickness), cel(wood), [
@@ -156,5 +168,72 @@ function buildBroken(piece: Thing): void {
       );
       if (end === -1) board.rotation.z = Math.PI;
     }
+  }
+}
+
+function rectangle(x: number, z: number): FlatPoint[] {
+  return [
+    [-x, -z],
+    [x, -z],
+    [x, z],
+    [-x, z],
+  ];
+}
+
+/** Shows on which planks the safe will stand if everybody goes on like this. */
+export class Track {
+  readonly #lane: Bone;
+  readonly #frame: Bone;
+  #goal = 0;
+
+  constructor(pieces: Pieces, safeWidth: number) {
+    this.#lane = pieces.add((lane) => buildLane(lane, safeWidth));
+    this.#frame = pieces.add((frame) => buildFrame(frame, safeWidth));
+  }
+
+  /** @param to Where it ends, or undefined if the safe stands still. */
+  show(
+    from: { readonly x: number; readonly z: number },
+    to: { readonly x: number; readonly z: number } | undefined,
+    seconds: number,
+  ): void {
+    if (!to || to.z - from.z < 0.3) {
+      this.#goal = from.x;
+      hidePiece(this.#lane);
+      return hidePiece(this.#frame);
+    }
+    this.#goal = MathUtils.damp(this.#goal, to.x, 14, seconds);
+    const [aside, ahead] = [this.#goal - from.x, to.z - from.z];
+    this.#frame.scale.setScalar(1);
+    this.#frame.position.set(this.#goal, 0, to.z);
+    this.#lane.position.set(from.x, 0, from.z);
+    this.#lane.rotation.set(0, Math.atan2(aside, ahead), 0);
+    this.#lane.scale.set(1, 1, Math.hypot(aside, ahead));
+  }
+}
+
+const yellow = "#f4d01c";
+const [laneHeight, frameHeight] = [0.03, thickness + 0.03];
+
+/** One meter long, to be stretched. */
+function buildLane(lane: Thing, width: number): void {
+  for (const side of [-1, 1]) {
+    const rail = createCutout(rectangle(0.045, 0.5));
+    const x = side * (width / 2 - 0.05);
+    layDown(addDecal(lane, rail, flat(yellow), [x, laneHeight, 0.5]));
+  }
+}
+
+function buildFrame(frame: Thing, width: number): void {
+  const [x, z, edge] = [width / 2, plankDepth / 2 - 0.06, 0.12];
+  for (const [centerX, centerZ, halfX, halfZ] of [
+    [0, -z, x, edge / 2],
+    [0, z, x, edge / 2],
+    [-x + edge / 2, 0, edge / 2, z],
+    [x - edge / 2, 0, edge / 2, z],
+  ] as const) {
+    const bar = createCutout(rectangle(halfX, halfZ));
+    const place = [centerX, frameHeight, centerZ] as const;
+    layDown(addDecal(frame, bar, flat(yellow), place));
   }
 }

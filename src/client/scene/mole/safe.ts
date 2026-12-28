@@ -11,9 +11,12 @@ import {
   createPanel,
   createRing,
 } from "../shapes/geometries.ts";
-import { beamY, beamZ, wheelRadius } from "./measures.ts";
+import { safeZ, wheelRadius } from "./measures.ts";
 
-const [width, height, depth] = [1.3, 1.36, 1];
+export const safeWidth = 1.3;
+const [width, height, depth] = [safeWidth, 1.36, 1];
+/** Where the ropes are tied to it, seen from its middle on the floor. */
+const eyelet = { x: 0.52, y: 1.12, z: depth / 2 + 0.1 };
 const steel = "#5d7486";
 const darkSteel = "#3b4d5e";
 const gold = "#f4c81c";
@@ -28,20 +31,33 @@ export interface SafeState {
   readonly crashes: number;
 }
 
-/** What it is all about, and the beam it hangs from. */
+/** What it is all about, and what everybody is tied to. */
 export class Safe {
   readonly #body: Bone;
   readonly #door: Bone;
-  readonly #beam: Bone;
+  /** Where the last picture has shown it. */
+  readonly #shown = { x: 0, y: 0, roll: 0 };
 
-  constructor(pieces: Pieces, beamReach: number) {
+  constructor(pieces: Pieces) {
     this.#body = pieces.add(buildBody);
     this.#door = pieces.add(buildDoor);
-    this.#beam = pieces.add((beam) => buildBeam(beam, beamReach));
+  }
+
+  /** Where the rope of somebody ends who walks on this side of it. */
+  findHook(side: -1 | 1): [x: number, y: number, z: number] {
+    const { x, y, roll } = this.#shown;
+    const [cos, sin] = [Math.cos(roll), Math.sin(roll)];
+    const [right, up] = [side * eyelet.x, eyelet.y];
+    return [
+      x + right * cos - up * sin,
+      y + right * sin + up * cos,
+      safeZ + eyelet.z,
+    ];
   }
 
   show({ x, y, roll, crashes }: SafeState): void {
-    for (const joint of [this.#body, this.#door, this.#beam]) {
+    Object.assign(this.#shown, { x, y, roll });
+    for (const joint of [this.#body, this.#door]) {
       if (y < -4) {
         hidePiece(joint);
         continue;
@@ -49,15 +65,14 @@ export class Safe {
       joint.scale.setScalar(1);
       joint.rotation.set(0, 0, roll);
     }
-    this.#body.position.set(x, y, 0);
-    this.#beam.position.set(x, y + beamY, beamZ + 0.16);
+    this.#body.position.set(x, y, safeZ);
     // The hinge is on the left, and turns with everything else.
     const [hingeX, hingeY] = [-width / 2 + 0.1, height / 2];
     const [cos, sin] = [Math.cos(roll), Math.sin(roll)];
     this.#door.position.set(
       x + hingeX * cos - hingeY * sin,
       y + hingeX * sin + hingeY * cos,
-      depth / 2 + 0.01,
+      safeZ + depth / 2 + 0.01,
     );
     const last = doorAngles.length - 1;
     const angle = doorAngles[MathUtils.clamp(crashes, 0, last)] ?? 0;
@@ -83,6 +98,8 @@ function buildBody(body: Thing): void {
     addPart(body, bar, cel(gold), [x, y, depth / 2 + 0.01]);
   }
   for (const side of [-1, 1]) {
+    const ring = createRing(0.1, 0.03, 8, 18);
+    addPart(body, ring, cel(gold), [side * eyelet.x, eyelet.y, eyelet.z]);
     for (const z of [-0.32, 0.38]) {
       const wheel = createCylinder(wheelRadius, wheelRadius, 0.14, 18);
       const place = [side * 0.44, -0.02, z] as const;
@@ -108,14 +125,5 @@ function buildDoor(door: Group): void {
   for (const y of [-0.4, 0.4]) {
     const hinge = createCylinder(0.05, 0.05, 0.22, 10);
     addPart(door, hinge, cel(darkSteel), [0.02, y, 0.1]);
-  }
-}
-
-function buildBeam(beam: Thing, reach: number): void {
-  const rod = createCylinder(0.06, 0.06, 2 * reach, 10);
-  addPart(beam, rod, cel("#8d5a2b")).rotation.z = Math.PI / 2;
-  for (const side of [-1, 1]) {
-    const strap = createBlock(0.12, 0.2, 0.2);
-    addPart(beam, strap, cel(darkSteel), [side * (width / 2 - 0.12), 0, -0.05]);
   }
 }

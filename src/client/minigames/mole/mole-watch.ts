@@ -1,13 +1,17 @@
 import {
   countCrashes,
+  findArrivalStep,
   findGateStep,
   findNextGate,
+  findSpeed,
+  isHalting,
   mole,
   type MoleDetails,
   type MolePrivateDetails,
   type PassedGate,
   readAccused,
   readPull,
+  readSafe,
   type Side,
   type Verdict,
 } from "../../../shared/minigames/mole.ts";
@@ -21,10 +25,26 @@ import type { Moment } from "../moment.ts";
 export const creakSteps = 18;
 /** So long, a crash is all that everybody talks about. */
 const newsSteps = 2.2 * stepsPerSecond;
-/** Everybody can read their note, then it is folded again. */
-const readingSteps = 3.4 * stepsPerSecond;
+/**
+ * So long after the start, and during all of the countdown, a large card says who
+ * somebody is. Then it is folded again.
+ */
+export const readingSteps = 2.2 * stepsPerSecond;
 
-export type Stage = "WAITING" | "CARRYING" | "SHOCKED" | "ACCUSING" | "OVER";
+/** So long, the light rests on somebody before anybody knows who it was. */
+export const spotSteps = 10;
+
+export type Stage =
+  | "WAITING"
+  | "CARRYING"
+  | "SHOCKED"
+  | "ACCUSING"
+  /** Nobody can change anything anymore, and nobody knows who it was. */
+  | "SUSPENSE"
+  | "OVER";
+
+/** What somebody did in front of a gate, compared to where it was rotten. */
+export type Mark = "WRONG" | "RIGHT" | "NOTHING";
 
 /** What a page knows about the round, and when it may show that. */
 export class MoleWatch {
@@ -72,8 +92,17 @@ export class MoleWatch {
     }
     if (this.findVerdict(moment)) return "OVER";
     const { accusingAt = Infinity } = this.details;
+    if (moment.step >= accusingAt + mole.accusingSteps) return "SUSPENSE";
     if (moment.step >= accusingAt) return "ACCUSING";
+    if (this.hasArrived(moment)) return "SUSPENSE";
     return this.isSafeGone(moment) ? "SHOCKED" : "CARRYING";
+  }
+
+  /** Whether the safe has made it past the last planks. */
+  hasArrived({ step }: Moment): boolean {
+    const { accusingAt, gates } = this.details;
+    const isLast = gates.length >= mole.gateCount;
+    return accusingAt === undefined && isLast && step >= findArrivalStep();
   }
 
   /** Whether the last crash was one too many, and everybody has seen it. */
@@ -115,9 +144,21 @@ export class MoleWatch {
     return practiceSide !== undefined && gates.length === 0 && step >= 0;
   }
 
-  /** Where this player sees a crack, or undefined if there is nothing to see. */
+  /** Whether it is time to look at the next planks and to choose a side. */
+  isChoosing(moment: Moment): boolean {
+    const isCarrying = this.findStage(moment) === "CARRYING";
+    const { gates, accusingAt } = this.details;
+    const isOver = accusingAt !== undefined || gates.length >= mole.gateCount;
+    // One after the other: first, everybody sees what became of the last ones.
+    return isCarrying && !isOver && !isHalting(moment.step);
+  }
+
+  /**
+   * On which side this player knows the planks to be rotten, 0 for whoever does
+   * not know, or undefined if there is nothing to see.
+   */
   findCrack(moment: Moment): MolePrivateDetails["crack"] | undefined {
-    if (this.findStage(moment) !== "CARRYING") return undefined;
+    if (!this.isChoosing(moment)) return undefined;
     // Whoever only watches may see what everybody sees.
     const { practiceSide } = this.details;
     if (this.isPractice(moment)) return { gate: 0, side: practiceSide ?? 0 };
@@ -127,9 +168,45 @@ export class MoleWatch {
     return isPassed ? undefined : crack;
   }
 
-  isNoteOpen(moment: Moment): boolean {
+  /** Whether the large card says who this player is. */
+  isRoleShown(moment: Moment): boolean {
     if (!this.privateDetails) return false;
-    return moment.step < readingSteps || this.#isUnfolding;
+    return moment.step < readingSteps;
+  }
+
+  /** Whether this player wants to read it again, with the key held down. */
+  isNoteOpen(moment: Moment): boolean {
+    if (!this.privateDetails || this.isRoleShown(moment)) return false;
+    return this.#isUnfolding;
+  }
+
+  /** What only a mole knows, and only as long as its note is open. */
+  findInsight(moment: Moment): Side {
+    if (!this.isNoteOpen(moment) || !this.isChoosing(moment)) return 0;
+    return this.privateDetails?.insight ?? 0;
+  }
+
+  /** What somebody did so far, for each gate that counts. */
+  listMarks(position: number, moment: Moment): readonly Mark[] {
+    return this.findGates(moment)
+      .slice(mole.practiceCount)
+      .map(({ pulls, rotten }) => markOf(pulls[position] ?? 0, rotten));
+  }
+
+  /** The same for what everybody has just seen, as long as that is news. */
+  findFreshMark(position: number, moment: Moment): Mark | undefined {
+    const latest = this.findLatest(moment);
+    const isNews = this.findStage(moment) !== "OVER" && isHalting(moment.step);
+    if (!latest || !isNews) return undefined;
+    return markOf(latest.pulls[position] ?? 0, latest.rotten);
+  }
+
+  /** Where the safe will be at the next planks if nobody lets go. */
+  findGoal({ pawns, step }: Moment): number {
+    const { x } = readSafe(pawns);
+    const seconds = (findGateStep(findNextGate(step)) - step) / stepsPerSecond;
+    const way = findSpeed(pawns.map(readPull)) * Math.max(0, seconds);
+    return Math.min(mole.reach, Math.max(-mole.reach, x + way));
   }
 
   findPull(position: number, moment: Moment): Side {
@@ -145,7 +222,8 @@ export class MoleWatch {
       return this.findVerdict(moment)?.accused[position] ?? -1;
     }
     const pawn = moment.pawns[position];
-    return pawn && stage === "ACCUSING" ? readAccused(pawn) : -1;
+    const isPointing = stage === "ACCUSING" || stage === "SUSPENSE";
+    return pawn && isPointing ? readAccused(pawn) : -1;
   }
 
   countFingers(position: number, moment: Moment): number {
@@ -164,4 +242,9 @@ export class MoleWatch {
   isMole(position: number, moment: Moment): boolean {
     return this.findVerdict(moment)?.moles.includes(position) ?? false;
   }
+}
+
+function markOf(pull: Side, rotten: Side): Mark {
+  if (pull === 0) return "NOTHING";
+  return pull === rotten ? "WRONG" : "RIGHT";
 }

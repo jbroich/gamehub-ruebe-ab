@@ -1,12 +1,14 @@
 import {
   countHits,
+  countViewers,
   type MolePrivateDetails,
   type PassedGate,
   type Side,
   type Verdict,
 } from "../../../shared/minigames/mole.ts";
+import { countSmallerTeam } from "../../../shared/minigames/teams.ts";
 import type { Moment } from "../moment.ts";
-import type { MoleWatch } from "./mole-watch.ts";
+import type { Mark, MoleWatch } from "./mole-watch.ts";
 
 const list = new Intl.ListFormat("de");
 const sideWords: Readonly<Record<Side, string>> = {
@@ -15,25 +17,129 @@ const sideWords: Readonly<Record<Side, string>> = {
   1: "Rechts",
 };
 
-/**
- * Every note is about equally long, and all of them look the same. Whoever sits
- * next to a mole has to read it, a glance is not enough.
- */
-export function writeNote(
-  { isMole, partners }: MolePrivateDetails,
-  names: readonly string[],
-): string {
-  if (!isMole) return "Du bist ehrlich. Bring den Tresor heil hier raus.";
-  const [partner] = partners;
-  if (partner === undefined) {
-    return "Du bist der Maulwurf. Lass den Tresor krachen.";
-  }
-  return `Du und ${names[partner] ?? "noch wer"} seid die Maulwürfe. Lasst ihn krachen.`;
+const otherSide = (side: Side): Side => (side === 1 ? -1 : 1);
+const lower = (side: Side) => sideWords[side].toLowerCase();
+
+export interface Role {
+  /** In one word, and as large as the picture allows. */
+  readonly name: string;
+  readonly task: string;
 }
 
-/** The rotten side is where the safe must not go. */
-export function describeCrack(side: Side): string {
-  return `${sideWords[side]} bricht es`;
+/**
+ * Both cards look the same and say about as much. Whoever sits next to a mole has
+ * to read them, a glance is not enough.
+ */
+export function describeRole(
+  { isMole, partners }: MolePrivateDetails,
+  names: readonly string[],
+): Role {
+  if (!isMole) return { name: "Ehrlich", task: "Bring den Tresor heil durch" };
+  const [partner] = partners;
+  const other = partner === undefined ? undefined : names[partner];
+  return {
+    name: "Maulwurf",
+    task: other
+      ? `Zusammen mit ${other}: Lasst ihn krachen`
+      : "Lass den Tresor krachen",
+  };
+}
+
+/** What it says as long as the key for it is held. */
+export function writeNote(
+  { isMole, partners }: MolePrivateDetails,
+  insight: Side,
+  names: readonly string[],
+): string {
+  if (!isMole) return "Du bist ehrlich. Zieh den Tresor auf die gute Seite!";
+  const [partner] = partners;
+  const other = partner === undefined ? undefined : names[partner];
+  const self = other ? `Maulwurf mit ${other}.` : "Du bist der Maulwurf.";
+  return insight === 0
+    ? `${self} Bring den Tresor zum Krachen!`
+    : `${self} ${sideWords[insight]} ist morsch, da soll er hin!`;
+}
+
+/**
+ * What to do now, for whoever knows and for whoever does not.
+ * @param figureCount Missing for practice, when everybody knows.
+ */
+export function adviseViewer(side: Side, figureCount?: number): string {
+  const start =
+    figureCount === undefined
+      ? "Alle sehen es"
+      : countViewers(figureCount) === 1
+        ? "Nur du siehst es"
+        : "Du siehst es";
+  const [bad, good] = [lower(side), lower(otherSide(side))];
+  return `${start}: ${bad} morsch. Zieh nach ${good}!`;
+}
+
+export function adviseFollower(figureCount: number): string {
+  const count = countViewers(figureCount);
+  const who =
+    count === 1 ? "Einer kennt" : `${numerals[count] ?? count} kennen`;
+  return `${who} die gute Seite. Wem glaubst du?`;
+}
+
+const numerals: Readonly<Record<number, string>> = { 2: "Zwei", 3: "Drei" };
+
+/** While the safe stands on the planks, there is nothing to do but to watch. */
+export function adviseWitness(
+  latest: PassedGate | undefined,
+  isPractice: boolean,
+): string {
+  if (!latest) return "Der Tresor steht drauf. Hält der Boden?";
+  if (isPractice) return "Nur der Tresor bricht ein, ihr nie. Jetzt zählt es!";
+  return latest.pulls.includes(latest.rotten)
+    ? "Merk dir, wer zur morschen Seite gezogen hat!"
+    : "Keiner hat falsch gezogen. Und weiter!";
+}
+
+export interface Advice {
+  /** What it is about, for the looks of the line. */
+  readonly kind: "NOTE" | "KNOW" | "TRUST" | "WATCH" | "NEWS";
+  /** The rotten side, for whoever may know it. */
+  readonly rotten: Side;
+  readonly text: string;
+}
+
+/**
+ * The one line that always says what this player should do now. Unless the key for
+ * the own note is down, it is the same for a mole as for everybody else.
+ */
+export function advise(
+  watch: MoleWatch,
+  moment: Moment,
+  names: readonly string[],
+): Advice {
+  const { privateDetails } = watch;
+  const say = (kind: Advice["kind"], text: string, rotten: Side = 0) => ({
+    kind,
+    rotten,
+    text,
+  });
+  if (watch.isNoteOpen(moment) && privateDetails) {
+    const insight = watch.findInsight(moment);
+    return say("NOTE", writeNote(privateDetails, insight, names));
+  }
+  if (watch.findStage(moment) === "SHOCKED") {
+    return say("NEWS", "Tresor weg! Gleich zeigt jeder auf einen.");
+  }
+  if (!watch.isChoosing(moment)) {
+    const latest = watch.findLatest(moment);
+    const wasPractice = watch.findGates(moment).length === 1;
+    const text = adviseWitness(latest, wasPractice);
+    return say(latest ? "NEWS" : "WATCH", text);
+  }
+  const side = watch.findCrack(moment)?.side ?? 0;
+  if (side === 0) return say("TRUST", adviseFollower(names.length));
+  const isPublic = watch.isPractice(moment);
+  return say(
+    "KNOW",
+    adviseViewer(side, isPublic ? undefined : names.length),
+    side,
+  );
 }
 
 /** Everybody saw who pulled, but nobody remembers it for long. */
@@ -44,15 +150,26 @@ export function describeGate(
   const culprits = names.filter((_, position) => pulls[position] === rotten);
   const place = `${sideWords[rotten]} war morsch.`;
   if (culprits.length === 0) return `${place} Da wollte keiner hin.`;
+  if (culprits.length === names.length) return `${place} Und alle zogen hin.`;
+  // Everybody can see who it was, and there is no room for that many names.
+  if (culprits.length > 3) return `${place} ${culprits.length} zogen dahin.`;
   const verb = culprits.length === 1 ? "zog" : "zogen";
   return `${place} Dahin ${verb} ${list.format(culprits)}.`;
 }
 
-/** The only thing everybody knows in advance. */
-export function describePractice(side: Side): string {
-  const other: Side = side === 1 ? -1 : 1;
-  const [bad, good] = [sideWords[side], sideWords[other].toLowerCase()];
-  return `Zum Üben: ${bad} ist morsch. Alle nach ${good}!`;
+/** The rule that nobody finds out by looking. */
+export const practiceNews = "Zum Üben: Nur unter dem Tresor bricht der Boden";
+
+/** Right before everybody finds out. */
+export function announceReveal(
+  hasArrived: boolean,
+  figureCount: number,
+): string {
+  const question =
+    countSmallerTeam(figureCount) === 1
+      ? "Und der Maulwurf ist …"
+      : "Und die Maulwürfe sind …";
+  return hasArrived ? `Tresor heil durch! ${question}` : question;
 }
 
 export function describeVerdict(
@@ -62,16 +179,10 @@ export function describeVerdict(
   const culprits = list.format(moles.map((position) => names[position] ?? ""));
   const isAlone = moles.length === 1;
   const truth = `${culprits} ${isAlone ? "ist der Maulwurf" : "sind die Maulwürfe"}.`;
-  if (accused.length === 0) return `Tresor ist durch. ${truth}`;
+  if (accused.length === 0) return `Tresor heil durch! ${truth}`;
+  if (hasCrewWon) return `Erwischt! ${truth}`;
   const hits = countHits(accused, moles);
-  const crewSize = accused.length - moles.length;
-  if (hasCrewWon) {
-    return `Erwischt! ${truth} ${hits} von ${crewSize} lagen richtig.`;
-  }
-  if (hits === 0) return `${truth} Keiner lag richtig.`;
-  return hits === 1
-    ? `${truth} Nur einer lag richtig.`
-    : `${truth} Nur ${hits} von ${crewSize} lagen richtig.`;
+  return `${truth} ${hits === 0 ? "Keiner lag" : hits === 1 ? "Nur einer lag" : `Nur ${hits} lagen`} richtig.`;
 }
 
 /** What the card of somebody says. */
@@ -85,6 +196,8 @@ export function describeCarrier(
       return "tut ganz ehrlich";
     case "SHOCKED":
       return "war’s nicht";
+    case "SUSPENSE":
+      return "schwitzt";
     case "ACCUSING": {
       const count = watch.countFingers(position, moment);
       if (count === 0) return "kein Finger";
@@ -93,14 +206,28 @@ export function describeCarrier(
     case "OVER":
       return watch.isMole(position, moment) ? "Maulwurf" : "ehrliche Haut";
     case "CARRYING":
-      return pullWords[watch.findPull(position, moment)];
+      // Later on, the signs on the card say it better.
+      return watch.listMarks(position, moment).length > 0 ? "" : "reine Weste";
   }
 }
 
-const pullWords: Readonly<Record<Side, string>> = {
-  [-1]: "zieht links",
-  0: "schleppt nur",
-  1: "zieht rechts",
+const countWords: Readonly<Record<number, string>> = {
+  1: "einmal",
+  2: "zweimal",
+  3: "dreimal",
+};
+
+/** The evidence in words. The same is on the card as a row of signs. */
+export function describeMarks(marks: readonly Mark[]): string {
+  const count = marks.filter((mark) => mark === "WRONG").length;
+  return count === 0 ? "nie falsch" : `${countWords[count] ?? count} falsch`;
+}
+
+/** Solid ones, and never as an emoji, which would have colors of its own. */
+export const arrows: Readonly<Record<Side, string>> = {
+  [-1]: "◀\uFE0E",
+  0: "",
+  1: "▶\uFE0E",
 };
 
 /** The same in a few characters, right above the figure. */
@@ -112,6 +239,7 @@ export function describeTag(
   if (watch.isMole(position, moment)) return "Maulwurf";
   const fingers = watch.countFingers(position, moment);
   if (fingers > 0) return "!".repeat(fingers);
+  if (watch.findFreshMark(position, moment) === "WRONG") return "X";
   const pull = watch.findPull(position, moment);
-  return pull === 0 ? "" : pull < 0 ? "←" : "→";
+  return arrows[pull];
 }

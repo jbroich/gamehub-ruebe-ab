@@ -8,10 +8,10 @@ import type { MinigameRules } from "../../../src/shared/minigames/rules.ts";
 import type { Example } from "./example.ts";
 
 export const mole: Example = {
-  referenceStep: 430,
+  referenceStep: 520,
   seed: 2,
   figureCount: 4,
-  characters: [3, 1, 2, 4],
+  characters: [3, 1, 2, 4, 0, 5],
   own: 3,
   createRandom,
 
