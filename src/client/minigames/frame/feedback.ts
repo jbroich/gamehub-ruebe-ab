@@ -34,6 +34,8 @@ const arrivedDistance = 1.3;
 const sameBlowMs = 300;
 /** What it sounds like, on paper, if the own shove meets somebody. */
 const ownHitWords = ["Rums!", "Zack!", "Weg da!"] as const;
+/** Somebody was just shoved and does not fall for it again right away. */
+const nudgeWord = "Steht!";
 
 /** So long, a word can be read, in milliseconds. */
 const wordMs = 950;
@@ -169,7 +171,10 @@ export class Feedback {
     this.#happenings =
       before && isPlaying ? this.#findHappenings(moment, before, now) : [];
     this.#rememberDoers(now);
-    this.#updateWords(now);
+    this.#updateWords(
+      now,
+      before && isPlaying ? this.#findNudged(moment, before) : [],
+    );
     this.#updateScores(moment, now, before !== undefined && isPlaying);
     this.#target = this.#findTarget(moment, now);
   }
@@ -208,8 +213,23 @@ export class Feedback {
     }
   }
 
-  #updateWords(now: number): void {
-    const fresh = this.#happenings.flatMap(({ text, kind, position, at }) => {
+  /**
+   * Whoever stands firm does not fly away, so it is no hit. But the player has to
+   * know that the key did work.
+   */
+  #findNudged({ pawns }: Moment, before: Moment): Happening[] {
+    return pawns.flatMap(({ nudgedBy }, position) => {
+      const isNew = before.pawns[position]?.nudgedBy === undefined;
+      const isOwn = nudgedBy !== undefined && nudgedBy === this.#own;
+      return isNew && isOwn
+        ? [{ kind: "WARN", position, text: nudgeWord }]
+        : [];
+    });
+  }
+
+  #updateWords(now: number, nudged: readonly Happening[]): void {
+    const all = [...this.#happenings, ...nudged];
+    const fresh = all.flatMap(({ text, kind, position, at }) => {
       if (!text) return [];
       const isOwn = position !== undefined && position === this.#own;
       const id = this.#nextWordId++;
