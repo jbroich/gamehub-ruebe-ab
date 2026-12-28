@@ -1,16 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
+import { forklift as look } from "../src/client/minigames/forklift/forklift.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 import {
+  countAll,
+  CrateYard,
   createForkliftPawns,
   createForkliftRules,
-  CrateYard,
-  findOwner,
   findRole,
   forklift,
   type ForkliftDetails,
 } from "../src/shared/minigames/forklift.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
-import { placeOn, speedsOf } from "../src/shared/vehicle.ts";
+import { placeOn } from "../src/shared/vehicle.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -30,305 +32,376 @@ const right: Input = { ...idle, x: 1 };
 const left: Input = { ...idle, x: -1 };
 const up: Input = { ...idle, z: -1 };
 const down: Input = { ...idle, z: 1 };
+type Inputs = Partial<Record<number, Input>>;
 
-/** One round that a test steers by hand. */
 class Shift {
   readonly yard: CrateYard;
   pawns: readonly Pawn[];
+  step = 0;
 
   constructor(details = pairs) {
     this.yard = new CrateYard(details);
     this.pawns = createForkliftPawns(details);
   }
 
-  /** @param inputs What somebody does, by position. All others do nothing. */
-  run(steps: number, inputs: Record<number, Input> = {}): this {
-    for (let step = 1; step <= steps; step++) {
+  run(steps: number, steer: (step: number) => Inputs = () => ({})): this {
+    for (; steps > 0; steps--) {
+      this.step++;
+      const inputs = steer(this.step);
       this.pawns = this.yard.move(
         this.pawns,
         this.pawns.map((_, position) => inputs[position] ?? idle),
-        step,
+        this.step,
       );
     }
     return this;
   }
 
+  /** Puts somebody somewhere, looking to the right or to the left. */
   place(position: number, x: number, z: number, facingX = 1): this {
     this.pawns = this.pawns.map((pawn, index) =>
-      index === position
-        ? { ...pawn, x, z, facingX, facingZ: 0, velocityX: 0, velocityZ: 0 }
-        : pawn,
+      index === position ? { ...pawn, x, z, facingX, facingZ: 0 } : pawn,
     );
     return this;
-  }
-
-  pawn(position: number): Pawn {
-    return this.pawns[position] as Pawn;
   }
 
   get state() {
     return this.yard.readState(this.pawns);
   }
 
-  /** Drives the left forklift below the crate in the middle and lifts it. */
-  takeMiddleCrate(): this {
-    this.place(0, -3, 0).run(12, { 1: down }).run(30, { 0: right });
-    return this.run(12, { 1: up });
+  get counts() {
+    return this.yard.countCrates(this.pawns);
+  }
+
+  get car(): Pawn {
+    return this.pawns[0] as Pawn;
+  }
+
+  /** The first forklift has just taken the crate in the middle of the pile. */
+  static loaded(): Shift {
+    return new Shift().place(0, -1.7, 0).run(2, () => ({ 1: up }));
   }
 }
 
-const middleCrate = forklift.crateCount - 1;
-
-describe("driving", () => {
-  test("goes where the key points, and backwards in reverse", () => {
-    const shift = new Shift().place(0, -4, 0).run(15, { 0: right });
-    expect(shift.pawn(0).x).toBeGreaterThan(-2.7);
-    shift.run(25, { 0: left });
-    expect(speedsOf(shift.pawn(0)).ahead).toBeLessThan(-2);
-    expect(shift.pawn(0).facingX).toBeCloseTo(1);
-    // To the side, it has to turn.
-    shift.place(0, -2, 0).run(25, { 0: up });
-    expect(shift.pawn(0).facingZ).toBeLessThan(-0.9);
-    expect(shift.pawn(0).z).toBeLessThan(-1);
+describe("the yard", () => {
+  test("six have more room, and more crates", () => {
+    const [four, six] = [pairs, threes].map(
+      (details) => new CrateYard(details),
+    );
+    expect(six?.halfWidth).toBeGreaterThan((four?.halfWidth ?? 0) * 1.3);
+    expect(countAll(6)).toBeGreaterThan(countAll(4));
   });
 
-  test("stops at crates, walls and the other forklift", () => {
-    const shift = new Shift().place(0, -3, 0).run(60, { 0: right });
-    const { x } = shift.pawn(0);
-    expect(x).toBeLessThan(-forklift.crate.half - 0.9);
-    expect(x).toBeGreaterThan(-1.8);
-    shift.place(0, -2, -4).run(60, { 0: up });
-    expect(shift.pawn(0).z).toBeGreaterThan(-forklift.halfDepth);
-    shift.place(0, -2, 3).place(2, 2, 3, -1);
-    shift.run(60, { 0: right, 2: left });
-    const gap = shift.pawn(2).x - shift.pawn(0).x;
-    expect(gap).toBeGreaterThan(1.9);
+  test("every store has room for all crates there are", () => {
+    for (const details of [pairs, threes]) {
+      const { slots } = new CrateYard(details);
+      const count = countAll(details.crews.flat().length);
+      for (const store of slots) expect(store.length).toBeGreaterThan(count);
+    }
   });
 
-  test("only the driver drives, and only the other one lifts", () => {
-    const shift = new Shift().place(0, 0, 3);
-    const before = shift.pawn(0);
-    shift.run(20, { 1: right });
-    expect(shift.pawn(0).x).toBe(before.x);
-    shift.run(20, { 0: up });
-    expect(shift.state.forks[0]?.height).toBeCloseTo(0.3);
-    // Whoever works the fork sits on the same forklift.
-    const { x, z } = shift.pawn(1);
-    const [car] = shift.pawns as [Pawn];
-    expect(Math.hypot(x - car.x, z - car.z)).toBeLessThan(1);
+  test("no forklift fits between two crates in a store", () => {
+    for (const details of [pairs, threes]) {
+      const { slots } = new CrateYard(details);
+      const depths = [...new Set(slots[0]?.map(({ z }) => z))].toSorted(
+        (one, other) => one - other,
+      );
+      depths.slice(1).forEach((z, index) => {
+        const gap = z - (depths[index] ?? 0) - 2 * forklift.crate.half;
+        expect(gap).toBeLessThan(1.2);
+        expect(gap).toBeGreaterThan(0.1);
+      });
+    }
+  });
+
+  test("both teams begin with the same", () => {
+    for (const details of [pairs, threes]) {
+      const shift = new Shift(details);
+      expect(shift.counts[0]).toBe(shift.counts[1]);
+      expect(shift.state.crates).toHaveLength(
+        countAll(details.crews.flat().length),
+      );
+    }
+  });
+});
+
+describe("a forklift", () => {
+  test("goes where the keys point, and turns there first if it is empty", () => {
+    const shift = new Shift().place(0, -4.5, 2, 1).run(35, () => ({ 0: left }));
+    expect(shift.car.facingX).toBeLessThan(-0.9);
+  });
+
+  test("goes backwards with a crate, so nobody has to turn around", () => {
+    const shift = Shift.loaded();
+    const { x } = shift.car;
+    shift.run(25, () => ({ 0: left }));
+    expect(shift.car.x).toBeLessThan(x - 2);
+    expect(shift.car.facingX).toBeGreaterThan(0.9);
+  });
+
+  test("never drives through a crate or a wall", () => {
+    const random = createRandom(3);
+    const shift = new Shift(threes);
+    let keys: Inputs = {};
+    for (let step = 0; step < 900; step++) {
+      if (step % 20 === 0) {
+        const pick = () => Math.floor(random() * 3) - 1;
+        keys = Object.fromEntries(
+          [0, 3].map((driver) => [driver, { ...idle, x: pick(), z: pick() }]),
+        );
+      }
+      shift.run(1, () => keys);
+      for (const driver of [0, 3]) {
+        const car = shift.pawns[driver] as Pawn;
+        expect(Math.abs(car.x)).toBeLessThan(shift.yard.halfWidth);
+        for (const { x, z } of shift.state.crates) {
+          expect(Math.hypot(car.x - x, car.z - z)).toBeGreaterThan(0.85);
+        }
+      }
+    }
   });
 });
 
 describe("the fork", () => {
-  test("gets below a crate, takes it along and puts it down again", () => {
-    const shift = new Shift().takeMiddleCrate();
-    expect(shift.state.forks[0]?.load).toBe(middleCrate);
-    expect(shift.state.crates).toHaveLength(forklift.crateCount - 1);
-    shift.run(60, { 0: left });
-    expect(shift.state.forks[0]?.load).toBe(middleCrate);
-    shift.run(20, { 1: down });
-    expect(shift.state.forks[0]?.load).toBeUndefined();
-    const crate = shift.state.crates.find(({ id }) => id === middleCrate);
-    expect(crate?.x).toBeLessThan(-3);
-    expect(crate?.level).toBe(0);
-    // Without lifting it, the forklift only drives away from it.
-    shift.run(10, { 0: left });
-    expect(shift.state.crates.find(({ id }) => id === middleCrate)).toEqual(
-      crate,
-    );
-  });
-
-  test("does not fit below a crate as long as it is too high", () => {
-    const shift = new Shift().place(0, -3.5, 0).run(6, { 1: up });
-    shift.run(50, { 0: right });
-    expect(placeOn(shift.pawn(0), forklift.fork.ahead).x).toBeLessThan(-0.6);
-    shift.run(30, { 1: up });
-    expect(shift.state.forks[0]?.load).toBeUndefined();
-  });
-
-  test("scrapes over the ground if it is too low", () => {
-    const shift = new Shift().takeMiddleCrate();
-    const run = (height: number) => {
-      const { pawns } = shift;
-      const [car] = pawns as [Pawn];
-      const ride = { gauges: [height], marks: car.ride?.marks ?? [] };
-      shift.pawns = [{ ...car, ride }, ...pawns.slice(1)];
-      const before = shift.pawn(0).x;
-      shift.run(20, { 0: left });
-      const way = before - shift.pawn(0).x;
-      shift.pawns = pawns;
-      return way;
-    };
-    expect(run(0.1)).toBeLessThan(run(0.4) * 0.6);
-  });
-
-  test("stacks two crates, and only the upper one can be taken", () => {
-    const shift = new Shift().takeMiddleCrate();
-    // To the crate of the right team that stands closest to the middle.
-    const target = shift.state.crates.find(({ x }) => x > 5 && x < 6.5);
-    if (!target) throw new Error("There is no such crate");
-    shift.run(26, { 1: up });
-    shift.place(0, target.x - forklift.fork.ahead - 0.1, target.z);
-    shift.run(40, { 1: down });
-    const upper = shift.state.crates.find(({ id }) => id === middleCrate);
-    expect(upper).toMatchObject({ x: target.x, z: target.z, level: 1 });
-    expect(shift.state.forks[0]?.height).toBeCloseTo(forklift.crate.height);
-    shift.run(10, { 1: up });
-    expect(shift.state.forks[0]?.load).toBe(middleCrate);
-  });
-});
-
-describe("whoever is hit hard", () => {
-  test("loses the crate, and it stays where it falls", () => {
-    const shift = new Shift().takeMiddleCrate().run(8, { 0: left });
-    const [car] = shift.pawns as [Pawn];
-    shift.place(2, car.x + 6, car.z, -1);
-    shift.run(60, { 2: left });
-    expect(shift.state.forks[0]?.load).toBeUndefined();
-    expect(shift.state.crates).toHaveLength(forklift.crateCount);
-  });
-
-  test("a slow bump does no harm", () => {
-    const shift = new Shift().takeMiddleCrate().run(20, { 0: left });
-    const [car] = shift.pawns as [Pawn];
-    shift.place(2, car.x + 3.3, car.z, -1).run(5, { 2: left });
-    shift.run(30);
-    expect(shift.state.forks[0]?.load).toBe(middleCrate);
-  });
-});
-
-describe("on foot", () => {
-  const thief = () => {
-    const shift = new Shift(threes);
-    shift.place(0, -3, 0).run(12, { 1: down }).run(30, { 0: right });
-    return shift.run(12, { 1: up });
+  /** Whether it finds a crate that is this far beside its own middle. */
+  const isTakenFrom = (aside: number) => {
+    const shift = new Shift().place(0, -1.7, aside).run(2, () => ({ 1: up }));
+    return shift.state.forks[0]?.load !== undefined;
   };
 
-  test("somebody shoves the crate off the fork of the others", () => {
-    const shift = thief();
-    const { x, z } = placeOn(shift.pawn(0), forklift.fork.ahead);
-    shift.place(5, x + 1.1, z, -1).run(1, { 5: { ...left, shove: true } });
-    expect(shift.state.forks[0]?.load).toBeUndefined();
+  test("takes whatever is roughly in front of it", () => {
+    expect(isTakenFrom(0)).toBe(true);
+    expect(isTakenFrom(0.75)).toBe(true);
+    expect(isTakenFrom(-0.75)).toBe(true);
+    const tooFar = new Shift().place(0, -3.2, 0).run(2, () => ({ 1: up }));
+    expect(tooFar.state.forks[0]?.load).toBeUndefined();
   });
 
-  test("but not if it hangs too high, or if it is the own one", () => {
-    const high = thief().run(30, { 1: up });
-    const { x, z } = placeOn(high.pawn(0), forklift.fork.ahead);
-    high.place(5, x + 1.1, z, -1).run(1, { 5: { ...left, shove: true } });
-    expect(high.state.forks[0]?.load).toBe(middleCrate);
-    const own = thief();
-    own.place(2, x + 1.1, z, -1).run(1, { 2: { ...left, shove: true } });
-    expect(own.state.forks[0]?.load).toBe(middleCrate);
+  test("lifts the crate by itself, one press is enough", () => {
+    const shift = Shift.loaded().run(20);
+    expect(shift.state.forks[0]?.height).toBeCloseTo(forklift.fork.top);
   });
 
-  test("nobody stands their ground against a forklift", () => {
-    const shift = new Shift(threes).place(0, -3, 3.4).place(5, 0, 3.4, -1);
-    shift.run(25, { 0: right });
-    expect(shift.pawn(5).staggerSteps).toBeGreaterThan(0);
-    expect(shift.pawn(5).x).toBeGreaterThan(1);
-  });
-});
-
-describe("the round", () => {
-  type Inputs = Partial<Record<number, Input>>;
-  const play = (
-    steer: (step: number, state: Shift["state"], car: Pawn) => Inputs,
-  ) => {
-    const rules = createForkliftRules({
-      figureCount: 4,
-      random: () => 0,
-    });
-    let { pawns } = rules;
-    let step = 0;
-    while (!rules.isOver) {
-      step++;
-      const state = rules.yard.readState(pawns);
-      const inputs = steer(step, state, pawns[0] as Pawn);
-      pawns = rules.step(
-        pawns,
-        pawns.map((_, position) => inputs[position] ?? idle),
-        step,
-      );
-    }
-    return { rules, pawns, step };
-  };
-
-  test("whoever has more crates wins", () => {
-    // Only the left team goes for the crate in the middle.
-    const { rules, step } = play((_, { forks }, { x, z }) => {
-      const hasLoad = forks[0]?.load !== undefined;
-      if (hasLoad) return x < -6 ? { 1: down } : { 0: left };
-      if (x < -5.9) return {};
-      const isThere = x > -1.7;
-      return isThere
-        ? { 1: up }
-        : { 0: { ...right, z: z < -0.15 ? 1 : 0 }, 1: down };
-    });
-    expect(rules.rank()).toEqual([
-      [0, 1],
-      [2, 3],
-    ]);
-    expect(step).toBe(forklift.duration);
+  test("goes up and down without anything on it, so it can be seen", () => {
+    const shift = new Shift().run(8, () => ({ 1: up }));
+    expect(shift.state.forks[0]?.height).toBeGreaterThan(0.2);
+    expect(shift.run(10).state.forks[0]?.height).toBe(0);
   });
 
-  test("nobody wins if both have the same, but only after some more time", () => {
-    const { rules, step } = play(() => ({}));
-    expect(rules.rank()).toEqual([[0, 1, 2, 3]]);
-    expect(step).toBe(forklift.duration + forklift.overtime);
-  });
-
-  test("everybody gets every job, sooner or later", () => {
-    const drivers = new Set<number>();
-    for (let seed = 0; seed < 30; seed++) {
-      const rules = createForkliftRules({
-        figureCount: 6,
-        random: createRandom(seed),
-      });
-      const details = rules.details as ForkliftDetails;
-      expect(details.crews.map((crew) => crew.toSorted())).toEqual(
-        threes.crews,
-      );
-      for (const [driver = -1] of details.crews) drivers.add(driver);
-    }
-    expect(drivers.size).toBe(6);
-    expect(findRole(threes, 4)).toEqual({ team: 1, role: "LIFTER" });
-    expect(() => findRole(threes, 6)).toThrow();
-  });
-
-  test("both sides begin with the same, mirrored", () => {
-    const { crates } = new Shift().state;
-    const own = crates.filter(({ x }) => findOwner(x) === 0);
-    const other = crates.filter(({ x }) => findOwner(x) === 1);
-    expect(own).toHaveLength((forklift.crateCount - 1) / 2);
-    const mirrored = other.map(({ x, z, level }) => [-x + 0, -z + 0, level]);
-    expect(own.map(({ x, z, level }) => [x, z, level])).toEqual(mirrored);
-  });
-
-  test("no crate ever gets lost", () => {
-    const shift = new Shift(threes);
-    const random = createRandom(5);
-    const key = () => Math.floor(random() * 3) - 1;
-    for (let round = 0; round < 80; round++) {
-      const inputs = Object.fromEntries(
-        shift.pawns.map((_, position) => [
-          position,
-          {
-            x: key(),
-            z: key(),
-            jump: random() < 0.2,
-            shove: random() < 0.4,
-          } satisfies Input,
-        ]),
-      );
-      shift.run(18, inputs);
-      const { crates, forks } = shift.state;
-      const loads = forks.flatMap(({ load }) => load ?? []);
-      const known = [...crates.map(({ id }) => id), ...loads];
-      expect(new Set(known).size).toBe(forklift.crateCount);
-      for (const { x, z } of crates) {
-        expect(Math.abs(x)).toBeLessThanOrEqual(forklift.halfWidth);
-        expect(Math.abs(z)).toBeLessThanOrEqual(forklift.halfDepth);
+  test("unloads onto a free place, wherever in the own store", () => {
+    for (const x of [-4.2, -5]) {
+      const shift = Shift.loaded().run(15).place(0, x, 1);
+      const before = shift.counts[0] ?? 0;
+      shift.run(20, (step) => (step === shift.step ? { 1: down } : {}));
+      expect(shift.counts[0]).toBe(before + 1);
+      const slots = shift.yard.slots[0] ?? [];
+      for (const crate of shift.state.crates) {
+        if (shift.yard.findOwner(crate.x) !== 0) continue;
+        const isTidy = slots.some(
+          ({ x: slotX, z }) => Math.hypot(slotX - crate.x, z - crate.z) < 0.06,
+        );
+        expect(isTidy).toBe(true);
       }
     }
   });
+
+  test("anywhere else, the crate stays, and the next one takes a while", () => {
+    const shift = Shift.loaded().run(15);
+    shift.run(14, (step) => (step === shift.step ? { 1: down } : {}));
+    expect(shift.state.forks[0]?.load).toBeUndefined();
+    expect(shift.counts).toEqual([2, 2]);
+    shift.run(5).run(3, () => ({ 1: up }));
+    expect(shift.state.forks[0]?.load).toBeUndefined();
+    shift.run(30).run(3, () => ({ 1: up }));
+    expect(shift.state.forks[0]?.load).toBeDefined();
+  });
+
+  test("whatever is still on a fork does not count", () => {
+    const shift = Shift.loaded().run(15).place(0, -5, 1).run(1);
+    expect(shift.counts).toEqual([2, 2]);
+  });
+});
+
+describe("somebody on foot", () => {
+  const near = () => new Shift(threes).place(2, -4.1, 0);
+
+  test("takes a crate by running into it, and brings it home", () => {
+    const shift = near();
+    const before = shift.counts[0] ?? 0;
+    shift.run(20, () => ({ 2: right }));
+    expect(shift.state.hands[0]).toBeDefined();
+    shift.run(60, () => ({ 2: left }));
+    expect(shift.state.hands[0]).toBeUndefined();
+    expect(shift.counts[0]).toBe(before + 1);
+  });
+
+  test("is slower with a crate", () => {
+    const wayIn = (shift: Shift) => {
+      const { x = 0 } = shift.pawns[2] ?? {};
+      shift.run(10, () => ({ 2: left }));
+      return Math.abs((shift.pawns[2]?.x ?? 0) - x);
+    };
+    const loaded = near().run(20, () => ({ 2: right }));
+    const empty = new Shift(threes)
+      .place(2, 0.6, 4.6)
+      .run(6, () => ({ 2: left }));
+    expect(wayIn(loaded)).toBeLessThan(wayIn(empty) * 0.8);
+  });
+
+  test("shoving gets nothing off a fork", () => {
+    const shift = new Shift(threes).place(3, 3.3, 0, -1);
+    const [crate] = shift.state.crates;
+    shift.place(3, (crate?.x ?? 0) + 1.7, crate?.z ?? 0, -1);
+    shift.run(3, () => ({ 4: up }));
+    expect(shift.state.forks[1]?.load).toBeDefined();
+    const { x = 0, z = 0 } = shift.pawns[3] ?? {};
+    shift.place(2, x - 1.8, z + 1);
+    shift.run(60, (step) => ({ 2: { ...idle, z: -1, shove: step % 2 === 0 } }));
+    expect(shift.state.forks[1]?.load).toBeDefined();
+  });
+
+  test("drops the crate if a forklift runs them over", () => {
+    const shift = near().run(20, () => ({ 2: right }));
+    expect(shift.state.hands[0]).toBeDefined();
+    // In front of the own store, there is nothing else in the way.
+    shift.place(2, -4.2, 1.1).place(3, -7.4, 1.1);
+    let wasKnockedOver = false;
+    shift.run(40, () => {
+      wasKnockedOver ||= (shift.pawns[2]?.staggerSteps ?? 0) > 0;
+      return { 3: right };
+    });
+    expect(wasKnockedOver).toBe(true);
+    expect(shift.state.hands[0]).toBeUndefined();
+    expect(shift.counts).toEqual([2, 2]);
+  });
+});
+
+test("whoever is rammed hard loses the crate, and only then", () => {
+  const ram = (distance: number) => {
+    const shift = Shift.loaded().run(15);
+    shift.place(2, shift.car.x + distance, 0.2, -1);
+    // Without anything in the way.
+    shift.run(45, () => ({ 2: left }));
+    return shift.state.forks[0]?.load === undefined;
+  };
+  expect(ram(5.5)).toBe(true);
+  expect(ram(1.9)).toBe(false);
+});
+
+describe("the end", () => {
+  test("whoever has more wins, and a tie goes on for a while", () => {
+    const rules = createForkliftRules({ figureCount: 4, random: () => 0 });
+    let { pawns } = rules;
+    let step = 0;
+    while (!rules.isOver) pawns = rules.step(pawns, [], ++step);
+    expect(step).toBe(forklift.duration + forklift.overtime);
+    expect(rules.rank()).toEqual([[0, 1, 2, 3]]);
+
+    const other = createForkliftRules({ figureCount: 4, random: () => 0 });
+    pawns = other.pawns.map((pawn) => pawn);
+    step = 0;
+    while (!other.isOver) {
+      step++;
+      const isLoaded = other.yard.readState(pawns).forks[0]?.load !== undefined;
+      const car = pawns[0] as Pawn;
+      const fork = placeOn(car, forklift.fork.ahead);
+      const isClose = other.yard
+        .readState(pawns)
+        .crates.some(({ x, z }) => Math.hypot(x - fork.x, z - fork.z) < 0.8);
+      const isHome = car.x < -other.yard.zoneX - 0.3;
+      const drives = isLoaded ? (isHome ? idle : left) : isClose ? idle : right;
+      pawns = other.step(
+        pawns,
+        [drives, isLoaded ? (isHome ? down : idle) : up],
+        step,
+      );
+    }
+    expect(step).toBe(forklift.duration);
+    expect(other.rank()[0]).toEqual([0, 1]);
+  });
+});
+
+describe("what a page says about it", () => {
+  const round = look.start(pairs, 4);
+  const momentOf = (pawns: readonly Pawn[], step: number): Moment => ({
+    phase: "PLAYING",
+    startsIn: 0,
+    step,
+    seenStep: step,
+    pawns,
+    winners: [],
+  });
+
+  test("taking, bringing home and losing are told once", () => {
+    const shift = new Shift().place(0, -1.7, 0);
+    const told: string[] = [];
+    const listen = (steps: number, steer: (step: number) => Inputs) => {
+      for (; steps > 0; steps--) {
+        const before = momentOf(shift.pawns, shift.step);
+        shift.run(1, steer);
+        const now = momentOf(shift.pawns, shift.step);
+        for (const { kind, position } of round.findHappenings?.(now, before) ??
+          []) {
+          told.push(`${kind} ${position}`);
+        }
+      }
+    };
+    listen(10, () => ({ 1: up }));
+    listen(14, () => ({ 1: down }));
+    listen(35, () => ({}));
+    listen(5, () => ({ 1: up }));
+    listen(35, () => ({ 0: left }));
+    listen(15, () => ({ 1: down }));
+    expect(told).toEqual(["TAKE 1", "LOSE 1", "TAKE 1", "BRING 1"]);
+    expect(round.readScore?.(1, momentOf(shift.pawns, 1))?.value).toBe(3);
+  });
+
+  test("the way leads to a crate, and with it back home", () => {
+    const empty = new Shift();
+    const target = round.findTarget?.(0, momentOf(empty.pawns, 1));
+    expect(Math.abs(target?.[0] ?? 9)).toBeLessThan(empty.yard.zoneX);
+    const loaded = Shift.loaded();
+    const home = round.findTarget?.(1, momentOf(loaded.pawns, 1));
+    expect(home?.[0]).toBeLessThan(-loaded.yard.zoneX);
+  });
+});
+
+test.each([4, 6])(
+  "the example brings one home and steals one (%i)",
+  (count) => {
+    for (let own = 0; own < count; own++) {
+      const demo = look.demo?.start(count, own);
+      if (!demo) throw new Error("There should be one");
+      const { rules, steer, length } = demo;
+      const details = rules.details as ForkliftDetails;
+      const yard = new CrateYard(details);
+      const { team } = findRole(details, own);
+      let { pawns } = rules;
+      let hasStolen = false;
+      for (let step = 1; step <= length; step++) {
+        const before = yard.countCrates(pawns);
+        pawns = rules.step(pawns, steer(pawns, step), step);
+        const now = yard.countCrates(pawns);
+        hasStolen ||= (now[1 - team] ?? 0) < (before[1 - team] ?? 0);
+      }
+      expect(hasStolen).toBe(true);
+      const counts = yard.countCrates(pawns);
+      expect(counts[team]).toBeGreaterThan(counts[1 - team] ?? 0);
+    }
+  },
+);
+
+test("everybody gets to drive, sooner or later", () => {
+  const drivers = new Set<number>();
+  for (let seed = 0; seed < 30; seed++) {
+    const { details } = createForkliftRules({
+      figureCount: 6,
+      random: createRandom(seed),
+    });
+    for (const [driver = -1] of (details as ForkliftDetails).crews) {
+      drivers.add(driver);
+    }
+  }
+  expect(drivers.size).toBe(6);
+  expect(() => findRole(pairs, 6)).toThrow();
 });

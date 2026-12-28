@@ -1,5 +1,9 @@
 import type { Object3D } from "three";
-import { forklift } from "../../../shared/minigames/forklift.ts";
+import {
+  countAll,
+  type CrateYard,
+  forklift,
+} from "../../../shared/minigames/forklift.ts";
 import {
   addContainer,
   addCrate,
@@ -32,21 +36,22 @@ const wallHeight = 10;
 /** Where the lamps hang that say who has how many crates. */
 export const scoreY = 4.55;
 
-const { halfWidth, halfDepth, zoneX } = forklift;
-
 /** The loading yard of the market. Nothing in here moves. */
-export function buildLoadingYard(yard: Object3D): void {
+export function buildLoadingYard(yard: Object3D, size: CrateYard): void {
   const ground = createPanel(90, 60);
   layDown(addPart(yard, ground, cel("#4b6f72"), [0, -0.012, 16]));
-  buildZones(yard);
-  buildWall(yard);
-  buildFences(yard);
-  buildCorners(yard);
-  addTracks(yard);
+  buildZones(yard, size);
+  buildWall(yard, countAll(size.details.crews.flat().length));
+  buildFences(yard, size);
+  buildCorners(yard, size.halfWidth - forklift.halfWidth);
+  addTracks(yard, size);
 }
 
 /** What belongs to whom. Light and dark, like the forklifts. */
-function buildZones(yard: Object3D): void {
+function buildZones(
+  yard: Object3D,
+  { halfWidth, halfDepth, zoneX, slots }: CrateYard,
+): void {
   const zones = [
     { side: -1, floor: "#93a79c", mark: "#b9c7b6" },
     { side: 1, floor: "#2f4d5c", mark: "#41667a" },
@@ -57,12 +62,12 @@ function buildZones(yard: Object3D): void {
     const middle = side * (zoneX + width / 2);
     const area = createPanel(width, depth);
     layDown(addPart(yard, area, cel(floor), [middle, 0, 0]));
-    // Diagonal lines, so that nobody can say they did not see it.
-    for (let line = 0; line < 7; line++) {
-      const x = side * (zoneX + 0.35 + line * 0.62);
-      const stroke = createPanel(0.16, depth - 0.5);
-      const part = addDecal(yard, stroke, flat(mark), [x, 0.004, 0]);
-      layDown(part);
+    // One marked place for every crate, so everybody sees what still fits in.
+    for (const { x, z } of slots[team] ?? []) {
+      const spot = createPanel(1.02, 1.02);
+      layDown(addDecal(yard, spot, flat(mark), [x, 0.004, z]));
+      const inside = createPanel(0.84, 0.84);
+      layDown(addDecal(yard, inside, flat(floor), [x, 0.006, z]));
     }
     const border = createPanel(0.22, depth);
     const paint = flat(carPaints[team]?.body ?? palette.bone);
@@ -75,12 +80,12 @@ function buildZones(yard: Object3D): void {
   }
   const dashes = flat(palette.bone);
   for (let dash = 0; dash < 7; dash++) {
-    const z = -halfDepth + 0.7 + dash * 1.34;
+    const z = -halfDepth + 0.7 + (dash * (2 * halfDepth - 1.4)) / 6;
     layDown(addDecal(yard, createPanel(0.1, 0.7), dashes, [0, 0.004, z]));
   }
 }
 
-function buildWall(yard: Object3D): void {
+function buildWall(yard: Object3D, crateCount: number): void {
   const wall = createPanel(90, wallHeight);
   addPart(yard, wall, cel("#7f3f31"), [0, wallHeight / 2, wallZ]);
   const random = createRandom(31);
@@ -127,7 +132,7 @@ function buildWall(yard: Object3D): void {
   for (let column = 0; column < 9; column++) {
     addWindow(yard, (column - 4) * 3.4, column);
   }
-  buildScoreboard(yard);
+  buildScoreboard(yard, crateCount);
 }
 
 function buildDoor(yard: Object3D, x: number, isOpen: boolean): void {
@@ -176,9 +181,9 @@ function addWindow(yard: Object3D, x: number, column: number): void {
 }
 
 /** A board with one lamp for every crate. The lamps themselves are pieces. */
-function buildScoreboard(yard: Object3D): void {
+function buildScoreboard(yard: Object3D, crateCount: number): void {
   const board = addThing(yard, [0, scoreY, wallZ + 0.5]);
-  const width = forklift.crateCount * 0.72 + 0.7;
+  const width = crateCount * 0.72 + 0.7;
   const plate = createBox(width, 0.95, 0.3, 0.05);
   addPart(board, plate, cel(palette.signboard));
   for (const side of [-1, 1]) {
@@ -188,16 +193,19 @@ function buildScoreboard(yard: Object3D): void {
     const arm = createBox(0.1, 0.1, 0.5, 0.02);
     addPart(board, arm, cel(palette.iron), [side * 3, 0.5, -0.3]);
   }
-  for (let lamp = 0; lamp < forklift.crateCount; lamp++) {
+  for (let lamp = 0; lamp < crateCount; lamp++) {
     const socket = createCylinder(0.29, 0.29, 0.08, 20);
-    const x = (lamp - (forklift.crateCount - 1) / 2) * 0.72;
+    const x = (lamp - (crateCount - 1) / 2) * 0.72;
     addPart(board, socket, cel(palette.iron), [x, 0, 0.17]).rotation.x =
       Math.PI / 2;
   }
 }
 
 /** Guard rails, or somebody would drive into the canal. */
-function buildFences(yard: Object3D): void {
+function buildFences(
+  yard: Object3D,
+  { halfWidth, halfDepth }: CrateYard,
+): void {
   const [endX, endZ] = [halfWidth + 0.22, halfDepth + 0.22];
   const addRail = (place: Position, length: number, isAcross: boolean) => {
     const rail = addThing(yard, place);
@@ -226,24 +234,26 @@ function buildFences(yard: Object3D): void {
   }
 }
 
-function buildCorners(yard: Object3D): void {
+/** @param shift How much further away everything is than with four figures. */
+function buildCorners(yard: Object3D, shift: number): void {
   for (const side of [-1, 1]) {
+    const moveOut = (x: number) => side * (x + shift);
     const colors =
       side < 0
         ? (["#c9b04a", "#8f7a20"] as const)
         : (["#2f7f92", "#1f5a6c"] as const);
-    addContainer(yard, [side * 13.2, 0, -3.2], 6.4, colors);
-    addContainer(yard, [side * 13.9, 1.5, -3.4], 6.4, ["#b5432c", "#8e2f1f"]);
-    addContainer(yard, [side * 13.6, 0, 0.6], 6.4, ["#8a5aa8", "#64407c"]);
-    addCrate(yard, [side * 10.5, 0, 2.7], 1.1, side * 0.2);
-    addCrate(yard, [side * 11.7, 0, 3], 1, side * -0.3);
-    addCrate(yard, [side * 11.1, 1.1, 2.8], 0.85, 0.4);
-    addStandingBarrel(yard, [side * 10.3, 0, 4.6]);
-    addStandingBarrel(yard, [side * 11.3, 0, 4.9]);
-    addLamp(yard, side * 9.9, -5.35);
+    addContainer(yard, [moveOut(13.2), 0, -3.2], 6.4, colors);
+    addContainer(yard, [moveOut(13.9), 1.5, -3.4], 6.4, ["#b5432c", "#8e2f1f"]);
+    addContainer(yard, [moveOut(13.6), 0, 0.6], 6.4, ["#8a5aa8", "#64407c"]);
+    addCrate(yard, [moveOut(10.5), 0, 2.7], 1.1, side * 0.2);
+    addCrate(yard, [moveOut(11.7), 0, 3], 1, side * -0.3);
+    addCrate(yard, [moveOut(11.1), 1.1, 2.8], 0.85, 0.4);
+    addStandingBarrel(yard, [moveOut(10.3), 0, 4.6]);
+    addStandingBarrel(yard, [moveOut(11.3), 0, 4.9]);
+    addLamp(yard, moveOut(9.9), -5.85);
   }
-  addStandingBarrel(yard, [-5.1, 0, -5.6]);
-  addCrate(yard, [5.2, 0, -5.55], 0.85, 0.3);
+  addStandingBarrel(yard, [-5.1, 1, -6.6]);
+  addCrate(yard, [5.2, 1, -6.6], 0.85, 0.3);
 }
 
 function addLamp(yard: Object3D, x: number, z: number): void {
@@ -273,11 +283,14 @@ function addLamp(yard: Object3D, x: number, z: number): void {
 }
 
 /** Everybody brakes too late here, and has done so for years. */
-function addTracks(yard: Object3D): void {
+function addTracks(yard: Object3D, { zoneX, halfDepth }: CrateYard): void {
   const { between } = createRandom(9);
   const rubber = flat("#35565b");
   for (let track = 0; track < 7; track++) {
-    const [x, z] = [between(-3.4, 3.4), between(-3.8, 3.8)];
+    const [x, z] = [
+      between(-zoneX, zoneX),
+      between(1 - halfDepth, halfDepth - 1),
+    ];
     const angle = between(-0.5, 0.5);
     const length = between(1.2, 2.8);
     for (const side of [-0.5, 0.5]) {
