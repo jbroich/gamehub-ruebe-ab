@@ -57,6 +57,12 @@ const pickMs = 340;
 const pickHeight = 1.1;
 const rejectMs = 700;
 
+/**
+ * How much of the depth belongs to dice in front. Everything else on the board
+ * is further away than that, because nothing is closer than a meter.
+ */
+const frontDepth = 0.4;
+
 class Die {
   readonly object: Group;
   /** The same die, but shining. Belongs to `object`. */
@@ -77,9 +83,20 @@ class Die {
   readonly chosenGround = new Vector3();
   readonly lying = new Quaternion();
   hasLeft = false;
+  /** Whether nothing on the board may cover it. */
+  isInFront = false;
 
   constructor(object: Group, shine: Group) {
     this.object = object;
+    object.traverse((part) => {
+      // Its own parts still cover each other, and the shadow stays where it is.
+      part.onBeforeRender = (renderer) => {
+        if (this.isInFront) renderer.getContext().depthRange(0, frontDepth);
+      };
+      part.onAfterRender = (renderer) => {
+        if (this.isInFront) renderer.getContext().depthRange(0, 1);
+      };
+    });
     this.#shine = shine;
     this.#body = object.children.filter((child) => child !== shine);
     this.shine(false);
@@ -275,6 +292,7 @@ export class Dice {
         continue;
       }
       die.object.visible = turn.stepsLeft > 0 || step !== undefined;
+      die.isInFront = true;
       die.shine(true);
       if (step) this.#kick(die, turn.stepsLeft, director.progressOf(step));
       else this.#land(die, turn.stepsLeft, clamp(age / pickMs, 0, 1));
@@ -313,6 +331,8 @@ export class Dice {
         this.#staged?.dust.burst(axis, { count: 3, spread: 1.3, rise: 0.3 });
       }
       die.shine(age >= rest);
+      // Until it has touched the ground, it may still come out of a sleeve.
+      die.isInFront = age >= touch;
       if (rise > 0) {
         this.#offer(die, { index, count, number }, rise, isCalm);
         continue;
@@ -401,6 +421,8 @@ export class Dice {
     object.visible = share < 1;
     if (share >= 1) return;
     die.shine(false);
+    // It flies over shoulders and into bags.
+    die.isInFront = false;
     object.position.copy(chosenFrom.position);
     object.quaternion.copy(chosenFrom.quaternion);
     object.scale.copy(chosenFrom.scale);
