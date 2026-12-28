@@ -7,6 +7,7 @@ import {
 import type { Pawn } from "../../../shared/movement.ts";
 import { colorOf } from "../../characters.ts";
 import { figureNames, type FigureName } from "../figures/cast.ts";
+import { jumpSeconds } from "../figures/animation.ts";
 import type { Figure } from "../figures/figure.ts";
 import { headingOf } from "../figures/follow-pawn.ts";
 import { seatHeightOf } from "../figures/seat.ts";
@@ -40,6 +41,8 @@ const introShot: Shot = {
   position: [6.9, 2.05, 8.3],
   target: [-4.3, 1.3, -1.1],
 };
+/** Whoever gets off stands beside the rat, where the camera is. */
+const gettingOff = { aside: 0.85, seconds: 0.4, height: 0.3 } as const;
 /** So long, a rat snaps. */
 const biteSteps = 9;
 /** From side to side, everybody turns a bit to the camera. */
@@ -60,6 +63,8 @@ interface Mount {
   wasDazed: boolean;
   wasMad: boolean;
   wasInAir: boolean;
+  /** Since when its rider got off, in seconds. */
+  secondsOff: number;
 }
 
 function createScenery(workshop: Workshop, yard: Yard): Scenery {
@@ -79,6 +84,7 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
     wasDazed: false,
     wasMad: false,
     wasInAir: false,
+    secondsOff: 0,
   }));
   const smells = new Smells(pieces, yard);
   const dust = new Debris(pieces, {
@@ -174,8 +180,8 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
         const { x, z } = winner;
         // The ranking covers the left side, so the winner stands on the right.
         return {
-          position: [x + 2.6, 2.3, z + 5.6],
-          target: [x - 1.25, 1.35, z - 0.4],
+          position: [x + 2.6, 2.2, z + 7.1],
+          target: [x - 1.4, 0.85, z + 0.4],
           pace: 2.8,
         };
       }
@@ -186,11 +192,14 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
       return { ...createGameShot(focus), pace: phase === "PLAYING" ? 9 : 3 };
     },
 
-    advance({ pawns }, seconds) {
+    advance({ pawns, phase }, seconds) {
       beat += seconds;
       mounts.forEach((mount, position) => {
         const pawn = pawns[position];
-        if (pawn) showRat(mount, pawn, seconds);
+        if (!pawn) return;
+        showRat(mount, pawn, seconds);
+        const isOff = phase === "RANKING" && pawn.velocityX <= 1.5;
+        mount.secondsOff = isOff ? mount.secondsOff + seconds : 0;
       });
       const { x } = camera.target;
       framing.center.set(x, 0.5, 0);
@@ -204,12 +213,16 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
       const name = cast[position];
       if (!mount || !pawn || !name) return false;
       ride(figure, name, mount, pawn);
-      if (phase !== "RANKING" || pawn.velocityX > 1.5) return true;
-      // From up there, everybody can see who won.
-      figure.position.y = saddle.height + mount.bounce;
+      if (phase !== "RANKING" || mount.secondsOff === 0) return true;
+      // A rat is too narrow to stand on, so everybody hops off.
+      const share = Math.min(1, mount.secondsOff / gettingOff.seconds);
+      const bow = Math.sin(share * Math.PI) * gettingOff.height;
+      const beside = new Vector3(pawn.x, 0, pawn.z + gettingOff.aside);
+      figure.position.lerp(beside, share).setY(figure.position.y + bow);
       figure.heading = 0.25;
-      figure.speed = 0;
-      figure.perform(winners.includes(position) ? "CHEER" : "SULK");
+      const hasWon = winners.includes(position);
+      if (share < 1) figure.perform("JUMP", share * jumpSeconds);
+      else figure.perform(hasWon ? "CHEER" : "SULK");
       return true;
     },
   };

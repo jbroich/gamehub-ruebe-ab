@@ -12,6 +12,8 @@ import {
   headingOf,
   secondsOf,
 } from "../../src/client/scene/figures/follow-pawn.ts";
+import { Footing } from "../../src/client/scene/minigame/footing.ts";
+import type { Moment } from "../../src/client/minigames/moment.ts";
 import {
   type Arena,
   createPawn,
@@ -40,9 +42,21 @@ function play(
   return states;
 }
 
+/** The same pawn step by step, as a scene shows it. */
+function show(pawns: readonly (Pawn | undefined)[]): Pawn[] {
+  const footing = new Footing();
+  return pawns.flatMap((pawn, step) => {
+    const moment: Moment = {
+      ...{ phase: "PLAYING", startsIn: 0, winners: [] },
+      ...{ step, seenStep: step, pawns: pawn ? [pawn] : [] },
+    };
+    return footing.follow(moment).pawns;
+  });
+}
+
 /** Leaves out repetitions. */
-function storyOf(pawns: (Pawn | undefined)[]): Action[] {
-  const story = pawns.flatMap((pawn) => (pawn ? [actionOf(pawn)] : []));
+function storyOf(pawns: readonly (Pawn | undefined)[]): Action[] {
+  const story = show(pawns).map(actionOf);
   return story.filter((action, index) => action !== story[index - 1]);
 }
 
@@ -83,7 +97,7 @@ test("the jump of a figure lasts exactly as long as the one of its pawn", () => 
   const states = play([createPawn(0, 0)], 30, (step) => [
     { ...idle, jump: step === 0 },
   ]);
-  const pawns = states.map(([pawn]) => pawn as Pawn);
+  const pawns = show(states.map(([pawn]) => pawn));
   expect(storyOf(pawns)).toEqual(["JUMP", "STAND"]);
   const inAir = pawns.filter((pawn) => actionOf(pawn) === "JUMP");
   inAir.forEach((pawn, step) => {
@@ -152,10 +166,10 @@ test("the time of a figure runs evenly between two steps of its pawn", () => {
   ]);
   const figure = new Figure(figureDesigns.BARON);
   let before = -1;
-  for (const [pawn] of states.slice(0, 16)) {
+  for (const pawn of show(states.map(([one]) => one)).slice(0, 16)) {
     // Four frames for every step, and the pawn only changes with the first.
     for (let frame = 0; frame < 4; frame++) {
-      if (pawn) followPawn(figure, pawn);
+      followPawn(figure, pawn);
       expect(figure.actionSeconds).toBeGreaterThan(before);
       before = figure.actionSeconds;
       figure.advance(1 / stepsPerSecond / 4, false);

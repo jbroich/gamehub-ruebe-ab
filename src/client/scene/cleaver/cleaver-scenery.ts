@@ -190,6 +190,9 @@ function createScenery(workshop: Workshop, board: Board): Scenery {
       return true;
     },
 
+    // Whoever sits up there wants to see where the blade comes down.
+    groundBelow: () => 0,
+
     dress(figure, position, { pawns }: Moment) {
       const [flag, pawn] = [carried[position], pawns[position]];
       if (!flag || !pawn) return;

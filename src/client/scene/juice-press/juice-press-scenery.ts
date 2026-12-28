@@ -231,6 +231,10 @@ function buildEdge(edge: Thing, halfWidth: number): void {
 function buildDesk(hall: Group, press: number, figureCount: number): void {
   const { x: operatorX = 0, z = 0 } =
     createJuicePressPawns(figureCount)[press] ?? {};
+  // The floor of the hall is a bit lower than the basin.
+  const step = createBox(1.7, 0.1, 1.75, 0.02);
+  const place = [operatorX, -0.05, z + 0.25] as const;
+  addPart(addThing(hall), step, cel(palette.oldWood), place);
   const desk = addThing(hall, [operatorX, 0, z + 0.72]);
   const body = createBox(1.3, 0.38, 0.46, 0.05);
   addPart(desk, body, cel("#2f6f8a"), [0, 0.19, 0]);

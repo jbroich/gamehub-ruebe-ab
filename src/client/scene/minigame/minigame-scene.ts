@@ -23,6 +23,7 @@ import {
   InkRenderer,
 } from "../ink/ink-renderer.ts";
 import type { StageScene } from "../stage.ts";
+import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
 import {
   MinigameCamera,
@@ -85,7 +86,10 @@ export interface Scenery {
    * figure is where it belongs and everything else has moved.
    */
   dress?(figure: Figure, position: number, moment: Moment): void;
-  /** How high the ground is below a pawn, in case it is not flat. */
+  /**
+   * How high the marker lies below a pawn. Without it, on whatever the pawn stands
+   * on, or stood on before it jumped.
+   */
   groundBelow?(pawn: Pawn, moment: Moment): number;
   /**
    * How somebody leaves who is out. Without it, they fall. Is called for every
@@ -141,6 +145,7 @@ export class MinigameScene implements StageScene {
   readonly #scenery: Scenery;
   readonly #coatings: readonly Coating[];
   readonly #marker: Group;
+  readonly #footing = new Footing();
   readonly #tagHeights: readonly number[];
   /** Since when somebody is out, by position. */
   readonly #secondsOut: (number | undefined)[];
@@ -202,7 +207,7 @@ export class MinigameScene implements StageScene {
 
   advance(seconds: number): boolean {
     const { own, readMoment } = this.#options;
-    const moment = readMoment();
+    const moment = this.#footing.follow(readMoment());
     for (const position of this.figures.keys()) {
       this.#moveFigure(position, moment, seconds);
     }
@@ -259,10 +264,12 @@ export class MinigameScene implements StageScene {
   }
 
   #moveMarker(moment: Moment): void {
-    const pawn = moment.pawns[this.#options.own];
+    const { own } = this.#options;
+    const pawn = moment.pawns[own];
     this.#marker.visible = pawn !== undefined && !hasFallen(pawn);
     if (!pawn) return;
-    const ground = this.#scenery.groundBelow?.(pawn, moment) ?? 0;
+    const ground =
+      this.#scenery.groundBelow?.(pawn, moment) ?? this.#footing.groundOf(own);
     this.#marker.position.set(pawn.x, ground, pawn.z);
   }
 

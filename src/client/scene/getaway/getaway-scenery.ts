@@ -340,7 +340,7 @@ function createScenery(workshop: Workshop, road: Road): Scenery {
       figure.heading = isLookingBack ? heading + Math.PI : heading;
       figure.course = (isLookingBack ? 1 : -1) * side * (Math.PI / 2);
       if (phase === "RANKING") {
-        figure.position.y = vanHeights[isDriver ? "THROWER" : job] + hop + 0.15;
+        figure.position.y = vanHeights[isDriver ? "THROWER" : job] + hop;
         figure.heading = 0;
         figure.speed = 0;
         figure.perform(winners.includes(position) ? "CHEER" : "SULK");

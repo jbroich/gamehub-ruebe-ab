@@ -61,7 +61,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `objects` | Everything visible except the figures. Build it with `addThing` and `addPart`, then bake it once |
 | `shotFor` | Where the camera stands in each phase. The explanation and the ranking cover the left side |
 | `advance` | Moves everything for the current `Moment`. Use `moment.step`, or `moment.seenStep` for what somebody has to react to, never a clock of your own |
-| `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
+| `groundBelow` | How high the marker of the own figure lies. Without it, on whatever the pawn stands on, or stood on before it jumped |
 | `dress` | Puts something onto a figure or into its hands, once it is where it belongs |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
 | `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK`, `LISTEN`, `SNEAK`, `REACH`, `SAW`, or `HAUL` on a rope that hangs at its `ropePlaces`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
@@ -123,6 +123,8 @@ const sounds: MinigameSounds = {
 `npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `you=-1` only watches, like everybody else during a duel. All the others, such as `characters`, `seed`, `skip` and `teams`, are explained in `e2e/scene/minigame.tsx`.
 
 **The reference picture:** describe a round that always runs the same way in `e2e/scene/examples/<game>.ts`, add one line in `list.ts` next to it, and `e2e/scene.spec.ts` compares it from then on. `node e2e/scene/render-minigame.ts <game>` renders the reference, the same command with a folder, a size and some steps shows any other moment.
+
+**Feet on the ground:** `e2e/feet.spec.ts` plays the same round without drawing it, and once more with everybody hitting the keys like a monkey. It measures the gap between the boots of whoever stands and the triangles below them. A pawn whose `velocityY` is 0 stands, however high that is, so ramps, walls and crates need nothing but the right `y`. Whoever places a figure on their own, in `direct`, has to get the height right.
 
 **Helpers for tests:** `test/duel.ts` plays duels between bots and compares both sides. `test/network.ts` lets pages play over slow connections, a different one for each player if you want. `test/crowd.ts` plays games for everybody and tells whether they are fair, whether strength counts, and whether they stay open until the end.
 

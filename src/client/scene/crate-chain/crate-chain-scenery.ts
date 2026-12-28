@@ -215,14 +215,8 @@ function createScenery(
     },
 
     performFor(position, moment): Performance | undefined {
-      const { phase, pawns, winners } = moment;
-      if (phase === "EXPLAINING") return undefined;
-      if (phase === "RANKING") {
-        const isOnRamp = (pawns[position]?.y ?? 0) > 0;
-        const hasWon = winners.includes(position);
-        // Whoever stands on the street does that on their own.
-        return isOnRamp ? { action: hasWon ? "CHEER" : "SULK" } : undefined;
-      }
+      const { phase } = moment;
+      if (phase === "EXPLAINING" || phase === "RANKING") return undefined;
       const own = readOwn();
       const { hands, step } = findHands(chains, position, own, moment);
       const { holds, latest } = hands;

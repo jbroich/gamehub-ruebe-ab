@@ -26,12 +26,16 @@ function secondsSinceShove({ shoveCoolDownSteps }: Pawn): number {
   return (shoveCoolDown - shoveCoolDownSteps) / stepsPerSecond;
 }
 
-/** What somebody has to see who looks at this pawn. */
+/**
+ * What somebody has to see who looks at this pawn. Standing on something is not
+ * jumping, however high it is. In a scene, `Footing` takes care that nobody
+ * rests at the top of a jump.
+ */
 export function actionOf(pawn: Pawn): Action {
   if (hasFallen(pawn)) return "FALL";
   if (pawn.staggerSteps > 0) return "STAGGER";
   if (secondsSinceShove(pawn) < shoveSeconds) return "SHOVE";
-  if (pawn.y > 0) return "JUMP";
+  if (pawn.y > 0 && pawn.velocityY !== 0) return "JUMP";
   const speed = speedOf(pawn);
   if (speed < walkFrom) return "STAND";
   return speed < runFrom ? "WALK" : "RUN";

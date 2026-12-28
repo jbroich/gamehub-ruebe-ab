@@ -50,9 +50,9 @@ jobs:
           docker logs check
           exit "$exit_code"
 
-  # Compares the scenes with the approved look and measures all sounds. Takes
-  # minutes without a graphics card, so it does not wait for the other tests,
-  # and several machines share the games.
+  # Compares the scenes with the approved look, checks that nobody hangs in the
+  # air and measures all sounds. Takes minutes without a graphics card, so it does
+  # not wait for the other tests, and several machines share the games.
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -70,7 +70,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: >
-          npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts
+          npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts e2e/feet.spec.ts
           --fully-parallel --workers 1 --shard ${{ matrix.part }}/3
 
   publish:
