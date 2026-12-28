@@ -7,50 +7,54 @@ import {
 import { blendPlaces } from "../../../shared/minigames/loose-things.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import { findJourneyStep } from "../journey.ts";
+import type { Happening } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 
 /**
- * After so many steps, the own block is where everybody else sees it, too. By
- * then, it has hardly reached the others.
+ * After so many steps, the blocks of the others are in the present. By then, none
+ * of them has reached the middle.
  */
-const catchUpSteps = 1.2 * stepsPerSecond;
+const catchUpSteps = 0.6 * stepsPerSecond;
 
 /** The plate leans over so far, in radians, */
 const steepest = 0.5;
 /** and blocks need a moment before they give in. */
 const holdSeconds = 0.12;
 /** In meters per second squared. Steeper than it looks, or it would take ages. */
-const slideAcceleration = 19;
-const fallAcceleration = 16;
+const slideAcceleration = 27;
+const fallAcceleration = 24;
 
 /**
- * Everything on the ice as this page has to show it. All of it is a bit in the
- * past, only the own block leaves at once, right when the key is released.
+ * Everything on the ice as this page has to show it: in the present, so that the
+ * own block leaves as fast as it is, right when the key is released. The others
+ * are seen a bit later, so their blocks have to hurry until they catch up.
  */
 export function listShownBlocks(
   rink: IceRink,
   moment: Pick<Moment, "step" | "seenStep">,
   own: number,
 ): readonly IceBlock[] {
-  const cleared = findClearedSeconds(rink, moment.seenStep);
-  if (cleared !== undefined) return slideOff(rink, moment.seenStep, cleared);
-  const blocks = blendBlocks(rink, moment.seenStep);
-  const latest = rink.findLatestPush(own);
-  if (!latest || rink.findGame(latest.step) !== rink.findGame(moment.step)) {
-    return blocks;
-  }
-  const step = findJourneyStep(
-    {
-      startsAt: latest.step,
-      endsAt: latest.step + catchUpSteps,
-      isFromOwn: true,
-      isToOwn: false,
-    },
-    moment,
-  );
-  const id = rink.findBlockId(latest);
-  const mine = blendBlocks(rink, step).filter((block) => block.id === id);
-  return [...blocks.filter((block) => block.id !== id), ...mine];
+  const { step } = moment;
+  const cleared = findClearedSeconds(rink, step);
+  if (cleared !== undefined) return slideOff(rink, step, cleared);
+  return blendBlocks(rink, step).flatMap((block) => {
+    const push = rink.findPush(block.id);
+    const isLate =
+      push !== undefined &&
+      block.owner !== own &&
+      step - push.step < catchUpSteps;
+    if (!isLate) return [block];
+    const shown = findJourneyStep(
+      {
+        startsAt: push.step,
+        endsAt: push.step + catchUpSteps,
+        isFromOwn: false,
+        isToOwn: true,
+      },
+      moment,
+    );
+    return blendBlocks(rink, shown).filter(({ id }) => id === block.id);
+  });
 }
 
 /** Between two steps, blocks move evenly. */
@@ -107,7 +111,7 @@ function slideOff(
     .filter(({ y }) => y === 0)
     .map((block) => {
       const { x, z } = block;
-      const edge = Math.sqrt(Math.max(0, rules.plateRadius ** 2 - x * x));
+      const edge = Math.sqrt(Math.max(0, rink.plateRadius ** 2 - x * x));
       const slid = (slideAcceleration / 2) * sliding * sliding;
       const falling = sliding - Math.sqrt((2 * (edge - z)) / slideAcceleration);
       const along = z + slid;
@@ -129,7 +133,7 @@ export function findLeaders(
   const isLast = rink.findGame(step) === rules.gameCount - 1;
   const best = new Map<number, IceBlock>();
   const lying = blocks.filter(
-    (block) => block.y === 0 && findDistance(block) <= rink.firmRadius,
+    (block) => block.y === 0 && findDistance(block) <= rules.firmRadius,
   );
   for (const block of lying.toSorted(
     (one, other) => findDistance(one) - findDistance(other),
@@ -142,4 +146,18 @@ export function findLeaders(
       block,
       points: (rules.points[place] ?? 0) * (isLast ? 2 : 1),
     }));
+}
+
+/** Tells once if a block breaks through the ice. */
+export function createReporter(rink: IceRink) {
+  const told = new Set<number>();
+
+  return ({ step }: Pick<Moment, "step">): readonly Happening[] =>
+    rink.blocksAt(Math.floor(step)).flatMap((block) => {
+      const { id, owner, x, z, creaks } = block;
+      if (creaks <= rules.creaking || told.has(id)) return [];
+      told.add(id);
+      const at = [x, 0.6, z] as const;
+      return [{ kind: "LOSE", position: owner, at, text: "Knack!" }];
+    });
 }

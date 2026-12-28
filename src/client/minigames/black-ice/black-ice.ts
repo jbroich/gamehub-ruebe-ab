@@ -6,21 +6,20 @@ import {
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { blackIceDemo } from "./demo.ts";
 import { createFlatBlackIce } from "./flat-picture.ts";
-import { findLeaders } from "./shown-blocks.ts";
+import { createReporter, findLeaders } from "./shown-blocks.ts";
+import { createBlackIceSounds } from "./sounds.ts";
 
 export const blackIce: Minigame = {
   title: "Glatteis",
   motto: "Schieb Eis, am nächsten zum Dorsch gewinnt",
-  explanation:
-    "Alle schieben gleichzeitig, zwei Blöcke pro Durchgang. Am nächsten am Dorsch gibt 3 Punkte, dann 2, dann 1. Außen ist das Eis zu dünn, da bricht alles ein. Der letzte von drei Durchgängen zählt doppelt.",
+  goal: "Wer am nächsten am Dorsch liegt, kriegt Punkte",
+  explanation: "Drei Durchgänge, je zwei Blöcke. Der letzte zählt doppelt.",
+  demo: blackIceDemo,
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Zielen" },
-    {
-      keys: "Leertaste halten",
-      meaning: "Schwung holen. Der Pfeil zeigt, wie weit es geht",
-    },
-    { keys: "Loslassen", meaning: "Schieben, und andere wegrempeln" },
+    { keys: "Leertaste halten", meaning: "Schwung holen" },
   ],
   verdicts: { winner: "Eiskalt", others: "Ausgerutscht" },
 
@@ -42,6 +41,13 @@ export const blackIce: Minigame = {
       update: (news) => rink.learn(news as BlackIceDetails),
       readMeter: (moment) => readMeter(rink, moment),
       describePawn: (position, moment) => describePawn(rink, position, moment),
+      readScore: (position, { seenStep }) => ({
+        value: rink.scoreAt(seenStep)[position] ?? 0,
+      }),
+      findHappenings: createReporter(rink),
+      // Everybody has the same goal, and it never moves.
+      findTarget: (position, { step }) =>
+        rink.hasBlock(position, step) ? [0, 0.4, 0] : undefined,
       tellNews: (moment, names) => tellNews(rink, moment, names),
       async loadScenery() {
         const { buildBlackIceScenery, fieldOfView } =
@@ -49,6 +55,7 @@ export const blackIce: Minigame = {
         return { build: buildBlackIceScenery(rink, () => own), fieldOfView };
       },
       flatPicture: createFlatBlackIce(rink),
+      sounds: createBlackIceSounds(rink, () => own),
     };
   },
 };

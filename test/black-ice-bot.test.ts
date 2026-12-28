@@ -81,7 +81,7 @@ test.each([4, 6])("the ice never fills up with %i figures", (figureCount) => {
   const average = counts.reduce((sum, count) => sum + count) / counts.length;
   expect(average).toBeLessThan(6);
   const crowded = counts.filter((count) => count > 10);
-  expect(crowded.length / counts.length).toBeLessThan(0.1);
+  expect(crowded.length / counts.length).toBeLessThan(0.13);
 });
 
 test("the last push of a game often decides who wins it", () => {

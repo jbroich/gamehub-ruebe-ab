@@ -66,11 +66,11 @@ export function createFlatBlackIce(rink: IceRink): FlatPicture {
 function drawPlate(canvas: CanvasRenderingContext2D, rink: IceRink): void {
   canvas.fillStyle = "#2c5a6c";
   canvas.fillRect(0, 0, size, size);
-  const { plateRadius } = rules;
+  const { plateRadius } = rink;
   for (const [radius, color] of [
     [plateRadius + 0.7, "#12303f"],
     [plateRadius, "#86bccb"],
-    [rink.firmRadius, "#d8f3f7"],
+    [rules.firmRadius, "#d8f3f7"],
     [0.85, "#e5341c"],
     [0.62, "#d8f3f7"],
   ] as const) {

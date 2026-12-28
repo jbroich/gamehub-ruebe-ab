@@ -1,5 +1,6 @@
 import { Group, Vector3 } from "three";
 import type { IceRink } from "../../../shared/minigames/black-ice.ts";
+import { findGrowth } from "../../../shared/minigames/field-size.ts";
 import {
   findLeaders,
   findTilt,
@@ -21,6 +22,7 @@ import { createBall, createBlock } from "../shapes/geometries.ts";
 import { Aim } from "./aim.ts";
 import { buildColdHall } from "./cold-hall.ts";
 import { blockHeight, IceBlocks } from "./ice-blocks.ts";
+import { Flashes, Trails } from "./impacts.ts";
 import { buildPlate } from "./plate.ts";
 import { PointSigns } from "./points.ts";
 import { ThinIce } from "./thin-ice.ts";
@@ -29,8 +31,8 @@ export const fieldOfView = 34;
 
 /** Everybody stands around the ice, so all of it has to be visible. */
 export function createGameShot(figureCount: number): Shot {
-  // Six of them stand almost behind each other, from the front to the back.
-  const distance = figureCount === 6 ? 1.15 : 1.05;
+  // A larger plate for more figures needs a bit more distance.
+  const distance = 1.05 * findGrowth(figureCount).radius;
   return {
     // A bit to the right, because the title covers the left corner.
     position: [-0.75, 6.8 * distance, 9 * distance],
@@ -57,19 +59,20 @@ function createScenery(
   readOwn: () => number,
 ): Scenery {
   const hall = new Group();
-  buildColdHall(hall, rink.createPawns());
+  buildColdHall(hall, rink);
   const plate = new Group();
   buildPlate(plate, rink);
   const ice = materials.createGroup(baker.bake(plate));
   const pieces = new Pieces();
-  const chips = new Shower(pieces, {
+  const effects = new Pieces();
+  const chips = new Shower(effects, {
     shapes: [chip(0.1), chip(0.07), chip(0.13)],
-    count: 40,
+    count: 70,
     gravity: 11,
     seconds: 0.9,
     lowestY: 0,
   });
-  const splashes = new Shower(pieces, {
+  const splashes = new Shower(effects, {
     shapes: [splash(0.08, "#8fd8ea"), splash(0.12, "#e4fbff")],
     count: 90,
     gravity: 13,
@@ -80,7 +83,10 @@ function createScenery(
   const signs = new PointSigns(pieces);
   const thinIce = new ThinIce(pieces);
   const aim = new Aim(pieces);
+  const flashes = new Flashes(effects);
+  const trails = new Trails(effects);
   pieces.bake(baker, materials);
+  effects.bake(baker, materials);
   const gameShot = createGameShot(rink.figureCount);
   let beat = 0;
 
@@ -97,8 +103,17 @@ function createScenery(
   }
 
   return {
-    objects: [materials.createGroup(baker.bake(hall)), ice, pieces.object],
-    framing: { center: new Vector3(0, 0, 0), extent: 9.4, lineScale: 1.1 },
+    objects: [
+      materials.createGroup(baker.bake(hall)),
+      ice,
+      pieces.object,
+      effects.object,
+    ],
+    framing: {
+      center: new Vector3(0, 0, 0),
+      extent: 9.4 * findGrowth(rink.figureCount).radius,
+      lineScale: 1.1,
+    },
     turnToCamera: 0.45,
 
     shotFor({ phase, winners, pawns }) {
@@ -132,11 +147,15 @@ function createScenery(
       blocks.hideAll();
       aim.hide();
       signs.hideAll();
-      const tilt = findTilt(rink, seenStep);
+      const tilt = findTilt(rink, step);
       ice.rotation.x = tilt;
       const shown = listShownBlocks(rink, moment, own);
-      const hardest = blocks.show(rink, shown, tilt);
-      if (hardest > 2 && !isCalm) camera.shake(Math.min(0.05, hardest * 0.01));
+      const impacts = blocks.show(rink, shown, tilt, seconds);
+      for (const impact of impacts) flashes.add(impact);
+      const hardest = Math.max(0, ...impacts.map(({ strength }) => strength));
+      if (hardest > 1.5 && !isCalm) camera.shake(Math.min(0.1, hardest * 0.02));
+      flashes.advance(seconds, camera.camera.quaternion);
+      trails.advance(tilt > 0 ? [] : shown, seconds);
       for (const { x, z } of thinIce.show(tilt > 0 ? [] : shown, seconds)) {
         const place = { x, y: 0.05, z };
         chips.burst(place, { count: 7, spread: 1.5, rise: 2.6 });

@@ -32,8 +32,8 @@ const crackColor = "#4f93a8";
  * to get rid of the blocks, so everything here turns around the origin.
  */
 export function buildPlate(plate: Object3D, rink: IceRink): void {
-  const { plateRadius } = rules;
-  const { firmRadius } = rink;
+  const { plateRadius } = rink;
+  const { firmRadius } = rules;
   const ice = addThing(plate);
   const thickness = 0.5;
   const side = createCylinder(plateRadius, plateRadius - 0.12, thickness, 44);
@@ -51,23 +51,21 @@ export function buildPlate(plate: Object3D, rink: IceRink): void {
   paintRing(firmRadius, 0.12, palette.navy);
   paintRing(1.35, 0.17, "#2c93b8");
   paintRing(0.75, 0.2, palette.red);
-  addCracks(plate, firmRadius);
+  addCracks(plate, rink);
   addFish(plate);
 }
 
 /** All around, so that nobody wonders why nothing stays there. */
-function addCracks(plate: Object3D, firmRadius: number): void {
+function addCracks(plate: Object3D, { plateRadius }: IceRink): void {
+  const { firmRadius } = rules;
   const { between } = createRandom(77);
   const crackCount = 26;
   for (let crack = 0; crack < crackCount; crack++) {
     const angle = ((crack + between(-0.3, 0.3)) / crackCount) * 2 * Math.PI;
     let radius = between(firmRadius + 0.12, firmRadius + 0.3);
     let turn = angle;
-    while (radius < rules.plateRadius - 0.1) {
-      const next = Math.min(
-        rules.plateRadius - 0.03,
-        radius + between(0.16, 0.38),
-      );
+    while (radius < plateRadius - 0.1) {
+      const next = Math.min(plateRadius - 0.03, radius + between(0.16, 0.38));
       const nextTurn = turn + between(-0.11, 0.11);
       const at = (distance: number, direction: number): Position => [
         Math.cos(direction) * distance,

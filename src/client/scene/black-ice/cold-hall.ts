@@ -1,5 +1,8 @@
 import type { Object3D } from "three";
-import { blackIce as rules } from "../../../shared/minigames/black-ice.ts";
+import {
+  blackIce as rules,
+  type IceRink,
+} from "../../../shared/minigames/black-ice.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -26,14 +29,17 @@ import { createRandom } from "../shapes/random.ts";
 /** The hall lies lower than the basin with the ice. */
 const floorY = -0.75;
 const waterY = -0.42;
-const kerb = {
-  inner: rules.plateRadius + 0.38,
-  outer: rules.homeDistance + 0.78,
-} as const;
+/** Where the stones around the plate begin and end. */
+function findKerb({ plateRadius }: IceRink): { inner: number; outer: number } {
+  return {
+    inner: plateRadius + 0.38,
+    outer: plateRadius + rules.homeDistance + 0.78,
+  };
+}
 const wallZ = -10.4;
 
 /** The cold store around the ice. Nothing in here moves. */
-export function buildColdHall(hall: Object3D, pawns: readonly Pawn[]): void {
+export function buildColdHall(hall: Object3D, rink: IceRink): void {
   const floor = createPanel(60, 40);
   layDown(addPart(hall, floor, cel("#2f5f70"), [0, floorY, 4]));
   addPart(hall, createPanel(60, 16), cel("#4d7f91"), [0, 5, wallZ]);
@@ -45,8 +51,8 @@ export function buildColdHall(hall: Object3D, pawns: readonly Pawn[]): void {
   addDoor(hall, [0, floorY, wallZ + 0.25], true);
   addDoor(hall, [4.9, floorY, wallZ + 0.25], false);
   addIcicles(hall);
-  buildBasin(hall);
-  for (const pawn of pawns) addSlide(hall, pawn);
+  buildBasin(hall, rink);
+  for (const pawn of rink.createPawns()) addSlide(hall, rink, pawn);
   addFrost(hall);
   addStores(hall);
   addHangingLamp(hall, [-8.6, 5.2, -4.6], floorY);
@@ -139,7 +145,8 @@ function cutStone(
 }
 
 /** Water all around the ice, and stones on which everybody stands. */
-function buildBasin(hall: Object3D): void {
+function buildBasin(hall: Object3D, rink: IceRink): void {
+  const kerb = findKerb(rink);
   const water = createDisc(kerb.inner + 0.1, 48);
   layDown(addPart(hall, water, cel(palette.water), [0, waterY, 0]));
   for (const [distance, from, length] of [
@@ -149,7 +156,7 @@ function buildBasin(hall: Object3D): void {
     [0.22, 3.9, 0.4],
     [0.28, 5.1, 0.5],
   ] as const) {
-    const middle = rules.plateRadius + distance;
+    const middle = rink.plateRadius + distance;
     const glint = createCutout(
       cutStone(middle - 0.025, middle + 0.025, from, from + length),
     );
@@ -190,10 +197,15 @@ function buildBasin(hall: Object3D): void {
 }
 
 /** Boards from the stones to the ice, one for everybody. */
-function addSlide(hall: Object3D, { facingX, facingZ }: Pawn): void {
+function addSlide(
+  hall: Object3D,
+  rink: IceRink,
+  { facingX, facingZ }: Pawn,
+): void {
   const slide = addThing(hall);
   slide.rotation.y = Math.atan2(facingX, facingZ);
-  const [from, to] = [-(kerb.inner + 0.12), -(rules.plateRadius - 0.02)];
+  const from = -(findKerb(rink).inner + 0.12);
+  const to = -(rink.plateRadius - 0.02);
   for (let board = 0; board < 4; board++) {
     const shape = createBox(0.25, 0.07, to - from, 0.015);
     const color = board % 2 ? palette.plank : palette.palePlank;

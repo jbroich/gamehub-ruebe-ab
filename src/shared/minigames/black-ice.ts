@@ -22,6 +22,7 @@ import {
 } from "../movement.ts";
 import { createRandom, drawFrom, drawInteger } from "../random.ts";
 import { EventLog } from "./event-log.ts";
+import { findGrowth } from "./field-size.ts";
 import {
   collideThings,
   findSlideSpeed,
@@ -36,24 +37,25 @@ import { Timeline } from "./timeline.ts";
 const ice: Material = {
   radius: 0.36,
   gravity: 16,
-  friction: 2.1,
+  // Blocks take off fast and stop hard. With less, they would float to the middle.
+  friction: 5.6,
   bounce: 0,
   skid: 1,
 };
 
 /** Every number of the rules. Lengths are in meters, times in steps. */
 export const blackIce = {
-  /** Of the plate. Whatever slides over its edge ends up in the water. */
-  plateRadius: 3.3,
   /**
-   * Up to here, the ice carries a block. With more figures, there are more blocks,
-   * so there has to be less room for bad ones.
+   * Of the plate, with up to four figures. Whatever slides over its edge ends up
+   * in the water.
    */
-  firmRadii: { 2: 2.15, 3: 2.15, 4: 2.15, 5: 1.9, 6: 1.7 },
+  plateRadius: 3.3,
+  /** Up to here, the ice carries a block. */
+  firmRadius: 2.15,
   /** So long, a block lies on thin ice before it breaks. */
-  creaking: 0.7 * stepsPerSecond,
-  /** From the middle to where everybody stands. */
-  homeDistance: 4.3,
+  creaking: 0.5 * stepsPerSecond,
+  /** So far behind the edge of the plate, everybody stands. */
+  homeDistance: 1,
   /** Between a figure and the block in front of it. */
   blockDistance: 0.98,
   block: ice,
@@ -74,7 +76,7 @@ export const blackIce = {
   /** Cosine of the largest angle between aiming and looking at the middle. */
   widestAim: 0.7,
   /** From no strength at all to all of it. Then it gets less again. */
-  windUp: 1.25 * stepsPerSecond,
+  windUp: 1.1 * stepsPerSecond,
   shortestReach: 0.9,
   longestReach: 7.4,
   /** So far, whoever gathers strength leans back. */
@@ -84,19 +86,19 @@ export const blackIce = {
   /** Everybody gets so many blocks in each game, one after the other. */
   turnsPerGame: 2,
   /** Whoever has not pushed by then has wasted the block. */
-  longestTurn: 4.6 * stepsPerSecond,
+  longestTurn: 4 * stepsPerSecond,
   /** Once everybody has pushed, the next blocks do not take long. */
-  breather: 1.1 * stepsPerSecond,
+  breather: 0.6 * stepsPerSecond,
   /** How much of a push the other block gets. */
-  liveliness: 0.9,
+  liveliness: 1,
   /** For the three closest, and for everybody else nothing. */
   points: [3, 2, 1],
   /** Blocks have so much time to come to rest after the last push. */
-  longestSlide: 3.5 * stepsPerSecond,
+  longestSlide: 2 * stepsPerSecond,
   /** To see who gets how many points, */
-  counting: 1.4 * stepsPerSecond,
+  counting: 1.3 * stepsPerSecond,
   /** and until everything has slid into the water. */
-  clearing: 1.3 * stepsPerSecond,
+  clearing: 1 * stepsPerSecond,
 } as const;
 
 /** Deeper than this, nobody sees a block anymore. */
@@ -158,12 +160,18 @@ function findFor(
   return number;
 }
 
+/** Five and six of them need more ice between them. */
+function findPlateRadius(figureCount: number): number {
+  return round(blackIce.plateRadius * findGrowth(figureCount).radius);
+}
+
 /**
  * All around the plate. In a row, blocks from the middle of it would push each
  * other on, and whoever stands at the side would lose.
  */
 function findHomes(seed: number, figureCount: number): Home[] {
   const { homeDistance, firstAngles } = blackIce;
+  const distance = findPlateRadius(figureCount) + homeDistance;
   const first = findFor(firstAngles, figureCount);
   const random = createRandom(seed);
   let places = Array.from({ length: figureCount }, (_, place) => place);
@@ -177,8 +185,8 @@ function findHomes(seed: number, figureCount: number): Home[] {
     const facingX = round(-Math.sin(turn));
     const facingZ = round(Math.cos(turn));
     return {
-      x: round(-facingX * homeDistance),
-      z: round(-facingZ * homeDistance),
+      x: round(-facingX * distance),
+      z: round(-facingZ * distance),
       facingX,
       facingZ,
     };
@@ -208,14 +216,10 @@ export function findDistance({ x, z }: { x: number; z: number }): number {
   return Math.sqrt(x * x + z * z);
 }
 
-function isOnPlate(x: number, z: number): boolean {
-  return findDistance({ x, z }) <= blackIce.plateRadius;
-}
-
 /** The plate, the blocks on it, and everybody around it. */
 export class IceRink {
   readonly figureCount: number;
-  readonly firmRadius: number;
+  readonly plateRadius: number;
   readonly #seed: number;
   readonly #homes: readonly Home[];
   /** Whose pushes count at once. Undefined on the server, where all of them do. */
@@ -234,7 +238,7 @@ export class IceRink {
 
   constructor({ seed, figureCount, ...news }: BlackIceDetails) {
     this.figureCount = figureCount;
-    this.firmRadius = findFor(blackIce.firmRadii, figureCount);
+    this.plateRadius = findPlateRadius(figureCount);
     this.#seed = seed;
     this.#homes = findHomes(seed, figureCount);
     this.learn(news);
@@ -277,6 +281,10 @@ export class IceRink {
   /** A page can only be sure about its own figure, or about nobody with -1. */
   guessOnlyFor(own: number): void {
     this.#own = own;
+  }
+
+  isOnPlate(x: number, z: number): boolean {
+    return findDistance({ x, z }) <= this.plateRadius;
   }
 
   /** Which turn it is, or was a moment ago. Before the first one, it is 0. */
@@ -339,6 +347,13 @@ export class IceRink {
   /** The last push of somebody, as far as anybody here knows. */
   findLatestPush(position: number): Push | undefined {
     return this.#pushes.all.findLast((push) => push.position === position);
+  }
+
+  /** Who has pushed a block, when and how. */
+  findPush(blockId: number): Push | undefined {
+    return this.#pushes.all.findLast(
+      (push) => this.findBlockId(push) === blockId,
+    );
   }
 
   findBlockId({ step, position }: Push): number {
@@ -456,7 +471,7 @@ export class IceRink {
   }
 
   #isOnFirmIce(block: { x: number; z: number }): boolean {
-    return findDistance(block) <= this.firmRadius;
+    return findDistance(block) <= blackIce.firmRadius;
   }
 
   #moveBlocks(
@@ -478,13 +493,13 @@ export class IceRink {
         const { isFresh, creaks } = before;
         const hasBroken = creaks > creaking;
         const isGround = (x: number, z: number) =>
-          !hasBroken && (isFresh || isOnPlate(x, z));
+          !hasBroken && (isFresh || this.isOnPlate(x, z));
         const moved = moveThing(before, block, isGround);
         const isLying = isResting(moved);
         return {
           ...moved,
           // Whatever gets stuck on its slide falls off it, to make room.
-          isFresh: isFresh && !isOnPlate(moved.x, moved.z) && !isLying,
+          isFresh: isFresh && !this.isOnPlate(moved.x, moved.z) && !isLying,
           creaks:
             hasBroken || (isLying && !this.#isOnFirmIce(moved))
               ? creaks + 1

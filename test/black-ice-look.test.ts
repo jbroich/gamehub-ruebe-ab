@@ -140,7 +140,7 @@ describe("what the page shows", () => {
     expect(lying.length).toBeGreaterThan(1);
     expect(rink.blocksAt(begin)).toEqual([]);
     const show = (step: number) =>
-      listShownBlocks(rink, { step: step + behind, seenStep: step }, 0);
+      listShownBlocks(rink, { step, seenStep: step - behind }, 0);
     expect(findTilt(rink, begin - 1)).toBe(0);
     expect(show(begin).map(({ id }) => id)).toEqual(lying.map(({ id }) => id));
     for (const [index, block] of show(begin).entries()) {

@@ -49,7 +49,7 @@ const plans: readonly (readonly Plan[])[] = [
 export const blackIce: Example = {
   // Three blocks show what they are worth, another one is on its way, and the own
   // figure gathers strength.
-  referenceStep: 144,
+  referenceStep: 124,
   seed: 5,
   figureCount: 4,
   characters: [0, 1, 4, 3, 2, 5],

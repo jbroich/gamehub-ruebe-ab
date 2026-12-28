@@ -22,7 +22,9 @@ import { createRandom } from "../src/shared/random.ts";
 type Steer = (pawn: Pawn, step: number, position: number) => Input;
 
 const hold: Input = { ...idle, jump: true };
-const toCenter = blackIce.homeDistance - blackIce.blockDistance;
+/** With up to four figures. */
+const home = blackIce.plateRadius + blackIce.homeDistance;
+const toCenter = home - blackIce.blockDistance;
 /** With this much strength, a block stops right in the middle. */
 const toMiddle = findWindUp(toCenter);
 
@@ -92,10 +94,13 @@ function start(figureCount = 4, seed = 1, isAimed = true) {
 
 describe.each([2, 3, 4, 5, 6])("with %i figures", (figureCount) => {
   test("everybody stands equally far away and looks at the middle", () => {
-    const { pawns } = start(figureCount);
+    const { pawns, rink } = start(figureCount);
     expect(pawns).toHaveLength(figureCount);
     const gaps = pawns.map((pawn) => {
-      expect(findDistance(pawn)).toBeCloseTo(blackIce.homeDistance, 2);
+      expect(findDistance(pawn)).toBeCloseTo(
+        rink.plateRadius + blackIce.homeDistance,
+        2,
+      );
       expect(pawn.facingX * findDistance(pawn)).toBeCloseTo(-pawn.x, 1);
       expect(pawn.facingZ * findDistance(pawn)).toBeCloseTo(-pawn.z, 1);
       const others = pawns.filter((other) => other !== pawn);
@@ -114,8 +119,12 @@ describe.each([2, 3, 4, 5, 6])("with %i figures", (figureCount) => {
       if (game.rules.isOver) break;
       // Only one of them gets to the middle, and only with the second block.
       const isSecond = turn % blackIce.turnsPerGame === 1;
-      if (isSecond) game.push(toMiddle, best);
-      else game.push(toMiddle - 8, ...game.pawns.keys());
+      const { plateRadius } = game.rink;
+      const { homeDistance, blockDistance } = blackIce;
+      const strength = findWindUp(plateRadius + homeDistance - blockDistance);
+      const everybodyElse = [...game.pawns.keys()].slice(0, best);
+      if (isSecond) game.push(strength, best);
+      else game.push(strength - 5, ...everybodyElse);
     }
     const ranking = game.rules.rank();
     expect(ranking[0]).toEqual([best]);
@@ -165,7 +174,7 @@ describe("a block", () => {
     game.push(1, 0);
     while (!isResting(game.blocks[0] as IceBlock)) game.play(1);
     const { creaks, ...block } = game.blocks[0] as IceBlock;
-    expect(findDistance(block)).toBeGreaterThan(game.rink.firmRadius);
+    expect(findDistance(block)).toBeGreaterThan(blackIce.firmRadius);
     expect(findDistance(block)).toBeLessThan(blackIce.plateRadius);
     expect(creaks).toBeLessThan(3);
     game.play(blackIce.creaking - 4);
