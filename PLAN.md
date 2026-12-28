@@ -177,6 +177,8 @@ Kresse announces the game and explains the keys.
 - [x] Häcksler follows its rules for two, three and four players
 - [x] A test proves that a second minigame can be added without a change to the board
 
+The owner played Häcksler in the solo version on 2026-12-28 and is fine with how it feels. Running, jumping and shoving are settled for the games that follow. The solo version has no network, so the delay in 0.3 is still open.
+
 ### 1.5 Bots (M), after 1.2 and 1.4
 - [x] They fill up to four figures and take over for absent players
 - [x] They play the board and Häcksler without standing still
@@ -202,6 +204,8 @@ The pads themselves work since 1.3b, and the market has its forklift. What is mi
 
 ### 2.2 to 2.9 Minigames in waves, after 1.6
 One package per building block, each with all games of the block. The order brings variety early: 2.2 Arena (L), 2.3 Timing (L), 2.4 Bluff (M), 2.5 Vehicle (L), 2.6 Look and remember (M), 2.7 Aim and throw (M), 2.8 Track (S), 2.9 Stack and connect (M). They can be played in the GameHub after every wave.
+
+The Track block comes first, because Häcksler already laid its ground and the owner approved how it feels: Kanalratte (everyone) and Schichtleiter, the first game with teams. With it, the kind of game is drawn each round.
 
 For each game:
 - [ ] Rules tested, also with two and three players and bots in the teams
