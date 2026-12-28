@@ -8,6 +8,7 @@ import {
 import type { Minigame } from "../minigame.ts";
 import { createFlatSafeCracker } from "./flat-picture.ts";
 import { Locks } from "./locks.ts";
+import { createSafeCrackerSounds } from "./sounds.ts";
 
 export const safeCracker: Minigame = {
   title: "Tresorknacker",
@@ -53,6 +54,7 @@ export const safeCracker: Minigame = {
         return { build: buildSafeCrackerScenery(locks), fieldOfView };
       },
       flatPicture: createFlatSafeCracker(locks),
+      sounds: createSafeCrackerSounds(locks),
     };
   },
 };
