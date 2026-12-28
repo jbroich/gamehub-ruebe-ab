@@ -1,5 +1,6 @@
 import { createBottleHuntRules } from "../../shared/minigames/bottle-hunt.ts";
 import { createBottleHuntBot } from "./bottle-hunt-bot.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 
 export const bottleHunt: Minigame = {
@@ -10,7 +11,8 @@ export const bottleHunt: Minigame = {
     const rules = createBottleHuntRules(start);
     return {
       rules,
-      createBot: (options) => createBottleHuntBot(rules, options),
+      createBot: (options) =>
+        shoveLikePeople(createBottleHuntBot(rules, options), options),
     };
   },
 };
