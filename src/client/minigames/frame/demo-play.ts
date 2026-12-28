@@ -13,8 +13,11 @@ import { Glance, type Play } from "./play.ts";
 /** What somebody can press, whichever key they use for it. */
 export type Press = "UP" | "DOWN" | "LEFT" | "RIGHT" | "JUMP" | "SHOVE";
 
-/** A press of a single step is over before anybody has seen it. */
-const lingeringSteps = 5;
+/**
+ * A press of a single step is over before anybody has looked down at the key. A
+ * direction is usually held, and must not seem to go on after the figure stops.
+ */
+const lingeringSteps = { direction: 3, action: 9 } as const;
 /** If the page was busy for longer, the example goes on where it was. */
 const longestFrameSeconds = 0.1;
 
@@ -116,7 +119,9 @@ export class DemoPlay implements Play {
     this.round.update(rules.details, rules.privateDetailsFor?.(this.own));
     if (rules.isOver) this.#wonAt = Math.min(this.#wonAt, step);
     for (const press of listPresses(inputs[this.own])) {
-      this.#pressedUntil.set(press, step + lingeringSteps);
+      const isAction = press === "JUMP" || press === "SHOVE";
+      const lingering = lingeringSteps[isAction ? "action" : "direction"];
+      this.#pressedUntil.set(press, step + lingering);
     }
   }
 

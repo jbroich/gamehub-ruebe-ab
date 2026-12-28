@@ -113,10 +113,10 @@ describe("an example", () => {
       show.advance(frameMs / 1000);
       if (show.isPressed("SHOVE")) pressed.push(show.moment.step);
     }
-    // Held for a single step, and still there to be seen.
-    expect(pressed.length).toBeGreaterThan(8);
+    // Held for a single step, and still there for a third of a second.
+    expect(pressed.length).toBeGreaterThan(16);
     expect(pressed[0]).toBeGreaterThan(18.9);
-    expect(pressed.at(-1)).toBeLessThan(26);
+    expect(pressed.at(-1)).toBeLessThan(30);
     expect(show.isPressed("LEFT")).toBe(false);
   });
 
