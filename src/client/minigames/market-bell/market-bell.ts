@@ -7,7 +7,7 @@ import {
   moveAtMarketBell,
   type Signal,
 } from "../../../shared/minigames/market-bell.ts";
-import type { Minigame } from "../minigame.ts";
+import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatMarketBell } from "./flat-picture.ts";
 import { createMarketBellSounds } from "./sounds.ts";
@@ -48,6 +48,12 @@ export const marketBell: Minigame = {
       },
       describePawn: (position, moment) =>
         describePawn(known.log, position, moment),
+      readScore: (position, { seenStep }) => ({
+        value: countPoints(known.log, seenStep)[position === 0 ? 0 : 1],
+        goal: rules.pointsToWin,
+      }),
+      findHappenings: (moment, before) =>
+        findBlows(known.log, before.seenStep, moment.seenStep),
       tellNews: ({ seenStep }, names) =>
         describeResult(known.log, seenStep, names),
       async loadScenery() {
@@ -68,6 +74,42 @@ const blunders: Readonly<Record<Signal, string>> = {
   // Not even a sprinter would have been that fast.
   BELL: "hat geraten",
 };
+
+/** The same for whoever has just done it, in as few letters as possible. */
+const shortBlunders: Readonly<Record<Signal, string>> = {
+  PAN: "Nur Pfanne",
+  HORN: "Nur Hupe",
+  BELL: "Geraten!",
+};
+
+/**
+ * Who was hit between two steps, and what for. The umpire takes a moment to
+ * decide, so nobody could tell that from the figures alone.
+ */
+export function findBlows(
+  log: readonly MarketBellEvent[],
+  from: number,
+  to: number,
+): Happening[] {
+  return log.flatMap((event, index) => {
+    if (!("reason" in event) || event.step <= from || event.step > to) {
+      return [];
+    }
+    if (event.reason === "ASLEEP") return [];
+    const isBlunder =
+      event.reason === "FOOLED" || event.reason === "BOTH_FOOLED";
+    const last = log[index - 1];
+    const text =
+      last && "signal" in last ? shortBlunders[last.signal] : "Zu früh!";
+    const hit = "winner" in event ? [1 - event.winner] : [0, 1];
+    return hit.map((position) => ({
+      kind: "HIT",
+      position,
+      by: 1 - position,
+      ...(isBlunder && { text }),
+    }));
+  });
+}
 
 /** The last thing that was decided, until the next noise. */
 export function describeResult(
