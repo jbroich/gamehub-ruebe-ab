@@ -87,6 +87,40 @@ describe("what the page says", () => {
     expect(read(201).value).toBe("Aus!");
   });
 
+  test("points to the other mat, but never to a safe plate", () => {
+    const own = pawns.map((_, position) => game.findTarget?.(position, moment));
+    const [waiting, walking, across] = own;
+    expect(waiting?.[0]).toBeGreaterThan(floorHalfWidth);
+    // The same for everybody, wherever they are.
+    expect(walking).toEqual(waiting);
+    expect(across).toBeUndefined();
+    const early = { ...moment, step: opensAt - 5 };
+    expect(game.findTarget?.(0, early)).toBeUndefined();
+  });
+
+  test("tells once who is across, and warns the others in time", () => {
+    const round = shortCircuit.start(details, 4);
+    const tell = (step: number) =>
+      round.findHappenings?.({ ...moment, step }, moment);
+    expect(tell(opensAt - 1)).toEqual([]);
+    expect(tell(opensAt + 10)).toEqual([
+      { kind: "BRING", position: 2, text: "Drüben!" },
+    ]);
+    expect(tell(opensAt + 11)).toEqual([]);
+    expect(tell(200 - 30)).toEqual([
+      { kind: "WARN", position: 0, text: "Hopp!" },
+      { kind: "WARN", position: 1, text: "Hopp!" },
+    ]);
+    expect(tell(200 - 29)).toEqual([]);
+  });
+
+  test("counts how many somebody has outlived", () => {
+    const values = pawns.map(
+      (_, position) => game.readScore?.(position, moment)?.value,
+    );
+    expect(values).toEqual([1, 1, 1, 0]);
+  });
+
   test("speaks of one or of several", () => {
     expect(shortCircuit.describeExit(["Tom"])).toBe("Tom ist gut durch.");
     expect(shortCircuit.describeExit(["Mia", "Tom"])).toBe(

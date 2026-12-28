@@ -5,18 +5,23 @@ import {
   createSeatedPawns,
   type Flaw,
 } from "../../../shared/minigames/counterfeit.ts";
-import type { Minigame } from "../minigame.ts";
+import type { Pawn } from "../../../shared/movement.ts";
+import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { demo } from "./demo.ts";
 import { Desk } from "./desk.ts";
 import { createFlatCounterfeit } from "./flat-picture.ts";
 
 export const counterfeit: Minigame = {
   title: "Falschgeld",
   motto: "Trenn echte von gefälschten Scheinen",
-  explanation: `So wie der hier sieht ein echter Schein aus. Jede Fälschung hat genau einen Fehler, Dreck und Knicke zählen nicht. Bei falscher Wahl platzt dir ein Farbbeutel ins Gesicht, und das dauert. Sei schneller als die anderen: Wer zuerst ${rules.goal} richtig hat, gewinnt.`,
+  goal: `Sortier als Erster ${rules.goal} Scheine richtig.`,
+  demo,
+  explanation:
+    "Jede Fälschung hat genau einen Fehler. Dreck und Knicke zählen nicht.",
   keys: [
-    { keys: "A oder ←", meaning: "Falsch. Ab ins Feuer damit" },
-    { keys: "D oder →", meaning: "Echt. Ab in den Koffer damit" },
+    { keys: "A oder ←", meaning: "Falsch, ins Feuer" },
+    { keys: "D oder →", meaning: "Echt, in den Koffer" },
   ],
   verdicts: { winner: "Bankreif", others: "Pleite" },
 
@@ -41,6 +46,11 @@ export const counterfeit: Minigame = {
         caption: `von ${rules.goal} Scheinen`,
       }),
       describePawn: (position, moment) => describePawn(desk, position, moment),
+      readScore: (position) => ({
+        value: desk.counts[position] ?? 0,
+        goal: rules.goal,
+      }),
+      findHappenings: tellBags,
       tellNews: (moment) => tellMistake(desk, moment),
       async loadScenery() {
         const { buildCounterfeitScenery, fieldOfView } =
@@ -52,6 +62,18 @@ export const counterfeit: Minigame = {
   },
 };
 
+const isPaying = (pawn: Pawn | undefined) => (pawn?.staggerSteps ?? 0) > 0;
+
+/** Whoever was wrong gets a bag of paint into the face. */
+function tellBags({ pawns, phase }: Moment, before: Moment): Happening[] {
+  if (phase !== "PLAYING") return [];
+  return pawns.flatMap((pawn, position): Happening[] =>
+    isPaying(pawn) && !isPaying(before.pawns[position])
+      ? [{ kind: "HIT", position, text: "Daneben!" }]
+      : [],
+  );
+}
+
 function describePawn(
   desk: Desk,
   position: number,
@@ -60,11 +82,10 @@ function describePawn(
   const count = desk.counts[position] ?? 0;
   if (phase === "EXPLAINING") return "poliert die Lupe";
   if (phase === "RANKING") {
-    if (winners.includes(position)) return "stinkreich";
-    return count === 1 ? "1 Schein" : `${count} Scheine`;
+    return winners.includes(position) ? "stinkreich" : "muss putzen gehen";
   }
-  const isPaying = (pawns[position]?.staggerSteps ?? 0) > 0;
-  return isPaying ? "voller Farbe" : `${count} von ${rules.goal}`;
+  if (isPaying(pawns[position])) return "voller Farbe";
+  return count > rules.goal - 4 ? "fast reich" : "schaut genau hin";
 }
 
 const mistakes: Readonly<Record<Flaw, string>> = {
@@ -80,8 +101,7 @@ const mistakes: Readonly<Record<Flaw, string>> = {
 
 /** Whoever learns from a mistake makes another one next time. */
 function tellMistake(desk: Desk, { phase, pawns }: Moment): string {
-  const isPaying = (pawns[desk.own]?.staggerSteps ?? 0) > 0;
-  if (phase !== "PLAYING" || !isPaying) return "";
+  if (phase !== "PLAYING" || !isPaying(pawns[desk.own])) return "";
   const flaw = desk.lastNote?.flaw;
   return flaw ? `Falsch! ${mistakes[flaw]}` : "Falsch! Der war echt.";
 }

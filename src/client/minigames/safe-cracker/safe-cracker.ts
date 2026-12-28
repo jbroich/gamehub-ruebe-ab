@@ -6,6 +6,7 @@ import {
   turnDials,
 } from "../../../shared/minigames/safe-cracker.ts";
 import type { Minigame } from "../minigame.ts";
+import { demo } from "./demo.ts";
 import { createFlatSafeCracker } from "./flat-picture.ts";
 import { Locks } from "./locks.ts";
 import { createSafeCrackerSounds } from "./sounds.ts";
@@ -13,11 +14,10 @@ import { createSafeCrackerSounds } from "./sounds.ts";
 export const safeCracker: Minigame = {
   title: "Tresorknacker",
   motto: "Knack das Schloss nach Gehör, bevor es der andere tut",
-  explanation: `Dreh am Rad, bis die Nadel zittert: Da hakt es. Genau dort loslassen und stillhalten, dann springt ein Bolzen auf. Wer zuerst ${rules.boltCount} auf hat, räumt ab.`,
-  keys: [
-    { keys: "A, D oder ←, →", meaning: "Drehen. Antippen für ganz wenig" },
-    { keys: "Loslassen", meaning: "Hält sofort an" },
-  ],
+  goal: `Knack als Erster ${rules.boltCount} Bolzen.`,
+  demo,
+  explanation: "Dreh, bis die Nadel zittert. Dort loslassen und stillhalten.",
+  keys: [{ keys: "A, D oder ←, →", meaning: "Am Rad drehen" }],
   verdicts: { winner: "Abgeräumt", others: "Erwischt" },
 
   /** Nobody leaves without the content of the safe. */
@@ -39,6 +39,10 @@ export const safeCracker: Minigame = {
       readMeter: () => ({
         value: `${locks.countOf(0)}:${locks.countOf(1)}`,
         caption: `bis ${rules.boltCount} Bolzen`,
+      }),
+      readScore: (position) => ({
+        value: locks.countOf(position),
+        goal: rules.boltCount,
       }),
       describePawn(position, { phase, winners }) {
         if (phase === "EXPLAINING") return "wärmt die Finger";
