@@ -83,3 +83,36 @@ export const accuseClip: ClipPlan = {
     ],
   ],
 };
+
+/** Next to whatever lies on the head, however wide that head is. */
+const hoisting: LimbPose = [
+  [0.72, 0.62, 0.1],
+  [-0.12, 0.99, 0.05],
+];
+
+/** Something large above the head, held with both hands. The legs still walk. */
+export const hoistClip: ClipPlan = {
+  loopSeconds: 0.9,
+  keys: [
+    [
+      0,
+      {
+        hips: [0, -0.03, 0],
+        tilt: [-0.03, 0, 0.025],
+        leftArm: hoisting,
+        rightArm: hoisting,
+        hasOpenHands: true,
+      },
+    ],
+    [
+      0.45,
+      {
+        hips: [0, -0.06, 0],
+        tilt: [-0.03, 0, -0.025],
+        leftArm: hoisting,
+        rightArm: hoisting,
+        hasOpenHands: true,
+      },
+    ],
+  ],
+};

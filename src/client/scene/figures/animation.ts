@@ -7,7 +7,7 @@ import { Gait } from "./gait.ts";
 import { balanceClip } from "./balance.ts";
 import { listenClip } from "./listen.ts";
 import { paddleClip } from "./paddle.ts";
-import { accuseClip, heaveClip } from "./porters.ts";
+import { accuseClip, heaveClip, hoistClip } from "./porters.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
 import { pushClip } from "./push.ts";
@@ -55,6 +55,7 @@ export const actions = [
   "ACCUSE",
   "TRIUMPH",
   "PELTED",
+  "HOIST",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -124,7 +125,8 @@ export class Animation {
     | "paddle"
     | "balance"
     | "heave"
-    | "accuse",
+    | "accuse"
+    | "hoist",
     Clip
   > &
     Record<keyof Brawl | keyof Riding | keyof Tugging | keyof Finale, Clip>;
@@ -174,6 +176,7 @@ export class Animation {
       accuse: createClip(accuseClip),
       triumph: createClip(temperament.finale.triumph),
       pelted: createClip(temperament.finale.pelted),
+      hoist: createClip(hoistClip),
     };
   }
 
@@ -298,6 +301,10 @@ export class Animation {
         break;
       case "PELTED":
         this.#finish(target, this.#clips.pelted, moment);
+        break;
+      case "HOIST":
+        this.#repeat(target, this.#clips.hoist, moment);
+        this.#keepWalking(target, moment);
         break;
     }
     this.#land(target, moment.secondsSinceLanding);
