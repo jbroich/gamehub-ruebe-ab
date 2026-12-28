@@ -1,5 +1,4 @@
 import {
-  findRoller,
   peeler,
   type PeelerDetails,
   stepsOutside,
@@ -14,10 +13,14 @@ interface Weaknesses {
   reaction: number;
   /** Nobody is equally awake all the time. */
   spread: number;
-  /** Closer than this, it does not trust its reaction anymore. */
-  respect: number;
-  /** How often a feint is enough to scare it away. */
+  /** So many steps it wants to have left after it has seen the roller fall. */
+  margin: number;
+  /** How often it pulls when it rattles, although there would be time. */
   fear: number;
+  /** How often it stays in although it would be too late then. */
+  greed: number;
+  /** The share of the longest round after which it has seen enough. */
+  patience: number;
   /** How often it notices that everybody else is out already. */
   overview: number;
 }
@@ -26,22 +29,28 @@ const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
     reaction: 11.5,
     spread: 4.5,
-    respect: 0.56,
-    fear: 0.4,
+    margin: -1,
+    fear: 0.35,
+    greed: 0.45,
+    patience: 0.4,
     overview: 0.4,
   },
   AVERAGE: {
-    reaction: 9.7,
+    reaction: 10,
     spread: 3,
-    respect: 0.44,
-    fear: 0.15,
+    margin: 0,
+    fear: 0.16,
+    greed: 0.32,
+    patience: 0.5,
     overview: 0.8,
   },
   STRONG: {
-    reaction: 7.4,
-    spread: 1.4,
-    respect: 0.36,
+    reaction: 7.6,
+    spread: 1.6,
+    margin: 1,
     fear: 0.02,
+    greed: 0.1,
+    patience: 0.85,
     overview: 1,
   },
 };
@@ -51,13 +60,13 @@ export function createPeelerBot(
   readDetails: () => PeelerDetails,
   { position, strength, random }: BotOptions,
 ): Autopilot {
-  const { reaction, spread, respect, fear, overview } = weaknesses[strength];
+  const { reaction, spread, margin, fear, greed, patience, overview } =
+    weaknesses[strength];
   let round = -1;
   let known = -1;
   /** When it will pull, unless the roller calms down before. */
   let pullsAt = Infinity;
-  let limit = 0;
-  let patience = Infinity;
+  let leavesAt = Infinity;
   let isWatchingOthers = false;
 
   return (pawns, step) => {
@@ -68,10 +77,8 @@ export function createPeelerBot(
     if (now.from !== round) {
       round = now.from;
       pullsAt = Infinity;
-      // Not always equally brave.
-      limit = respect + 0.24 * (random() - 0.5);
       const { loading, longest } = peeler;
-      patience = now.from + loading + (0.5 + 0.7 * random()) * longest;
+      leavesAt = now.from + loading + (patience + 0.7 * random()) * longest;
       isWatchingOthers = random() < overview;
     }
     if (stepsOutside(pawn) > 0) return idle;
@@ -80,12 +87,19 @@ export function createPeelerBot(
       known = latest.step;
       const isRushing = latest.speed <= -peeler.strikeSpeed;
       const delay = reaction + spread * (random() + random() - 1);
-      if (isRushing) pullsAt = latest.step + delay;
-      // It was only a feint. Some have pulled already, in their minds.
-      else if (random() >= fear) pullsAt = Infinity;
+      const left = latest.height / peeler.strikeSpeed;
+      const isTooClose = left < reaction + margin + 3 * (random() - 0.5);
+      if (latest.isAlarm) {
+        const isPulling = random() < (isTooClose ? 1 - greed : fear);
+        if (isPulling) pullsAt = latest.step + delay;
+      } else if (isRushing) {
+        // Too late for that, maybe, but everybody tries.
+        pullsAt = Math.min(pullsAt, latest.step + delay);
+      }
+      // It was only a feint, and the hand is still in there.
+      else pullsAt = Infinity;
     }
-    const isTooClose = findRoller(moves, step) < limit;
-    if ((isTooClose || step >= patience) && pullsAt === Infinity) {
+    if (step >= leavesAt && pullsAt === Infinity) {
       pullsAt = step + reaction * random();
     }
     // Being the last one pays twice, and staying any longer only a bit more.

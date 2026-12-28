@@ -279,6 +279,38 @@ describe("Schälmaschine", () => {
     ]);
   });
 
+  test("answers a rattling, a blow and the money, once each", () => {
+    const rattling: PeelerDetails = {
+      ...details,
+      moves: [
+        { step: 0, height: 1, speed: 0 },
+        { step: 61, height: 1, speed: 0, isAlarm: true },
+        { step: 70, height: 1, speed: -1 / 14 },
+      ],
+    };
+    const round = peeler.start(rattling, 4);
+    const told: string[] = [];
+    for (let seenStep = 55; seenStep < 100; seenStep++) {
+      const [now, before] = [seenStep, seenStep - 1].map((one) =>
+        createMoment({ pawns, seenStep: one }),
+      ) as [Moment, Moment];
+      for (const one of round.findHappenings?.(now, before) ?? []) {
+        told.push(`${seenStep} ${one.kind} ${one.position} ${one.text ?? ""}`);
+      }
+    }
+    expect(told).toEqual([
+      "61 WARN 2 ",
+      "61 WARN 3 ",
+      "84 HIT 2 Geschält!",
+      "84 HIT 3 Geschält!",
+      "90 BRING 0 ",
+      "90 BRING 1 Doppelt!",
+    ]);
+    const readAt = (seenStep: number) =>
+      round.readScore?.(1, createMoment({ pawns, seenStep }))?.value;
+    expect([readAt(89), readAt(90)]).toEqual([0, 20]);
+  });
+
   test("stops counting once the roller has hit", () => {
     const round = peeler.start(details, 4);
     const readAt = (seenStep: number) =>

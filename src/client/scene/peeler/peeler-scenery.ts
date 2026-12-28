@@ -4,6 +4,7 @@ import {
   findPeelerRound,
   findRoller,
   findWorth,
+  isAlarmed,
   peeler,
   type PeelerDetails,
   stepsOutside,
@@ -141,7 +142,8 @@ function createScenery(
       const speed = (before - findRoller(moves, seenStep)) / peeler.strikeSpeed;
       const until = Math.min(seenStep, impact, round.endsAt ?? Infinity);
       const worth = phase === "PLAYING" ? findWorth(round, until) : 0;
-      roller.show(height, speed, worth, time, seconds, isCalm);
+      const isAlarm = impact === Infinity && isAlarmed(moves, seenStep);
+      roller.show(height, speed, worth, time, seconds, { isCalm, isAlarm });
       if (Number.isFinite(impact) && impact > latestImpact + 1) {
         latestImpact = impact;
         camera.shake(0.08);

@@ -27,7 +27,7 @@ export const riggedScales = {
   /** After that, nothing comes out anymore. */
   opening: 7 * stepsPerSecond,
   /** Long enough to read what everybody has on their scale. */
-  reveal: 3.7 * stepsPerSecond,
+  reveal: 3.3 * stepsPerSecond,
   /** Between the last one who lets go and the truth. */
   settling: 10,
   /** Nobody can fill by accident: a short tap does not count. */

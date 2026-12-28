@@ -65,6 +65,18 @@ test("a feint sounds like a blow until everybody can see that it is none", () =>
   });
 });
 
+test("a rattling is heard once, whatever comes after it", () => {
+  const alarm: RollerMove = {
+    step: rushAt - peeler.alarm,
+    height: 1,
+    speed: 0,
+    isAlarm: true,
+  };
+  const { heard } = listenTo(open([start, alarm, rush]), [40, turnsAt]);
+  const rattles = heard.filter(({ name }) => name === "Schälmaschine rattle");
+  expect(rattles.map(({ seenStep }) => seenStep)).toEqual([alarm.step]);
+});
+
 test("the whirr of a feint is over before the shortest feint is", () => {
   const { designs } = createPeelerSounds(() => {
     throw new Error("Nobody asks for this");
