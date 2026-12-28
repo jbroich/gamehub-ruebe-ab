@@ -41,6 +41,7 @@ function openScene() {
     materials: new InkMaterials(),
     camera,
     cast,
+    own: 0,
   });
   const figures = cast.map((name) => new Figure(figureDesigns[name]));
   const show = (seenStep: number, phase: Moment["phase"] = "PLAYING") => {

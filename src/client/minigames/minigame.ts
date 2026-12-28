@@ -59,6 +59,12 @@ export interface MinigameRound {
   readonly guessInput?: (pawn: Pawn) => Input;
   /** Where everybody stands before the server opens the room. */
   readonly waitingPawns: readonly Pawn[];
+  /**
+   * Says once at the beginning who plays on this page, or -1 if somebody only
+   * watches. For games in which a page already knows what its own figure did
+   * before the server says so.
+   */
+  join?(own: number): void;
   /** The details may change while the game runs. */
   update(details: unknown, privateDetails?: unknown): void;
   /**

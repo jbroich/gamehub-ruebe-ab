@@ -83,6 +83,8 @@ export interface Pawn extends PawnExtras {
 export interface PawnExtras {
   /** Only while it ducks. That is up to the games that need it. */
   isDucking?: true;
+  /** For how many steps it has been gathering strength, to push or to throw. */
+  windUpSteps?: number;
   /** Only for whoever sits on something that is steered, see `vehicle.ts`. */
   ride?: Ride;
 }

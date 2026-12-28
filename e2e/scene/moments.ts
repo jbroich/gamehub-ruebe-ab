@@ -56,6 +56,7 @@ const { rules } = minigame.create({
 });
 const describePrivately = () => rules.privateDetailsFor?.(example.own);
 const round = look.start(rules.details, figureCount, describePrivately());
+round.join?.(example.own);
 const steer = example.steer(rules);
 
 const canvas = document.createElement("canvas");

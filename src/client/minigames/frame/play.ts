@@ -39,6 +39,7 @@ export class Play {
     this.round = round;
     this.own = own;
     this.#contest = contest;
+    round.join?.(own);
     this.#mirror = new RoomMirror({
       own,
       move: waitForStart(round.move, contest.countdownSteps),
