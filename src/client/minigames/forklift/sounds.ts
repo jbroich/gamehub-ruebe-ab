@@ -7,10 +7,7 @@ import { speedsOf } from "../../../shared/vehicle.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { crateLands } from "../../sound/effects/goods.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** An old diesel. It would rather stay in bed. */
@@ -130,7 +127,6 @@ export function createForkliftSounds(yard: CrateYard): MinigameSounds {
   const { crews } = yard.details;
   return {
     designs: [motor, forkMoves, reverses, crateLifted, crateLands, crateCounts],
-    music: trackMusic,
     // Only whoever is on foot walks.
     hasSteps: (position) => findRole(yard.details, position).role === "CARRIER",
 

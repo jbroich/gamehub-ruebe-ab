@@ -24,9 +24,15 @@ if (!folder) throw new Error("Name a folder for the files");
 /** From which bar on, and for how long. */
 const music = [
   { piece: "market", fromBar: 8, seconds: 61.5 },
-  { piece: "track", fromBar: 0, seconds: 60 },
-  { piece: "track, waiting", fromBar: 0, seconds: 60 },
-  { piece: "closing time", fromBar: 0, seconds: 24 },
+  { piece: "chase", fromBar: 0, seconds: 45 },
+  { piece: "sneak", fromBar: 0, seconds: 45 },
+  { piece: "brawl", fromBar: 0, seconds: 45 },
+  { piece: "work", fromBar: 0, seconds: 45 },
+  { piece: "kitchen", fromBar: 0, seconds: 45 },
+  { piece: "nerves", fromBar: 0, seconds: 45 },
+  { piece: "winning", fromBar: 0, seconds: 6 },
+  { piece: "losing", fromBar: 0, seconds: 6 },
+  { piece: "closing", fromBar: 0, seconds: 24 },
 ] as const;
 
 const padIn = (area: string) => district.findIndex((pad) => pad.area === area);

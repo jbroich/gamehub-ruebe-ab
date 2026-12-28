@@ -45,7 +45,7 @@ In the game, F2 shows the frame rate and the resolution. A slow computer gets a 
 
 ## The Sound
 
-Everything that can be heard is code in `src/client/sound`: effects, instruments and music. There are no audio files. The browser records every sound once with the Web Audio API and brings it to a common loudness. The music is composed bar by bar while it plays.
+Everything that can be heard is code in `src/client/sound`: effects, instruments and music. The browser records every sound once with the Web Audio API and brings it to a common loudness. The music is composed bar by bar while it plays, unless there is a recording of it: `docs/music.md` says how to add one.
 
 `e2e/sound.spec.ts` measures all of it and fails if something clips, clicks, is too quiet, or has a gap. `node e2e/sound/render-sounds.ts` lists the numbers, `node e2e/sound/render-tour.ts <folder>` writes the music and a tour of all effects as WAV files. How a minigame brings its own sounds is described in `docs/minigames.md`.
 

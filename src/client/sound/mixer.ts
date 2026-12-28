@@ -1,6 +1,7 @@
 import type { SoundDesign } from "./design.ts";
 import { Library, type Record } from "./library.ts";
-import { Band, type MusicRequest } from "./music/band.ts";
+import { Band, findFirstDesigns, type MusicRequest } from "./music/band.ts";
+import type { Piece } from "./music/piece.ts";
 import type { KeepOptions, PlayOptions, Speaker } from "./speaker.ts";
 
 export interface Volumes {
@@ -53,6 +54,7 @@ interface Desk {
 export class Mixer implements Speaker {
   readonly #createContext: () => AudioContext | undefined;
   readonly #record: Record | undefined;
+  readonly #musicFiles: ReadonlyMap<string, string>;
   readonly #now: () => number;
   #volumes: Volumes;
   #isHidden = false;
@@ -71,11 +73,14 @@ export class Mixer implements Speaker {
     createContext: () => AudioContext | undefined;
     volumes: Volumes;
     now: () => number;
+    /** Recorded music, by the names of the pieces it plays instead of. */
+    musicFiles?: ReadonlyMap<string, string>;
     /** Only for tests, which have no browser to record anything. */
     record?: Record;
   }) {
     this.#createContext = options.createContext;
     this.#record = options.record;
+    this.#musicFiles = options.musicFiles ?? new Map();
     this.#now = options.now;
     this.#volumes = options.volumes;
   }
@@ -174,6 +179,11 @@ export class Mixer implements Speaker {
     source.stop(now + leaseSeconds + 8 * loopFadeSeconds);
   }
 
+  /** Records what these pieces need, so that they can begin at once. */
+  prepareMusic(pieces: readonly Piece[]): void {
+    this.prepare(pieces.flatMap((piece) => [...findFirstDesigns(piece)]));
+  }
+
   /**
    * Asks for music until the returned function is called. If several do, the
    * last one gets it, and the others go on afterwards.
@@ -248,7 +258,7 @@ export class Mixer implements Speaker {
     return {
       context,
       library,
-      band: new Band(context, library, duck),
+      band: new Band(context, library, duck, { files: this.#musicFiles }),
       master,
       effects: effectsGain,
       music: musicGain,

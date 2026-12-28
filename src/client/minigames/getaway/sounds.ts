@@ -7,10 +7,7 @@ import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { barrelLands } from "../../sound/effects/goods.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** Four cylinders, and three of them work. */
@@ -181,7 +178,6 @@ export function createGetawaySounds(road: Road): MinigameSounds {
       bridgeRings,
       barrelLands,
     ],
-    music: trackMusic,
     // The vans do all the work.
     hasSteps: false,
 

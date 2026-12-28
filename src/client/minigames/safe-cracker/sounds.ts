@@ -149,8 +149,6 @@ export function createSafeCrackerSounds(locks: Locks): MinigameSounds {
       doorOpens,
       alarmRings,
     ],
-    // This one is played by ear.
-    music: "SILENCE",
 
     play(speaker, { now, before, own }) {
       const { phase, pawns, winners } = now;

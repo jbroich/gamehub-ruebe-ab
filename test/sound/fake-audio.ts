@@ -83,6 +83,14 @@ class FakeParam {
   }
 
   #add(event: ParamEvent): void {
+    // Browsers do the same, and whatever comes after it never happens.
+    if (
+      !Object.values(event).every(
+        (one) => one === event.type || Number.isFinite(one),
+      )
+    ) {
+      throw new TypeError("The provided double value is non-finite.");
+    }
     this.#events.push(event);
     this.#events.sort((one, other) => one.at - other.at);
   }
@@ -123,6 +131,8 @@ class FakePanner extends FakeNode {
 export class FakeSource extends FakeNode {
   buffer: { duration: number } | null = null;
   loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   onended: (() => void) | undefined;
   startsAt = Infinity;
   stopsAt = Infinity;
@@ -180,6 +190,14 @@ export class FakeAudioContext {
     });
 
   createWaveShaper = () => Object.assign(new FakeNode(), { curve: null });
+  createConvolver = () => Object.assign(new FakeNode(), { buffer: null });
+  createBiquadFilter = () =>
+    Object.assign(new FakeNode(), {
+      type: "lowpass",
+      frequency: new FakeParam(350, this.#now),
+      Q: new FakeParam(1, this.#now),
+      gain: new FakeParam(0, this.#now),
+    });
 
   createBufferSource(): FakeSource {
     const source = new FakeSource(this.#now);

@@ -320,7 +320,6 @@ export function createCrosscutSounds(crews: readonly Crew[]): MinigameSounds {
       pumpkinCreaks,
       pumpkinFalls,
     ],
-    music: "SILENCE",
     hasSteps: false,
 
     play(speaker, { now, before, own }) {

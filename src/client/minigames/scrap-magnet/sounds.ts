@@ -1,11 +1,7 @@
 import type { Scrapyard } from "../../../shared/minigames/scrap-magnet.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  hasPassed,
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 import { findNewsStep } from "./shown-yard.ts";
 
@@ -165,7 +161,6 @@ export function createScrapMagnetSounds(yard: Scrapyard): MinigameSounds {
       presses,
       falls,
     ],
-    music: trackMusic,
     // Whoever rides on the magnet does not walk.
     hasSteps: (position) => !yard.isOperator(position),
 

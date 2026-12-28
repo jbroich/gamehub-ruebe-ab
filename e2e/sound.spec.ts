@@ -92,30 +92,56 @@ test("everything at once is loud, but does not clip", async ({
 });
 
 /** In LUFS on average. The effects have to stand out from it. */
-const musicLevel = { loudest: -20, quietest: -27 };
+/** In LUFS, how loud every piece is on average, and how far off it may be. */
+const musicLevel = { usual: -19, tolerance: 1.5 };
 
-for (const { piece, seconds } of [
+for (const { piece, seconds, options = {}, level = musicLevel.usual } of [
   // Through quiet and loud sections, with all the seams in between.
   { piece: "market", seconds: 130 },
-  { piece: "track", seconds: 60 },
-  { piece: "closing time", seconds: 21 },
+  // The last ten seconds belong to it, and so does what comes before the game.
+  { piece: "chase", seconds: 40, options: { endsAfter: 40 } },
+  { piece: "chase", seconds: 18, options: { isWaiting: true }, level: -22.5 },
+  { piece: "sneak", seconds: 40, options: { endsAfter: 40 }, level: -21 },
+  { piece: "brawl", seconds: 40, options: { endsAfter: 40 } },
+  { piece: "work", seconds: 40, options: { endsAfter: 40 } },
+  { piece: "kitchen", seconds: 40, options: { endsAfter: 40 } },
+  { piece: "nerves", seconds: 40, level: -27 },
+  // Whoever has won may be heard.
+  { piece: "winning", seconds: 4.9, level: -17 },
+  { piece: "losing", seconds: 4.9, level: -19 },
+  { piece: "closing", seconds: 21 },
 ]) {
-  test(`the music "${piece}" neither clips nor stops`, async ({
+  const isWaiting = "isWaiting" in options;
+  const title = isWaiting ? `${piece}, while it is explained,` : piece;
+  test(`the music "${title}" neither clips nor stops`, async ({
     page,
     address,
   }) => {
     await openSounds(page, address);
     const played = await page.evaluate(
-      ([name, length]) => window.sounds.perform(name, 0, length),
-      [piece, seconds] as const,
+      ([name, length, others]) =>
+        window.sounds.perform(name, 0, length, others),
+      [piece, seconds, options] as const,
     );
     expect(played.peak).toBeLessThan(0.9);
-    expect(played.average).toBeLessThan(musicLevel.loudest);
-    expect(played.average).toBeGreaterThan(musicLevel.quietest);
-    expect(played.longestSilence).toBeLessThan(0.7);
+    expect(Math.abs(played.average - level)).toBeLessThan(musicLevel.tolerance);
+    expect(played.longestSilence).toBeLessThan(piece === "nerves" ? 2 : 0.7);
     expect(played.laptopAverage).toBeGreaterThan(played.average - 6);
   });
 }
+
+test("a file with music plays instead of the band, again and again", async ({
+  page,
+  address,
+}) => {
+  await openSounds(page, address);
+  const tape = await page.evaluate(() => window.sounds.performTape("chase", 8));
+  // It was recorded much too quietly, and that must not matter.
+  expect(Math.abs(tape.average - musicLevel.usual)).toBeLessThan(1);
+  expect(tape.peak).toBeLessThan(0.9);
+  expect(tape.longestSilence).toBeLessThan(0.1);
+  expect(tape.jumpAtSeam).toBeLessThanOrEqual(tape.largestJump);
+});
 
 declare global {
   interface Window {

@@ -5,24 +5,7 @@ import type { SoundDesign } from "./design.ts";
 import * as frame from "./effects/frame.ts";
 import * as moves from "./effects/moves.ts";
 import { steps } from "./effects/steps.ts";
-import type { MusicRequest } from "./music/band.ts";
-import { market } from "./music/market.ts";
-import type { Piece } from "./music/piece.ts";
-import { track, trackWaiting } from "./music/track.ts";
 import { panOf, type Speaker } from "./speaker.ts";
-
-/** What a minigame plays while it runs, and what before and after that. */
-export interface MinigameMusic {
-  readonly waiting: Piece;
-  /** Starts together with the game, at its first bar. */
-  readonly playing: Piece;
-}
-
-/** Belongs to all games in which everybody runs and dodges. */
-export const trackMusic: MinigameMusic = {
-  waiting: trackWaiting,
-  playing: track,
-};
 
 /** What has changed since the last frame. */
 export interface Change {
@@ -46,11 +29,6 @@ export interface MinigameSounds {
    */
   play(speaker: Speaker, change: Change): void;
   /**
-   * Which music belongs to it. Without it, the music of the map goes on quietly.
-   * Choose `SILENCE` if the players have to listen to something.
-   */
-  readonly music?: MinigameMusic | "SILENCE";
-  /**
    * False if nobody walks although the pawns move, for example on a boat. If
    * that is not the same for everybody, it says so by their positions.
    */
@@ -60,32 +38,6 @@ export interface MinigameSounds {
    * about eight meters to both sides of the middle.
    */
   findPan?(pawn: Pawn, now: Moment, own: number): number;
-}
-
-/** The music of the map stays in the background of games that have none. */
-const mapMusicVolume = 0.55;
-/** While somebody reads, it is there, but not more. */
-const waitingVolume = 0.8;
-/** While somebody runs, steps and jumps have to stand out from it. */
-const playingVolume = 0.8;
-
-/** Which music a minigame needs before, while and after it is played. */
-export function findMusic(
-  { music }: Pick<MinigameSounds, "music"> = {},
-  isPlaying: boolean,
-): MusicRequest {
-  const isInFront = true;
-  if (music === "SILENCE") return { isInFront };
-  if (!music) return { isInFront, piece: market, volume: mapMusicVolume };
-  if (isPlaying) {
-    return {
-      isInFront,
-      piece: music.playing,
-      volume: playingVolume,
-      fromBar: 0,
-    };
-  }
-  return { isInFront, piece: music.waiting, volume: waitingVolume };
 }
 
 /**

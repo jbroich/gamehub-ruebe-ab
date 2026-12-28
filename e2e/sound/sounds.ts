@@ -12,7 +12,13 @@ import { connectLimiter, toGain } from "../../src/client/sound/mixer.ts";
 import { closing } from "../../src/client/sound/music/closing.ts";
 import { market } from "../../src/client/sound/music/market.ts";
 import type { Piece } from "../../src/client/sound/music/piece.ts";
-import { track, trackWaiting } from "../../src/client/sound/music/track.ts";
+import { brawl } from "../../src/client/sound/music/brawl.ts";
+import { chase } from "../../src/client/sound/music/chase.ts";
+import { losing, winning } from "../../src/client/sound/music/finale.ts";
+import { kitchen } from "../../src/client/sound/music/kitchen.ts";
+import { nerves } from "../../src/client/sound/music/nerves.ts";
+import { sneak } from "../../src/client/sound/music/sneak.ts";
+import { work } from "../../src/client/sound/music/work.ts";
 import { usualVolumes } from "../../src/client/sound/settings.ts";
 import {
   drawSound,
@@ -62,14 +68,18 @@ declare global {
       mix: (cues: readonly MixCue[], seconds: number) => Promise<Mix>;
       /**
        * Plays music from a bar on, and measures it.
-       * @param soloist Leaves out everybody else, to compare who is how loud.
        */
       perform: (
         piece: string,
         fromBar: number,
         seconds: number,
-        soloist?: string,
+        options?: PerformanceOptions,
       ) => Promise<Performance>;
+      /**
+       * Makes a file of some bars, puts it in the place of the piece, and
+       * listens to several rounds of it.
+       */
+      performTape: (piece: string, barCount: number) => Promise<TapeTest>;
     };
   }
 }
@@ -90,6 +100,25 @@ export interface Mix {
   readonly peak: number;
 }
 
+export interface PerformanceOptions {
+  /** Leaves out everybody else, to compare who is how loud. */
+  readonly soloist?: string;
+  /** As it sounds while the game is explained. */
+  readonly isWaiting?: boolean;
+  /** When the game is over, in seconds. Before that, it gets urgent. */
+  readonly endsAfter?: number;
+}
+
+export interface TapeTest {
+  readonly average: number;
+  readonly peak: number;
+  readonly longestSilence: number;
+  /** From one sample to the next where the end meets the beginning, */
+  readonly jumpAtSeam: number;
+  /** and anywhere else. */
+  readonly largestJump: number;
+}
+
 export interface Performance {
   readonly loudness: number;
   readonly average: number;
@@ -104,7 +133,18 @@ export interface Performance {
 }
 
 const sampleRate = 44_100;
-const pieces = [market, track, trackWaiting, closing];
+const pieces = [
+  market,
+  chase,
+  sneak,
+  brawl,
+  work,
+  kitchen,
+  nerves,
+  winning,
+  losing,
+  closing,
+];
 const recordings = new Map<string, Promise<Samples>>();
 
 function findEntry(name: string) {
@@ -112,6 +152,14 @@ function findEntry(name: string) {
   if (!entry) throw new Error(`There is no sound ${name}`);
   return entry;
 }
+
+function findPiece(name: string): Piece {
+  const piece = pieces.find((one) => one.name === name);
+  if (!piece) throw new Error(`There is no piece ${name}`);
+  return piece;
+}
+
+const quarter = (sample: number) => sample / 4;
 
 function find(name: string): Promise<Samples> {
   const known = recordings.get(name);
@@ -217,17 +265,21 @@ window.sounds = {
       peak: Math.max(...channels.map(findPeak)),
     };
   },
-  async perform(name, fromBar, seconds, soloist) {
-    const whole = pieces.find((one) => one.name === name);
-    if (!whole) throw new Error(`There is no piece ${name}`);
+  async perform(name, fromBar, seconds, { soloist, ...options } = {}) {
+    const whole = findPiece(name);
     const piece: Piece = {
       ...whole,
-      compose: (bar) =>
+      compose: (bar, urgency) =>
         whole
-          .compose(bar)
+          .compose(bar, urgency)
           .filter(({ instrument }) => !soloist || instrument.name === soloist),
     };
-    const music = await renderPiece(piece, { fromBar, seconds, sampleRate });
+    const music = await renderPiece(piece, {
+      ...options,
+      fromBar,
+      seconds,
+      sampleRate,
+    });
     const channels = [music.getChannelData(0), music.getChannelData(1)];
     const [left = new Float32Array(), right = left] = channels;
     const middle = left.map((one, index) => (one + (right[index] ?? 0)) / 2);
@@ -245,6 +297,46 @@ window.sounds = {
       ),
       wave: toBase64(encodeWave(channels, sampleRate)),
       picture: canvas.toDataURL("image/png").split(",")[1] ?? "",
+    };
+  },
+  async performTape(name, barCount) {
+    const piece = findPiece(name);
+    const barSeconds = (piece.beatsPerBar * 60) / piece.tempoAt(0);
+    const seconds = barCount * barSeconds;
+    // Whatever still rings at the end belongs to the beginning of the loop, so
+    // the second round is the one to keep.
+    const played = await renderPiece(piece, {
+      fromBar: 0,
+      seconds: 2 * seconds,
+      sampleRate,
+    });
+    const length = Math.round(seconds * sampleRate);
+    const round = [0, 1].map((channel) =>
+      // Much quieter than it should be, as files from elsewhere may be.
+      played
+        .getChannelData(channel)
+        .slice(length, 2 * length)
+        .map(quarter),
+    );
+    const file = new Blob([encodeWave(round, sampleRate)]);
+    const address = URL.createObjectURL(file);
+    const music = await renderPiece(piece, {
+      fromBar: 0,
+      seconds: 2.5 * seconds,
+      sampleRate,
+      files: new Map([[name, address]]),
+    });
+    const [left, right] = [music.getChannelData(0), music.getChannelData(1)];
+    const middle = left.map((one, index) => (one + (right[index] ?? 0)) / 2);
+    // It begins a breath after it was asked for.
+    const seam = Math.round((0.05 + seconds) * sampleRate);
+    const around = Math.round(0.002 * sampleRate);
+    return {
+      average: measureAverageLoudness(middle, sampleRate),
+      peak: Math.max(findPeak(left), findPeak(right)),
+      longestSilence: findLongestSilence(middle),
+      jumpAtSeam: findLargestJump(left.slice(seam - around, seam + around)),
+      largestJump: findLargestJump(left),
     };
   },
 };

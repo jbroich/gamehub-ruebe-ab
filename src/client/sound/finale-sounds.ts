@@ -4,7 +4,6 @@ import { beats, planMissiles } from "../minigames/finale/plan.ts";
 import { planStage } from "../scene/finale/stage-plan.ts";
 import type { SoundDesign } from "./design.ts";
 import * as effects from "./effects/finale.ts";
-import * as frame from "./effects/frame.ts";
 import { panOf, type PlayOptions, type Speaker } from "./speaker.ts";
 
 /** Everything that has to be recorded before the game is over. */
@@ -21,7 +20,7 @@ interface Cue {
 const halfWidth = 6;
 /** The shutter needs a moment to come down, and it has to hit in time. */
 const shutterLead = 0.25;
-/** Up to fifteen tomatoes must not drown the fanfare. */
+/** Up to fifteen tomatoes must not drown the band. */
 const missileVolume = 0.75;
 
 function planAct(name: CharacterName): Cue[] {
@@ -55,15 +54,9 @@ function planAct(name: CharacterName): Cue[] {
   }
 }
 
-function findFanfare(winners: readonly number[], own: number, isDraw: boolean) {
-  if (own < 0 || isDraw) return frame.finish;
-  return winners.includes(own) ? frame.victory : frame.defeat;
-}
-
 /** Everything that is to be heard until the end, in the order of time. */
 function planCues(
   { plan, groups, coins }: FinaleMoment,
-  own: number,
   cast: readonly CharacterName[],
 ): Cue[] {
   const { stageAt, titleAt, paidAt, payingSeconds } = plan;
@@ -107,7 +100,6 @@ function planCues(
   return [
     { at: 0, design: effects.finalWhistle },
     { at: stageAt - shutterLead, design: effects.shutter },
-    { at: stageAt + 0.05, design: findFanfare(winners, own, isDraw) },
     { at: titleAt, design: effects.titleHits },
     ...acts,
     ...missiles,
@@ -122,19 +114,15 @@ const latestStart = 0.4;
 /** Lets the end of a game be heard, in time with what is to be seen. */
 export class FinaleListener {
   readonly #speaker: Speaker;
-  readonly #own: number;
   readonly #cast: readonly CharacterName[];
   #cues: Cue[] | undefined;
 
   constructor(options: {
     speaker: Speaker;
-    /** The position of the own pawn, or -1. */
-    own: number;
     /** Who takes part, in the order of the pawns. */
     cast: readonly CharacterName[];
   }) {
     this.#speaker = options.speaker;
-    this.#own = options.own;
     this.#cast = options.cast;
   }
 
@@ -142,7 +130,7 @@ export class FinaleListener {
   hear(moment: FinaleMoment): void {
     const { seconds } = moment;
     if (!this.#cues) {
-      const cues = planCues(moment, this.#own, this.#cast);
+      const cues = planCues(moment, this.#cast);
       const heardFrom = seconds < latestStart ? 0 : seconds;
       this.#cues = cues.filter(({ at }) => at >= heardFrom);
     }

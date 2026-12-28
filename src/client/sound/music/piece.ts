@@ -11,7 +11,20 @@ export interface Note {
   readonly pitch: number;
   /** 1 is the usual one. */
   readonly volume: number;
+  /**
+   * How hard it is hit or blown, from 0 to 1. Not only the volume depends on it:
+   * soft notes are duller. Usually 0.8.
+   */
+  readonly force?: number;
+  /** Begins so many notes above or below, and slides from there. */
+  readonly slide?: number;
 }
+
+/**
+ * How much is at stake: nobody has begun yet, the game is running, or there are
+ * only seconds left.
+ */
+export type Urgency = "WAITING" | "PLAYING" | "URGENT";
 
 /** Which notes belong to a bar, as numbers from 0 to 11, starting with C. */
 export interface Harmony {
@@ -33,8 +46,11 @@ export interface Piece {
   readonly beatsPerBar: number;
   /** Missing for pieces that never end. */
   readonly barCount?: number;
+  /** Brings it to the same loudness as all others, see `sound.spec.ts`. */
+  readonly level?: number;
   /** In beats per minute. Stays the same within a bar. */
-  tempoAt(bar: number): number;
-  harmonyAt(bar: number): Harmony;
-  compose(bar: number): readonly Note[];
+  tempoAt(bar: number, urgency?: Urgency): number;
+  harmonyAt(bar: number, urgency?: Urgency): Harmony;
+  /** In the last seconds, bars are counted from 0 again, so begin with the best. */
+  compose(bar: number, urgency?: Urgency): readonly Note[];
 }

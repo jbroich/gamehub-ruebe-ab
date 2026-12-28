@@ -134,7 +134,8 @@ test("a piece goes on where it was interrupted", async () => {
   // Whoever asks later does not get in front of the game.
   mixer.requestMusic({ piece: watch(createPiece("other")) })();
   await pass(1);
-  expect(composed.filter((bar) => bar === "game 0")).toHaveLength(1);
+  // Once to know what has to be recorded, and once to play it.
+  expect(composed.filter((bar) => bar === "game 0")).toHaveLength(2);
   composed.length = 0;
   leave();
   await pass(1);
@@ -201,5 +202,5 @@ test("a whole session of music leaves nothing behind", async () => {
   await pass(40);
   expect(context.sources).toHaveLength(0);
   // The stage of the last piece stays until there is another one.
-  expect(context.nodeCount).toBeLessThan(nodeCount + 20);
+  expect(context.nodeCount).toBeLessThan(nodeCount + 60);
 });

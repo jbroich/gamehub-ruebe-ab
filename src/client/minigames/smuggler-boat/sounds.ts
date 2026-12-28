@@ -265,8 +265,6 @@ export function createSmugglerBoatSounds(canal: Canal): MinigameSounds {
       gateOpens,
       smallSplash,
     ],
-    // They sing on their own, and exactly to the beat.
-    music: "SILENCE",
     // Whoever rows does not walk.
     hasSteps: false,
     findPan: ({ x }, { pawns }, own) =>

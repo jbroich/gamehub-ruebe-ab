@@ -238,8 +238,6 @@ export function createPeelerSounds(
       cashCaught,
       doubleBonus,
     ],
-    // Nobody shall miss how the machine sounds.
-    music: "SILENCE",
 
     play(speaker, { now, before, own }) {
       const { phase, pawns, seenStep } = now;

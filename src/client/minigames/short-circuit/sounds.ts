@@ -195,8 +195,6 @@ export function createShortCircuitSounds(floor: Floor): MinigameSounds {
       shocked,
       tick,
     ],
-    // Whoever has to remember something needs no accordion.
-    music: "SILENCE",
 
     play(speaker, { now, before, own }) {
       speaker.keep(cellarHums);

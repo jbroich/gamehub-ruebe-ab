@@ -16,11 +16,7 @@ import {
 } from "../../sound/effects/goods.ts";
 import { tick } from "../../sound/effects/house.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  hasPassed,
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** The cabin lets go, and from here on it is somebody else's problem. */
@@ -134,7 +130,6 @@ export function createForemanSounds(shift: Shift): MinigameSounds {
       shiftEnds,
       tick,
     ],
-    music: trackMusic,
     // The cabins hang on rails.
     hasSteps: (position) => position >= shift.leaderCount,
     findPan: ({ x }) => findPan(x),

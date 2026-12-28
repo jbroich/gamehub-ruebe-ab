@@ -123,6 +123,18 @@ export class Studio {
     this.#play(player, at, source, () => player.start(at, offset));
   }
 
+  /** Something that was calculated, such as a string. */
+  replay(
+    samples: Float32Array<ArrayBuffer>,
+    { at = 0, ...source }: Source,
+  ): void {
+    const { sampleRate } = this.context;
+    const player = this.context.createBufferSource();
+    player.buffer = this.context.createBuffer(1, samples.length, sampleRate);
+    player.buffer.copyToChannel(samples, 0);
+    this.#play(player, at, source);
+  }
+
   /** Something is hit and rings, everything from a crate to a bell. */
   strike(material: Material, options: Strike): void {
     const { at = 0, pitch, force = 0.8, ringing = 1, into } = options;

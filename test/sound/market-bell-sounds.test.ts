@@ -54,7 +54,3 @@ test("whoever comes back late hears no old bell", () => {
   const { show } = listen([{ step: 30, signal: "BELL" }]);
   expect(show(90)).toEqual([]);
 });
-
-test("there is no music, because everybody has to listen", () => {
-  expect(listen([]).sounds.music).toBe("SILENCE");
-});

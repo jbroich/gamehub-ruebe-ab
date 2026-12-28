@@ -80,8 +80,6 @@ export function createMarketBellSounds(
   let heardCount = 0;
   return {
     designs: [...Object.values(signals), denied],
-    // Everybody has to listen closely.
-    music: "SILENCE",
 
     play(speaker, { now: { seenStep } }) {
       const log = readLog();

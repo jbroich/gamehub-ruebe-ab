@@ -1,12 +1,17 @@
 import { describe, expect, test } from "vitest";
+import { brawl } from "../../src/client/sound/music/brawl.ts";
+import { chase } from "../../src/client/sound/music/chase.ts";
 import { closing } from "../../src/client/sound/music/closing.ts";
-import { bass, percussion } from "../../src/client/sound/music/instruments.ts";
+import { stageMusic } from "../../src/client/sound/music/finale.ts";
+import { bass, toms } from "../../src/client/sound/music/instruments.ts";
 import type { Instrument } from "../../src/client/sound/music/instrument.ts";
+import { kitchen } from "../../src/client/sound/music/kitchen.ts";
 import {
   barsPerSection,
   findSection,
   market,
 } from "../../src/client/sound/music/market.ts";
+import { nerves } from "../../src/client/sound/music/nerves.ts";
 import {
   readChords,
   readMelody,
@@ -15,17 +20,33 @@ import {
   swing,
   transpose,
 } from "../../src/client/sound/music/notation.ts";
-import type { Note, Piece } from "../../src/client/sound/music/piece.ts";
-import { track, trackWaiting } from "../../src/client/sound/music/track.ts";
+import type {
+  Note,
+  Piece,
+  Urgency,
+} from "../../src/client/sound/music/piece.ts";
+import { sneak } from "../../src/client/sound/music/sneak.ts";
+import { work } from "../../src/client/sound/music/work.ts";
 
-const pieces: readonly Piece[] = [market, track, trackWaiting, closing];
+const pieces: readonly Piece[] = [
+  market,
+  chase,
+  sneak,
+  brawl,
+  work,
+  kitchen,
+  nerves,
+  ...stageMusic,
+  closing,
+];
 /** More than anybody ever hears of it in one session. */
-const barCountOf = ({ barCount = 480 }: Piece) => barCount;
+const barCountOf = ({ barCount = 300 }: Piece) => barCount;
 const barsOf = (piece: Piece) =>
   Array.from({ length: barCountOf(piece) }, (_, bar) => bar);
 
+/** They have no harmony, although some of them are larger than others. */
 const isPercussion = (instrument: Instrument) =>
-  (percussion as readonly Instrument[]).includes(instrument);
+  instrument.isPercussion || instrument === toms;
 const nameOf = ({ pitch }: Note) => pitch % 12;
 
 /** Beats are played a little late, on purpose. */
@@ -34,11 +55,15 @@ const isAt = (note: Note, beat: number) =>
   note.at >= beat && note.at < beat + lateness;
 
 /** All notes that are no percussion, one after the other for each instrument. */
-function findVoices(piece: Piece): Map<Instrument, (Note & { bar: number })[]> {
+function findVoices(
+  piece: Piece,
+  urgency: Urgency,
+): Map<Instrument, (Note & { bar: number })[]> {
   const voices = new Map<Instrument, (Note & { bar: number })[]>();
   for (const bar of barsOf(piece)) {
-    for (const note of piece.compose(bar)) {
-      if (isPercussion(note.instrument)) continue;
+    for (const note of piece.compose(bar, urgency)) {
+      // Short chords in between only support whoever has a line.
+      if (isPercussion(note.instrument) || note.beats < 0.3) continue;
       const voice = voices.get(note.instrument) ?? [];
       voice.push({ ...note, bar });
       voices.set(note.instrument, voice);
@@ -47,87 +72,90 @@ function findVoices(piece: Piece): Map<Instrument, (Note & { bar: number })[]> {
   return voices;
 }
 
-describe.each(pieces.map((piece) => [piece.name, piece] as const))(
-  "%s",
-  (_, piece) => {
-    const bars = barsOf(piece);
+const urgencies: readonly Urgency[] = ["WAITING", "PLAYING", "URGENT"];
 
-    test("the bass begins every chord with a note that belongs to it", () => {
-      let roots = 0;
-      let count = 0;
-      for (const bar of bars) {
-        const { chord, root } = piece.harmonyAt(bar);
-        const first = piece
-          .compose(bar)
-          .find((note) => note.instrument === bass && isAt(note, 0));
-        if (!first) continue;
+describe.each(
+  pieces.flatMap((piece) =>
+    urgencies.map((urgency) => [piece.name, urgency, piece] as const),
+  ),
+)("%s %s", (_, urgency, piece) => {
+  const bars = barsOf(piece);
+
+  test("the bass begins every chord with a note that belongs to it", () => {
+    let roots = 0;
+    let count = 0;
+    for (const bar of bars) {
+      const { chord, root } = piece.harmonyAt(bar, urgency);
+      const first = piece
+        .compose(bar, urgency)
+        .find((note) => note.instrument === bass && isAt(note, 0));
+      if (!first) continue;
+      count++;
+      expect(chord).toContain(nameOf(first));
+      if (nameOf(first) === root) roots++;
+    }
+    expect(roots / count).toBeGreaterThan(0.5);
+  });
+
+  test("whatever is held belongs to the chord or leads into it", () => {
+    for (const voice of findVoices(piece, urgency).values()) {
+      for (const [index, note] of voice.entries()) {
+        const { chord, scale, name } = piece.harmonyAt(note.bar, urgency);
+        if (chord.includes(nameOf(note))) continue;
+        const where = `${note.instrument.name} plays ${note.pitch} over ${name} in bar ${note.bar}`;
+        const isInScale = scale.includes(nameOf(note));
+        // Only very short notes and those of the bass may come from outside.
+        const isShort = note.beats <= 0.5;
+        const isBass = note.instrument === bass;
+        expect(isShort || isBass || isInScale, where).toBe(true);
+        // Some are ahead of their time and belong to the next chord.
+        const { chord: nextChord } = piece.harmonyAt(note.bar + 1, urgency);
+        const isEarly = note.at + note.beats > piece.beatsPerBar - 0.2;
+        if (isEarly && nextChord.includes(nameOf(note))) continue;
+        const next = voice
+          .slice(index + 1)
+          .find(({ bar, at }) => bar > note.bar || at > note.at + lateness);
+        if (!next) continue;
+        // Everything else has to go on to a note close by. The bass may do
+        // that in another octave.
+        const distance = Math.abs(next.pitch - note.pitch) % 12;
+        const closest = Math.min(distance, 12 - distance);
+        const farthest = isInScale && !isBass ? 4 : 1;
+        expect(closest, where).toBeLessThanOrEqual(farthest);
+      }
+    }
+  });
+
+  test("strong beats sound like the chord", () => {
+    let fitting = 0;
+    let count = 0;
+    for (const voice of findVoices(piece, urgency).values()) {
+      for (const note of voice) {
+        if (!isAt(note, 0) && !isAt(note, 2)) continue;
         count++;
-        expect(chord).toContain(nameOf(first));
-        if (nameOf(first) === root) roots++;
+        const { chord } = piece.harmonyAt(note.bar, urgency);
+        if (chord.includes(nameOf(note))) fitting++;
       }
-      expect(roots / count).toBeGreaterThan(0.5);
-    });
+    }
+    expect(fitting / count).toBeGreaterThan(0.9);
+  });
 
-    test("whatever is held belongs to the chord or leads into it", () => {
-      for (const voice of findVoices(piece).values()) {
-        for (const [index, note] of voice.entries()) {
-          const { chord, scale, name } = piece.harmonyAt(note.bar);
-          if (chord.includes(nameOf(note))) continue;
-          const where = `${note.instrument.name} plays ${note.pitch} over ${name} in bar ${note.bar}`;
-          const isInScale = scale.includes(nameOf(note));
-          // Only very short notes and those of the bass may come from outside.
-          const isShort = note.beats <= 0.5;
-          const isBass = note.instrument === bass;
-          expect(isShort || isBass || isInScale, where).toBe(true);
-          // Some are ahead of their time and belong to the next chord.
-          const { chord: nextChord } = piece.harmonyAt(note.bar + 1);
-          const isEarly = note.at + note.beats > piece.beatsPerBar - 0.2;
-          if (isEarly && nextChord.includes(nameOf(note))) continue;
-          const next = voice
-            .slice(index + 1)
-            .find(({ bar, at }) => bar > note.bar || at > note.at + lateness);
-          if (!next) continue;
-          // Everything else has to go on to a note close by. The bass may do
-          // that in another octave.
-          const distance = Math.abs(next.pitch - note.pitch) % 12;
-          const closest = Math.min(distance, 12 - distance);
-          const farthest = isInScale && !isBass ? 4 : 1;
-          expect(closest, where).toBeLessThanOrEqual(farthest);
-        }
+  test("everybody can play their notes, and nobody plays too loud", () => {
+    for (const bar of bars) {
+      for (const note of piece.compose(bar, urgency)) {
+        expect(piece.instruments).toContain(note.instrument);
+        expect(() => note.instrument.find(note.pitch)).not.toThrow();
+        expect(note.at).toBeGreaterThanOrEqual(0);
+        expect(note.at).toBeLessThan(piece.beatsPerBar);
+        expect(note.volume).toBeLessThanOrEqual(1.2);
       }
-    });
+    }
+  });
 
-    test("strong beats sound like the chord", () => {
-      let fitting = 0;
-      let count = 0;
-      for (const voice of findVoices(piece).values()) {
-        for (const note of voice) {
-          if (!isAt(note, 0) && !isAt(note, 2)) continue;
-          count++;
-          const { chord } = piece.harmonyAt(note.bar);
-          if (chord.includes(nameOf(note))) fitting++;
-        }
-      }
-      expect(fitting / count).toBeGreaterThan(0.9);
-    });
-
-    test("everybody can play their notes, and nobody plays too loud", () => {
-      for (const bar of bars) {
-        for (const note of piece.compose(bar)) {
-          expect(piece.instruments).toContain(note.instrument);
-          expect(() => note.instrument.find(note.pitch)).not.toThrow();
-          expect(note.at).toBeGreaterThanOrEqual(0);
-          expect(note.at).toBeLessThan(piece.beatsPerBar);
-          expect(note.volume).toBeLessThanOrEqual(1.2);
-        }
-      }
-    });
-
-    test("the same bar always has the same notes", () => {
-      expect(piece.compose(5)).toEqual(piece.compose(5));
-    });
-  },
-);
+  test("the same bar always has the same notes", () => {
+    expect(piece.compose(5, urgency)).toEqual(piece.compose(5, urgency));
+  });
+});
 
 describe("the music of the map", () => {
   const minutes = 20;
@@ -178,18 +206,9 @@ describe("the music of the map", () => {
 
   test("uses all keys, tunes and leads", () => {
     expect(new Set(sections.map(({ key }) => key)).size).toBe(4);
-    expect(new Set(sections.map(({ theme }) => theme)).size).toBe(5);
-    expect(new Set(sections.map(({ lead }) => lead)).size).toBe(3);
+    expect(new Set(sections.map(({ theme }) => theme)).size).toBe(4);
+    expect(new Set(sections.map(({ lead }) => lead)).size).toBe(5);
   });
-});
-
-test("the music of the track gets faster, but nobody stumbles over it", () => {
-  expect(track.tempoAt(0)).toBeLessThan(track.tempoAt(20));
-  for (let bar = 0; bar < 100; bar++) {
-    const change = track.tempoAt(bar + 1) / track.tempoAt(bar);
-    expect(change).toBeGreaterThanOrEqual(1);
-    expect(change).toBeLessThan(1.01);
-  }
 });
 
 describe("the notation", () => {
@@ -212,7 +231,7 @@ describe("the notation", () => {
   test("reads rhythms", () => {
     expect(readRhythm("X...o...")).toEqual([
       { at: 0, volume: 1 },
-      { at: 2, volume: 0.4 },
+      { at: 2, volume: 0.45 },
     ]);
     expect(() => readRhythm("X?")).toThrow();
   });

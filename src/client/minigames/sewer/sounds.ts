@@ -7,10 +7,7 @@ import { hasFallen } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { splash } from "../../sound/effects/water.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** Iron on broth, and an echo that nobody asked for. */
@@ -186,7 +183,6 @@ export function createSewerSounds(canal: Canal): MinigameSounds {
 
   return {
     designs: [coverRides, ...Object.values(passing), coverRings, splash],
-    music: trackMusic,
     // Nobody walks on a manhole cover.
     hasSteps: false,
 

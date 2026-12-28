@@ -61,7 +61,13 @@ export interface Hit {
   readonly volume: number;
 }
 
-const accents: Readonly<Record<string, number>> = { X: 1, x: 0.7, o: 0.4 };
+/** A `g` is a ghost note: nobody hears it, but everybody would miss it. */
+const accents: Readonly<Record<string, number>> = {
+  X: 1,
+  x: 0.72,
+  o: 0.45,
+  g: 0.2,
+};
 
 /**
  * Reads a rhythm: `X.o.x.o.` from loud to quiet, a point is a rest.
@@ -81,7 +87,12 @@ export function readRhythm(text: string, beats = 4): readonly Hit[] {
 const kinds = {
   /** With both sevenths, as in most of the songs of a night market */
   m: { chord: [0, 3, 7], scale: [0, 2, 3, 5, 7, 8, 10, 11] },
+  m6: { chord: [0, 3, 7, 9], scale: [0, 2, 3, 5, 7, 9, 10, 11] },
+  m7: { chord: [0, 3, 7, 10], scale: [0, 2, 3, 5, 7, 8, 9, 10] },
   "": { chord: [0, 4, 7], scale: [0, 2, 4, 5, 7, 9, 11] },
+  "6": { chord: [0, 4, 7, 9], scale: [0, 2, 4, 5, 7, 9, 11] },
+  /** Built from nothing but small steps. It may lead anywhere. */
+  o: { chord: [0, 3, 6, 9], scale: [0, 2, 3, 5, 6, 8, 9, 11] },
   /** Leads back to a minor chord, so its scale is rather dark. */
   "7": { chord: [0, 4, 7, 10], scale: [0, 1, 4, 5, 7, 8, 10] },
   /** Leads back to a major chord. */
@@ -93,7 +104,8 @@ const wrap = (note: number) => ((note % 12) + 12) % 12;
 /** Reads chords, one for every bar: `Dm Bb9 A7`. */
 export function readChords(text: string): readonly Harmony[] {
   return text.split(/\s+/).map((name) => {
-    const [, root = "", kind = ""] = /^([A-G][#b]?)(m|7|9|)$/.exec(name) ?? [];
+    const [, root = "", kind = ""] =
+      /^([A-G][#b]?)(m6|m7|m|6|7|9|o|)$/.exec(name) ?? [];
     if (!root) throw new Error(`${name} is no chord`);
     const lowest = readPitch(`${root}0`);
     const { chord, scale } = kinds[kind as keyof typeof kinds];
@@ -132,11 +144,14 @@ export function findAbove(name: number, lowest: number): number {
   return lowest + wrap(name - lowest);
 }
 
-/** Lets the second eighth of every beat come late. At 0.5, it does not. */
-export function swing(at: number, share: number): number {
-  const beat = Math.floor(at);
-  const rest = at - beat;
-  return rest < 0.5
-    ? beat + rest * 2 * share
-    : beat + share + (rest - 0.5) * 2 * (1 - share);
+/**
+ * Lets every second note come late. At 0.5, it does not.
+ * @param length Of two notes together, in beats: 1 for eighths, 0.5 for sixteenths.
+ */
+export function swing(at: number, share: number, length = 1): number {
+  const first = Math.floor(at / length) * length;
+  const rest = (at - first) / length;
+  const late =
+    rest < 0.5 ? rest * 2 * share : share + (rest - 0.5) * 2 * (1 - share);
+  return first + late * length;
 }

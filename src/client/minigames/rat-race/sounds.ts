@@ -3,10 +3,7 @@ import type { Pawn } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { smallSplash } from "../../sound/effects/water.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** Many small feet with claws, and a belly that drags along. */
@@ -188,7 +185,6 @@ export function createRatRaceSounds(): MinigameSounds {
       downTheDrain,
       smallSplash,
     ],
-    music: trackMusic,
     // The rats do all the work.
     hasSteps: false,
     findPan: ({ x }, { pawns }, own) =>

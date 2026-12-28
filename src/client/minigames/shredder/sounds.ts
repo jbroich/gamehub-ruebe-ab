@@ -13,11 +13,7 @@ import {
   recordedBeltSpeed,
 } from "../../sound/effects/goods.ts";
 import { materials } from "../../sound/materials.ts";
-import {
-  hasPassed,
-  type MinigameSounds,
-  trackMusic,
-} from "../../sound/minigame-sounds.ts";
+import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
 /** Two drums full of teeth that turn towards each other. */
@@ -228,7 +224,6 @@ export function createShredderSounds(belt: Belt): MinigameSounds {
       shredded,
       beltStops,
     ],
-    music: trackMusic,
 
     play(speaker, { now, before, own }) {
       for (const [position, pawn] of now.pawns.entries()) {

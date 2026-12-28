@@ -1,0 +1,48 @@
+# Music
+
+Every minigame has a mood, and every mood has a piece. `src/client/sound/music/moods.ts` says which one belongs to which game, and when a game is over, so that its music gets urgent in the last ten seconds. A new minigame needs one more line there.
+
+| Piece     | For                                                       | Beats per minute       |
+| --------- | --------------------------------------------------------- | ---------------------- |
+| `market`  | the map and the waiting room                              | 108, swing             |
+| `chase`   | running away and dodging                                  | 174, in the end 188    |
+| `sneak`   | tiptoeing and hiding                                      | 116, swing, then 138   |
+| `brawl`   | shoving, smashing, falling                                | 138, shuffle, then 152 |
+| `work`    | many hands and one beat                                   | 120, then 134          |
+| `kitchen` | orders, prices and full hands                             | 156, then 176          |
+| `nerves`  | waiting for the one moment, hardly any music and no beat  | 66                     |
+| `winning` | whoever has won, on the stage, five seconds, ends | 146 |
+| `losing` | everybody else at the same time, over the same chords | 146 |
+| `closing`      | the final ranking, a waltz, ends                     | about 140              |
+
+Games in which somebody has to listen, such as Tresorknacker, have no music at all.
+
+## Written Music
+
+The pieces are rules instead of recordings. `compose(bar, urgency)` returns the notes of a bar: `WAITING` while the game is explained, `PLAYING`, and `URGENT` in the last ten seconds. The tunes that several pieces share are in `themes.ts`, above all `knock`, with the two knocks at its end. `test/sound/music.test.ts` checks every bar against its chord.
+
+`Bar` in `arrangement.ts` is the band: `beat` for percussion (`X`, `x`, `o`, and `g` for ghost notes), `bass`, `melody`, `chords` and `pad`. Everybody is a bit early or late in their own way, soft notes are duller, and no recording comes twice in a row. `room.ts` puts all of them into one cellar.
+
+You cannot hear it, but you can measure it. This writes WAV files with the numbers: a whole game of 42 seconds, 16 seconds of the explanation, and the bass alone:
+
+    node e2e/sound/render-pieces.ts <folder> chase:0:42:42 chase:0:16:waiting chase:0:20:solo=bass
+
+`e2e/sound.spec.ts` fails if a piece clips, stops, or is not as loud as all others.
+
+## Recorded Music
+
+Any piece can be replaced by a file. Put it into `src/client/sound/music/files`, named like the piece: `chase.ogg` or `chase.mp3`. Nothing else has to be changed. Without a file, or if it cannot be played, the written piece sounds.
+
+- **Format:** OGG (Vorbis) or MP3, stereo, 44.1 or 48 kHz, about 160 kbit/s. OGG is better, because an MP3 file has a moment of nothing at both ends. The game cuts up to 70 milliseconds of it away.
+- **Length:** 60 to 120 seconds. A game takes about 40, and only `market` runs for longer. Two minutes are 3 MB to download and 40 MB of memory, so the game keeps at most two of them.
+- **Loop:** the end has to lead straight into the beginning, so the file contains a whole number of bars and has no fade at either end. `fanfare`, `finale` and `closing`      are the exception: they are played once and need a real ending. They take 3, 7 and about 25 seconds.
+- **Beginning:** the game starts the file together with the start signal. So the first beat is at the very beginning, and the first bar already has everything that belongs to the mood.
+- **Loudness:** does not matter. The game measures the file and brings it to the same loudness as everything else. It only must not be distorted, so it should not be louder than -1 dB at its highest peak.
+- **Tempo:** as in the table, or close to it. For the last ten seconds, the game plays it 6 % faster, which also makes it a note higher. While a game is explained, it sounds as if it came through a closed door.
+- **No voices,** or nobody hears what happens in the game. And nothing that sounds like the music of another game.
+
+To cut a loop, count the bars: at 174 beats per minute, 32 bars of four beats take 32 × 4 × 60 / 174 = 44.138 seconds. If the first beat is at 8.27 seconds:
+
+    ffmpeg -ss 8.27 -t 44.138 -i source.wav -c:a libvorbis -q:a 5 chase.ogg
+
+Whoever adds a file has to know that it may be used in a game, and write down in the pull request where it comes from.

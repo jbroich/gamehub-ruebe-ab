@@ -14,6 +14,19 @@ export interface InstrumentPlan {
   readonly release?: number;
   /** Where it sits, from -1, on the left, to 1, on the right. */
   readonly pan?: number;
+  /**
+   * How many recordings there are of the same note, no two of them alike.
+   * Otherwise, a note that comes twice in a row sounds like a machine.
+   */
+  readonly takes?: number;
+  /**
+   * In hertz, how bright it is with usual force. Whoever plays softly is also
+   * duller, and that is what makes a ghost note one. Without it, only the volume
+   * changes.
+   */
+  readonly brightness?: number;
+  /** How much of it comes back from the walls, 1 is the usual share. */
+  readonly room?: number;
   build(studio: Studio, frequency: number): void;
 }
 
@@ -23,7 +36,10 @@ export class Instrument {
   readonly range: readonly [lowest: number, highest: number];
   readonly release: number | undefined;
   readonly pan: number;
+  readonly brightness: number | undefined;
+  readonly room: number;
   readonly designs: readonly SoundDesign[];
+  readonly #takes: number;
 
   constructor(plan: InstrumentPlan) {
     const { name, seconds, range, release, pan = 0, build } = plan;
@@ -32,11 +48,16 @@ export class Instrument {
     this.range = range;
     this.release = release;
     this.pan = pan;
+    this.brightness = plan.brightness;
+    this.room = plan.room ?? 1;
+    this.#takes = plan.takes ?? 1;
     const count = Math.floor((highest - lowest) / notesPerRecording) + 1;
-    this.designs = Array.from({ length: count }, (_, index) => {
-      const note = lowest + index * notesPerRecording;
+    this.designs = Array.from({ length: count * this.#takes }, (_, index) => {
+      const take = index % this.#takes;
+      const note = lowest + Math.floor(index / this.#takes) * notesPerRecording;
       return {
-        name: `${name} ${note}`,
+        // Every name has its own random numbers.
+        name: `${name} ${note}${take > 0 ? ` take ${take + 1}` : ""}`,
         seconds,
         level: "NOTE",
         build: (studio) => build(studio, frequencyOf(note)),
@@ -44,12 +65,20 @@ export class Instrument {
     });
   }
 
-  /** Which recording to play for a note, and how much faster. */
-  find(note: number): { design: SoundDesign; speed: number } {
+  get isPercussion(): boolean {
+    return this.range[0] === this.range[1];
+  }
+
+  /**
+   * Which recording to play for a note, and how much faster.
+   * @param turn Counts the notes, so that nobody plays the same one twice.
+   */
+  find(note: number, turn = 0): { design: SoundDesign; speed: number } {
     const [lowest, highest] = this.range;
     const wanted = Math.round((note - lowest) / notesPerRecording);
-    const index = Math.min(this.designs.length - 1, Math.max(0, wanted));
-    const design = this.designs[index];
+    const count = this.designs.length / this.#takes;
+    const index = Math.min(count - 1, Math.max(0, wanted));
+    const design = this.designs[index * this.#takes + (turn % this.#takes)];
     if (!design || note < lowest || note > highest) {
       throw new RangeError(`${this.name} cannot play ${note}`);
     }

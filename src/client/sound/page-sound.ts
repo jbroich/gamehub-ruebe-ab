@@ -1,4 +1,5 @@
 import { Mixer, type Volumes } from "./mixer.ts";
+import { musicFiles } from "./music/files.ts";
 import { readVolumes, saveVolumes } from "./settings.ts";
 
 /**
@@ -23,6 +24,7 @@ export class PageSound {
         "AudioContext" in page ? new page.AudioContext() : undefined,
       volumes: this.#volumes,
       now: () => performance.now(),
+      musicFiles,
     });
     for (const gesture of gestures) {
       // First of all, so that the sound of this very press can be heard.

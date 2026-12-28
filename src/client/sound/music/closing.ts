@@ -3,11 +3,16 @@ import {
   accordion,
   barrel,
   bass,
-  chain,
+  broom,
+  clarinet,
+  crash,
   crate,
+  guitar,
   horn,
   lid,
-  percussion,
+  lids,
+  piano,
+  whistle,
 } from "./instruments.ts";
 import { readChords, readMelody } from "./notation.ts";
 import type { Harmony, Piece } from "./piece.ts";
@@ -41,36 +46,62 @@ function findHarmony(bar: number): Harmony {
 }
 
 export const closing: Piece = {
-  name: "closing time",
-  instruments: [bass, horn, accordion, ...percussion],
+  name: "closing",
+  level: 0.63,
+  instruments: [
+    bass,
+    whistle,
+    horn,
+    clarinet,
+    accordion,
+    guitar,
+    piano,
+    barrel,
+    crate,
+    broom,
+    lids,
+    lid,
+    crash,
+  ],
   beatsPerBar: 3,
   barCount: chords.length,
   // Slows down where everybody has to hold on to somebody.
   tempoAt: (bar) => (bar < 12 ? 144 : bar < 15 ? 132 : 126),
   harmonyAt: findHarmony,
   compose(number) {
-    const bar = new Bar(number);
+    const bar = new Bar(number, { tempo: 140 });
     const harmony = findHarmony(number);
     const phrase = melody[number] ?? [];
-    bar.melody(horn, phrase, { volume: 1 });
-    bar.melody(accordion, second[number] ?? [], { volume: 0.6 });
+    // First one of them whistles, and in the end, the whole street sings along.
+    const isTogether = number >= 8;
+    bar.melody(isTogether ? horn : whistle, phrase, { volume: 0.85 });
+    if (isTogether) bar.melody(whistle, phrase, { volume: 0.5, shift: 12 });
+    bar.melody(clarinet, second[number] ?? [], { volume: 0.55 });
     if (number === lastBeat) {
+      bar.beat(crash, "X.....", 0.9, 3);
       bar.beat(barrel, "X.....", 1, 3);
       bar.beat(lid, "X.....", 1, 3);
       bar.beat(crate, "X.....", 0.8, 3);
-      bar.bass("R.....", harmony, harmony, 0.8);
+      bar.bass("R.....", harmony, harmony, 0.8, 3);
       return bar.notes;
     }
     if (number > lastBeat) return bar.notes;
     if (number === lastBeat - 1) {
       bar.beat(crate, "..X.X.", 0.9, 3);
-      bar.bass("..5.5.", harmony, harmony, 0.7);
+      bar.bass("..5.5.", harmony, harmony, 0.7, 3);
       return bar.notes;
     }
-    bar.bass(number % 2 ? "5....." : "R.....", harmony, harmony, 0.6);
-    bar.chords("..x.x.", harmony, 0.26, 3);
-    bar.beat(barrel, "X.....", 0.9, 3);
-    bar.beat(chain, "..x.x.", 1, 3);
+    bar.bass(number % 2 ? "5....." : "R.....", harmony, harmony, 0.6, 3);
+    bar.chords(piano, "..x.x.", harmony, { volume: 0.34, beats: 3 });
+    bar.chords(guitar, "..o.o.", harmony, {
+      volume: 0.3,
+      beats: 3,
+      strum: 0.012,
+    });
+    bar.pad(accordion, harmony, { volume: 0.2, around: 60, beats: 2.8 });
+    bar.beat(barrel, "X.....", 0.8, 3);
+    bar.beat(broom, "..x.x.", 1, 3);
+    bar.beat(lids, "x.x.x.", 0.8, 3);
     if (number >= 8) bar.beat(crate, "..x.o.", 0.7, 3);
     if (number % 4 === 3) bar.beat(lid, "...oxx", 0.7, 3);
     return bar.notes;

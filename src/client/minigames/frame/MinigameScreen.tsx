@@ -79,6 +79,7 @@ export function MinigameScreen({
   );
   const listener = useMinigameSound(
     play,
+    contest.game,
     finale,
     characters,
     picture === "SCENE",

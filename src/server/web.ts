@@ -40,6 +40,8 @@ const contentTypes: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".jpg": "image/jpeg",
   ".png": "image/png",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
   ".woff2": "font/woff2",
 };
 

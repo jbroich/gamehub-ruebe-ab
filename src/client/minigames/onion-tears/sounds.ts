@@ -234,8 +234,6 @@ export function createOnionTearsSounds(watch: OnionWatch): MinigameSounds {
       bawls,
       tearsRun,
     ],
-    // The knife is all the rhythm that anybody needs.
-    music: "SILENCE",
 
     play(speaker, { now, before }) {
       if (now.phase !== "PLAYING") return;

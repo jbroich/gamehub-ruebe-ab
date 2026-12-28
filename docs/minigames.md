@@ -162,7 +162,7 @@ const sounds: MinigameSounds = {
 - `speaker.play(design, { volume, pan, pitch, delay })` plays a sound once. `pan` goes from -1, left, to 1, right.
 - `speaker.keep(design, { volume, pan, pitch, voice })` is for a design with `isLoop`: it sounds as long as you call it for every frame, and nobody has to stop it. Several at once, such as an engine for everybody, need a `voice` each.
 - `designs` lists everything you play. It is recorded while the game is explained.
-- `music` names the pieces of the building block, such as `trackMusic`: one while the game is explained, and one that starts with the game. Without it, the music of the map goes on quietly. `"SILENCE"` turns it off, for games in which everybody has to listen closely.
+- The music is not chosen here, but with one line in `src/client/sound/music/moods.ts`: which mood fits, and in which step the game is over at the latest. Games in which everybody has to listen closely have none. See [music.md](music.md).
 - `hasSteps: false` is for pawns that move without walking, a function decides it for every position.
 - `findPan` says where a pawn is to be heard, if the camera moves along or the picture is wider than sixteen meters.
 
@@ -170,7 +170,7 @@ const sounds: MinigameSounds = {
 
 **You cannot hear it, but you can measure it:** `node e2e/sound/render-sounds.ts <folder> doorbell` writes a WAV file and a picture with the waveform and the frequencies, and lists the numbers. `e2e/sound.spec.ts` checks the same for all sounds, also for yours. Laptops play next to nothing below 200 hertz, so a deep sound also needs something above that.
 
-`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when, and `listen-to-game.ts` next to it shows a game one moment after the other. `market-bell/sounds.ts` is a short example, `shredder/sounds.ts` one with loops, music and crates.
+`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when, and `listen-to-game.ts` next to it shows a game one moment after the other. `market-bell/sounds.ts` is a short example, `shredder/sounds.ts` one with loops and crates.
 
 ## Try It
 

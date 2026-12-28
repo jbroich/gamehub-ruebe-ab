@@ -337,8 +337,6 @@ export function createMoleSounds(watch: MoleWatch): MinigameSounds {
       tick,
       earthBreaks,
     ],
-    // With an accordion, nobody would hear the planks, or how quiet it gets.
-    music: "SILENCE",
     hasSteps: false,
 
     play(speaker, { now, before }) {
