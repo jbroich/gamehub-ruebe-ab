@@ -4,7 +4,7 @@ import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, layDown } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import { createCylinder, createDisc } from "../shapes/geometries.ts";
-import { crateTopY, crateZ, pileZ } from "./measures.ts";
+import { crateTopY, crateZ, pileDistance } from "./measures.ts";
 
 /** More of them would not fit in front of anybody. */
 const mostInPile = 30;
@@ -14,9 +14,17 @@ const coin = { radius: 0.105, thickness: 0.05 } as const;
 const flightSeconds = 0.42;
 const flightGap = 0.035;
 
+/** Where somebody stands. */
+interface Place {
+  readonly x: number;
+  readonly z: number;
+}
+const nowhere: Place = { x: 0, z: 0 };
+
 /** Some toads on their way between a pile and the crate. */
 export interface Payment {
-  readonly x: number;
+  /** Whose pile it is, by position. */
+  readonly position: number;
   readonly count: number;
   /** Since the first one left. */
   readonly seconds: number;
@@ -27,10 +35,9 @@ export interface Payment {
 export class Toads {
   readonly #piles: readonly (readonly Bone[])[];
   readonly #flying: readonly Bone[];
-  /** Where everybody stands. */
-  readonly #places: readonly number[];
+  readonly #places: readonly Place[];
 
-  constructor(pieces: Pieces, places: readonly number[]) {
+  constructor(pieces: Pieces, places: readonly Place[]) {
     this.#places = places;
     const createPool = (length: number) =>
       Array.from({ length }, (_, index) => addCoin(pieces, index));
@@ -47,12 +54,11 @@ export class Toads {
         const row = index % perColumn;
         // Nobody stacks money neatly in the middle of the night.
         const shift = 0.012 * Math.sin(index * 7.3 + position);
-        const x = this.#places[position] ?? 0;
-        const outwards = Math.sign(x) * (0.16 + column * 0.24);
+        const { x, z } = this.#places[position] ?? nowhere;
         joint.position.set(
-          x + outwards + shift,
+          x + 0.3 - column * 0.24 + shift,
           (row + 0.5) * coin.thickness,
-          pileZ - shift,
+          z + pileDistance - shift,
         );
         joint.rotation.set(0, index * 1.7, 0);
         joint.scale.setScalar(1);
@@ -66,7 +72,8 @@ export class Toads {
       const share = (payment.seconds - index * flightGap) / flightSeconds;
       if (share <= 0 || share >= 1) return hidePiece(joint);
       const way = payment.isComingBack ? 1 - share : share;
-      const from = { x: payment.x, y: 0.4, z: pileZ };
+      const { x, z } = this.#places[payment.position] ?? nowhere;
+      const from = { x, y: 0.4, z: z + pileDistance };
       joint.position.set(
         from.x * (1 - way),
         from.y + (crateTopY - from.y) * way + 1.5 * way * (1 - way),

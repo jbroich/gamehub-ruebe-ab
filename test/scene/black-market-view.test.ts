@@ -5,7 +5,9 @@ import type { Moment } from "../../src/client/minigames/moment.ts";
 import { createBlackMarketPlan } from "../../src/client/scene/black-market/black-market-scenery.ts";
 import {
   crateSize,
+  crateTopY,
   crateZ,
+  stageY,
 } from "../../src/client/scene/black-market/measures.ts";
 import {
   figureDesigns,
@@ -21,16 +23,19 @@ import {
   findShowSteps,
 } from "../../src/shared/minigames/black-market.ts";
 
-/** The upper edge of the slots with the goods, as a share of the picture. */
-const slotsBegin = 0.69;
+/** The upper edge of the cards, as a share of the picture. */
+const slotsBegin = 0.86;
 /** The title is above this, and covers the left side. */
 const titleEnds = 0.15;
+
+const showSteps = findShowSteps({ hidden: ["STINK_BOMB", "RAT"] });
 
 function openScene(figureCount: number) {
   const details: BlackMarketDetails = {
     figureCount,
-    opensAt: 100 + findShowSteps(3),
-    closesAt: 400,
+    comesAt: 100 + showSteps,
+    opensAt: 160 + showSteps,
+    closesAt: 500,
     hasBid: Array.from({ length: figureCount }, () => false),
     log: [
       {
@@ -93,20 +98,28 @@ describe.each([2, 4, 6])("with %i figures", (figureCount) => {
         expect(x).toBeLessThan(0.92);
       }
     }
+    // The crate is above everybody, and whatever sticks out of it has to be seen.
     const front = crateZ + crateSize / 2;
-    expect(placeOf(0, 0, front).y).toBeLessThan(slotsBegin);
-    // What sticks out has to be seen, and so has the dealer behind it.
-    expect(placeOf(0, crateSize + 0.5, front).y).toBeGreaterThan(titleEnds);
+    expect(placeOf(0, stageY + 0.1, front).y).toBeLessThan(0.45);
+    expect(placeOf(0, crateTopY + 0.6, front).y).toBeGreaterThan(0.05);
+  });
+
+  test("everybody stands in one row, in the order of the cards", () => {
+    const { show } = openScene(figureCount);
+    const places = show(90).map(({ position }) => position.x);
+    const gaps = places.slice(1).map((x, index) => x - (places[index] ?? 0));
+    // Nobody stands closer to somebody than to anybody else, like a team would.
+    for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0] ?? 0);
   });
 
   test("everybody reacts, and nobody is happy about their own rat", () => {
     const { show } = openScene(figureCount);
     const actionsAt = (step: number) => show(step).map(({ action }) => action);
-    const waiting = actionsAt(100 + findShowSteps(3) + 20);
+    const waiting = actionsAt(100 + showSteps + 20);
     expect(new Set(waiting)).toEqual(new Set(["STAND"]));
     const buyer = figureCount - 1;
     expect(actionsAt(105)[buyer]).toBe("CHEER");
-    const reactions = actionsAt(100 + findShowSteps(3) - 5);
+    const reactions = actionsAt(100 + showSteps - 5);
     expect(reactions[buyer]).toBe("SULK");
     expect(new Set(reactions.slice(0, buyer))).toEqual(new Set(["CHEER"]));
   });

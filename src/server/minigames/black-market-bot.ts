@@ -55,15 +55,16 @@ export function createBlackMarketBot(
   let doneAt = 0;
   let wish = 0;
 
-  function think(details: BlackMarketDetails, glimpse: Good): void {
+  function think(details: BlackMarketDetails, glimpse?: Good): void {
     const { log, opensAt, shown = [] } = details;
     crate = log.length;
     // Drawn before the bid, so that the time it takes gives nothing away.
     doneAt = opensAt + drawInteger(random, shortestThought, longestThought);
-    const size = shown.length + (blackMarket.crates[crate]?.hidden ?? 1);
+    const size = shown.length + (blackMarket.crates[crate]?.hidden ?? 0);
     // The sum of two numbers is rarely far off.
     const error = nose.error * (random() + random() - 1);
-    const surprise = [...shown, glimpse].reduce(
+    const seen = glimpse ? [...shown, glimpse] : shown;
+    const surprise = seen.reduce(
       (sum, good) => sum + goods[good] - averageGood,
       0,
     );
@@ -76,7 +77,7 @@ export function createBlackMarketBot(
   return (_, step) => {
     const { details, privateDetails } = observe();
     const { glimpse, bid, isDone } = privateDetails;
-    if (!glimpse || isDone) return idle;
+    if (step < details.opensAt || !details.shown || isDone) return idle;
     if (crate !== details.log.length) think(details, glimpse);
     if (step >= doneAt) return { ...idle, jump: true };
     // One press after the other, like fingers do it.

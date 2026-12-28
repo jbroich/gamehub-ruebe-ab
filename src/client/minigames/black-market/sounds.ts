@@ -317,7 +317,7 @@ export function createBlackMarketSounds(watch: MarketWatch): MinigameSounds {
       }
 
       const { details } = watch;
-      const landed = (seenStep - details.opensAt) / stepsPerSecond;
+      const landed = (seenStep - details.comesAt) / stepsPerSecond;
       const isPending = watch.findPendingSale(now) !== undefined;
       const isThere = details.shown !== undefined && landed >= dropSeconds;
       if (isThere && !isPending && landedCrates <= details.log.length) {

@@ -25,7 +25,7 @@ export function createFlatBlackMarket(
   const projection: Projection = {
     pixelsPerMeter,
     toX: (x) => width / 2 + x * pixelsPerMeter * 0.95,
-    toY: (z) => 220 + z * pixelsPerMeter,
+    toY: (z) => 130 + z * pixelsPerMeter,
   };
   return {
     width,

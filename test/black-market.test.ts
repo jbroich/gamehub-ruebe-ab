@@ -160,16 +160,19 @@ describe("a sale", () => {
   test("ends early once everybody is done, and otherwise on time", () => {
     const quick = startRound();
     quick.sell([1, 1, 1], [0, 0, 0]);
-    expect(quick.step).toBeLessThan(blackMarket.firstBiddingSteps / 2);
+    const [first] = blackMarket.crates;
+    const { lookSteps, biddingSteps } = first;
+    expect(quick.step).toBeLessThan(lookSteps + biddingSteps / 2);
     const slow = startRound();
     slow.sell([1, 1, 1], [0, 0]);
-    expect(slow.step).toBe(1 + blackMarket.firstBiddingSteps);
+    expect(slow.step).toBe(1 + lookSteps + biddingSteps);
   });
 
   test("leaves everybody at least one toad", () => {
     const bankrupt = range(300)
       .map((seed) => {
         const round = startRound(2, seed);
+        round.sell([0, 0]);
         const sale = round.sell([12, 0]);
         return { sale, purse: readPurses(round.rules.details)[0] };
       })
@@ -185,13 +188,31 @@ describe("a sale", () => {
     round.pass([done, done, more]);
     expect(round.rules.details.hasBid).toEqual([false, false, false]);
     expect(round.rules.details).not.toHaveProperty("shown");
-    round.waitUntilOpen();
+    // It is there for a while before the first bid counts, so that nobody has to
+    // find out in a hurry what it is about.
+    const { comesAt, opensAt } = round.rules.details;
+    expect(opensAt - comesAt).toBeGreaterThan(1.5 * stepsPerSecond);
+    while (round.step < comesAt) round.pass();
     expect(round.rules.details.shown).toHaveLength(1);
+    round.pass([done, done, more]);
+    expect(round.rules.details.hasBid).toEqual([false, false, false]);
+  });
+
+  test("the first crate is open and worth something", () => {
+    for (const seed of range(200)) {
+      const round = startRound(4, seed);
+      round.pass();
+      expect(round.rules.privateDetailsFor(2)).not.toHaveProperty("glimpse");
+      const sale = round.sell([0, 0, 0, 0]);
+      expect(sale?.hidden).toEqual([]);
+      const worth = sale ? sumUp(sale) : 0;
+      expect(worth).toBeGreaterThanOrEqual(blackMarket.leastOpenWorth);
+    }
   });
 });
 
 describe("a round", () => {
-  test("ends after five crates, once the last one has been looked at", () => {
+  test("ends after four crates, once the last one has been looked at", () => {
     const round = startRound(4);
     const { crates } = blackMarket;
     for (const { shown, hidden } of crates) {
@@ -200,10 +221,9 @@ describe("a round", () => {
       expect(sale?.shown).toHaveLength(shown);
       expect(sale?.hidden).toHaveLength(hidden);
     }
-    const { shown, hidden } = crates.at(-1) ?? { shown: 0, hidden: 0 };
-    for (let count = 1; count < findShowSteps(shown + hidden); count++) {
-      round.pass();
-    }
+    const [last] = round.rules.details.log.slice(-1);
+    const showSteps = last ? findShowSteps(last) : 0;
+    for (let count = 1; count < showSteps; count++) round.pass();
     expect(round.rules.isOver).toBe(false);
     round.pass();
     expect(round.rules.isOver).toBe(true);
@@ -228,15 +248,12 @@ describe("a round", () => {
     }
   });
 
-  test.each([2, 3, 4, 5, 6])("%i figures leave room for a crate", (count) => {
+  test.each([2, 3, 4, 5, 6])("%i figures stand in one row", (count) => {
     const places = createBlackMarketPawns(count).map(({ x }) => x);
     expect(places).toHaveLength(count);
-    // Only their left group comes first, from the crate to the outside.
-    expect(places.filter((x) => x < 0)).toHaveLength(Math.ceil(count / 2));
-    for (const x of places) expect(Math.abs(x)).toBeGreaterThan(1.4);
-    const sorted = places.toSorted((a, b) => a - b);
-    sorted.slice(1).forEach((x, index) => {
-      expect(x - (sorted[index] ?? 0)).toBeGreaterThan(1.05);
+    expect(places.reduce((sum, x) => sum + x, 0)).toBeCloseTo(0);
+    places.slice(1).forEach((x, index) => {
+      expect(x - (places[index] ?? 0)).toBeCloseTo(blackMarket.space);
     });
   });
 });
@@ -245,6 +262,7 @@ describe("a crack in a crate", () => {
   test("shows something that is really in there", () => {
     for (const seed of range(50)) {
       const round = startRound(4, seed);
+      round.sell([0, 0, 0, 0]);
       round.waitUntilOpen();
       const glimpses = range(4).map(
         (position) => round.rules.privateDetailsFor(position).glimpse,
@@ -380,13 +398,18 @@ describe("a bot", () => {
         figureCount: 2,
         random: createRandom(seed),
       });
+      const readLog = () => (rules.details as BlackMarketDetails).log;
+      let step = 0;
+      // Nobody wants the first one, where everybody sees everything.
+      while (readLog().length === 0) {
+        rules.step(rules.pawns, [done, done], ++step);
+      }
       const steer = createBot({
         position: 0,
         strength: "STRONG",
         // Always the same mood, so that only the crate makes a difference.
         random: createRandom(5),
       });
-      let step = 0;
       const own = () =>
         rules.privateDetailsFor?.(0) as BlackMarketPrivateDetails;
       while (!own().isDone) {
@@ -396,10 +419,10 @@ describe("a bot", () => {
       const { shown = [] } = rules.details as BlackMarketDetails;
       const key = `${shown.join()} ${own().glimpse}`;
       const bid = own().bid;
-      while ((rules.details as BlackMarketDetails).log.length === 0) {
+      while (readLog().length === 1) {
         rules.step(rules.pawns, [idle, idle], ++step);
       }
-      const [sale] = (rules.details as BlackMarketDetails).log;
+      const sale = readLog().at(-1);
       if (!sale) throw new Error("Nothing was sold");
       seen.set(key, (seen.get(key) ?? new Set()).add(sumUp(sale)));
       bidOf.set(key, (bidOf.get(key) ?? new Set()).add(bid));
@@ -467,7 +490,7 @@ describe("a bot", () => {
         // Not the one of the crates, or both would draw the same numbers.
         random: createRandom(seed + 50_000),
       });
-      for (let step = 1; step < blackMarket.firstBiddingSteps; step++) {
+      for (let step = 1; step < 300; step++) {
         rules.step(rules.pawns, [steer(rules.pawns, step)], step);
         const { hasBid } = rules.details as BlackMarketDetails;
         if (!hasBid[0]) continue;
@@ -495,8 +518,8 @@ describe("a bot", () => {
     let turnCount = 0;
     for (const seed of range(count)) {
       const { line, log, ranking, seconds } = play(seed, figureCount);
-      expect(seconds).toBeGreaterThan(24);
-      expect(seconds).toBeLessThan(40);
+      expect(seconds).toBeGreaterThan(30);
+      expect(seconds).toBeLessThan(50);
       const [best = []] = ranking;
       for (const position of best) {
         wins[line[position] as BotStrength] += 1 / best.length;

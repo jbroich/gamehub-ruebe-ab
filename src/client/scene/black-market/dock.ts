@@ -12,6 +12,7 @@ import {
 import { addHangingLamp, addStandingBarrel } from "../minigame/hall-props.ts";
 import {
   createBall,
+  createBlock,
   createBox,
   createCone,
   createCutout,
@@ -22,7 +23,7 @@ import {
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
-import { crateZ, dockFrontZ, streetY, wallZ } from "./measures.ts";
+import { crateZ, dockFrontZ, stageY, streetY, wallZ } from "./measures.ts";
 
 const dockWidth = 26;
 const stripeCount = 44;
@@ -44,7 +45,34 @@ export function buildDock(yard: Object3D): void {
     cable.castShadow = false;
   }
   addStores(yard);
+  addStage(yard);
   addDealer(yard);
+}
+
+/** A container is all it takes to look down on everybody. */
+function addStage(yard: Object3D): void {
+  const [width, depth] = [3.5, 1.7];
+  const stage = addThing(yard, [0, 0, crateZ]);
+  const steel = cel("#b4432c");
+  addPart(stage, createBox(width, stageY, depth, 0.03), steel, [
+    0,
+    stageY / 2,
+    0,
+  ]);
+  const ribs = 13;
+  for (let rib = 0; rib < ribs; rib++) {
+    const x = ((rib + 0.5) / ribs - 0.5) * (width - 0.24);
+    const bar = createBlock(0.1, stageY - 0.3, 0.07);
+    addPart(stage, bar, cel("#93331f"), [x, stageY / 2, depth / 2 + 0.02]);
+  }
+  for (const y of [0.09, stageY - 0.07]) {
+    const frame = createBlock(width + 0.06, 0.16, depth + 0.08);
+    addPart(stage, frame, cel("#7d2a1a"), [0, y, 0]);
+  }
+  const pool = createDisc(1, 36);
+  const light = flat(palette.lampLight, { opacity: 0.4 });
+  const spot = [0, stageY + 0.02, 0] as const;
+  layDown(addDecal(stage, pool, light, spot)).scale.y = 0.7;
 }
 
 function addStreet(yard: Object3D): void {
@@ -52,10 +80,10 @@ function addStreet(yard: Object3D): void {
   const place = [0, streetY, dockFrontZ + 6] as const;
   layDown(addPart(yard, street, cel("#2b4a58"), place));
   // The only good light up here falls on the goods.
-  const pool = createDisc(1.5, 44);
-  const light = flat(palette.lampLight, { opacity: 0.34 });
-  const spot = [0, 0.014, crateZ + 0.05] as const;
-  layDown(addDecal(yard, pool, light, spot)).scale.y = 0.72;
+  const pool = createDisc(4.6, 52);
+  const light = flat(palette.lampLight, { opacity: 0.2 });
+  const spot = [0, 0.014, 1] as const;
+  layDown(addDecal(yard, pool, light, spot)).scale.y = 0.24;
 }
 
 function addWall(yard: Object3D): void {
@@ -144,8 +172,8 @@ function addStores(yard: Object3D): void {
 
 /** Has never given a name, and nobody has ever asked for one. */
 function addDealer(yard: Object3D): void {
-  // Close to the goods, and always with the wall behind his back.
-  const dealer = addThing(yard, [0.42, 0, crateZ - 1.25], -0.1);
+  // Close to the goods, and high enough that nobody grabs any.
+  const dealer = addThing(yard, [1.32, stageY, crateZ - 0.1], -0.35);
   dealer.scale.setScalar(1.32);
   const coat = cel("#3d3a2e");
   const body = createCylinder(0.2, 0.46, 1.05, 22);

@@ -34,6 +34,10 @@ export interface Slot {
 /** From the top of the picture to the ground, a crate needs so long. */
 export const dropSeconds = 0.42;
 
+/** When the first card flies out of a new crate, and how long until the next. */
+const firstOutSeconds = 0.75;
+const gapSeconds = 0.5;
+
 const bidsSeconds = blackMarket.bidsShownSteps / stepsPerSecond;
 const goodSeconds = blackMarket.goodShownSteps / stepsPerSecond;
 
@@ -89,9 +93,8 @@ export class MarketWatch {
   findScene({ seenStep }: Moment): Scene | undefined {
     const sale = this.details.log.findLast(({ step }) => step <= seenStep);
     if (!sale) return undefined;
-    const { shown, hidden, step } = sale;
-    const showSteps = findShowSteps(shown.length + hidden.length);
-    if (seenStep >= step + showSteps) return undefined;
+    const { hidden, step } = sale;
+    if (seenStep >= step + findShowSteps(sale)) return undefined;
     const seconds = (seenStep - step) / stepsPerSecond;
     const outCount = hidden.filter(
       (_, index) => outSecondsOf(index) <= seconds,
@@ -138,6 +141,7 @@ export class MarketWatch {
       const { hidden } = blackMarket.crates[this.findCrate(moment)] ?? {
         hidden: 0,
       };
+      if (hidden === 0) return slots;
       const first: Slot = glimpse
         ? { good: glimpse, secrecy: "MINE" }
         : { secrecy: "HIDDEN" };
@@ -147,12 +151,12 @@ export class MarketWatch {
       return [...slots, first, ...others];
     }
     const { outCount } = scene;
-    const order = sortHidden(scene.sale, glimpse);
     return [
       ...slots,
-      ...order.map((good, index): Slot => {
+      ...sortHidden(scene.sale, glimpse).map(({ good, index }, place): Slot => {
+        // They come out in the same order for everybody, whatever is in front.
         if (index < outCount) return { good, secrecy: "PUBLIC" };
-        const isMine = index === 0 && glimpse !== undefined;
+        const isMine = place === 0 && good === glimpse;
         return isMine ? { good, secrecy: "MINE" } : { secrecy: "HIDDEN" };
       }),
     ];
@@ -186,6 +190,17 @@ export class MarketWatch {
     return this.#ownBidding.read(details.opensAt, toads, privateDetails);
   }
 
+  /**
+   * What the own bid would bring, as long as the whole crate lies open. After
+   * that, it is up to everybody themselves.
+   */
+  findOpenProfit(moment: Moment, bid: number): number | undefined {
+    const shown = this.findShown(moment);
+    const plan = blackMarket.crates[this.findCrate(moment)];
+    if (!shown || plan?.hidden !== 0) return undefined;
+    return bid === 0 ? 0 : sumUp({ shown, hidden: [] }) - bid;
+  }
+
   /** How much of the time to bid is left, from 1 to 0. */
   findTimeLeft(moment: Moment): number | undefined {
     const { log, opensAt } = this.details;
@@ -193,17 +208,41 @@ export class MarketWatch {
     const isSoldOut = log.length >= blackMarket.crates.length;
     if (moment.phase !== "PLAYING" || isSoldOut) return undefined;
     if (moment.step < opensAt || this.findScene(moment)) return undefined;
-    const { firstBiddingSteps, biddingSteps } = blackMarket;
-    const length = log.length === 0 ? firstBiddingSteps : biddingSteps;
-    return Math.max(0, 1 - (moment.step - opensAt) / length);
+    const { biddingSteps = 1 } = blackMarket.crates[log.length] ?? {};
+    return Math.max(0, 1 - (moment.step - opensAt) / biddingSteps);
+  }
+
+  /**
+   * How many of the slots are already out of the crate that has just come. One
+   * after the other, so that everybody sees where they come from.
+   */
+  countOut(moment: Moment): number {
+    if (this.findScene(moment) || this.findPendingSale(moment)) return Infinity;
+    const seconds = (moment.step - this.details.comesAt) / stepsPerSecond;
+    return Math.max(
+      0,
+      1 + Math.floor((seconds - firstOutSeconds) / gapSeconds),
+    );
+  }
+
+  /** How bright the own crack shines, from 0 to 1. */
+  findShine(moment: Moment): number {
+    if (moment.phase !== "PLAYING" || !this.privateDetails?.glimpse) return 0;
+    const { shown = [], comesAt } = this.details;
+    const outAt = firstOutSeconds + shown.length * gapSeconds;
+    const seconds = (moment.step - comesAt) / stepsPerSecond;
+    return Math.min(1, Math.max(0, (seconds - outAt + 0.3) / 0.2));
   }
 }
 
-/** Whatever this player has already seen comes out first. */
-function sortHidden({ hidden }: Sale, glimpse: Good | undefined): Good[] {
-  const seen = glimpse ? hidden.indexOf(glimpse) : -1;
-  if (seen < 0) return [...hidden];
-  return [glimpse as Good, ...hidden.filter((_, index) => index !== seen)];
+/** Whatever this player has already seen stays in front, where it was before. */
+function sortHidden(
+  { hidden }: Sale,
+  glimpse: Good | undefined,
+): { readonly good: Good; readonly index: number }[] {
+  const all = hidden.map((good, index) => ({ good, index }));
+  const seen = all.find(({ good }) => good === glimpse);
+  return seen ? [seen, ...all.filter((one) => one !== seen)] : all;
 }
 
 /** What the buyer has gained, or lost if it is negative. */

@@ -1,10 +1,11 @@
-// Schwarzmarkt: five crates, one after the other, and nobody knows everything
-// that is in them. Everybody bids in secret, then all bids are opened at once. The
-// highest one gets the crate, pays, and has to live with what is inside.
+// Schwarzmarkt: four crates, one after the other. Everybody bids in secret, then
+// all bids are opened at once. The highest one gets the crate, pays, and has to
+// live with what is inside.
 //
-// Something sticks out at the top for everybody to see. What lies below, each of
-// them only sees in part, through a crack on their own side. Without that, bidding
-// would be a lottery: simulated rounds showed that careful bidding hardly paid.
+// The first crate is open, so that everybody learns with it how bidding works. In
+// all others, something sticks out for everybody to see, and one more thing each
+// of them only sees through a crack of their own. Without that, bidding would be a
+// lottery: simulated rounds showed that careful bidding hardly paid.
 //
 // What remains cheatable: all crates come from a generator with 32 bits. Whoever
 // tries out all of its states and compares them with the crates that are already
@@ -35,15 +36,18 @@ export const blackMarket = {
   leastToads: 1,
   /**
    * How many things in which crate everybody sees, and how many are hidden. The
-   * last one is worth more, so it may still turn everything around.
+   * last one is worth more, so it may still turn everything around. Then how long
+   * everybody looks at it before the first bid, and how long they may bid. Nobody
+   * has to find out in a hurry what this is about.
    */
   crates: [
-    { shown: 1, hidden: 2 },
-    { shown: 1, hidden: 2 },
-    { shown: 1, hidden: 2 },
-    { shown: 1, hidden: 2 },
-    { shown: 2, hidden: 2 },
+    { shown: 2, hidden: 0, lookSteps: 72, biddingSteps: 240 },
+    { shown: 1, hidden: 2, lookSteps: 66, biddingSteps: 180 },
+    { shown: 1, hidden: 2, lookSteps: 50, biddingSteps: 160 },
+    { shown: 2, hidden: 2, lookSteps: 50, biddingSteps: 150 },
   ],
+  /** An open crate is there to learn bidding, so it is worth at least this. */
+  leastOpenWorth: 6,
   /** Every kind is in here as often as it is likely. */
   stock: [
     "GOLD",
@@ -58,20 +62,17 @@ export const blackMarket = {
     "RAT",
     "STINK_BOMB",
   ],
-  /** The first time, everybody still has to find the keys. */
-  firstBiddingSteps: 6.5 * stepsPerSecond,
-  biddingSteps: 4.8 * stepsPerSecond,
   /** Once everybody has handed in a bid, there is one breath before they open. */
   hushSteps: 0.4 * stepsPerSecond,
   /** All bids are up, and everybody looks who has the highest one. */
-  bidsShownSteps: 1.1 * stepsPerSecond,
-  /** Then one thing after the other comes out, */
-  goodShownSteps: 0.32 * stepsPerSecond,
-  /** and in the end, everybody needs a moment to be happy or not. */
-  totalShownSteps: 1.1 * stepsPerSecond,
-  /** So far from the crate, the nearest ones stand, and so far apart are all. */
-  nearestX: 1.5,
-  space: 1.12,
+  bidsShownSteps: 1.4 * stepsPerSecond,
+  /** Then one thing after the other comes out, slowly enough to add them up, */
+  goodShownSteps: 0.7 * stepsPerSecond,
+  /** and in the end, everybody sees who made a profit, and how much. */
+  totalShownSteps: 1.9 * stepsPerSecond,
+  /** Everybody stands in one row, because everybody plays alone. */
+  space: 1.3,
+  rowZ: 0.9,
   /** With the key held down, a bid changes on its own after a moment, */
   holdSteps: 10,
   /** and from then on this often. */
@@ -93,7 +94,9 @@ export interface Sale {
 
 export interface BlackMarketDetails {
   readonly figureCount: number;
-  /** From this step on, bids for the next crate count, */
+  /** In this step, the next crate comes down, */
+  readonly comesAt: number;
+  /** from this one on, bids for it count, */
   readonly opensAt: number;
   /** and in this one, they are opened. Earlier if everybody is done. */
   readonly closesAt: number;
@@ -156,19 +159,13 @@ export function changeBid(
   };
 }
 
-/**
- * Two groups, with room for the crate between them. The first ones stand on the
- * left, like their cards on the page.
- */
+/** One row in front of the crate, from left to right like the cards. */
 export function createBlackMarketPawns(figureCount: number) {
-  const { nearestX, space } = blackMarket;
-  const leftCount = Math.ceil(figureCount / 2);
+  const { space, rowZ } = blackMarket;
   return Array.from({ length: figureCount }, (_, position) => {
-    const isLeft = position < leftCount;
-    const place = isLeft ? leftCount - 1 - position : position - leftCount;
-    const x = nearestX + place * space;
+    const x = (position - (figureCount - 1) / 2) * space;
     // A bit further out, everybody stands a bit further ahead.
-    return createPawn(isLeft ? -x : x, 0.22 * place);
+    return createPawn(x, rowZ + 0.035 * x * x);
   });
 }
 
@@ -178,11 +175,21 @@ export function sumUp({ shown, hidden }: Pick<Sale, "shown" | "hidden">) {
 }
 
 /** How long it takes until everybody has seen how a sale ended. */
-export function findShowSteps(crateSize: number): number {
+export function findShowSteps({ hidden }: Pick<Sale, "hidden">): number {
   const { bidsShownSteps, goodShownSteps, totalShownSteps } = blackMarket;
   return Math.round(
-    bidsShownSteps + crateSize * goodShownSteps + totalShownSteps,
+    bidsShownSteps + hidden.length * goodShownSteps + totalShownSteps,
   );
+}
+
+/** When a crate comes, when it is for sale, and when all bids are opened. */
+function findTimes(
+  crate: number,
+  comesAt: number,
+): [comesAt: number, opensAt: number, closesAt: number] {
+  const plan = blackMarket.crates[crate];
+  const opensAt = comesAt + (plan?.lookSteps ?? 0);
+  return [comesAt, opensAt, opensAt + (plan?.biddingSteps ?? 0)];
 }
 
 /** What everybody has after every sale up to this step. */
@@ -204,18 +211,20 @@ export function readPurses(
   return purses;
 }
 
-export function createBlackMarketRules({
-  figureCount,
-  random,
-}: MinigameStart): BlackMarketRules {
+/** @param packed Only for examples in which it is known what will happen. */
+export function createBlackMarketRules(
+  { figureCount, random }: MinigameStart,
+  packed?: readonly Crate[],
+): BlackMarketRules {
   const everybody = Array.from({ length: figureCount }, (_, index) => index);
-  const crates = blackMarket.crates.map(({ shown, hidden }) =>
-    packCrate(shown, hidden, figureCount, random),
-  );
+  const crates =
+    packed ??
+    blackMarket.crates.map(({ shown, hidden }) =>
+      packCrate(shown, hidden, figureCount, random),
+    );
   let log: readonly Sale[] = [];
   let now = 0;
-  let opensAt = 1;
-  let closesAt = opensAt + blackMarket.firstBiddingSteps;
+  let [comesAt, opensAt, closesAt] = findTimes(0, 1);
   let biddings: Bidding[] = everybody.map(() => newBidding);
   let isOver = false;
 
@@ -228,8 +237,8 @@ export function createBlackMarketRules({
     const { shown, hidden } = crate;
     const sale: Sale = { step, shown, hidden, bids };
     log = [...log, buyer === undefined ? sale : { ...sale, buyer }];
-    opensAt = step + findShowSteps(shown.length + hidden.length);
-    closesAt = opensAt + blackMarket.biddingSteps;
+    const next = step + findShowSteps(sale);
+    [comesAt, opensAt, closesAt] = findTimes(log.length, next);
     biddings = everybody.map(() => newBidding);
   }
 
@@ -237,9 +246,10 @@ export function createBlackMarketRules({
     pawns: createBlackMarketPawns(figureCount),
     get details() {
       const hasBid = biddings.map(({ isDone }) => isDone);
-      const crate = now >= opensAt ? crates[log.length] : undefined;
+      const crate = now >= comesAt ? crates[log.length] : undefined;
       return {
         figureCount,
+        comesAt,
         opensAt,
         closesAt,
         ...(crate && { shown: crate.shown }),
@@ -250,7 +260,7 @@ export function createBlackMarketRules({
     privateDetailsFor(position) {
       const { bid, isDone } = biddings[position] ?? newBidding;
       // Through the crack of a crate that is not there yet, nobody sees a thing.
-      const isForSale = now >= opensAt;
+      const isForSale = now >= comesAt;
       const glimpse = crates[log.length]?.glimpses[position];
       return {
         position,
@@ -263,7 +273,7 @@ export function createBlackMarketRules({
     step(pawns, inputs, step) {
       now = step;
       if (log.length === crates.length) {
-        isOver ||= step >= opensAt;
+        isOver ||= step >= comesAt;
         return [...pawns];
       }
       if (step < opensAt) return [...pawns];
@@ -301,11 +311,11 @@ export function createBlackMarketRules({
 
 const idleInput: Input = { x: 0, z: 0, jump: false, shove: false };
 
-interface Crate {
+export interface Crate {
   readonly shown: readonly Good[];
   readonly hidden: readonly Good[];
-  /** What each of them sees through the crack on their side. */
-  readonly glimpses: readonly Good[];
+  /** What each of them sees through their own crack. None if it is open. */
+  readonly glimpses: readonly (Good | undefined)[];
   /** Drawn in advance, for two who are equal in everything else. */
   readonly lots: readonly number[];
 }
@@ -318,13 +328,16 @@ function packCrate(
 ): Crate {
   const draw = (length: number) =>
     Array.from({ length }, (): Good => drawFrom(random, blackMarket.stock));
-  const shown = draw(shownCount);
+  let shown = draw(shownCount);
   const hidden = draw(hiddenCount);
+  const isTooPoor = () =>
+    hiddenCount === 0 && sumUp({ shown, hidden }) < blackMarket.leastOpenWorth;
+  while (isTooPoor()) shown = draw(shownCount);
   // Everything is seen by about equally many, but nobody knows by whom.
   let order: number[] = [];
-  const glimpses = Array.from({ length: figureCount }, (): Good => {
+  const glimpses = Array.from({ length: figureCount }, () => {
     if (order.length === 0) order = shuffle([...hidden.keys()], random);
-    return hidden[order.pop() ?? 0] ?? "SHOE";
+    return hidden[order.pop() ?? 0];
   });
   const lots = shuffle([...glimpses.keys()], random);
   return { shown, hidden, glimpses, lots };

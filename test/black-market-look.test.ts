@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { blackMarket as look } from "../src/client/minigames/black-market/black-market.ts";
 import {
+  findProfit,
   MarketWatch,
   outSecondsOf,
   totalSecondsOf,
@@ -33,12 +34,20 @@ const sale: Sale = {
   bids: [3, 0, 6],
   buyer: 2,
 };
+/** The open one, which nobody wanted. Long before all of this. */
+const practice: Sale = {
+  step: -200,
+  shown: ["SILVER", "SOUP"],
+  hidden: [],
+  bids: [0, 0, 0],
+};
 const details: BlackMarketDetails = {
   figureCount: 3,
-  opensAt: 100 + findShowSteps(3),
-  closesAt: 400,
+  comesAt: 100 + findShowSteps(sale),
+  opensAt: 160 + findShowSteps(sale),
+  closesAt: 500,
   hasBid: [false, false, false],
-  log: [sale],
+  log: [practice, sale],
 };
 
 function momentAt(seenStep: number, more: Partial<Moment> = {}): Moment {
@@ -58,8 +67,9 @@ function watchAsBuyer(): MarketWatch {
   const own = { position: 2, bid: 0, isDone: false } as const;
   const first: BlackMarketDetails = {
     ...details,
-    opensAt: 1,
-    log: [],
+    comesAt: 1,
+    opensAt: 60,
+    log: [practice],
     shown: sale.shown,
   };
   const watch = new MarketWatch(first, { ...own, glimpse: "GOLD" });
@@ -76,19 +86,19 @@ describe("the slots of a crate", () => {
   test("show what sticks out, what only you see, and that there is more", () => {
     const watch = watchAsBuyer();
     // Between two crates, there is nothing to see.
-    expect(watch.findSlots(momentAt(details.opensAt))).toEqual([]);
+    expect(watch.findSlots(momentAt(details.comesAt))).toEqual([]);
     watch.update(
-      { ...details, opensAt: 1, log: [], shown: ["SILVER"] },
+      { ...details, comesAt: 1, log: [practice], shown: ["SILVER"] },
       { position: 2, bid: 0, isDone: false, glimpse: "GOLD" },
     );
-    expect(watch.findSlots(momentAt(50))).toEqual([
+    expect(watch.findSlots(momentAt(90))).toEqual([
       { good: "SILVER", secrecy: "PUBLIC" },
       { good: "GOLD", secrecy: "MINE" },
       { secrecy: "HIDDEN" },
     ]);
   });
 
-  test("open one after the other, and what you know comes first", () => {
+  test("open one after the other, in the same order for everybody", () => {
     const watch = watchAsBuyer();
     const before = watch.findSlots(momentAt(101));
     expect(before.map(({ secrecy }) => secrecy)).toEqual([
@@ -96,10 +106,13 @@ describe("the slots of a crate", () => {
       "MINE",
       "HIDDEN",
     ]);
-    expect(goodsAt(watch, stepOf(outSecondsOf(0)))).toEqual([
-      "SILVER",
-      "GOLD",
-      undefined,
+    const slotsAt = (seconds: number) =>
+      watch.findSlots(momentAt(stepOf(seconds)));
+    // The bomb is the first one for everybody, and what you know stays in front.
+    expect(slotsAt(outSecondsOf(0))).toEqual([
+      { good: "SILVER", secrecy: "PUBLIC" },
+      { good: "GOLD", secrecy: "MINE" },
+      { good: "STINK_BOMB", secrecy: "PUBLIC" },
     ]);
     expect(goodsAt(watch, stepOf(outSecondsOf(1)))).toEqual([
       "SILVER",
@@ -118,7 +131,7 @@ describe("the slots of a crate", () => {
       "MINE",
       "HIDDEN",
     ]);
-    expect(watch.findCrate(pending)).toBe(0);
+    expect(watch.findCrate(pending)).toBe(1);
     expect(watch.readOwnBid(pending)).toEqual({ bid: 6, isDone: true });
     // But nobody else may read the bids yet.
     expect([0, 1].map((at) => describeTag(watch, at, pending))).toEqual([
@@ -132,6 +145,37 @@ describe("the slots of a crate", () => {
     expect(goodsAt(watch, 101)).toEqual(["SILVER", undefined, undefined]);
     expect(goodsAt(watch, 99)).toEqual(["SILVER", undefined, undefined]);
     expect(watch.readOwnBid(momentAt(300))).toBeUndefined();
+  });
+
+  test("fly out of a new crate one after the other, before anybody bids", () => {
+    const watch = watchAsBuyer();
+    const first = { ...details, comesAt: 100, opensAt: 166, log: [practice] };
+    watch.update(
+      { ...first, shown: ["SILVER"] },
+      { position: 2, bid: 0, isDone: false, glimpse: "GOLD" },
+    );
+    const outAt = (step: number) => watch.countOut(momentAt(step, { step }));
+    expect(outAt(101)).toBe(0);
+    expect(outAt(125)).toBe(1);
+    expect(outAt(140)).toBe(2);
+    expect(outAt(165)).toBeGreaterThanOrEqual(3);
+    // The crack begins to shine when it is its turn, and not before.
+    const shineAt = (step: number) => watch.findShine(momentAt(step, { step }));
+    expect(shineAt(125)).toBe(0);
+    expect(shineAt(140)).toBe(1);
+    expect(watch.findTimeLeft(momentAt(150, { step: 150 }))).toBeUndefined();
+    expect(watch.findTimeLeft(momentAt(166, { step: 166 }))).toBe(1);
+  });
+
+  test("everybody can see what a bid for the open crate would bring", () => {
+    const own = { position: 0, bid: 0, isDone: false };
+    const open = { ...details, comesAt: 1, opensAt: 60, log: [] };
+    const watch = new MarketWatch({ ...open, shown: ["GOLD", "SOUP"] }, own);
+    expect(watch.findOpenProfit(momentAt(70), 4)).toBe(5);
+    expect(watch.findOpenProfit(momentAt(70), 11)).toBe(-2);
+    expect(watch.findOpenProfit(momentAt(70), 0)).toBe(0);
+    // From then on, it is a secret again how good a bid is.
+    expect(watchAsBuyer().findOpenProfit(momentAt(300), 4)).toBeUndefined();
   });
 });
 
@@ -154,7 +198,7 @@ describe("money", () => {
     expect(tagsAt(101)).toEqual(["3", "nix", "6"]);
     expect(tagsAt(stepOf(outSecondsOf(0)))).toEqual(["", "", "6"]);
     watch.update({ ...details, hasBid: [true, false, false] });
-    expect(tagsAt(300)).toEqual(["steht", "", ""]);
+    expect(tagsAt(400)).toEqual(["steht", "", ""]);
   });
 });
 
@@ -258,9 +302,90 @@ describe("words", () => {
     expect(round.tellNews?.(momentAt(total), names)).toBe(
       "Lena macht 1 Kröte gut.",
     );
-    expect(round.describePawn(2, momentAt(total))).toBe("13 Kröten");
-    expect(round.readMeter(momentAt(total)).value).toBe("1/5");
-    expect(round.readMeter(momentAt(300)).value).toBe("2/5");
-    expect(blackMarket.crates).toHaveLength(5);
+    expect(round.readScore?.(2, momentAt(total))).toEqual({ value: 13 });
+    expect(round.describePawn(2, momentAt(total))).toBe("gewinnt");
+    expect(round.readMeter(momentAt(total)).value).toBe("2/4");
+    expect(round.readMeter(momentAt(400)).value).toBe("3/4");
+    expect(blackMarket.crates).toHaveLength(4);
+    expect(round.tellNews?.(momentAt(400), names)).toBe("");
+    expect(
+      look.start({ ...details, log: [] }, 3).tellNews?.(momentAt(9), names),
+    ).toBe("Erste Kiste: alles offen");
+  });
+});
+
+describe("what nobody may miss", () => {
+  test("is told exactly once: who buys, and everything that comes out", () => {
+    const round = look.start(details, 3);
+    const told = [];
+    for (let step = 90; step < 300; step++) {
+      const [now, before] = [momentAt(step), momentAt(step - 1)];
+      told.push(...(round.findHappenings?.(now, before) ?? []));
+    }
+    expect(
+      told.map(({ kind, position, text }) => [kind, position, text]),
+    ).toEqual([
+      ["TAKE", 2, "Gekauft!"],
+      ["LOSE", undefined, "−5"],
+      ["BRING", undefined, "+7"],
+    ]);
+  });
+
+  test("whoever has not handed in a bid is warned, and nobody else", () => {
+    const open = {
+      ...details,
+      comesAt: 1,
+      opensAt: 60,
+      closesAt: 300,
+      log: [],
+    };
+    const own = { position: 1, bid: 0, isDone: false };
+    const listen = (at: number, isDone: boolean) => {
+      const shown: Good[] = ["GOLD", "SOUP"];
+      const round = look.start({ ...open, shown }, 3, { ...own, isDone });
+      round.join?.(at);
+      return Array.from({ length: 200 }, (_, index) => 100 + index).flatMap(
+        (step) =>
+          round.findHappenings?.(momentAt(step), momentAt(step - 1)) ?? [],
+      );
+    };
+    expect(listen(1, false)).toEqual([
+      { kind: "WARN", position: 1, text: "Gleich zu!" },
+    ]);
+    expect(listen(1, true)).toEqual([]);
+    expect(listen(-1, false)).toEqual([]);
+  });
+});
+
+describe("the demo", () => {
+  test.each([
+    [2, 0],
+    [4, 3],
+    [6, -1],
+  ])("shows a good deal and a bad one (%i figures, %i)", (count, own) => {
+    const round = look.demo?.start(count, own);
+    if (!round) throw new Error("There is no demo");
+    const { rules, star, length, captions } = round;
+    expect(star).toBe(Math.max(0, own));
+    let { pawns } = rules;
+    for (let step = 1; step <= length; step++) {
+      expect(rules.isOver).toBe(false);
+      pawns = rules.step(pawns, round.steer(pawns, step), step);
+    }
+    const { log } = rules.details as BlackMarketDetails;
+    expect(log).toHaveLength(2);
+    const [good, bad] = log as [Sale, Sale];
+    expect(good.buyer).toBe(star);
+    expect(findProfit(good)).toBeGreaterThan(0);
+    // The star has seen what is in there, and somebody else has not.
+    expect(bad.buyer).not.toBe(star);
+    expect(findProfit(bad)).toBeLessThan(0);
+    // Everybody has seen the bill before it begins again.
+    expect(length).toBeGreaterThan(
+      bad.step + stepsPerSecond * totalSecondsOf(bad),
+    );
+    expect(length).toBeLessThanOrEqual(16 * stepsPerSecond);
+    for (const { text } of captions) expect(text.length).toBeLessThan(46);
+    expect(look.goal?.length).toBeLessThan(61);
   });
 });

@@ -12,7 +12,6 @@ const plan: readonly (readonly number[])[] = [
   [7, 2, 4, 6, 3, 5],
   [2, 3, 6, 1, 4, 5],
   [4, 6, 1, 3, 2, 5],
-  [5, 2, 7, 6, 1, 3],
 ];
 /** Long enough that a crate has landed and everybody has seen it. */
 const doneAfter = 75;

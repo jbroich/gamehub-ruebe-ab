@@ -50,6 +50,31 @@ export function describeSale(sale: Sale, names: readonly string[]): string {
   return `${name} zahlt ${countToads(-profit)} drauf.`;
 }
 
+/** What the card of somebody says about how it goes for them. */
+export function describeBidder(
+  watch: MarketWatch,
+  position: number,
+  moment: Moment,
+): string {
+  const { phase } = moment;
+  if (phase === "EXPLAINING" || phase === "COUNTDOWN") return "wartet";
+  if (phase === "RANKING") {
+    return countToads(watch.readPurses(moment)[position] ?? 0);
+  }
+  const scene = watch.findScene(moment);
+  if (!scene) return watch.isDone(position, moment) ? "fertig" : "grübelt";
+  if (position !== scene.sale.buyer) return "guckt zu";
+  if (!scene.isTotalKnown) return "kauft";
+  return findProfit(scene.sale) < 0 ? "verliert" : "gewinnt";
+}
+
+/** What is special about the crate that has just come. */
+export function announceCrate(crate: number, count: number): string {
+  if (crate === 0) return "Erste Kiste: alles offen";
+  if (crate === 1) return "Ab jetzt sieht jeder etwas anderes";
+  return crate === count - 1 ? "Letzte Kiste, doppelt voll" : "";
+}
+
 /** Above the heads: first who is done, then all bids at once, then only one. */
 export function describeTag(
   watch: MarketWatch,

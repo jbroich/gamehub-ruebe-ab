@@ -10,7 +10,7 @@ import {
   createCylinder,
   createRing,
 } from "../shapes/geometries.ts";
-import { crateSize, crateZ, hookRestY } from "./measures.ts";
+import { crateSize, crateZ, hookRestY, stageY } from "./measures.ts";
 
 const half = crateSize / 2;
 /** Everything that flies off when a crate is opened. */
@@ -19,13 +19,15 @@ const gravity = 11;
 
 /** How a crate looks at one moment. */
 export interface CrateState {
-  /** Above the ground, in meters. */
+  /** Above the stage, in meters. */
   readonly height: number;
   /** Since the front was torn off. Missing while it is still on. */
   readonly secondsOpen?: number | undefined;
   /** Of the hook above the crate. */
   readonly hookHeight: number;
   readonly sway: number;
+  /** How bright it shines out of the crack, from 0 to 1. */
+  readonly shine?: number;
 }
 
 /** The crate that is for sale, on a hook that knows no brakes. */
@@ -33,6 +35,7 @@ export class SaleCrate {
   readonly #body: Bone;
   readonly #boards: readonly Bone[];
   readonly #hook: Bone;
+  readonly #crack: Bone;
 
   constructor(pieces: Pieces) {
     this.#body = pieces.add(buildBody);
@@ -40,21 +43,30 @@ export class SaleCrate {
       pieces.add((board) => buildBoard(board, index)),
     );
     this.#hook = pieces.add(buildHook);
+    this.#crack = pieces.add(buildCrack);
   }
 
   show(state: CrateState | undefined, hookOnly = hookRestY): void {
     this.#hook.position.set(0, state?.hookHeight ?? hookOnly, crateZ);
     this.#hook.scale.setScalar(1);
     if (!state) {
-      for (const joint of [this.#body, ...this.#boards]) hidePiece(joint);
+      for (const joint of [this.#body, this.#crack, ...this.#boards]) {
+        hidePiece(joint);
+      }
       return;
     }
-    this.#body.position.set(0, state.height, crateZ);
+    this.#body.position.set(0, stageY + state.height, crateZ);
     this.#body.rotation.set(0, 0, state.sway);
     this.#body.scale.setScalar(1);
     this.#boards.forEach((board, index) => {
       placeBoard(board, index, state);
     });
+    const { shine = 0, secondsOpen } = state;
+    if (shine === 0 || secondsOpen !== undefined) return hidePiece(this.#crack);
+    const crackY = stageY + state.height + half;
+    this.#crack.position.set(0, crackY, crateZ + half + 0.05);
+    this.#crack.rotation.set(0, 0, state.sway);
+    this.#crack.scale.set(shine, shine, 1);
   }
 }
 
@@ -70,12 +82,13 @@ function placeBoard(
   if (seconds > 1) return hidePiece(board);
   const side = index % 2 ? 1 : -1;
   const y =
+    stageY +
     height +
     boardY +
     (1.2 + 0.4 * index) * seconds -
     (gravity / 2) * seconds ** 2;
-  // Whatever hits the ground is swept away at once, or it would lie around.
-  if (y < 0.04) return hidePiece(board);
+  // Whatever hits the stage is swept away at once, or it would fly into a neck.
+  if (y < stageY + 0.04) return hidePiece(board);
   board.scale.setScalar(1);
   board.position.set(
     side * (1.6 + 0.35 * index) * seconds,
@@ -120,21 +133,29 @@ function buildBoard(board: Thing, index: number): void {
   const color = index % 3 === 1 ? palette.palePlank : palette.plank;
   const plank = createBlock(crateSize * 1.02, height, 0.06);
   addPart(board, plank, cel(color));
-  // A crack that shows nothing to the camera, because it is not for it.
-  if (index === 3) {
-    const crack = createCutout([
-      [-0.2, -0.07],
-      [0.05, -0.03],
-      [0.22, -0.08],
-      [0.12, 0.04],
-      [-0.08, 0.02],
-    ]);
-    addDecal(board, crack, flat(palette.ink), [0.1, 0, 0.034]);
-  }
   for (const side of [-1, 1]) {
     const nail = createBlock(0.045, 0.045, 0.012);
     addDecal(board, nail, flat(palette.iron), [side * half * 0.87, 0, 0.034]);
   }
+}
+
+/** Everybody sees something else in there. All that the scene shows is light. */
+function buildCrack(crack: Thing): void {
+  const shape: [number, number][] = [
+    [-0.47, 0.1],
+    [-0.27, -0.03],
+    [-0.14, 0.05],
+    [0.04, -0.13],
+    [0.17, -0.02],
+    [0.47, -0.12],
+    [0.22, 0.09],
+    [0.07, -0.01],
+    [-0.1, 0.17],
+    [-0.24, 0.07],
+  ];
+  const grown = shape.map(([x, y]) => [x * 1.12, y * 1.45] as const);
+  addPart(crack, createCutout(grown), flat(palette.ink));
+  addPart(crack, createCutout(shape), flat(palette.acid), [0, 0, 0.012]);
 }
 
 /** The chain above it is long enough for every height. */

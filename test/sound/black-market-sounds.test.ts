@@ -18,6 +18,7 @@ import { listenToGame } from "./listen-to-game.ts";
 
 const forSale: BlackMarketDetails = {
   figureCount: 3,
+  comesAt: 1,
   opensAt: 1,
   closesAt: 196,
   shown: ["SILVER"],
@@ -87,7 +88,7 @@ test("a crack in the crate changes nothing that is heard", () => {
     const { watch, show } = open({ ...mine, ...(glimpse && { glimpse }) });
     const heard = [];
     for (let step = 2; step < 60; step++) heard.push(show({ step }).names);
-    watch.update({ ...forSale, opensAt: 200, log: [sale] }, mine);
+    watch.update({ ...forSale, comesAt: 200, opensAt: 200, log: [sale] }, mine);
     for (let step = 61; step < 170; step++) heard.push(show({ step }).names);
     return heard;
   };
@@ -110,7 +111,7 @@ test("everybody hears who has handed in a bid, but only once", () => {
   expect(show({ step: 41 }).names).toEqual(["Schwarzmarkt bid"]);
   expect(show({ step: 42 }).names).toEqual([]);
   // Once the time is up, nobody else hands in anything.
-  watch.update({ ...forSale, opensAt: 200, log: [sale] }, mine);
+  watch.update({ ...forSale, comesAt: 200, opensAt: 200, log: [sale] }, mine);
   expect(show({ step: 62, seenStep: 56 }).names).toEqual([]);
 });
 

@@ -41,40 +41,37 @@ interface Props {
 function Slots({ play, watch }: Props) {
   // A text, because React compares those by their content.
   const text = useMoment(play, (moment) =>
-    JSON.stringify(watch.findSlots(moment)),
+    JSON.stringify(watch.findSlots(moment).slice(0, watch.countOut(moment))),
   );
-  const isOpen = useMoment(play, (moment) => Boolean(watch.findScene(moment)));
+  const crate = useMoment(play, (moment) => watch.findCrate(moment));
   const slots = JSON.parse(text) as Slot[];
   return (
     <ul className="slots">
       {slots.map(({ good, secrecy }, index) => (
+        // A new element flies out of the crate, and an old one stays.
         <li
-          key={`${index} ${secrecy}`}
+          key={`${crate} ${index} ${secrecy}`}
           className={classOf(good, secrecy)}
           aria-label={good && `${goodNames[good]} ${valueOf(good)}`}
         >
+          <b className="secrecy">{secrecyWords[secrecy]}</b>
           {good ? <GoodIcon good={good} /> : <b className="unknown">?</b>}
           {good && <b className="value">{valueOf(good)}</b>}
-          <span>{captionOf(good, secrecy, isOpen)}</span>
         </li>
       ))}
     </ul>
   );
 }
 
+const secrecyWords: Readonly<Record<Slot["secrecy"], string>> = {
+  PUBLIC: "sehen alle",
+  MINE: "Nur du siehst",
+  HIDDEN: "keiner weiß",
+};
+
 function classOf(good: Good | undefined, secrecy: Slot["secrecy"]): string {
   const isRubbish = good !== undefined && goods[good] < 0;
   return `${secrecy.toLowerCase()} ${isRubbish ? "rubbish" : ""}`;
-}
-
-function captionOf(
-  good: Good | undefined,
-  secrecy: Slot["secrecy"],
-  isOpen: boolean,
-): string {
-  if (secrecy === "MINE") return "nur für dich";
-  if (!good) return "wer weiß";
-  return isOpen ? goodNames[good] : "sehen alle";
 }
 
 /** The own bid, or what everybody waits for who only watches. */
@@ -88,6 +85,13 @@ function Bid({ play, watch }: Props) {
     play,
     (moment) => watch.readOwnBid(moment)?.isDone ?? false,
   );
+  // Only while everything lies open, anybody can say what comes of it.
+  const profit = useMoment(play, (moment) => {
+    const own = watch.readOwnBid(moment);
+    const outcome = own && watch.findOpenProfit(moment, own.bid);
+    if (outcome === undefined) return "";
+    return `${outcome > 0 ? "bringt dir" : "bleibt dir"} ${formatValue(outcome)}`;
+  });
   if (timeLeft < 0) return null;
   return (
     <div className={isDone ? "bid done" : "bid"}>
@@ -95,11 +99,13 @@ function Bid({ play, watch }: Props) {
         <p className="amount">Es wird geboten</p>
       ) : (
         <>
+          <p className="hint">Dein Gebot</p>
           <p className="amount">
             <kbd>←</kbd>
             <output>{bid}</output>
             <kbd>→</kbd>
           </p>
+          {profit && <p className="hint">{profit}</p>}
           <p className="hint">
             {isDone ? (
               "Steht. Pokerface."
@@ -151,7 +157,7 @@ function Outcome({
       <span>{name}</span>
       <b>{formatValue(profit)}</b>
       <span>
-        Ware {worth}, Gebot {bid}
+        {sumUp(sale)} wert, {bid} bezahlt
       </span>
     </div>
   );
