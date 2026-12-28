@@ -1,5 +1,6 @@
 import { type Group, type Object3D, Vector3 } from "three";
 import { district as pads } from "../../shared/map.ts";
+import { boardScale } from "./board/looks.ts";
 import { buildDistrict } from "./district/district.ts";
 import { padHeight } from "./district/pads.ts";
 import { sky } from "./district/sky.ts";
@@ -123,7 +124,7 @@ export class DistrictScene {
   }
 
   #createFigure(name: FigureName): Figure {
-    const figure = createFigure(name, this.#baker, this.#materials);
+    const figure = createFigure(name, this.#baker, this.#materials, boardScale);
     this.#renderer.add(figure.object);
     return figure;
   }

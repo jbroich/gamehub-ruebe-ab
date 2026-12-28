@@ -13,7 +13,7 @@ import { buildFlag } from "./props.ts";
 import { flagDropMs, flagRemovalMs } from "./timing.ts";
 
 /** At the edge of the plate, in front of the elbow of whoever stands there */
-const place = { x: -0.52, z: 0.4 };
+const place = { x: -0.68, z: 0.42 };
 const dropHeight = 5;
 const wobbleMs = 900;
 

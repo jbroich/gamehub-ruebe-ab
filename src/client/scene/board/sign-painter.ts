@@ -145,7 +145,7 @@ export class SignPainter {
   #placeMark(sign: Sign): void {
     const pad = district[Number(sign.element.dataset["mark"])];
     if (!pad) return;
-    const point = this.#show.project(pad.x, pad.y, pad.z + 0.8);
+    const point = this.#show.project(pad.x, pad.y, pad.z + 1);
     this.#place(sign, point, 0);
   }
 

@@ -35,6 +35,16 @@ test("neighbors are close enough for a jump", () => {
   }
 });
 
+test("no two pads touch each other", () => {
+  for (const [index, pad] of district.entries()) {
+    for (const other of district.slice(index + 1)) {
+      const distance = Math.hypot(other.x - pad.x, other.z - pad.z);
+      // The plates are 1.8 meters wide from corner to corner.
+      expect(distance).toBeGreaterThan(1.88);
+    }
+  }
+});
+
 test("there are enough turfs, spread over all areas", () => {
   const turfs = district.filter(({ kind }) => kind === "TURF");
   // With eight of them, a third of the games for two ended without any owner.

@@ -13,6 +13,12 @@ export interface Look {
   readonly height: number;
 }
 
+/**
+ * On the board, the gang is smaller than in the minigames, or nobody would see
+ * the pads below their feet.
+ */
+export const boardScale = 0.9;
+
 /** Arms hang down next to the shoulder, and bags next to the hand. */
 const elbowRoom = 0.25;
 const bagRoom = 0.2;
@@ -24,7 +30,7 @@ function measureHalfWidth(design: FigureDesign): number {
     collar ? collar.radius + collar.length : 0,
     pendulum ? Math.abs(pendulum.at[0]) + bagRoom : 0,
   );
-  return widest * size;
+  return widest * size * boardScale;
 }
 
 /**
@@ -40,7 +46,7 @@ export function findLooks(characters: readonly number[]): Look[] {
       name,
       color: colorOf(character),
       halfWidth: measureHalfWidth(design),
-      height: (crown.at[1] + crown.length) * size,
+      height: (crown.at[1] + crown.length) * size * boardScale,
     };
   });
 }

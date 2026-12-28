@@ -38,7 +38,7 @@ type MovingEvent = Extract<
  * In the end, everybody stands in the street in front of the market. Every other
  * one stands further back, so that even six fit into a narrow picture.
  */
-const lineUp = { x: -4.4, front: 6.35, back: 5.45, distance: 1.45 };
+const lineUp = { x: -4.4, front: 6.5, back: 5.8, distance: 1.45 };
 const middleOfLineUp = new Vector3(lineUp.x, padHeight, lineUp.front);
 
 /** What the show remembers about one figure. */

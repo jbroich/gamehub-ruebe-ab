@@ -20,7 +20,7 @@ import { Trap } from "./trap.ts";
 const longestGlide = 16;
 
 /** In meters, how much of the ground a label in front of a pad covers */
-const labelDepth = 1.7;
+const labelDepth = 1.9;
 /** Options further away are only to be seen on the map. */
 const farthestForeground = 4.5;
 
