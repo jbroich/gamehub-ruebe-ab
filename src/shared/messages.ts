@@ -10,7 +10,7 @@ import {
 } from "./board.ts";
 import type { ContestView } from "./contest.ts";
 import { gang } from "./gang.ts";
-import type { Input, Pawn } from "./movement.ts";
+import type { Input, Pawn, PawnExtras } from "./movement.ts";
 
 export interface PlayerView {
   name: string;
@@ -140,23 +140,39 @@ type PackedPawn = [
   facingZ: number,
   staggerSteps: number,
   shoveCoolDownSteps: number,
-  isDucking?: true,
+  /** Whatever only some games need keeps its name. Most pawns have none of it. */
+  extras?: PawnExtras,
 ];
 
 export function packPawn(pawn: Pawn): PackedPawn {
+  const {
+    x,
+    y,
+    z,
+    velocityX,
+    velocityY,
+    velocityZ,
+    facingX,
+    facingZ,
+    staggerSteps,
+    shoveCoolDownSteps,
+    ...extras
+  } = pawn;
   const packed: PackedPawn = [
-    pawn.x,
-    pawn.y,
-    pawn.z,
-    pawn.velocityX,
-    pawn.velocityY,
-    pawn.velocityZ,
-    pawn.facingX,
-    pawn.facingZ,
-    pawn.staggerSteps,
-    pawn.shoveCoolDownSteps,
+    x,
+    y,
+    z,
+    velocityX,
+    velocityY,
+    velocityZ,
+    facingX,
+    facingZ,
+    staggerSteps,
+    shoveCoolDownSteps,
   ];
-  if (pawn.isDucking) packed.push(true);
+  if (Object.values(extras).some((extra) => extra !== undefined)) {
+    packed.push(extras);
+  }
   return packed;
 }
 
@@ -172,7 +188,7 @@ export function unpackPawn(packed: PackedPawn): Pawn {
     facingZ,
     staggerSteps,
     shoveCoolDownSteps,
-    isDucking,
+    extras,
   ] = packed;
   return {
     x,
@@ -185,7 +201,7 @@ export function unpackPawn(packed: PackedPawn): Pawn {
     facingZ,
     staggerSteps,
     shoveCoolDownSteps,
-    ...(isDucking && { isDucking }),
+    ...extras,
   };
 }
 

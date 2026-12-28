@@ -60,7 +60,7 @@ export interface Input {
 export const idle: Input = { x: 0, z: 0, jump: false, shove: false };
 
 /** A pawn stands on the plane at y = 0. */
-export interface Pawn {
+export interface Pawn extends PawnExtras {
   x: number;
   y: number;
   z: number;
@@ -74,6 +74,13 @@ export interface Pawn {
   staggerSteps: number;
   /** For how many more steps the pawn cannot shove. */
   shoveCoolDownSteps: number;
+}
+
+/**
+ * Whatever only some games need to know about a pawn. Travels in snapshots
+ * without any other change, so it has to be data that JSON understands.
+ */
+export interface PawnExtras {
   /** Only while it ducks. That is up to the games that need it. */
   isDucking?: true;
 }
