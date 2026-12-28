@@ -45,7 +45,8 @@ const usualDurations: Durations = {
  * challenges whom.
  */
 const duelDurations: Durations = {
-  explanationMs: 7000,
+  // Whoever only watches two bots does not have to know the keys.
+  explanationMs: 5000,
   patienceMs: 20_000,
   countdownSteps: 2 * stepsPerSecond,
   rankingSteps: 2.5 * stepsPerSecond,
