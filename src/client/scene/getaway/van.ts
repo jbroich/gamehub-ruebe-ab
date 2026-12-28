@@ -1,5 +1,4 @@
 import { type Bone, type Group, MathUtils } from "three";
-import { getaway } from "../../../shared/minigames/getaway.ts";
 import { createHazardStripes } from "../district/props.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -26,12 +25,12 @@ export const vanPaints: readonly [VanPaint, VanPaint] = [
 ];
 
 /** Where somebody sits or stands, above the road. */
-export const vanHeights = {
-  DRIVER: 1.02,
-  THROWER: 0.86,
-  SWEEPER: 1.18,
-} as const;
+export const vanHeights = { DRIVER: 1.02, THROWER: 0.86 } as const;
+/** Behind the middle of the van. */
+export const driverZ = -0.45;
 
+/** So many barrels are on the back of a van. */
+export const fullStock = 8;
 const wheelRadius = 0.34;
 const stripes = createHazardStripes(1.7, 0.2, 9);
 
@@ -42,7 +41,7 @@ export interface VanMood {
   readonly turn: number;
   /** From 0 to 1, how badly it was just hit. */
   readonly daze: number;
-  /** How many pieces of ballast are left. */
+  /** How many barrels nobody has in their hands. */
   readonly stock: number;
   readonly beat: number;
 }
@@ -54,14 +53,10 @@ export class Van {
   readonly #stock: readonly Bone[];
 
   constructor(pieces: Pieces, paint: VanPaint) {
-    const { stock } = getaway.ballast;
     const [body, ...others] = pieces.addLinked([
       (part) => buildBody(part, paint),
       ...[0, 1, 2, 3].map(() => buildWheel),
-      ...Array.from({ length: stock }, (_, index) => (part: Group) => {
-        if (index % 2 === 0) buildSmallCrate(part);
-        else buildSmallBarrel(part);
-      }),
+      ...Array.from({ length: fullStock }, () => buildSmallBarrel),
     ]) as [Bone, ...Bone[]];
     this.body = body;
     this.#wheels = others.slice(0, 4);
@@ -209,17 +204,6 @@ function buildWheel(part: Group): void {
       0,
       Math.cos(angle) * 0.1,
       Math.sin(angle) * 0.1,
-    ]);
-  }
-}
-
-function buildSmallCrate(part: Group): void {
-  addPart(part, createBlock(0.38, 0.36, 0.38), cel(palette.plank));
-  for (const y of [-0.1, 0.1]) {
-    addPart(part, createBlock(0.41, 0.05, 0.41), cel(palette.darkPlank), [
-      0,
-      y,
-      0,
     ]);
   }
 }

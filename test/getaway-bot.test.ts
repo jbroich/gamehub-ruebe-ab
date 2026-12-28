@@ -1,56 +1,88 @@
 import { expect, test, vi } from "vitest";
 import { getaway } from "../src/server/minigames/getaway.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
-import { getaway as rules, wayOf } from "../src/shared/minigames/getaway.ts";
-import { stepsPerSecond } from "../src/shared/movement.ts";
-import { playRound, range } from "./bots.ts";
+import {
+  type GetawayDetails,
+  getaway as rules,
+  Road,
+} from "../src/shared/minigames/getaway.ts";
+import { idle, type Input, stepsPerSecond } from "../src/shared/movement.ts";
+import { createRandom } from "../src/shared/random.ts";
+import { range } from "./bots.ts";
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
-const teamOf = (position: number, figureCount: number) =>
-  position < figureCount / 2 ? 0 : 1;
+interface Side {
+  readonly strength?: BotStrength;
+  /** What somebody does instead of a bot, by their seat. */
+  play?(seat: number, step: number): Input | undefined;
+}
 
-test.each([4, 6])("both vans win equally often (%i)", (figureCount) => {
-  const line = range(figureCount).map((): BotStrength => "AVERAGE");
-  let firstWins = 0;
+/** One side plays like this, the other one like average bots. */
+function compete(figureCount: number, { strength, play }: Side, count = 100) {
+  let wins = 0;
   let turnedLate = 0;
-  const count = 120;
   for (const seed of range(count)) {
-    /** Which team was ahead after every step. */
-    const leaders: number[] = [];
-    const { ranking, seconds } = playRound({
-      game: getaway,
-      seed,
-      strengths: line,
-      watch: (pawns) => {
-        const first = Math.max(...pawns.map(wayOf));
-        const leader = pawns.findIndex((pawn) => wayOf(pawn) === first);
-        leaders.push(teamOf(leader, figureCount));
-      },
-    });
-    expect(seconds).toBeGreaterThan(33);
-    expect(seconds).toBeLessThan(43);
-    const winner = teamOf(ranking[0]?.[0] ?? 0, figureCount);
-    if (winner === 0) firstWins++;
-    const arrival = leaders.length - rules.runOut;
-    if (leaders[arrival - 10 * stepsPerSecond] !== winner) turnedLate++;
+    const random = createRandom(seed * 7919 + 13);
+    const { rules: round, createBot } = getaway.create({ figureCount, random });
+    const details = round.details as GetawayDetails;
+    const road = new Road(details);
+    const side = seed % 2;
+    const crew = details.crews[side] ?? [];
+    const bots = range(figureCount).map((position) =>
+      createBot({
+        position,
+        strength: crew.includes(position) ? (strength ?? "AVERAGE") : "AVERAGE",
+        random,
+      }),
+    );
+    let { pawns } = round;
+    let lateLeader: number | undefined;
+    for (let step = 1; !round.isOver; step++) {
+      const seen = pawns;
+      const inputs = bots.map((steer, position) => {
+        const own = steer(seen, step);
+        const seat = crew.indexOf(position);
+        return (seat >= 0 ? play?.(seat, step) : undefined) ?? own;
+      });
+      pawns = round.step(seen, inputs, step);
+      if (step === rules.duration - 10 * stepsPerSecond) {
+        lateLeader = road.findLeader(pawns);
+      }
+    }
+    const winner = road.findLeader(pawns);
+    if (winner === side) wins++;
+    if (winner !== lateLeader) turnedLate++;
   }
-  expect(firstWins / count).toBeGreaterThan(0.36);
-  expect(firstWins / count).toBeLessThan(0.64);
-  // Ten seconds before the end, it still is worth trying.
-  expect(turnedLate / count).toBeGreaterThan(0.1);
-});
+  return { wins: wins / count, turnedLate: turnedLate / count };
+}
+
+test.each([4, 6])(
+  "both vans have the same chances until the end (%i)",
+  (count) => {
+    const { wins, turnedLate } = compete(count, {}, 160);
+    expect(wins).toBeGreaterThan(0.38);
+    expect(wins).toBeLessThan(0.62);
+    expect(turnedLate).toBeGreaterThan(0.17);
+  },
+);
 
 test("the stronger crew wins more often", () => {
-  let wins = 0;
-  const count = 120;
-  for (const seed of range(count)) {
-    const strong = seed % 2;
-    const line = range(4).map((position): BotStrength =>
-      teamOf(position, 4) === strong ? "STRONG" : "WEAK",
-    );
-    const { ranking } = playRound({ game: getaway, seed, strengths: line });
-    if (teamOf(ranking[0]?.[0] ?? 0, 4) === strong) wins++;
-  }
-  expect(wins / count).toBeGreaterThan(0.53);
+  expect(compete(4, { strength: "STRONG" }).wins).toBeGreaterThan(0.6);
+  expect(compete(4, { strength: "WEAK" }).wins).toBeLessThan(0.4);
+});
+
+const hammer = (step: number): Input => ({ ...idle, jump: step % 4 < 2 });
+
+test("whoever does not look has no advantage", () => {
+  // Throwing whenever there is a barrel.
+  const mashing = compete(4, {
+    play: (seat, step) => (seat > 0 ? hammer(step) : undefined),
+  });
+  expect(mashing.wins).toBeLessThan(0.6);
+  // The same without steering.
+  const asleep = compete(4, {
+    play: (seat, step) => (seat > 0 ? hammer(step) : idle),
+  });
+  expect(asleep.wins).toBeLessThan(0.25);
 });

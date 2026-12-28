@@ -1,10 +1,17 @@
 import type { Object3D } from "three";
 import { getaway } from "../../../shared/minigames/getaway.ts";
+import { stepsPerSecond } from "../../../shared/movement.ts";
 import { addCrate, createHazardStripes } from "../district/props.ts";
 import { sky } from "../district/sky.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addThing, layDown } from "../ink/parts.ts";
+import {
+  addDecal,
+  addPart,
+  addThing,
+  layDown,
+  type Position,
+} from "../ink/parts.ts";
 import { addStandingBarrel } from "../minigame/hall-props.ts";
 import {
   createBall,
@@ -16,18 +23,20 @@ import {
 } from "../shapes/geometries.ts";
 import { createRandom, type Random } from "../shapes/random.ts";
 
-const { halfWidth, length: wayToBridge } = getaway;
+/** How far everybody drives until the round is over, and a bit further. */
+export const wayToBridge =
+  (getaway.roadSpeed * getaway.duration) / stepsPerSecond + 12;
 /** The street repeats itself, because nobody has the time to look. */
 export const blockLength = 60;
 /** Where the first block begins, so that the last one ends at the bridge. */
 export const firstBlockZ = blockLength - (wayToBridge % blockLength);
 /** So many blocks there are until then. */
 export const blockCount = (wayToBridge + firstBlockZ) / blockLength;
-const curbX = halfWidth + 0.25;
-const wallX = halfWidth + 3.4;
+const curbOf = (halfWidth: number) => halfWidth + 0.25;
 
 /** One piece of the street, from its origin to the north. */
-export function buildStreetBlock(street: Object3D): void {
+export function buildStreetBlock(street: Object3D, halfWidth: number): void {
+  const curbX = curbOf(halfWidth);
   const random = createRandom(63);
   const middle = -blockLength / 2;
   const road = createPanel(2 * halfWidth + 0.6, blockLength);
@@ -59,12 +68,14 @@ export function buildStreetBlock(street: Object3D): void {
     let z = 0;
     let number = side > 0 ? 2 : 0;
     for (const length of [13, 10, 14, 11, 12]) {
-      buildFacade(street, side, z - length / 2, length, number++, random);
+      const place = [side * (halfWidth + 3.4), 0, z - length / 2] as const;
+      buildFacade(street, place, length, number++, random);
       z -= length;
     }
-    for (const place of [-9, -29, -49]) addLamp(street, side, place);
+    for (const place of [-9, -29, -49])
+      addLamp(street, side * (curbX + 0.7), place);
   }
-  addClutter(street);
+  addClutter(street, halfWidth);
 }
 
 function addWear(street: Object3D, { between }: Random): void {
@@ -88,14 +99,14 @@ const walls = ["#8a4630", "#5d3440", "#7a3f38", "#4c3a52", "#94573a"] as const;
 /** A house that looks at the street, seen while driving past. */
 function buildFacade(
   street: Object3D,
-  side: number,
-  z: number,
+  place: Position,
   length: number,
   number: number,
   { between }: Random,
 ): void {
   // Built like every wall and then turned towards the road.
-  const house = addThing(street, [side * wallX, 0, z], (-side * Math.PI) / 2);
+  const side = Math.sign(place[0]);
+  const house = addThing(street, place, (-side * Math.PI) / 2);
   const height = 8 + ((number * 5) % 4) * 1.4;
   const color = walls[number % walls.length] ?? walls[0];
   const body = createBox(length - 0.08, height, 5, 0.04);
@@ -179,8 +190,9 @@ function addSign(house: Object3D, x: number, number: number): void {
   }
 }
 
-function addLamp(street: Object3D, side: number, z: number): void {
-  const lamp = addThing(street, [side * (curbX + 0.7), 0.18, z]);
+function addLamp(street: Object3D, x: number, z: number): void {
+  const side = Math.sign(x);
+  const lamp = addThing(street, [x, 0.18, z]);
   const iron = cel("#2f2a38");
   addPart(lamp, createCylinder(0.07, 0.11, 5.4, 12), iron, [0, 2.7, 0]);
   addPart(lamp, createBox(1.5, 0.1, 0.1, 0.03), iron, [-side * 0.65, 5.35, 0]);
@@ -200,7 +212,8 @@ function addLamp(street: Object3D, side: number, z: number): void {
   addDecal(lamp, createCutout(cone), light, [-side * 1.35, 5.15, 0]);
 }
 
-function addClutter(street: Object3D): void {
+function addClutter(street: Object3D, halfWidth: number): void {
+  const moveOut = (x: number) => x + Math.sign(x) * (halfWidth - 5);
   for (const [x, z, size, turn] of [
     [-7.4, -5, 1, 0.2],
     [-7.2, -6.2, 0.8, -0.3],
@@ -208,14 +221,14 @@ function addClutter(street: Object3D): void {
     [7.5, -22.3, 0.9, -0.1],
     [-7.5, -43, 1.1, 0.1],
   ] as const) {
-    addCrate(street, [x, 0.18, z], size, turn);
+    addCrate(street, [moveOut(x), 0.18, z], size, turn);
   }
   for (const [x, z] of [
     [7.2, -41],
     [7.9, -42],
     [-7.3, -24],
   ] as const) {
-    addStandingBarrel(street, [x, 0.18, z]);
+    addStandingBarrel(street, [moveOut(x), 0.18, z]);
   }
 }
 
@@ -228,7 +241,8 @@ export function buildEvening(evening: Object3D): void {
 }
 
 /** The bridge at the end, which is about to go up. */
-export function buildBridge(bridge: Object3D): void {
+export function buildBridge(bridge: Object3D, halfWidth: number): void {
+  const curbX = curbOf(halfWidth);
   const deck = createPanel(2 * halfWidth + 0.6, 90);
   layDown(addPart(bridge, deck, cel("#4f4a56"), [0, 0.012, -45]));
   const water = createPanel(160, 110);
@@ -258,7 +272,7 @@ export function buildBridge(bridge: Object3D): void {
 }
 
 /** The part of the bridge that goes up. Its origin is the hinge. */
-export function buildLeaf(leaf: Object3D): void {
+export function buildLeaf(leaf: Object3D, halfWidth: number): void {
   const plate = createBox(2 * halfWidth + 1, 0.5, 14, 0.05);
   addPart(leaf, plate, cel("#5a5563"), [0, -0.24, -7]);
   const stripes = createHazardStripes(2 * halfWidth, 1.2, 14);
