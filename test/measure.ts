@@ -162,7 +162,8 @@ async function openPage(player: number) {
       const round = minigames[contest.game]?.start(details, figures.length);
       if (!round) throw new Error(`There is no ${contest.game}`);
       const move = waitForStart(round.move, countdownSteps);
-      mirror = new RoomMirror({ own, move, send });
+      const { guessInput } = round;
+      mirror = new RoomMirror({ own, move, guessInput, send });
     }
   }
   socket.on("message", (data) => {

@@ -42,6 +42,7 @@ export class Play {
     this.#mirror = new RoomMirror({
       own,
       move: waitForStart(round.move, contest.countdownSteps),
+      guessInput: round.guessInput,
       send: (message) => {
         if (own >= 0) send(message);
       },
@@ -101,11 +102,12 @@ export class Play {
     const step = countGameSteps(visibleSteps.own, countdownSteps);
     const seenStep = countGameSteps(visibleSteps.others, countdownSteps);
     const shown = this.#mirror.show();
-    const pawns = shown.map((pawn, position) =>
+    const adjusted = shown.map((pawn, position) =>
       position === own || !round.adjust
         ? pawn
         : round.adjust(pawn, seenStep, step),
     );
+    const pawns = round.arrange?.(adjusted) ?? adjusted;
     const [best = []] = ranking ?? [];
     return {
       phase: this.#findPhase(step),

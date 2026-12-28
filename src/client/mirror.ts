@@ -13,7 +13,7 @@ import {
 import type { KeyInput } from "./keyboard.ts";
 import { Delays, Pace } from "./pace.ts";
 import { Playback } from "./playback.ts";
-import { Prediction } from "./prediction.ts";
+import { Prediction, type GuessInput } from "./prediction.ts";
 
 /** A guess that counts until the server says when the first input arrived. */
 const firstLead = 5;
@@ -49,11 +49,14 @@ export class RoomMirror {
     own: number;
     /** The same function as in the room of the server. */
     move: MovePawns;
+    /** For games with vehicles, see `Prediction`. */
+    guessInput?: GuessInput;
     send: (message: ClientMessage) => void;
   }) {
     this.#own = options.own;
     this.#send = options.send;
-    this.#prediction = new Prediction(options.own, options.move);
+    const { own, move, guessInput } = options;
+    this.#prediction = new Prediction(own, move, guessInput);
   }
 
   /** Returns by how many meters the own pawn was predicted wrongly. */
@@ -87,6 +90,8 @@ export class RoomMirror {
 
   /** What is visible right now. The pawns are in the order of the room. */
   show(): Pawn[] {
+    const everybody = this.#prediction.showAll(this.#progress);
+    if (everybody) return everybody;
     const pawns = this.#playback.show();
     const own = this.#prediction.show(this.#progress);
     if (!own) return pawns;

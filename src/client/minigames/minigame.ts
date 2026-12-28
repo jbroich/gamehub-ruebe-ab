@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { MovePawns, Pawn } from "../../shared/movement.ts";
+import type { Input, MovePawns, Pawn } from "../../shared/movement.ts";
 import type { BuildScenery } from "../scene/minigame/minigame-scene.ts";
 import type { Contender } from "./contender.ts";
 import type { FlatPicture } from "./frame/flat-picture.ts";
@@ -50,6 +50,13 @@ export interface KeyHelp {
 export interface MinigameRound {
   /** The same function as on the server, to predict the own pawn. */
   readonly move: MovePawns;
+  /**
+   * What somebody most likely does in the next step, by nothing but their pawn.
+   * With it, all pawns are shown where the own one is, a bit ahead of the
+   * server, and not in the past. Games with vehicles need that: see
+   * `Prediction`, and `unpackKeys` for a good guess.
+   */
+  readonly guessInput?: (pawn: Pawn) => Input;
   /** Where everybody stands before the server opens the room. */
   readonly waitingPawns: readonly Pawn[];
   /** The details may change while the game runs. */
@@ -59,6 +66,11 @@ export interface MinigameRound {
    * where the own pawn needs it, this moves them along.
    */
   adjust?(pawn: Pawn, seenStep: number, step: number): Pawn;
+  /**
+   * Has the last word about where everybody is shown. A page corrects every pawn
+   * on its own, so whoever shares a vehicle has to be put back onto it.
+   */
+  arrange?(pawns: readonly Pawn[]): readonly Pawn[];
   /** What matters most, as large as the time in the approved picture. */
   readMeter(moment: Moment): Meter;
   /** Only for games with teams. Without them, everybody plays alone. */

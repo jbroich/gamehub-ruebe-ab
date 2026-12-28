@@ -52,17 +52,46 @@ export class Playback {
 /** In meters. Nobody falls that far between two snapshots. */
 const largestMove = 6;
 
-/** Between two steps, only the position changes evenly. */
+/**
+ * Whoever walks may turn around within a step, and the figure takes its time by
+ * itself. Nothing that is steered gets any further than this, as a cosine.
+ */
+const largestTurn = 0.8;
+
+/** Between two steps, places, gauges and small turns change evenly. */
 export function blendPawns(before: Pawn, after: Pawn, progress: number): Pawn {
   // Whoever was put somewhere else does not fly there.
   if (Math.abs(after.y - before.y) > largestMove) {
     return progress < 1 ? before : after;
   }
   const blend = (from: number, to: number) => from + (to - from) * progress;
+  const { ride } = after;
   return {
     ...after,
     x: blend(before.x, after.x),
     y: blend(before.y, after.y),
     z: blend(before.z, after.z),
+    ...(ride && {
+      ...blendFacing(before, after, progress),
+      ride: {
+        ...ride,
+        gauges: ride.gauges.map((gauge, index) =>
+          blend(before.ride?.gauges[index] ?? gauge, gauge),
+        ),
+      },
+    }),
   };
+}
+
+function blendFacing(before: Pawn, after: Pawn, progress: number) {
+  const { facingX, facingZ } = after;
+  const cosine = before.facingX * facingX + before.facingZ * facingZ;
+  // Rounded numbers have no length of exactly 1, so whoever does not turn at all
+  // stays as the server says.
+  const isSteady = before.facingX === facingX && before.facingZ === facingZ;
+  if (isSteady || cosine < largestTurn) return { facingX, facingZ };
+  const x = before.facingX + (facingX - before.facingX) * progress;
+  const z = before.facingZ + (facingZ - before.facingZ) * progress;
+  const length = Math.hypot(x, z);
+  return { facingX: x / length, facingZ: z / length };
 }

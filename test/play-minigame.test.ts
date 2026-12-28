@@ -52,10 +52,15 @@ const contest: ContestView = {
   figures: [4, 2],
 };
 
-function startPlay(own = 1) {
+function startPlay(own = 1, changes: Partial<MinigameRound> = {}) {
   const sent: ClientMessage[] = [];
   const send = (message: ClientMessage) => sent.push(message);
-  const play = new Play({ round, contest, own, send });
+  const play = new Play({
+    round: { ...round, ...changes },
+    contest,
+    own,
+    send,
+  });
   let now = 0;
   let step = 0;
   let pawns: Pawn[] = [...round.waitingPawns];
@@ -126,6 +131,20 @@ describe("a running minigame", () => {
     // They are shown in the past, and `adjust` of this game says how much.
     expect(play.moment.pawns[0]?.x).toBeGreaterThan(1);
     expect(play.moment.pawns[1]?.x).toBe(1);
+  });
+
+  test("lets a game with vehicles have the last word about places", () => {
+    const { play, passSteps } = startPlay(1, {
+      adjust: undefined,
+      guessInput: () => idle,
+      arrange: ([first, second]) =>
+        first && second ? [first, { ...first, x: second.x + 7 }] : [],
+    });
+    play.update({ ...contest, phase: "PLAYING" });
+    passSteps(countdownSteps + 30);
+    const [first, second] = play.moment.pawns;
+    expect(second?.x).toBeCloseTo(8);
+    expect(second?.z).toBe(first?.z);
   });
 
   test("lets everybody stop once it is over, and knows who won", () => {

@@ -20,6 +20,8 @@ What several games need is already there: `track.ts` has something that gets fas
 
 **The start:** the frame explains the game until all players have pressed that they are ready. A game does not have to care, it begins with step 1 for everybody at the same time.
 
+**Vehicles:** `src/shared/vehicle.ts` steers, drifts, jumps and crashes. A pawn on a vehicle is where it sits and looks where the vehicle goes. What else its game has to know goes into `ride`: quantities into the gauges, which pages show evenly, and everything else into the marks. That includes the keys that are down (`packKeys`), because every step has to follow from the pawns alone. If several share a vehicle, the first one of them carries it.
+
 **Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation, countdown and ranking, so one sentence and the keys have to be enough. Aim for ten seconds of playing.
 
 **Teams:** the order of the pawns decides. For `UNEVEN_TEAMS`, the first `countSmallerTeam(figureCount)` positions are the smaller team: one against three, or two against four. For `EVEN_TEAMS`, the first half plays against the second one. Who gets which position is not up to the game: the starter changes it, so that everybody gets into the smaller team over a session. `rank()` returns one group per team, the winners first, or a single group for a draw.
@@ -37,6 +39,8 @@ A bot must not know more than a player in its place. In games with secrets, give
 ## Texts: `src/client/minigames/<game>/<game>.ts`
 
 A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details`, and the private ones if this page has any, and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. `Overlay` is a component of your own above the picture, for whatever has to be read, such as a choice between several things. It hides during the explanation and the ranking, because their panels cover the left side. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+
+Games with vehicles bring `guessInput`, usually the keys from the marks. Then a page shows everybody at the moment of its own pawn instead of in the past, guesses what the others do and glides to where they really are. So two can steer the same boat without ever seeing it jump, see `test/crew.test.ts`. `arrange` puts everybody back onto their seats after that.
 
 Each `Team` has a name, its positions, and its own `task` and `keys`. The explanation shows the own side with its keys and says what the other one is up to, cards and ranking name both sides. Leave `keys` of the minigame empty then, unless both sides use the same ones. Teams differ in light and dark everywhere, never in color alone.
 

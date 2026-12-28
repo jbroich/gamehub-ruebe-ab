@@ -1,5 +1,6 @@
 import type { KeyInput } from "../src/client/keyboard.ts";
 import { RoomMirror } from "../src/client/mirror.ts";
+import type { GuessInput } from "../src/client/prediction.ts";
 import { Room, type Controls } from "../src/server/room.ts";
 import { parseClientMessage, type Snapshot } from "../src/shared/messages.ts";
 import {
@@ -9,6 +10,7 @@ import {
   type Arena,
   type Input,
   type MovePawns,
+  type Pawn,
 } from "../src/shared/movement.ts";
 
 export interface Conditions {
@@ -107,13 +109,15 @@ interface Page {
   nextFrameAt: number;
 }
 
-interface WorldOptions {
+export interface WorldOptions {
   /** One player for each of them. */
-  starts: { x: number; z: number }[];
+  starts: readonly ({ x: number; z: number } | Pawn)[];
   /** A plane, or the rules of a game, separately for the server and each page. */
   arena: Arena | { server: MovePawns; page: (player: number) => MovePawns };
   /** The same for everybody, or one for each player. */
   conditions: Conditions | readonly Conditions[];
+  /** See `MinigameRound`. */
+  guessInput?: GuessInput;
   seed?: number;
   /** How fast the clocks of the pages run compared to the server. */
   clockSpeeds?: number[];
@@ -142,7 +146,9 @@ export class World {
     this.readInput = options.readInput ?? (() => idle);
     this.room = new Room({
       playerIds: options.starts.map((_, player) => String(player)),
-      pawns: options.starts.map(({ x, z }) => createPawn(x, z)),
+      pawns: options.starts.map((start) =>
+        "facingX" in start ? start : createPawn(start.x, start.z),
+      ),
       move: this.#findMove(),
       now: 0,
     });
@@ -191,13 +197,14 @@ export class World {
   }
 
   #openPage(player: number): Page {
-    const { conditions: all } = this.#options;
+    const { conditions: all, guessInput } = this.#options;
     const conditions = "delayMs" in all ? all : all[player];
     if (!conditions) throw new Error(`Player ${player} has no connection`);
     const controls = this.room.open(String(player));
     const mirror = new RoomMirror({
       own: player,
       move: this.#findMove(player),
+      guessInput,
       send: (message) => toServer.send(message, this.now),
     });
     const toServer = new Wire(conditions, this.#random, (text) => {

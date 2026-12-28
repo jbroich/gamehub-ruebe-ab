@@ -83,6 +83,19 @@ export interface Pawn extends PawnExtras {
 export interface PawnExtras {
   /** Only while it ducks. That is up to the games that need it. */
   isDucking?: true;
+  /** Only for whoever sits on something that is steered, see `vehicle.ts`. */
+  ride?: Ride;
+}
+
+/** What only a game with vehicles understands about a pawn. */
+export interface Ride {
+  /**
+   * How far something is turned, raised or filled. Pages show these numbers as
+   * evenly as a place, so each of them has to be a quantity.
+   */
+  readonly gauges: readonly number[];
+  /** Everything else, such as the keys that are down. Counts as it is. */
+  readonly marks: readonly number[];
 }
 
 export interface Arena {
@@ -223,7 +236,12 @@ function isAbove(arena: Arena, x: number, z: number): boolean {
 }
 
 /** The highest surface at a place that is not above the pawn. */
-function findGround(x: number, z: number, y: number, arena: Arena): number {
+export function findGround(
+  x: number,
+  z: number,
+  y: number,
+  arena: Pick<Arena, "obstacles">,
+): number {
   let ground = 0;
   for (const obstacle of arena.obstacles ?? []) {
     if (obstacle.height > y || obstacle.height < ground) continue;
@@ -333,7 +351,11 @@ function keepOut(pawn: Pawn, obstacle: Obstacle): void {
 }
 
 /** The shortest way from the sides of an obstacle to a place. Negative inside. */
-function wayFrom(obstacle: Obstacle, x: number, z: number) {
+export function wayFrom(
+  obstacle: Omit<Obstacle, "height">,
+  x: number,
+  z: number,
+) {
   const signX = x < obstacle.x ? -1 : 1;
   const signZ = z < obstacle.z ? -1 : 1;
   const beyondX = Math.abs(x - obstacle.x) - obstacle.halfWidth;
