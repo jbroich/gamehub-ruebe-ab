@@ -252,6 +252,7 @@ export function createJuicePressMove(
         ...(seenPawns && { seenPawns: seenPawns.slice(pressCount) }),
       })),
       arena,
+      [...pawns.keys()].slice(pressCount),
     );
     const moved = [...presses, ...runners];
     return moved.map((pawn, position) => {
