@@ -91,7 +91,7 @@ window.host = {
   drawViews: () =>
     lineUp(
       [760, 860],
-      [-0.1, 0.8, 2.5].map((turn) => () => {
+      [-0.12, 0.7, 2.5].map((turn) => () => {
         show("TALK", turn);
         draw([760, 860], middle, 9.6);
       }),
