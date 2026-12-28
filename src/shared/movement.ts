@@ -96,6 +96,10 @@ export interface PawnExtras {
   ride?: Ride;
   /** For whoever stands still and points at something instead of walking. */
   hand?: Hand;
+  /** For how many steps somebody has held on to something in this round. */
+  heldSteps?: number;
+  /** Since how many steps they have let go of it. Missing until then. */
+  freeSteps?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */
