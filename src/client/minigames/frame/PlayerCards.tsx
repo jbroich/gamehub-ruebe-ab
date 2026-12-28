@@ -90,6 +90,7 @@ function PlayerCard({
   const text = useGlance(play, (moment) =>
     play.round.describePawn(position, moment),
   );
+  const { CardNote } = play.round;
   const readiness = isUnready ? "liest noch" : "ist bereit";
   const isOwn = position === play.own;
   // The points of a team stand at the top, once for all of them.
@@ -109,6 +110,9 @@ function PlayerCard({
         <p style={isTight ? shrinkToFit(text) : undefined}>
           {isUnready === undefined ? text : readiness}
         </p>
+        {CardNote && isUnready === undefined && (
+          <CardNote play={play} position={position} />
+        )}
       </div>
       {isTight && (
         <>

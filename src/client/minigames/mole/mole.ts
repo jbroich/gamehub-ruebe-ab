@@ -10,31 +10,32 @@ import { idle } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import { demo } from "./demo.ts";
 import { createFlatMole } from "./flat-picture.ts";
-import { createMoleHappenings, findPracticeTarget } from "./happenings.ts";
-import { createMoleOverlay } from "./MoleOverlay.tsx";
-import { MoleWatch } from "./mole-watch.ts";
+import { createMoleHappenings } from "./happenings.ts";
+import { createCardNote, createMoleOverlay } from "./MoleOverlay.tsx";
+import { MoleWatch, readingSteps } from "./mole-watch.ts";
 import { createMoleSounds } from "./sounds.ts";
 import {
+  announceReveal,
   describeCarrier,
   describeGate,
-  describePractice,
   describeTag,
   describeVerdict,
+  practiceNews,
 } from "./words.ts";
 
 export const mole: Minigame = {
   title: "Maulwurf",
-  motto: "Alle schleppen den Tresor, einer sabotiert",
+  motto: "Zieht am Tresor, traut keinem",
   goal: "Tresor heil ans Ziel, oder den Maulwurf erwischen",
   demo,
   explanation:
-    "Nur unter dem Tresor bricht der Boden. An jeder Stelle sieht genau einer von euch, auf welcher Seite.",
+    "Nur der Tresor bricht ein, ihr nie. Was morsch ist, sieht kaum einer, nur der Maulwurf weiß es immer (W halten).",
   keys: [
     {
       keys: "A, D oder ←, →",
-      meaning: "Links oder rechts ziehen",
+      meaning: "Tresor ziehen",
     },
-    { keys: "W oder ↑ halten", meaning: "Bist du der Maulwurf?" },
+    { keys: "W oder ↑ halten", meaning: "Wer bin ich?" },
   ],
   verdicts: { winner: "Sauber geblieben", others: "Im Dreck gelandet" },
 
@@ -79,9 +80,6 @@ export const mole: Minigame = {
         return verdict && createTeams(verdict.moles, figureCount);
       },
       findHappenings: createMoleHappenings(watch),
-      // Only what everybody knows. An arrow that depends on what this player sees
-      // would tell it to whoever sits next to them.
-      findTarget: (_, moment) => findPracticeTarget(watch, moment),
       describePawn: (position, moment) =>
         describeCarrier(watch, position, moment),
       describeTag: (position, moment) => describeTag(watch, position, moment),
@@ -89,13 +87,17 @@ export const mole: Minigame = {
         const verdict = watch.findVerdict(moment);
         if (verdict) return describeVerdict(verdict, names);
         if (moment.phase !== "PLAYING") return "";
-        const { practiceSide } = watch.details;
-        if (practiceSide && watch.isPractice(moment)) {
-          return describePractice(practiceSide);
+        if (watch.findStage(moment) === "SUSPENSE") {
+          return announceReveal(watch.hasArrived(moment), figureCount);
+        }
+        if (watch.isPractice(moment)) {
+          // The same place in the picture still says that it begins.
+          return moment.step < readingSteps ? "" : practiceNews;
         }
         const latest = watch.findLatest(moment);
         return latest ? describeGate(latest, names) : "";
       },
+      CardNote: createCardNote(watch),
       Overlay: createMoleOverlay(watch),
       async loadScenery() {
         const { buildMoleScenery, fieldOfView } =

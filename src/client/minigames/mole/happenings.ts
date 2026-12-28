@@ -1,10 +1,12 @@
-import { mole, readSafe } from "../../../shared/minigames/mole.ts";
+import { readSafe } from "../../../shared/minigames/mole.ts";
 import type { Happening, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import type { MoleWatch } from "./mole-watch.ts";
 
 /** Above the safe, where nobody's face is in the way. */
 const aboveSafe = 1.75;
+/** The safe comes last, see `safeZ` of the scene. */
+const behind = -1.6;
 
 /**
  * What happens to the safe, for everybody at the same moment. Nothing here may
@@ -25,7 +27,7 @@ export function createMoleHappenings(
     toldGates = gates.length;
     wasOver = verdict !== undefined;
     const happenings: Happening[] = [];
-    const at: ScenePlace = [readSafe(now.pawns).x, aboveSafe, 0.3];
+    const at: ScenePlace = [readSafe(now.pawns).x, aboveSafe, behind];
     for (const { isCrash } of fresh) {
       happenings.push(
         isCrash
@@ -44,14 +46,4 @@ export function createMoleHappenings(
     }
     return happenings;
   };
-}
-
-/** The good side of the first gate, which everybody may know. */
-export function findPracticeTarget(
-  watch: MoleWatch,
-  moment: Moment,
-): ScenePlace | undefined {
-  const { practiceSide } = watch.details;
-  if (!practiceSide || !watch.isPractice(moment)) return undefined;
-  return [-practiceSide * mole.reach, 0, 2.4];
 }

@@ -20,9 +20,9 @@ import { createRandom } from "../shapes/random.ts";
 import { wallX } from "./measures.ts";
 
 const sectionLength = 3.2;
-const sectionCount = 7;
-/** The first section is already behind the camera. */
-const nearestZ = 6.4;
+const sectionCount = 8;
+/** The first section is behind the camera, wherever that goes. */
+const nearestZ = 9.6;
 const earth = "#6b4a34";
 const darkEarth = "#4a3226";
 const timber = "#a8743c";

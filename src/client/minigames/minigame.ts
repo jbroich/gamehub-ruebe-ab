@@ -131,6 +131,11 @@ export interface MinigameRound {
   /** A few words about how somebody is doing. */
   describePawn(position: number, moment: Moment): string;
   /**
+   * For whatever a card says better with signs than with words, such as what
+   * somebody did in every round so far. Comes right below those words.
+   */
+  readonly CardNote?: ComponentType<CardNoteProps>;
+  /**
    * A few characters above the name of a figure, such as a bid that everybody
    * may see now. The flat picture has to write them itself.
    */
@@ -204,6 +209,12 @@ export interface OverlayProps {
   /** Read it with `useMoment` and `useGlance`. */
   readonly play: Play;
   readonly contenders: readonly Contender[];
+}
+
+export interface CardNoteProps {
+  /** Read it with `useMoment` and `useGlance`. */
+  readonly play: Play;
+  readonly position: number;
 }
 
 /** Two of these play against each other, and they may differ in size. */

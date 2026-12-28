@@ -10,11 +10,10 @@ import { countSmallerTeam } from "../../../shared/minigames/teams.ts";
 import { idle } from "../../../shared/movement.ts";
 import { createRandom } from "../../../shared/random.ts";
 import type { Demo } from "../minigame.ts";
+import { readingSteps } from "./mole-watch.ts";
 
-/** So long, the star reads what is on the note. */
-const readUntil = 46;
 /** So long, everybody else needs until they follow the first one. */
-const followSteps = 22;
+const followSteps = 20;
 
 /**
  * At the first gate, the star sees the crack, and all of them follow. At the
@@ -54,31 +53,36 @@ export const demo: Demo = {
             return isDone || isEarly || !isPress ? idle : { ...idle, x: 1 };
           });
         }
-        if (step < readUntil) {
+        if (step < readingSteps) {
+          // The card is there anyway, but everybody should find the key for it.
+          const isHeld = step > 12 && step < 48;
           return pawns.map((_, position) =>
-            position === star && step > 8 ? { ...idle, z: -1 } : idle,
+            position === star && isHeld ? { ...idle, z: -1 } : idle,
           );
         }
         const leader = step < first + mole.haltSteps ? star : liar;
         const from =
           step < first + mole.haltSteps
-            ? first - 80
-            : first + mole.haltSteps + 10;
+            ? readingSteps + 26
+            : first + mole.haltSteps + 14;
         return pawns.map((_, position) => {
           const startsAt = from + (position === leader ? 0 : followSteps);
           return step >= startsAt && step < second ? { ...idle, x: 1 } : idle;
         });
       },
-      length: 372,
+      length: 418,
       captions: [
-        { from: 0, text: "Dein Zettel verrät dir, wer du bist" },
-        { from: readUntil, text: "Nur du siehst: Links bricht der Boden" },
-        { from: first - 42, text: "Du ziehst nach rechts, alle folgen dir" },
+        { from: 0, text: "Bist du ehrlich? Oder der Maulwurf?" },
+        { from: readingSteps, text: "Rot ist morsch. Das siehst nur du" },
+        {
+          from: readingSteps + 44,
+          text: "Du ziehst nach rechts, alle folgen dir",
+        },
         {
           from: first + mole.haltSteps + 6,
           text: "Jetzt weiß es ein anderer. Oder lügt er?",
         },
-        { from: second + 24, text: "Kracher! Am Ende zeigt jeder auf einen" },
+        { from: second + 24, text: "Nach 3 Krachern zeigt jeder auf einen" },
       ],
     };
   },
