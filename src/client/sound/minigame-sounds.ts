@@ -92,6 +92,8 @@ export function hasPassed(at: number, before: number, now: number): boolean {
 const longestBreakMs = 400;
 /** Everybody else is quieter, so that the own figure stands out. */
 const othersVolume = 0.55;
+/** There is music as well, which the board has less of. */
+const stepVolume = 1.4;
 /** In meters from the middle. Further away, it does not get more to the side. */
 const usualHalfWidth = 8;
 /** Below that, in meters per second, a pawn only comes to rest. */
@@ -186,8 +188,10 @@ export class MinigameListener {
     const name = this.#cast[position];
     const { hasSteps = true } = this.#game;
     if (!pawn || !name || !hasSteps || hasFallen(pawn)) return;
+    const { volume, pan } = this.#placeOf(position, pawn);
     this.#speaker.play(steps[name], {
-      ...this.#placeOf(position, pawn),
+      volume: volume * stepVolume,
+      pan,
       // No foot comes down twice in the same way.
       pitch: 0.94 + 0.12 * Math.abs(Math.sin(pawn.x * 7 + pawn.z * 3)),
     });
