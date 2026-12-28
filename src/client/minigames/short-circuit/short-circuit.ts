@@ -12,6 +12,7 @@ import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatShortCircuit } from "./flat-picture.ts";
 import { Floor } from "./floor.ts";
+import { createShortCircuitSounds } from "./sounds.ts";
 
 export const shortCircuit: Minigame = {
   title: "Kurzschluss",
@@ -46,6 +47,7 @@ export const shortCircuit: Minigame = {
         return { build: buildShortCircuitScenery(floor), fieldOfView };
       },
       flatPicture: createFlatShortCircuit(floor),
+      sounds: createShortCircuitSounds(floor),
     };
   },
 };

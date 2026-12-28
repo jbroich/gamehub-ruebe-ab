@@ -7,6 +7,7 @@ import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatPalletSumo } from "./flat-picture.ts";
+import { createPalletSumoSounds } from "./sounds.ts";
 
 export const palletSumo: Minigame = {
   title: "Palettensumo",
@@ -48,6 +49,7 @@ export const palletSumo: Minigame = {
         return { build: buildPalletSumoScenery(pallet), fieldOfView };
       },
       flatPicture: createFlatPalletSumo(pallet),
+      sounds: createPalletSumoSounds(pallet),
     };
   },
 };
