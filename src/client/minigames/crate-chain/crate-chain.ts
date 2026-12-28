@@ -1,28 +1,31 @@
 import {
   Chains,
+  crateChain as rules,
   type CrateChainDetails,
   type GoodsKind,
 } from "../../../shared/minigames/crate-chain.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { crateChainDemo } from "./demo.ts";
 import { createFlatCrateChain } from "./flat-picture.ts";
-import { findArrival, findHands, listLoad } from "./shown-chains.ts";
+import {
+  createReporter,
+  findArrival,
+  findHands,
+  findHandsPlace,
+  listLoad,
+} from "./shown-chains.ts";
 import { createCrateChainSounds } from "./sounds.ts";
 
 export const crateChain: Minigame = {
   title: "Kistenkette",
   motto: "Fangen, weiterwerfen, Laster vollmachen",
+  goal: "Welche Kette hat ihren Laster zuerst voll?",
   explanation:
-    "Was links von der Rutsche kommt, muss rechts auf euren Laster. Wer zuerst voll hat, gewinnt. Was runterfällt, ist Matsch.",
-  keys: [
-    {
-      keys: "Leertaste",
-      meaning: "Fangen, genau wenn es ankommt. Ein Versuch pro Teil",
-    },
-    { keys: "Noch mal", meaning: "Weiterwerfen, so schnell es geht" },
-    { keys: "Fisch", meaning: "Nicht festhalten, der ist glitschig" },
-  ],
+    "Alles kommt immer schneller. Fische sofort weiterwerfen, die flutschen weg.",
+  demo: crateChainDemo,
+  keys: [{ keys: "Leertaste", meaning: "Fangen, dann werfen" }],
   verdicts: { winner: "Voll beladen", others: "Halb leer" },
 
   // Nobody ever is.
@@ -42,12 +45,24 @@ export const crateChain: Minigame = {
         chains.guessOnlyFor(position);
       },
       update: (news) => chains.learn(news as CrateChainDetails),
-      readMeter: (moment) => ({
-        value: ([0, 1] as const)
-          .map((team) => listLoad(chains, team, moment).length)
-          .join(":"),
-        caption: `Mit ${chains.fullTruck} ist voll`,
+      readMeter: ({ step }) => ({
+        value: String(
+          Math.ceil(Math.max(0, rules.gameSteps - step) / stepsPerSecond),
+        ),
+        caption: "Sekunden",
       }),
+      readScore(position, moment) {
+        const { length } = listLoad(
+          chains,
+          chains.findPlace(position).team,
+          moment,
+        );
+        const goal = chains.fullTruck;
+        return { value: Math.min(goal, length), goal };
+      },
+      findHappenings: createReporter(chains, () => own),
+      findTarget: (position, moment) =>
+        findHandsPlace(chains, position, moment),
       describePawn: (position, moment) =>
         describePawn(chains, position, own, moment),
       tellNews: (moment, names) => tellNews(chains, moment, names),
@@ -126,7 +141,8 @@ function tellNews(
 ): string {
   if (phase !== "PLAYING") return "";
   const loads = chains.stateAt(seenStep).map(({ loaded }) => loaded.length);
-  if (loads.includes(chains.fullTruck - 1)) return "Noch ein Teil!";
+  const left = chains.fullTruck - Math.max(...loads);
+  if (left === 1 || left === 2) return "Gleich ist einer voll!";
   const drops = chains.stateAt(seenStep).flatMap(({ flights }, team) =>
     flights
       .filter(({ lostAt = Infinity }) => lostAt <= seenStep)

@@ -13,6 +13,7 @@ import {
 } from "../../../shared/minigames/loose-things.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import { findJourneyStep } from "../journey.ts";
+import type { Happening, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 
 type Clock = Pick<Moment, "step" | "seenStep">;
@@ -32,6 +33,8 @@ export interface ShownGoods {
   /** For how many steps it has been flying, held or falling. */
   readonly age: number;
   readonly isLost: boolean;
+  /** Whether everybody so far has caught it exactly, so that it may count twice. */
+  readonly isGolden: boolean;
 }
 
 /** What somebody has to see who waits for something. */
@@ -114,16 +117,17 @@ function showFlight(
   step: number,
 ): ShownGoods | undefined {
   const { id, kind, from, to, leavesAt, arrivesAt, caughtAt, lostAt } = flight;
-  const goods = { team, id, kind, isLost: false };
+  const goods = { team, id, kind, isLost: false, isGolden: flight.isGolden };
   if (lostAt !== undefined && step >= lostAt) {
     const age = step - lostAt;
     const place = findFallen(chains, team, to, id, age);
-    return { ...goods, place, age, isLost: true };
+    return { ...goods, place, age, isLost: true, isGolden: false };
   }
   const isSlip = from === to;
   if (step < arrivesAt && !isSlip) {
     const start = chains.findStart(team, from);
-    const bow = findBow(start, chains.findEnd(team, to), kind);
+    const end = chains.findEnd(team, to);
+    const bow = findBow(start, end, kind, arrivesAt - leavesAt);
     const age = step - leavesAt;
     return { ...goods, place: placeOnPath(bow, age), age };
   }
@@ -132,7 +136,10 @@ function showFlight(
   const isHeld = isSlip || (caughtAt !== undefined && step >= caughtAt);
   const age = step - (isHeld ? (caughtAt ?? leavesAt) : arrivesAt);
   if (!isHeld) return { ...goods, place, age };
-  return { ...goods, place, age, holder: chains.findPosition(team, to) };
+  const holder = chains.findPosition(team, to);
+  // Once it was caught, only the hands know how well.
+  const isGolden = flight.wasExact ?? false;
+  return { ...goods, place, age, holder, isGolden };
 }
 
 /** Bounces once, right in front of the boots, and stays there. */
@@ -184,4 +191,64 @@ export function listLoad(
   { seenStep }: Clock,
 ): readonly GoodsKind[] {
   return chains.stateAt(seenStep)[team].loaded;
+}
+
+/** Where the hands of somebody are, as long as something comes towards them. */
+export function findHandsPlace(
+  chains: Chains,
+  position: number,
+  clock: Clock,
+): ScenePlace | undefined {
+  if (!findArrival(chains, position, position, clock)) return undefined;
+  const { team, place } = chains.findPlace(position);
+  const { x, y, z } = chains.findEnd(team, place);
+  return [x, y, z];
+}
+
+/** Tells every catch, every loss and whatever lands on a truck, once each. */
+export function createReporter(chains: Chains, readOwn: () => number) {
+  /** The past may still change, but nobody has to hear the same thing twice. */
+  const told = new Set<string>();
+
+  function isNew(name: string): boolean {
+    const isKnown = told.has(name);
+    told.add(name);
+    return !isKnown;
+  }
+
+  return (clock: Clock, before: Clock): readonly Happening[] => {
+    const own = readOwn();
+    const happenings: Happening[] = [];
+    for (const team of [0, 1] as const) {
+      for (const flight of chains.stateAt(clock.step)[team].flights) {
+        const { id, to, from, arrivesAt, caughtAt, lostAt } = flight;
+        const isTruck = to === chains.length;
+        // Whoever has thrown it gets the glory, whoever waits for it the shame.
+        const position = chains.findPosition(team, isTruck ? from : to);
+        // Trucks are shown like everybody else, a bit in the past.
+        const viewer = isTruck ? -1 : own;
+        const now = findClock(position, viewer, clock);
+        const isDone = (step?: number) => step !== undefined && step <= now;
+        // Whoever has just opened the page does not hear about the past.
+        const isOld = arrivesAt < findClock(position, viewer, before) - 30;
+        const name = `${team} ${id} ${from} ${to}`;
+        // Signs belong to the thing, or they cover the faces.
+        const { x, y, z } = chains.findEnd(team, to);
+        const at = [x, y, z] as const;
+        const onFloor = [x, y - rules.handHeight + 0.3, z] as const;
+        if (isDone(lostAt) && isNew(`lost ${name}`) && !isOld) {
+          const text = from === to ? "Flutsch!" : "Matsch!";
+          happenings.push({ kind: "LOSE", position, at: onFloor, text });
+        }
+        if (!isDone(caughtAt) || !isNew(name) || isOld) continue;
+        if (isTruck) {
+          const text = flight.isGolden ? { text: "Doppelt!" } : {};
+          happenings.push({ kind: "BRING", position, at, ...text });
+        } else if (flight.isExact) {
+          happenings.push({ kind: "TAKE", position, at, text: "Exakt!" });
+        }
+      }
+    }
+    return happenings;
+  };
 }

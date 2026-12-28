@@ -9,6 +9,7 @@ import {
   crateChain,
   createCrateChainRules,
   findBow,
+  findFlightSteps,
   goodsKinds,
 } from "../../src/shared/minigames/crate-chain.ts";
 import { createRandom } from "../../src/shared/random.ts";
@@ -42,7 +43,7 @@ test.each([4, 6])("everything %i figures do is visible", (figureCount) => {
       const start = chains.findStart(team, from);
       const end = chains.findEnd(team, from + 1);
       for (const kind of goodsKinds) {
-        const bow = findBow(start, end, kind);
+        const bow = findBow(start, end, kind, findFlightSteps(kind, 0));
         const top = bow.reduce((high, one) => (one.y > high.y ? one : high));
         expect(placeOf(top).y).toBeGreaterThan(0.02);
       }

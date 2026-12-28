@@ -15,7 +15,7 @@ const slips = [
 
 export const crateChain: Example = {
   // Goods are in the air in both chains, and a melon has just burst.
-  referenceStep: 327,
+  referenceStep: 313,
   seed: 14,
   figureCount: 4,
   characters: [3, 0, 5, 2, 1, 4],
