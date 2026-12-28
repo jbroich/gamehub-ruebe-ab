@@ -65,8 +65,8 @@ export interface Moment {
   isCalm: boolean;
 }
 
-/** From this speed on, a shove does not stop the legs anymore. */
-const shoveWhileWalking = { from: 0.5, to: 2.5 };
+/** From this speed on, the legs walk, whatever the arms do. */
+const walkAnyway = { from: 0.5, to: 2.5 };
 const staggerLean = 0.42;
 /** How far somebody leans into a turn who steers at full speed. */
 const surfLean = { angle: 0.26, speed: 5 };
@@ -223,6 +223,7 @@ export class Animation {
         break;
       case "CARRY":
         this.#repeat(target, this.#clips.carry, moment);
+        this.#keepWalking(target, moment);
         break;
       case "THROW":
         this.#clips.throwOn.sample(target, moment.seconds);
@@ -322,8 +323,12 @@ export class Animation {
 
   #shove(target: Pose, moment: Moment): void {
     this.#clips.shove.sample(target, moment.seconds);
-    const { speed, turns, haste } = moment;
-    const { from, to } = shoveWhileWalking;
+    this.#keepWalking(target, moment);
+  }
+
+  /** The arms do something else, but the legs still know where to go. */
+  #keepWalking(target: Pose, { speed, turns, haste }: Moment): void {
+    const { from, to } = walkAnyway;
     const share = smoothstep(speed, from, to);
     if (share === 0) return;
     const walking = this.#walking;
