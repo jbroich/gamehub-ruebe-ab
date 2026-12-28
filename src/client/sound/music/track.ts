@@ -11,7 +11,7 @@ import {
   percussion,
   pipe,
 } from "./instruments.ts";
-import { readChords, readMelody, transpose } from "./notation.ts";
+import { findChord, readChords, readMelody, transpose } from "./notation.ts";
 import type { Harmony, Note, Piece } from "./piece.ts";
 
 // For everything that runs towards something and dodges: fast, straight and
@@ -92,9 +92,7 @@ export function findPlace(bar: number): TrackPlace {
 
 function findHarmony(bar: number): Harmony {
   const { name, position, round } = findPlace(bar);
-  const harmony = parts[name].chords[position];
-  if (!harmony) throw new RangeError(`Bar ${bar} has no chord`);
-  return transpose(harmony, round % 4);
+  return transpose(findChord(parts[name].chords, position), round % 4);
 }
 
 function composeBar(number: number): readonly Note[] {
@@ -162,7 +160,7 @@ export const trackWaiting: Piece = {
   instruments,
   beatsPerBar: 4,
   tempoAt: () => 112,
-  harmonyAt: (bar) => waitingChords[bar % 4] ?? waitingChords[0]!,
+  harmonyAt: (bar) => findChord(waitingChords, bar),
   compose(number) {
     const bar = new Bar(number);
     const harmony = trackWaiting.harmonyAt(number);

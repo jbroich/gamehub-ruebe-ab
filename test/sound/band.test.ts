@@ -3,7 +3,10 @@ import { Mixer } from "../../src/client/sound/mixer.ts";
 import { closing } from "../../src/client/sound/music/closing.ts";
 import { Instrument } from "../../src/client/sound/music/instrument.ts";
 import { market } from "../../src/client/sound/music/market.ts";
-import { readChords } from "../../src/client/sound/music/notation.ts";
+import {
+  findChord,
+  readChords,
+} from "../../src/client/sound/music/notation.ts";
 import type { Piece } from "../../src/client/sound/music/piece.ts";
 import { FakeAudioContext, recordSilence } from "./fake-audio.ts";
 
@@ -21,7 +24,7 @@ const whistle = new Instrument({
   release: 0.1,
   build() {},
 });
-const [harmony] = readChords("C");
+const chords = readChords("C");
 
 /** One note per beat, a second each. Every bar has a pitch of its own. */
 const createPiece = (name: string, barCount?: number): Piece => ({
@@ -30,7 +33,7 @@ const createPiece = (name: string, barCount?: number): Piece => ({
   beatsPerBar: 4,
   barCount,
   tempoAt: () => 60,
-  harmonyAt: () => harmony!,
+  harmonyAt: (bar) => findChord(chords, bar),
   compose: (bar) =>
     [0, 1, 2, 3].map((at) => ({
       at,

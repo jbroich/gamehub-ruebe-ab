@@ -15,6 +15,7 @@ import {
   pipe,
 } from "./instruments.ts";
 import {
+  findChord,
   type PhraseNote,
   readChords,
   readMelody,
@@ -201,7 +202,7 @@ export function findSection(bar: number): Section {
 function findHarmony(bar: number): Harmony {
   const { theme, key } = findSection(bar);
   const { chords } = themes[theme];
-  return transpose(chords[bar % barsPerSection] ?? chords[0]!, key);
+  return transpose(findChord(chords, bar), key);
 }
 
 const bassLines = {

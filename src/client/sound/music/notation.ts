@@ -108,6 +108,13 @@ export function readChords(text: string): readonly Harmony[] {
   });
 }
 
+/** The chord of a bar. After the last one, it starts all over again. */
+export function findChord(chords: readonly Harmony[], bar: number): Harmony {
+  const chord = chords[bar % chords.length];
+  if (!chord) throw new RangeError(`Bar ${bar} has no chord`);
+  return chord;
+}
+
 /** The same chord, so many notes higher. */
 export function transpose(harmony: Harmony, distance: number): Harmony {
   const move = (notes: readonly number[]) =>
