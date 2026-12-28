@@ -14,7 +14,6 @@ export function Broadcast({
   // The text next to it explains the game to whoever cannot see any of this.
   return (
     <div className="broadcast" aria-hidden="true">
-      <b className="stamp">So geht’s</b>
       {caption && !card && (
         // A new element starts its movement from the beginning.
         <p key={caption} className="caption">
@@ -39,7 +38,17 @@ const hatching = Array.from({ length: 15 }, (_, index) => {
 /** An old television, drawn by hand. The picture shows through its screen. */
 export function Television() {
   return (
-    <svg className="television" viewBox="0 0 563 420" aria-hidden="true">
+    <div className="television" aria-hidden="true">
+      <Case />
+      {/* On the case, because every corner of the picture may matter. */}
+      <b className="stamp">So geht’s</b>
+    </div>
+  );
+}
+
+function Case() {
+  return (
+    <svg viewBox="0 0 563 420">
       <g fill="none" stroke="#120d18" strokeLinecap="round" strokeWidth="9">
         <path d="M352 8 L306 -34 M376 8 L437 -40" />
       </g>

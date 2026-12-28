@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Contender } from "../contender.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import { figureStyleOf } from "../../characters.ts";
@@ -22,7 +22,7 @@ export function LessonPanel({
   const isWatching = own < 0;
   return (
     <section className="lesson-panel">
-      <h1>{title}</h1>
+      <h1 style={shrinkToFit(title)}>{title}</h1>
       <p className="goal">{goal ?? motto}</p>
       {listSides(teams, own)
         // Whoever watches wants to know both, everybody else has a side.
@@ -37,6 +37,15 @@ export function LessonPanel({
       {children}
     </section>
   );
+}
+
+/** So many letters of a single word fit next to the television. */
+const mostLetters = 11;
+
+/** A long title gets smaller, because nobody wants to read half a word. */
+function shrinkToFit(title: string): CSSProperties {
+  const longest = Math.max(...title.split(" ").map(({ length }) => length));
+  return { fontSize: `${3.3 * Math.min(1, mostLetters / longest)}em` };
 }
 
 function Side({

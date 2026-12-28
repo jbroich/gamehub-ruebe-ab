@@ -49,8 +49,13 @@
   left: calc(var(--left) + 22.9 * var(--unit));
   width: calc(56.3 * var(--unit));
   height: calc(42 * var(--unit));
-  overflow: visible;
   pointer-events: none;
+}
+.television svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 /* What the television writes on its picture */
@@ -61,14 +66,15 @@
   position: absolute;
 }
 .stamp {
-  top: 0.55em;
-  left: 0.6em;
+  position: absolute;
+  top: -0.35em;
+  left: 0.15em;
   padding: 0.1em 0.45em 0.18em;
   background: var(--red);
   border: 0.09em solid var(--bone);
   outline: 0.1em solid var(--ink);
   color: var(--bone);
-  font: 900 3.6em/1.05 var(--headline);
+  font: 900 2em/1.05 var(--headline);
   text-transform: uppercase;
   transform: rotate(-5deg);
 }
@@ -246,8 +252,6 @@
 .lesson-panel h1 {
   font: 900 3.3em/0.95 var(--headline);
   color: var(--bone);
-  overflow-wrap: anywhere;
-  hyphens: auto;
 }
 .lesson-panel .goal {
   padding: 0.35em 0.6em 0.5em 0.5em;
