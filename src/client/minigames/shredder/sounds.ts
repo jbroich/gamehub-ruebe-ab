@@ -5,6 +5,13 @@ import {
 } from "../../../shared/minigames/shredder.ts";
 import { hasFallen } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
+import {
+  barrelLands,
+  beltRuns,
+  beltStops,
+  crateLands,
+  recordedBeltSpeed,
+} from "../../sound/effects/goods.ts";
 import { materials } from "../../sound/materials.ts";
 import {
   hasPassed,
@@ -13,47 +20,10 @@ import {
 } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
-/** One round of the belt. Everything in it repeats itself this often. */
-const beltSeconds = 2;
-
-/** Rubber on rollers, and one of them has not seen any grease for years. */
-const beltRuns: SoundDesign = {
-  name: "Häcksler belt",
-  seconds: beltSeconds,
-  level: "BACKGROUND",
-  isLoop: true,
-  build(studio) {
-    studio.noise({
-      volume: [
-        [0, 0.5],
-        [studio.seconds, 0.5],
-      ],
-      into: studio.flutter(8, 0.6, studio.filter("lowpass", 700, 0.8)),
-    });
-    for (let roller = 0; roller < studio.seconds * 8; roller++) {
-      studio.strike(roller % 4 === 0 ? materials.iron : materials.wood, {
-        at: roller / 8,
-        pitch: roller % 4 === 0 ? 520 : 240 + (roller % 2) * 45,
-        force: roller % 4 === 0 ? 0.35 : 0.5,
-        ringing: 0.4,
-      });
-    }
-    studio.tone({
-      pitch: 110,
-      shape: "sawtooth",
-      volume: [
-        [0, 0.22],
-        [studio.seconds, 0.22],
-      ],
-      into: studio.filter("lowpass", 600, 1),
-    });
-  },
-};
-
 /** Two drums full of teeth that turn towards each other. */
 const bladesTurn: SoundDesign = {
   name: "Häcksler blades",
-  seconds: beltSeconds,
+  seconds: 2,
   level: "BACKGROUND",
   isLoop: true,
   build(studio) {
@@ -84,29 +54,6 @@ const bladesTurn: SoundDesign = {
         into: studio.dirt(3, studio.filter("lowpass", 900)),
       });
     }
-  },
-};
-
-/** Something heavy is dropped on the belt, where nobody sees who does it. */
-const crateArrives: SoundDesign = {
-  name: "Häcksler crate arrives",
-  seconds: 0.34,
-  level: "ACTION",
-  build(studio) {
-    studio.strike(materials.wood, { pitch: 165, force: 1 });
-    studio.strike(materials.wood, { at: 0.055, pitch: 215, force: 0.6 });
-    studio.strike(materials.body, { pitch: 95, force: 0.8 });
-  },
-};
-
-const barrelArrives: SoundDesign = {
-  name: "Häcksler barrel arrives",
-  seconds: 0.5,
-  level: "ACTION",
-  build(studio) {
-    studio.strike(materials.barrel, { pitch: 118, force: 0.9 });
-    studio.strike(materials.barrel, { at: 0.12, pitch: 124, force: 0.5 });
-    studio.strike(materials.barrel, { at: 0.2, pitch: 121, force: 0.3 });
   },
 };
 
@@ -254,41 +201,9 @@ const shredded: SoundDesign = {
   },
 };
 
-/** The motor runs out, and somebody is still in one piece. */
-const beltStops: SoundDesign = {
-  name: "Häcksler stops",
-  seconds: 1.1,
-  level: "ACTION",
-  build(studio) {
-    studio.strike(materials.iron, { pitch: 300, force: 0.9 });
-    studio.tone({
-      pitch: [
-        [0, 230],
-        [1, 42],
-      ],
-      shape: "sawtooth",
-      volume: [
-        [0, 0.6],
-        [0.5, 0.4],
-        [1.05, 0],
-      ],
-      into: studio.flutter(
-        [
-          [0, 14],
-          [1, 2],
-        ],
-        0.7,
-        studio.filter("lowpass", 1300, 1),
-      ),
-    });
-  },
-};
-
-const arrivals = { CRATE: crateArrives, BARREL: barrelArrives } as const;
+const arrivals = { CRATE: crateLands, BARREL: barrelLands } as const;
 const crushes = { CRATE: crateCrushed, BARREL: barrelCrushed } as const;
 
-/** In meters per second, how fast the belt is as it was recorded. */
-const recordedSpeed = 4.2;
 /** Here the blades get hold of something. */
 const teethZ = -shredder.halfDepth;
 /** The steps of the gang have to stand out from it. */
@@ -325,7 +240,7 @@ export function createShredderSounds(belt: Belt): MinigameSounds {
       if (hasPassed(belt.stopsAt, before.step, step)) speaker.play(beltStops);
       if (step === 0 || step >= belt.stopsAt) return;
 
-      const speed = belt.speedAt(Math.ceil(step)) / recordedSpeed;
+      const speed = belt.speedAt(Math.ceil(step)) / recordedBeltSpeed;
       const volume = machineVolume * Math.min(1, step / spinUpSteps);
       speaker.keep(beltRuns, { pitch: speed, volume });
       // The closer the blades, the louder.

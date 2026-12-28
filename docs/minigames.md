@@ -103,7 +103,8 @@ const sounds: MinigameSounds = {
 - `speaker.keep(design, { volume, pan, pitch, voice })` is for a design with `isLoop`: it sounds as long as you call it for every frame, and nobody has to stop it. Several at once, such as an engine for everybody, need a `voice` each.
 - `designs` lists everything you play. It is recorded while the game is explained.
 - `music` names the pieces of the building block, such as `trackMusic`: one while the game is explained, and one that starts with the game. Without it, the music of the map goes on quietly. `"SILENCE"` turns it off, for games in which everybody has to listen closely.
-- `hasSteps: false` is for pawns that move without walking.
+- `hasSteps: false` is for pawns that move without walking, a function decides it for every position.
+- `findPan` says where a pawn is to be heard, if the camera moves along or the picture is wider than sixteen meters.
 
 **A design** is code that puts a sound together in a `Studio`, out of `tone`, `noise` and `strike` with something from `materials`: wood, barrel, sheet, iron, glass, coin, bell, crackedBell, bone, body. `filter`, `dirt`, `flutter` and `fader` change whatever goes `into` them. `players.ts` blows a horn and squeezes an accordion. Choose a `level` instead of a volume: every recording is measured and brought to the same loudness, never clips and never clicks. No audio files, no speech, and nothing that sounds like an existing game.
 

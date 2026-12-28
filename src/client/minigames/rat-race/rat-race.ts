@@ -9,6 +9,7 @@ import type { Pawn } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatRatRace } from "./flat-picture.ts";
+import { createRatRaceSounds } from "./sounds.ts";
 
 export const ratRace: Minigame = {
   title: "Rattenrennen",
@@ -45,6 +46,7 @@ export const ratRace: Minigame = {
         return { build: buildRatRaceScenery(yard), fieldOfView };
       },
       flatPicture: createFlatRatRace(yard),
+      sounds: createRatRaceSounds(),
     };
   },
 };
