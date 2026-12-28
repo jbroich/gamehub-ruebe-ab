@@ -8,6 +8,7 @@ import { crateChain } from "./crate-chain.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { crosscut } from "./crosscut.ts";
 import { feint } from "./feint.ts";
+import { floodlight } from "./floodlight.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
 import { fryingPan } from "./frying-pan.ts";
@@ -70,4 +71,5 @@ export const minigames: readonly Minigame[] = [
   bottleHunt,
   fryingPan,
   pipeBurst,
+  floodlight,
 ];

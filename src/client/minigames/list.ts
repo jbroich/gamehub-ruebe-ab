@@ -8,6 +8,7 @@ import { crateChain } from "./crate-chain/crate-chain.ts";
 import { crateCraze } from "./crate-craze/crate-craze.ts";
 import { crosscut } from "./crosscut/crosscut.ts";
 import { feint } from "./feint/feint.ts";
+import { floodlight } from "./floodlight/floodlight.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { forklift } from "./forklift/forklift.ts";
 import { fryingPan } from "./frying-pan/frying-pan.ts";
@@ -73,4 +74,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "bottle-hunt": bottleHunt,
   "frying-pan": fryingPan,
   "pipe-burst": pipeBurst,
+  floodlight,
 };
