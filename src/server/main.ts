@@ -5,7 +5,7 @@ import { createContestStarter } from "./minigames/starter.ts";
 const config = readConfig(process.env);
 const game = createGame({ config, startContest: createContestStarter() });
 await game.listen();
-console.log(`Halt die Kresse! listens on port ${config.port}`);
+console.log(`Auf die Kresse! listens on port ${config.port}`);
 if (config.pace !== 1) {
   console.warn(`Runs ${config.pace} times as fast, which is only for tests`);
 }

@@ -1,4 +1,4 @@
-# Halt die Kresse!
+# Auf die Kresse!
 
 A party board game for two to six players and a game for the [GameHub](https://github.com/jbroich/gamehub). Rough vegetables walk across a night-time market district, fight over turf and meet in minigames, while Kresse, a tray of cress with a megaphone, comments on everything.
 
@@ -50,11 +50,11 @@ In the game, F2 shows the frame rate and the resolution. A slow computer gets a 
 ## Check Against the Game Contract
 
 ```sh
-docker build --tag halt-die-kresse .
-docker build --tag halt-die-kresse:fast e2e
+docker build --tag auf-die-kresse .
+docker build --tag auf-die-kresse:fast e2e
 docker run --detach --name check --user root --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume ./manifest.json:/manifest.json:ro --publish 8080:8080 --publish 8081:8081 \
-  ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse:fast --strict
+  ghcr.io/jbroich/gamehub-mock-hub:1 check --image auf-die-kresse:fast --strict
 npx playwright install chromium
 npm run test:e2e
 curl --request POST http://localhost:8081/finish

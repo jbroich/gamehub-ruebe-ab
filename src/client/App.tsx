@@ -31,7 +31,7 @@ export function App({
   }
   if (screen.name === "CONNECTING") {
     return (
-      <Sheet title="Halt die Kresse!">
+      <Sheet title="Auf die Kresse!">
         <p role="status">
           {screen.trouble
             ? "Das Spiel ist gerade nicht erreichbar. Neuer Versuch …"

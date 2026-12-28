@@ -1,4 +1,4 @@
-# Halt die Kresse!: Implementation Plan
+# Auf die Kresse!: Implementation Plan
 
 Status: **Approved on 2026-12-27** · Look: `mockups/images`, which is binding
 
@@ -23,7 +23,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
 
-**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking, which is where the name of the game comes from. She does not take part.
+**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking. The name of the game is a pun on her and on what the gang does to each other. She does not take part.
 
 **Players:** two to six, decided by the owner on 2026-12-27. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
 
@@ -244,7 +244,7 @@ This game does not replace package 6.3 of the hub's plan. That one asks for a ve
 | On which computer do we measure? | An ordinary laptop without a graphics card of its own | 0.2 |
 | Name of the repository | Created as `gamehub-ruebe-ab` before the name was decided. GitHub redirects after a rename | 3.2 |
 
-**Decided:** the name is "Halt die Kresse!" with the ID `halt-die-kresse`. A first web search found no game of that name, a trademark search has not been done.
+**Decided:** the name is "Auf die Kresse!" with the ID `auf-die-kresse`. The owner changed it on 2026-12-28, before the first release in the hub. Until then, it was "Halt die Kresse!". A first web search found no game of that name, a trademark search has not been done.
 
 ## Rules for the Work
 

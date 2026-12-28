@@ -123,7 +123,7 @@ test("two players go from the waiting room to the result", async ({
   }
 
   await mia.goto("/play/1");
-  await expect(mia.getByRole("heading")).toHaveText("Halt die Kresse!");
+  await expect(mia.getByRole("heading")).toHaveText("Auf die Kresse!");
   // The one-time code must not stay in the address bar.
   expect(mia.url()).not.toContain("ticket");
   const start = mia.getByRole("button", { name: "Spiel starten" });

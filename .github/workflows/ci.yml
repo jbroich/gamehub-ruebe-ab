@@ -33,14 +33,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: docker build --tag halt-die-kresse .
-      - run: docker build --tag halt-die-kresse:fast e2e
+      - run: docker build --tag auf-die-kresse .
+      - run: docker build --tag auf-die-kresse:fast e2e
       - run: >
           docker run --detach --name check --user root
           --volume /var/run/docker.sock:/var/run/docker.sock
           --volume ./manifest.json:/manifest.json:ro
           --publish 8080:8080 --publish 8081:8081
-          ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse:fast --strict
+          ghcr.io/jbroich/gamehub-mock-hub:1 check --image auf-die-kresse:fast --strict
       - run: curl --silent --output /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081 || true
       - run: npx playwright test e2e/play.spec.ts
       - if: always()

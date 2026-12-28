@@ -25,7 +25,7 @@ export function WaitingRoom({
   send: (message: ClientMessage) => void;
 }) {
   return (
-    <Sheet title="Halt die Kresse!">
+    <Sheet title="Auf die Kresse!">
       <Gang players={players} />
       <CharacterChoice
         players={players}

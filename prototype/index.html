@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Halt die Kresse! Karte und Minispiele</title>
-<meta name="claude:search" content="Entwurf für das eigene Party-Brettspiel Halt die Kresse! mit der Gemüse-Bande: eine große Spielkarte in Echtzeit-3D mit sechs Vierteln, Abzweigungen und Brücken, auf der man würfelt und Wege wählt, dazu die Liste der 40 geplanten Minispiele. Raues Cel-Shading, dunkle Comic-Optik.">
+<title>Auf die Kresse! Karte und Minispiele</title>
+<meta name="claude:search" content="Entwurf für das eigene Party-Brettspiel Auf die Kresse! mit der Gemüse-Bande: eine große Spielkarte in Echtzeit-3D mit sechs Vierteln, Abzweigungen und Brücken, auf der man würfelt und Wege wählt, dazu die Liste der 40 geplanten Minispiele. Raues Cel-Shading, dunkle Comic-Optik.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Londrina+Solid:wght@400;900&family=Outfit:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box;margin:0;min-width:0}body{background:#120d18;color:#efe4c8;font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
@@ -16,7 +16,7 @@ button{font:900 22px/1 'Londrina Solid',sans-serif;min-height:46px;padding:4px 2
 h3{font-size:30px;color:var(--c);margin-bottom:10px}h3 small{font-weight:400}ul{list-style:none;padding:0}li{padding:8px 0;border-top:1px solid #ffffff2b;break-inside:avoid}li b{color:var(--c);font-weight:700}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script></head><body>
-<main><h1>Halt die Kresse! Das ganze Viertel</h1><p>Ein eigenes Partyspiel: <span id="size">über 100</span> Felder in sechs Gegenden, mit Abzweigungen, Umwegen und drei Brücken. Würfle, wähle an jeder Gabelung deinen Weg, und alle vier Figuren laufen gleichzeitig.</p>
+<main><h1>Auf die Kresse! Das ganze Viertel</h1><p>Ein eigenes Partyspiel: <span id="size">über 100</span> Felder in sechs Gegenden, mit Abzweigungen, Umwegen und drei Brücken. Würfle, wähle an jeder Gabelung deinen Weg, und alle vier Figuren laufen gleichzeitig.</p>
 <div id="stage"><canvas id="view" aria-label="Spielkarte des Marktviertels als 3D-Szene"></canvas><div id="hud"></div><div id="forks"></div><div id="load">Das Viertel wird aufgebaut …</div></div>
 <div class="bar"><button id="dice">Würfeln</button><button id="map" aria-pressed="false">Ganze Karte</button><p id="fps">Bildrate wird gemessen …</p></div></main>
 <div class="list"><h2><span id="total">40</span> Minispiele für Version 1.0</h2><p>Geplant, noch nicht spielbar. Bei weniger als vier Leuten füllen Bots die Teams auf.</p><div id="games"></div></div>

@@ -1,4 +1,4 @@
-# Halt die Kresse! Development Guidelines
+# Auf die Kresse! Development Guidelines
 
 Binding for all changes in this repository. Order and acceptance criteria: `PLAN.md`. The rules of the hub's `CLAUDE.md` for naming, tests, Git and documentation apply here, too. The most important ones:
 
