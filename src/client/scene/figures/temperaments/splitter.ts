@@ -3,6 +3,7 @@ import { splitterRiding } from "../rides/splitter.ts";
 import { splitterHandling } from "../handling/splitter.ts";
 import { splitterHaul } from "../hauls/splitter.ts";
 import type { LimbPose } from "../pose.ts";
+import { splitterReach } from "../reaches/splitter.ts";
 import { splitterSneak } from "../sneaks/splitter.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -744,4 +745,5 @@ export const splitterTemperament: Temperament = {
   },
   handling: splitterHandling,
   haul: splitterHaul,
+  reach: splitterReach,
 };

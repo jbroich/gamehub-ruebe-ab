@@ -7,6 +7,7 @@ import { foreman } from "./foreman/foreman.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { nightWatchman } from "./night-watchman/night-watchman.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
+import { peeler } from "./peeler/peeler.ts";
 import { ratRace } from "./rat-race/rat-race.ts";
 import { riggedScales } from "./rigged-scales/rigged-scales.ts";
 import { safeCracker } from "./safe-cracker/safe-cracker.ts";
@@ -37,4 +38,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "night-watchman": nightWatchman,
   "crane-pull": cranePull,
   "rigged-scales": riggedScales,
+  peeler,
 };

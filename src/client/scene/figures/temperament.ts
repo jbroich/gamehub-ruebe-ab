@@ -49,4 +49,6 @@ export interface Temperament {
    * raised arms in the end.
    */
   readonly haul: ClipPlan;
+  /** With one hand in something that it had better not be in. */
+  readonly reach: ClipPlan;
 }

@@ -14,7 +14,7 @@ What players change for everybody, such as a crate that somebody drops, belongs 
 
 What several games need is already there: `track.ts` has something that gets faster and faster, crates and barrels, and the ranking for games in which the last one wins.
 
-**Reactions:** who was faster must not depend on the connection. Show a signal when `moment.seenStep` reaches its step, not `moment.step`. In the rules, `input.seenStep` says what was on the screen when the key went down, with fractions, and the server has already checked that it is plausible. Compare those instead of the steps in which the inputs arrive, and wait with a decision until both have seen enough. Bots have no `seenStep`, unless they set it to be more exact than a step. Marktglocke shows how.
+**Reactions:** who was faster must not depend on the connection. Show a signal when `moment.seenStep` reaches its step, not `moment.step`. In the rules, `input.seenStep` says what was on the screen when the key went down, with fractions, and the server has already checked that it is plausible. Compare those instead of the steps in which the inputs arrive, and wait with a decision until both have seen enough. Bots have no `seenStep`, unless they set it to be more exact than a step. Marktglocke shows how, and `Sight` in `sight.ts` remembers up to which step everybody has seen everything.
 
 **Secrets:** what only one player may know comes from `privateDetailsFor(position)`. It reaches nobody but that page, whoever watches gets nothing. Everything else is public, and so is its timing: `details` may say *that* somebody has decided, but it has to look the same whatever they decided, until everything is revealed. The same goes for the pawns, so nobody may move because of a secret. Write a test that plays the same round with different secrets and compares what the others get, as in `test/private-details.test.ts`. Nothing public may come from the same `random` as a secret that is still to be drawn, because whoever tries out all of its states finds the rest.
 
@@ -59,7 +59,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `advance` | Moves everything for the current `Moment`. Use `moment.step`, or `moment.seenStep` for what somebody has to react to, never a clock of your own |
 | `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
-| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK` or `LISTEN`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
+| `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK`, `LISTEN`, `SNEAK`, `REACH`, or `HAUL` on a rope that hangs at its `ropePlaces`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
 | `coatFor` | What somebody is covered in, such as soot or paint |
 | `direct` | Moves a figure itself, instead of letting it follow its pawn. For seats on something that moves (`RIDE`, `DRIVE`, `ROW`, see `seatHeightOf`), and if everything is decided at once and secretly, so that the scene shows afterwards how it went, as in Finte. Returns whether it did |
 | `turnToCamera` | By which angle everybody turns the face to the camera while looking to the side. 0.6 is a good value for two who face each other |

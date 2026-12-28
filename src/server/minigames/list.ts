@@ -7,6 +7,7 @@ import { foreman } from "./foreman.ts";
 import { marketBell } from "./market-bell.ts";
 import { nightWatchman } from "./night-watchman.ts";
 import { palletSumo } from "./pallet-sumo.ts";
+import { peeler } from "./peeler.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
 import { safeCracker } from "./safe-cracker.ts";
@@ -34,4 +35,5 @@ export const minigames: readonly Minigame[] = [
   nightWatchman,
   cranePull,
   riggedScales,
+  peeler,
 ];

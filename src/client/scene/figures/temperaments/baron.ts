@@ -3,6 +3,7 @@ import { baronRiding } from "../rides/baron.ts";
 import { baronHandling } from "../handling/baron.ts";
 import { baronHaul } from "../hauls/baron.ts";
 import type { LimbPose } from "../pose.ts";
+import { baronReach } from "../reaches/baron.ts";
 import { baronSneak } from "../sneaks/baron.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -738,4 +739,5 @@ export const baronTemperament: Temperament = {
   },
   handling: baronHandling,
   haul: baronHaul,
+  reach: baronReach,
 };
