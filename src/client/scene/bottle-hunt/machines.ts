@@ -1,11 +1,11 @@
-import { type Bone, type Object3D } from "three";
+import { type Bone, type Object3D, Vector3 } from "three";
 import {
   bottleHunt,
-  counterFromZ,
-  counterToZ,
+  findLoad,
+  type Machine as Place,
   type MachineState,
 } from "../../../shared/minigames/bottle-hunt.ts";
-import { type Obstacle, stepsPerSecond } from "../../../shared/movement.ts";
+import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
@@ -15,7 +15,7 @@ import {
   layDown,
   type Thing,
 } from "../ink/parts.ts";
-import { cloud, Debris } from "../minigame/debris.ts";
+import { Debris } from "../minigame/debris.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import {
   createBall,
@@ -30,147 +30,233 @@ import {
 } from "../shapes/geometries.ts";
 import { buildBottle } from "./bottles.ts";
 
-const height = 2.75;
+const height = 2.45;
 const holeY = 1.42;
-const coinCount = 5;
-const coinSeconds = 0.7;
+/** From the middle of a machine to the panel with the hole. */
+const frontZ = 0.72;
+/** How long a bottle flies from the top of the tower into the hole. */
+const flightSteps = 8;
+/** So long, a machine shows off with the last money it has paid. */
+const partySteps = 1.6 * stepsPerSecond;
+const digitCount = 2;
 
 interface Machine {
-  readonly place: Obstacle;
+  readonly place: Place;
+  readonly heading: number;
   readonly body: Bone;
-  readonly green: Bone;
-  readonly red: Bone;
-  readonly stuck: Bone;
-  readonly kicks: readonly Bone[];
-  readonly coins: { joint: Bone; age: number; x: number }[];
-  nextCoin: number;
-  shownStreak: number;
-  shownKick: number;
+  readonly lamp: Bone;
+  readonly flash: Bone;
+  readonly coin: Bone;
+  readonly bottles: readonly Bone[];
+  readonly digits: readonly (readonly Bone[])[];
+  shownPayment: number;
 }
 
-/** They take bottles, their time, and offense. */
+/** They take bottles, their time, and in the end they pay. */
 export class Machines {
   readonly #machines: readonly Machine[];
-  readonly #smoke: Debris;
-  #sinceSmoke = 0;
+  readonly #coins: Debris;
+  readonly #spot = new Vector3();
 
-  constructor(pieces: Pieces, places: readonly Obstacle[]) {
+  /** @param digits Kept apart, because each of them consists of many pieces. */
+  constructor(pieces: Pieces, digits: Pieces, places: readonly Place[]) {
     this.#machines = places.map((place) => ({
       place,
+      heading: Math.atan2(place.facingX, place.facingZ),
       body: pieces.add(buildBody),
-      green: pieces.add((piece) => buildLight(piece, "#6fbf3a", false)),
-      red: pieces.add((piece) => buildLight(piece, palette.red, true)),
-      stuck: pieces.add((piece) => buildBottle(piece, 0)),
-      kicks: Array.from({ length: bottleHunt.kicksNeeded }, () =>
-        pieces.add(buildBoot),
+      lamp: pieces.add(buildLamp),
+      flash: pieces.add(buildFlash),
+      coin: pieces.add((piece) => buildCoin(piece, 0.42)),
+      bottles: [0, 1].map((kind) =>
+        pieces.add((piece) => buildBottle(piece, kind)),
       ),
-      coins: Array.from({ length: coinCount }, () => ({
-        joint: pieces.add(buildCoin),
-        age: Infinity,
-        x: 0,
-      })),
-      nextCoin: 0,
-      shownStreak: 0,
-      shownKick: 0,
+      digits: Array.from({ length: digitCount }, () =>
+        segments.map((segment) =>
+          digits.add((piece) => buildSegment(piece, segment)),
+        ),
+      ),
+      shownPayment: -Infinity,
     }));
-    this.#smoke = new Debris(pieces, {
-      shapes: [cloud(0.2, "#6a6474"), cloud(0.15, "#8a8494")],
-      count: 14,
+    this.#coins = new Debris(pieces, {
+      shapes: [(piece) => buildCoin(piece, 0.15)],
+      count: 26,
       life: 1.1,
-      gravity: -0.9,
-      size: [0.5, 1.4],
+      gravity: 12,
     });
   }
 
-  /** @returns whether somebody has just kicked one of them. */
+  /** @returns whether one of them has just paid somebody. */
   show(
     states: readonly MachineState[],
-    step: number,
+    { pawns, step }: { pawns: readonly Pawn[]; step: number },
     seconds: number,
     isCalm: boolean,
   ): boolean {
-    this.#sinceSmoke += seconds;
-    const isPuffing = this.#sinceSmoke > 0.16 && !isCalm;
-    if (isPuffing) this.#sinceSmoke = 0;
-    let isKicked = false;
+    let hasPaid = false;
     this.#machines.forEach((machine, index) => {
       const state = states[index];
       if (!state) return;
-      const { kicksLeft, kickedAt = -Infinity, streak } = state;
-      if (kickedAt > machine.shownKick) {
-        machine.shownKick = kickedAt;
-        isKicked = step - kickedAt < stepsPerSecond;
-      }
-      if (streak > machine.shownStreak) throwCoin(machine);
-      machine.shownStreak = streak;
-      const { x, z, halfDepth } = machine.place;
-      const front = z + halfDepth;
-      const isJammed = kicksLeft > 0;
-      const sinceKick = Math.max(0, step - kickedAt) / stepsPerSecond;
-      const jolt = isCalm ? 0 : Math.exp(-7 * sinceKick) * Math.sin(step * 2.6);
-      const isWorking = state.customer !== undefined && !isJammed;
-      const hum = isCalm || !isWorking ? 0 : 0.012 * Math.sin(step * 2.1);
-      machine.body.position.set(x + hum, 0, z);
-      machine.body.rotation.set(-0.05 * Math.abs(jolt), 0, 0.05 * jolt);
-      for (const [light, isOn] of [
-        [machine.green, !isJammed],
-        [machine.red, isJammed],
-      ] as const) {
-        light.position.set(x, height + 0.06, z);
-        light.scale.setScalar(isOn ? 1 : 0);
-      }
-      machine.red.rotation.y = isCalm ? 0 : step * 0.3;
-      if (isJammed) {
-        machine.stuck.position.set(x, holeY, front + 0.02 + 0.05 * jolt);
-        machine.stuck.rotation.set(1.2, 0, 0.3 + 0.3 * jolt);
-        machine.stuck.scale.setScalar(1);
-      } else hidePiece(machine.stuck);
-      machine.kicks.forEach((boot, kick) => {
-        const aside = (kick - (machine.kicks.length - 1) / 2) * 0.62;
-        const beat = isCalm ? 0 : 0.06 * Math.sin(step * 0.5 + kick);
-        boot.position.set(x + aside, height + 0.86 + beat, z + 0.5);
-        boot.scale.setScalar(kick < kicksLeft ? 1 : 0);
-      });
-      for (const coin of machine.coins) {
-        coin.age += seconds;
-        const share = coin.age / coinSeconds;
-        if (share >= 1) {
-          hidePiece(coin.joint);
-          continue;
+      const { place, heading, body, lamp, flash } = machine;
+      const { customer, count, tookAt, paid } = state;
+      const isServing = customer !== undefined;
+      const sinceBottle = count > 0 ? step - tookAt : Infinity;
+      const sincePaid = paid ? step - paid.step : Infinity;
+      const isParty = sincePaid >= 0 && sincePaid < partySteps;
+      // It swallows: down at once, and slowly up again.
+      const gulp = Math.exp(-Math.max(0, sinceBottle) / 2.4);
+      const joy = isParty ? 0.06 * Math.abs(Math.sin(sincePaid * 0.42)) : 0;
+      const sway = isCalm ? 0 : gulp * 0.05 * Math.sin(step * 2.4);
+      body.position.set(place.x, 0, place.z);
+      body.rotation.set(0, heading, sway);
+      body.scale.set(
+        1 + 0.05 * gulp,
+        isCalm ? 1 : 1 - 0.07 * gulp + joy,
+        1 + 0.05 * gulp,
+      );
+      this.#put(lamp, machine, 1.12, signY - 0.1, signZ - 0.25);
+      const isLit = isParty ? Math.floor(step / 4) % 2 === 0 : isServing;
+      lamp.scale.setScalar(isLit ? 1.25 : 1);
+      this.#put(flash, machine, 0, holeY, frontZ + 0.16);
+      flash.scale.setScalar(sinceBottle < 5 && sinceBottle >= 0 ? 1 : 0);
+      this.#throwBottles(machine, state, pawns, step);
+      this.#pay(machine, sincePaid, isCalm);
+      if (paid && paid.step > machine.shownPayment && sincePaid >= 0) {
+        machine.shownPayment = paid.step;
+        // Whoever opens the page later does not see all of it once more.
+        if (sincePaid < stepsPerSecond / 2) {
+          hasPaid = true;
+          this.#rain(place, paid.count);
         }
-        coin.joint.position.set(
-          x + coin.x * share,
-          holeY + 0.5 + 2.4 * share - 1.6 * share ** 2,
-          front + 0.2 + 0.3 * share,
-        );
-        coin.joint.rotation.y = share * 14;
-        coin.joint.scale.setScalar(Math.min(1, 4 * (1 - share)));
       }
-      if (isPuffing && isJammed) {
-        this.#smoke.burst([x, holeY + 0.3, front], 1, [0, 0.9, 0.5], 0.4);
-      }
+      const shown = isServing ? count : isParty ? (paid?.count ?? 0) : 0;
+      this.#write(machine, shown, isParty && !isLit);
     });
-    this.#smoke.advance(seconds);
-    return isKicked;
+    this.#coins.advance(seconds);
+    return hasPaid;
+  }
+
+  /** Puts something in front of a machine, wherever that looks to. */
+  #put(joint: Bone, machine: Machine, x: number, y: number, z: number): void {
+    const { place, heading } = machine;
+    this.#spot.set(x, y, z).applyAxisAngle(up, heading);
+    joint.position.set(
+      place.x + this.#spot.x,
+      this.#spot.y,
+      place.z + this.#spot.z,
+    );
+    joint.rotation.set(0, heading, 0);
+  }
+
+  /** From the top of the tower, in a bow, and right into the hole. */
+  #throwBottles(
+    machine: Machine,
+    { customer, tookAt, count }: MachineState,
+    pawns: readonly Pawn[],
+    step: number,
+  ): void {
+    const pawn = customer === undefined ? undefined : pawns[customer];
+    machine.bottles.forEach((bottle, index) => {
+      // The next one takes off before the machine has swallowed the last one.
+      const arrives = tookAt + index * bottleHunt.feedSteps;
+      const share = 1 - (arrives - step) / flightSteps;
+      const isThere = pawn && findLoad(pawn) + (index === 0 ? 1 : 0) > 0;
+      if (!isThere || share < 0 || share > 1 || (index === 0 && count === 0)) {
+        return hidePiece(bottle);
+      }
+      this.#put(bottle, machine, 0, holeY - 0.25, frontZ);
+      const { x, y, z } = bottle.position;
+      const from = { x: pawn.x, y: 2.7, z: pawn.z };
+      bottle.position.set(
+        from.x + (x - from.x) * share,
+        from.y + (y - from.y) * share + 3.2 * share * (1 - share),
+        from.z + (z - from.z) * share,
+      );
+      bottle.rotation.set(1.6 * share + 5 * (1 - share), machine.heading, 0);
+      bottle.scale.setScalar(1.25);
+    });
+  }
+
+  /** One large coin for everybody to see, and small change for the customer. */
+  #pay(machine: Machine, sincePaid: number, isCalm: boolean): void {
+    const share = sincePaid / partySteps;
+    if (share < 0 || share >= 1) return hidePiece(machine.coin);
+    const rise = Math.min(1, share * 5);
+    this.#put(machine.coin, machine, 0, signY + 0.85 * rise, 0.2);
+    machine.coin.rotation.y += isCalm ? 0 : share * 16;
+    machine.coin.scale.setScalar(Math.min(1, rise, 6 * (1 - share)));
+  }
+
+  #rain({ x, z, facingX, facingZ }: Place, count: number): void {
+    const place = [x + facingX * 0.9, 1, z + facingZ * 0.9] as const;
+    const speed = [facingX * 1.6, 3.6, facingZ * 1.6] as const;
+    this.#coins.burst(place, Math.min(14, 3 + 2 * count), speed, 1.6);
+  }
+
+  /** How many bottles it has taken, large enough for everybody. */
+  #write(machine: Machine, value: number, isDark: boolean): void {
+    machine.digits.forEach((bones, place) => {
+      const digit = Math.floor(value / 10 ** (digitCount - 1 - place)) % 10;
+      const isLeading = place < digitCount - 1 && value < 10;
+      bones.forEach((bone, segment) => {
+        const isOn = !isDark && !isLeading && shapes[digit]?.[segment] === "1";
+        if (!isOn) return hidePiece(bone);
+        const [x, y] = segments[segment]?.at ?? [0, 0];
+        const left = 0.25 + (place - (digitCount - 1) / 2) * 0.56;
+        this.#put(bone, machine, left + x, signY + y, signZ);
+        bone.scale.setScalar(1);
+      });
+    });
   }
 }
 
-function throwCoin(machine: Machine): void {
-  const coin = machine.coins[machine.nextCoin];
-  machine.nextCoin = (machine.nextCoin + 1) % coinCount;
-  if (!coin) return;
-  coin.age = 0;
-  coin.x = ((machine.nextCoin * 7) % 5) * 0.3 - 0.6;
+const up = new Vector3(0, 1, 0);
+/** On top of it, where no tower of a customer hides it. */
+const signY = 2.86;
+const signZ = 0.55;
+
+interface Segment {
+  readonly at: readonly [x: number, y: number];
+  readonly isUpright: boolean;
+}
+
+/** From the top, clockwise, and then the one in the middle. */
+const segments: readonly Segment[] = [
+  { at: [0, 0.26], isUpright: false },
+  { at: [0.165, 0.13], isUpright: true },
+  { at: [0.165, -0.13], isUpright: true },
+  { at: [0, -0.26], isUpright: false },
+  { at: [-0.165, -0.13], isUpright: true },
+  { at: [-0.165, 0.13], isUpright: true },
+  { at: [0, 0], isUpright: false },
+];
+/** Which of them light up for 0 to 9. */
+const shapes = [
+  "1111110",
+  "0110000",
+  "1101101",
+  "1111001",
+  "0110011",
+  "1011011",
+  "1011111",
+  "1110000",
+  "1111111",
+  "1111011",
+];
+
+function buildSegment(piece: Thing, { isUpright }: Segment): void {
+  const [long, wide] = [0.28, 0.085];
+  const shape = isUpright ? createPanel(wide, long) : createPanel(long, wide);
+  addDecal(piece, shape, flat(palette.neonYellow));
 }
 
 function buildBody(body: Thing): void {
-  const [wide, deep] = [2.2, 1.36];
+  const [wide, deep] = [2.1, 1.3];
   const white = cel("#e6e0cc");
   const case_ = createBox(wide, height, deep, 0.09);
   addPart(body, case_, white, [0, height / 2, 0]);
   const front = deep / 2;
-  const panel = createBox(wide - 0.3, 1.5, 0.08, 0.03);
-  addPart(body, panel, cel("#3f8a4a"), [0, 1.62, front]);
+  const panel = createBox(wide - 0.3, 1.36, 0.08, 0.03);
+  addPart(body, panel, cel("#3f8a4a"), [0, 1.56, front]);
   const foot = createBox(wide + 0.06, 0.26, deep + 0.08, 0.04);
   addPart(body, foot, cel(palette.iron), [0, 0.13, 0]);
   const flap = createBox(1.1, 0.42, 0.06, 0.02);
@@ -198,7 +284,7 @@ function buildBody(body: Thing): void {
       front + 0.06,
     ]);
   }
-  buildSign(body, front);
+  buildSign(body);
   // Somebody lost here before.
   const dent = createDisc(0.17, 9);
   addDecal(body, dent, flat("#b9b39c"), [-0.66, 0.42, front + 0.015]);
@@ -206,11 +292,13 @@ function buildBody(body: Thing): void {
   addDecal(body, other, flat("#b9b39c"), [0.72, 0.36, front + 0.015]);
 }
 
-/** A bottle turns into money. No words, so that no font is needed. */
-function buildSign(body: Object3D, front: number): void {
-  const board = createBox(1.7, 0.52, 0.12, 0.03);
-  addPart(body, board, cel(palette.signboard), [0, 2.32, front + 0.02]);
-  const z = front + 0.09;
+/** Counts along. Next to the number is what it counts. */
+function buildSign(body: Object3D): void {
+  const front = signZ - 0.07;
+  const board = createBox(1.9, 0.78, 0.36, 0.05);
+  addPart(body, board, cel(palette.signboard), [0, signY, front - 0.18]);
+  const frame = createBox(2, 0.1, 0.42, 0.03);
+  addPart(body, frame, cel(palette.acid), [0, signY - 0.39, front - 0.18]);
   const bottle: FlatPoint[] = [
     [-0.09, -0.19],
     [0.09, -0.19],
@@ -221,94 +309,56 @@ function buildSign(body: Object3D, front: number): void {
     [-0.035, 0.1],
     [-0.09, 0.04],
   ];
-  addDecal(body, createCutout(bottle), flat(palette.neonGreen), [
-    -0.5,
-    2.32,
-    z,
-  ]);
-  const arrow: FlatPoint[] = [
-    [-0.2, -0.04],
-    [0.04, -0.04],
-    [0.04, -0.12],
-    [0.2, 0],
-    [0.04, 0.12],
-    [0.04, 0.04],
-    [-0.2, 0.04],
-  ];
-  addDecal(body, createCutout(arrow), flat(palette.bone), [0, 2.32, z]);
-  addDecal(body, createDisc(0.17, 20), flat(palette.neonYellow), [
-    0.5,
-    2.32,
-    z,
-  ]);
-  const inner = createRing(0.12, 0.016, 4, 20);
-  addDecal(body, inner, flat(palette.ink), [0.5, 2.32, z + 0.005]);
+  const place = [-0.62, signY, front + 0.02] as const;
+  const picture = createCutout(bottle);
+  addDecal(body, picture, flat(palette.neonGreen), place).scale.setScalar(1.3);
 }
 
-function buildLight(piece: Thing, color: string, isAlarm: boolean): void {
+/** Green, because it always works. Nobody knows since when. */
+function buildLamp(piece: Thing): void {
   const socket = createCylinder(0.2, 0.22, 0.1, 16);
-  addPart(piece, socket, cel(palette.iron), [0, 0.02, 0]);
-  addDecal(piece, createBall(0.16, 14, 10), flat(color), [0, 0.16, 0]);
-  if (!isAlarm) return;
-  for (const turn of [0, Math.PI / 2]) {
-    const burst = Array.from({ length: 16 }, (_, corner) => {
-      const angle = (corner / 16) * 2 * Math.PI;
-      const reach = corner % 2 ? 0.24 : 0.42;
-      return [Math.cos(angle) * reach, Math.sin(angle) * reach] as const;
-    });
-    const star = addDecal(
-      piece,
-      createCutout(burst),
-      flat("#ff7a3a"),
-      [0, 0.18, 0],
+  addPart(piece, socket, cel(palette.iron), [0, 0.06, 0]);
+  addDecal(
+    piece,
+    createBall(0.17, 14, 10),
+    flat(palette.neonGreen),
+    [0, 0.2, 0],
+  );
+}
+
+/** Wherever something disappears with a clonk. */
+function buildFlash(piece: Thing): void {
+  const star = (size: number) =>
+    createCutout(
+      Array.from({ length: 20 }, (_, corner): FlatPoint => {
+        const angle = (corner / 20) * 2 * Math.PI;
+        const reach = corner % 2 ? size * 0.6 : size;
+        return [Math.cos(angle) * reach, Math.sin(angle) * reach];
+      }),
     );
-    star.rotation.y = turn;
-  }
+  addDecal(piece, star(0.82), flat(palette.ink));
+  addDecal(piece, star(0.72), flat(palette.acid), [0, 0, 0.01]);
+  addDecal(piece, star(0.4), flat(palette.bone), [0, 0, 0.02]);
 }
 
-/** One for every kick that is still needed. */
-function buildBoot(boot: Thing): void {
-  const shape = (grow: number): FlatPoint[] =>
-    (
-      [
-        [-0.17, 0.27],
-        [0.07, 0.27],
-        [0.08, 0.02],
-        [0.26, -0.06],
-        [0.28, -0.24],
-        [-0.17, -0.24],
-      ] as const
-    ).map(([x, y]) => [
-      x + Math.sign(x - 0.03) * grow,
-      y + Math.sign(y) * grow,
-    ]);
-  addDecal(boot, createCutout(shape(0.09)), flat(palette.ink));
-  addDecal(boot, createCutout(shape(0.045)), flat(palette.bone), [0, 0, 0.01]);
-  addDecal(boot, createCutout(shape(0)), flat(palette.red), [0, 0, 0.02]);
-  const sole = createPanel(0.46, 0.07);
-  addDecal(boot, sole, flat(palette.ink), [0.055, -0.21, 0.03]);
-}
-
-function buildCoin(coin: Thing): void {
-  const disc = createCylinder(0.19, 0.19, 0.05, 18);
+function buildCoin(coin: Thing, radius: number): void {
+  const disc = createCylinder(radius, radius, radius * 0.28, 22);
   addPart(coin, disc, cel(palette.acid)).rotation.x = Math.PI / 2;
-  const inner = createCylinder(0.12, 0.12, 0.06, 14);
-  addPart(coin, inner, cel(palette.sand)).rotation.x = Math.PI / 2;
+  const inner = createCylinder(radius * 0.66, radius * 0.66, radius * 0.34, 18);
+  addPart(coin, inner, cel("#e0a01c")).rotation.x = Math.PI / 2;
 }
 
-/** Yellow lines on the ground, as if anybody had ever queued here. */
-export function buildCounter(plan: Object3D, { x, halfWidth }: Obstacle): void {
-  const mark = addThing(plan, [x, 0.012, 0]);
+/** A round place in front of it, so that nobody has to look for the queue. */
+export function buildCounter(plan: Object3D, { counter }: Place): void {
+  const mark = addThing(plan, [counter.x, 0.012, counter.z]);
   const paint = flat(palette.acid, { isPulledForward: true });
-  const lay = (wide: number, deep: number, left: number, z: number) =>
-    layDown(addDecal(mark, createPanel(wide, deep), paint, [left, 0, z]));
-  const depth = counterToZ - counterFromZ;
+  const radius = bottleHunt.counterRadius;
+  const ring = createRing(radius, 0.07, 4, 40);
+  layDown(addDecal(mark, ring, paint)).scale.z = 0.1;
+  const shade = flat("#6b5f3c", { isPulledForward: true });
+  layDown(addDecal(mark, createDisc(radius - 0.06, 40), shade, [0, -0.004, 0]));
   for (const side of [-1, 1]) {
-    lay(0.09, depth, side * (halfWidth - 0.1), counterFromZ + depth / 2);
-  }
-  lay(2 * halfWidth - 0.11, 0.09, 0, counterToZ);
-  for (const side of [-1, 1]) {
-    const step = createBlock(0.16, 0.004, 0.36);
-    addDecal(mark, step, paint, [side * 0.2, 0, counterFromZ + 0.7]);
+    const sole = createBlock(0.2, 0.004, 0.42);
+    addDecal(mark, sole, paint, [side * 0.22, 0.004, 0]);
   }
 }

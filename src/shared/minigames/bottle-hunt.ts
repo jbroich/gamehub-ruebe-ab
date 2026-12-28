@@ -1,37 +1,37 @@
-// Pfandjagd: an alley full of empty bottles and two machines that take them back.
-// Whoever carries many gets slow, whoever is shoved drops most of them, and the
-// machines take their time and jam.
+// Pfandjagd: a yard full of empty bottles, and machines at its sides that take
+// them back. Whoever carries many gets slow, and whoever is shoved drops some of
+// them. Every bottle is worth the same, and whoever has the most money wins.
 
 import {
   createPawn,
   idle,
   movePawns,
   round,
-  shoveCoolDown,
   stepsPerSecond,
+  wayFrom,
   type Arena,
   type Input,
   type MovePawns,
   type Obstacle,
   type Pawn,
 } from "../movement.ts";
-import { drawInteger } from "../random.ts";
+import { findDistance, middle, type Place } from "./circle.ts";
+import { growField } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const bottleHunt = {
   lastStep: 40 * stepsPerSecond,
-  halfDepth: 3.5,
   /** So close, somebody picks up a bottle without doing anything. */
-  pickUpDistance: 0.8,
+  pickUpDistance: 1,
   /** Every bottle takes away so much of somebody's pace, */
-  weight: 0.075,
+  weight: 0.055,
   /** but nobody gets slower than this. */
-  slowest: 0.3,
+  slowest: 0.45,
   /** More than this, nobody can balance. */
   largestLoad: 10,
   /** How many bottles lie around for every figure, as long as nobody hoards. */
-  bottlesPerFigure: 3,
+  bottlesPerFigure: 3.2,
   /** So much of a carried bottle counts as if it lay around. */
   hoardShare: 0.35,
   /** Somebody up there throws another one so often. */
@@ -39,52 +39,75 @@ export const bottleHunt = {
   /** How long a bottle is in the air, from a balcony or from a shoved figure. */
   fallSteps: 26,
   spillSteps: 15,
-  /** How far they roll, always a bit away from the machine. */
-  shortestSpill: 1.4,
-  longestSpill: 3.8,
-  /** So much of a tower falls down after a shove, */
-  spillShare: 0.6,
-  /** and so much of that stays whole. */
-  wholeShare: 0.6,
-  /** After so many bottles in a row, the machine pays one more for each. */
-  bonusSize: 2,
+  /** How far they roll, always a bit away from the machines. */
+  shortestSpill: 0.8,
+  longestSpill: 2,
+  /** So much of a tower falls down after a shove, but at least so many. */
+  spillShare: 0.25,
+  fewestSpilled: 2,
   /** The machine takes one bottle, and then thinks about it for so long. */
-  feedSteps: 7,
-  /** Before the first one of a customer, it thinks even longer. */
-  greetSteps: 24,
-  /** After so many bottles it jams. */
-  fewestUntilJam: 7,
-  mostUntilJam: 13,
-  /** So many kicks help. */
-  kicksNeeded: 3,
-  /** In the last seconds, everything counts double. */
-  finalSteps: 10 * stepsPerSecond,
+  feedSteps: 6,
+  /** Before the first one of a customer, it thinks a bit longer. */
+  greetSteps: 10,
+  /** Whoever wants something from a machine has to be so close to its front. */
+  counterRadius: 1.25,
 } as const;
 
-const [machineHalfWidth, machineHalfDepth] = [1.1, 0.7];
-/** Whoever wants something from a machine has to stand in front of it. */
-const counterHalfWidth = 0.95;
-export const counterFromZ = 2 * machineHalfDepth - bottleHunt.halfDepth;
-export const counterToZ = counterFromZ + 1.35;
+/** From the middle of a machine to where its customers stand. */
+const counterDistance = 1.65;
+/** They stand at an angle, so that everybody sees their front. */
+const [facingAcross, facingAhead] = [0.766, 0.643];
 
-export function findAlleyHalfWidth(figureCount: number): number {
-  return 4.6 + 0.35 * figureCount;
+export interface Machine extends Place {
+  /** Several small ones, because it does not stand in line with the walls. */
+  readonly obstacles: readonly Obstacle[];
+  /** Where its front looks to, with a length of 1. */
+  readonly facingX: number;
+  readonly facingZ: number;
+  /** The middle of the place in front of it. */
+  readonly counter: Place;
+}
+
+export function findYard(figureCount: number) {
+  return growField({ halfWidth: 6, halfDepth: 4.9 }, figureCount);
 }
 
 /**
- * Both stand at the wall. With a single one, whoever camps there and shoves
- * everybody away would win.
+ * One in the corner at each side, where nobody can get lost behind it, and with
+ * five or six figures another one between them.
  */
-export function findMachines(figureCount: number): Obstacle[] {
-  const x = round(findAlleyHalfWidth(figureCount) * 0.56);
-  return [-x, x].map((x) => ({
-    x,
-    z: machineHalfDepth - bottleHunt.halfDepth,
-    halfWidth: machineHalfWidth,
-    halfDepth: machineHalfDepth,
-    // Nobody jumps on top of it.
-    height: 9,
-  }));
+export function findMachines(figureCount: number): Machine[] {
+  const { halfWidth, halfDepth } = findYard(figureCount);
+  const sides = [-1, 1].map((side) =>
+    createMachine(
+      { x: side * (halfWidth - 0.95), z: 1.1 - halfDepth },
+      { x: -side * facingAcross, z: facingAhead },
+    ),
+  );
+  if (figureCount < 5) return sides;
+  const back = createMachine({ x: 0, z: 0.8 - halfDepth }, { x: 0, z: 1 });
+  return [...sides, back];
+}
+
+function createMachine({ x, z }: Place, facing: Place): Machine {
+  return {
+    x: round(x),
+    z: round(z),
+    obstacles: [-0.55, 0, 0.55].map((aside) => ({
+      x: round(x + facing.z * aside),
+      z: round(z - facing.x * aside),
+      halfWidth: 0.5,
+      halfDepth: facing.x === 0 ? 0.65 : 0.5,
+      // Nobody jumps on top of it.
+      height: 9,
+    })),
+    facingX: facing.x,
+    facingZ: facing.z,
+    counter: {
+      x: round(x + facing.x * counterDistance),
+      z: round(z + facing.z * counterDistance),
+    },
+  };
 }
 
 export interface Bottle {
@@ -100,23 +123,25 @@ export interface Bottle {
 export interface MachineState {
   /** Whom it serves at the moment. */
   readonly customer?: number;
-  /** How many bottles this customer has already brought, one after the other. */
-  readonly streak: number;
+  /** How many bottles it has already taken from them. */
+  readonly count: number;
   /** When it took the last bottle. Later than now for a new customer. */
   readonly tookAt: number;
-  /** How many kicks are still needed. 0 as long as it works. */
-  readonly kicksLeft: number;
-  /** When somebody kicked it the last time. */
-  readonly kickedAt?: number;
+  /** The last customer who got their money. */
+  readonly paid?: {
+    readonly position: number;
+    readonly count: number;
+    readonly step: number;
+  };
 }
 
 /** What pages have to know. How many bottles somebody has is in the pawns. */
 export interface BottleHuntDetails {
   readonly figureCount: number;
   readonly bottles: readonly Bottle[];
-  /** By the position of the pawns, in bottles. */
+  /** By the position of the pawns, in bottles that were paid for. */
   readonly points: readonly number[];
-  /** From left to right. */
+  /** From left to right, then the one at the back. */
   readonly machines: readonly MachineState[];
   readonly isOver?: true;
 }
@@ -130,34 +155,21 @@ export function findPace(load: number): number {
   return Math.max(bottleHunt.slowest, 1 - bottleHunt.weight * load);
 }
 
-export function isAtCounter(
-  { x, z }: Pick<Pawn, "x" | "z">,
-  machine: Pick<Obstacle, "x">,
-): boolean {
-  return (
-    Math.abs(x - machine.x) <= counterHalfWidth &&
-    z >= counterFromZ &&
-    z <= counterToZ
-  );
+export function isAtCounter(place: Place, { counter }: Machine): boolean {
+  return findDistance(place, counter) <= bottleHunt.counterRadius;
 }
 
-/**
- * How much the next bottle brings, after so many of the same customer. So it is
- * worth it to carry a tower instead of one bottle after the other.
- */
-export function findWorth(streak: number, step: number): number {
-  const isFinal = step > bottleHunt.lastStep - bottleHunt.finalSteps;
-  const worth = 1 + Math.floor(streak / bottleHunt.bonusSize);
-  return isFinal ? 2 * worth : worth;
+function countSpilled(load: number): number {
+  const { spillShare, fewestSpilled } = bottleHunt;
+  return Math.min(load, Math.max(fewestSpilled, Math.ceil(load * spillShare)));
 }
 
 /** Walks through the alley, as slowly as the bottles allow. */
 export function createAlleyMove(figureCount: number): MovePawns {
   const arena: Arena = {
-    halfWidth: findAlleyHalfWidth(figureCount),
-    halfDepth: bottleHunt.halfDepth,
+    ...findYard(figureCount),
     edge: "WALL",
-    obstacles: findMachines(figureCount),
+    obstacles: findMachines(figureCount).flatMap(({ obstacles }) => obstacles),
   };
   return (pawns, inputs) => {
     const wishes = pawns.map((pawn, position) =>
@@ -182,12 +194,12 @@ function withLoad(pawn: Pawn, load: number): Pawn {
   return load > 0 ? { ...others, load } : others;
 }
 
-/** In a row in front of the machines. */
+/** In a row in front, as far away from each other as possible. */
 export function createBottleHuntPawns(figureCount: number): Pawn[] {
-  const width = 2 * findAlleyHalfWidth(figureCount) - 2.4;
+  const { halfWidth, halfDepth } = findYard(figureCount);
   return Array.from({ length: figureCount }, (_, position) => {
-    const x = ((position + 0.5) / figureCount - 0.5) * width;
-    return createPawn(x, 2.2);
+    const x = ((position + 0.5) / figureCount - 0.5) * (2 * halfWidth - 2);
+    return createPawn(x, halfDepth * 0.6);
   });
 }
 
@@ -196,85 +208,76 @@ export function createBottleHuntRules({
   random,
 }: MinigameStart): MinigameRules & { readonly details: BottleHuntDetails } {
   const move = createAlleyMove(figureCount);
-  const halfWidth = findAlleyHalfWidth(figureCount);
+  const { halfWidth, halfDepth } = findYard(figureCount);
   const waiting = createBottleHuntPawns(figureCount);
   const everybody = [...waiting.keys()];
   const supply = Math.round(bottleHunt.bottlesPerFigure * figureCount);
   let nextId = 0;
   const machines = findMachines(figureCount);
-  const untilJam = machines.map(drawUntilJam);
   let details: BottleHuntDetails = {
     figureCount,
     bottles: Array.from({ length: supply }, () => throwDown(0)),
     points: everybody.map(() => 0),
-    machines: machines.map(() => ({ streak: 0, tookAt: 0, kicksLeft: 0 })),
+    machines: machines.map(() => ({ count: 0, tookAt: 0 })),
   };
 
-  function drawUntilJam(): number {
-    const { fewestUntilJam, mostUntilJam } = bottleHunt;
-    return drawInteger(random, fewestUntilJam, mostUntilJam);
-  }
-
-  function isBetweenMachines({ x, z }: { x: number; z: number }): boolean {
-    return machines.some(
-      (machine) =>
-        Math.abs(x - machine.x) < machine.halfWidth + 0.4 &&
-        z < counterFromZ + 0.4,
+  /** Neither inside of a machine nor right in front of it. */
+  function isFree(place: Place, distance: number): boolean {
+    return machines.every(
+      ({ obstacles, counter }) =>
+        findDistance(place, counter) > distance &&
+        obstacles.every(
+          (part) => wayFrom(part, place.x, place.z).distance > 0.45,
+        ),
     );
   }
 
   /** Not at a machine, where whoever waits would get them for nothing. */
   function throwDown(step: number): Bottle {
     for (;;) {
-      const x = round((2 * random() - 1) * (halfWidth - 0.6));
-      const z = round((2 * random() - 1) * (bottleHunt.halfDepth - 0.6));
-      const isAway = machines.every(
-        (machine) => Math.abs(x - machine.x) > 1.6 || z > counterToZ + 0.6,
-      );
-      if (isAway) return { id: nextId++, x, z, step };
+      const x = round((2 * random() - 1) * (halfWidth - 0.7));
+      const z = round((2 * random() - 1) * (halfDepth - 0.7));
+      if (isFree({ x, z }, 2)) return { id: nextId++, x, z, step };
     }
   }
 
-  /** They roll along with the shove, but never to whoever waits at a machine. */
-  function spill(pawn: Pawn, fallen: number, step: number): Bottle[] {
-    const { shortestSpill, longestSpill, spillSteps, halfDepth } = bottleHunt;
+  /** They roll along with the shove, and into the yard. */
+  function spill(pawn: Pawn, count: number, step: number): Bottle[] {
+    const { shortestSpill, longestSpill, spillSteps } = bottleHunt;
     const speed = Math.sqrt(pawn.velocityX ** 2 + pawn.velocityZ ** 2) || 1;
+    const toMiddle = Math.max(1, findDistance(pawn, middle));
     const way = {
-      x: (0.8 * pawn.velocityX) / speed,
-      z: (0.8 * pawn.velocityZ) / speed + 0.5,
+      x: (0.8 * pawn.velocityX) / speed - (0.4 * pawn.x) / toMiddle,
+      z: (0.8 * pawn.velocityZ) / speed - (0.4 * pawn.z) / toMiddle,
     };
-    const count = Math.ceil(fallen * bottleHunt.wholeShare);
+    const limit = (value: number, most: number) =>
+      round(Math.min(most, Math.max(-most, value)));
+    const from = { x: pawn.x, z: pawn.z };
     return Array.from({ length: count }, () => {
-      const reach = shortestSpill + random() * (longestSpill - shortestSpill);
-      const aside = (2 * random() - 1) * 1.1;
-      const limit = (value: number, most: number) =>
-        round(Math.min(most, Math.max(-most, value)));
-      const x = limit(
-        pawn.x + (way.x - way.z * aside) * reach,
-        halfWidth - 0.5,
-      );
-      const z = limit(
-        pawn.z + (way.z + way.x * aside) * reach,
-        halfDepth - 0.5,
-      );
-      return {
-        id: nextId++,
-        x,
+      const bottle = { id: nextId++, step: step + spillSteps, from };
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const reach = shortestSpill + random() * (longestSpill - shortestSpill);
+        const aside = (2 * random() - 1) * 1.1;
+        const x = pawn.x + (way.x - way.z * aside) * reach;
+        const z = pawn.z + (way.z + way.x * aside) * reach;
+        const place = {
+          x: limit(x, halfWidth - 0.5),
+          z: limit(z, halfDepth - 0.5),
+        };
         // Nothing gets lost inside of a machine.
-        z: isBetweenMachines({ x, z }) ? round(counterFromZ + 0.4) : z,
-        step: step + spillSteps,
-        from: { x: pawn.x, z: pawn.z },
-      };
+        if (isFree(place, 0)) return { ...bottle, ...place };
+      }
+      return { ...bottle, ...from };
     });
   }
 
-  /** Whoever is shoved loses the upper part of their tower. */
+  /** Whoever is shoved loses the top of their tower. */
   function dropLoads(before: readonly Pawn[], moved: Pawn[], step: number) {
     moved.forEach((pawn, position) => {
       const isShoved =
         pawn.staggerSteps > (before[position]?.staggerSteps ?? 0);
       if (!isShoved || findLoad(pawn) === 0) return;
-      const fallen = Math.ceil(findLoad(pawn) * bottleHunt.spillShare);
+      const fallen = countSpilled(findLoad(pawn));
       const bottles = [...details.bottles, ...spill(pawn, fallen, step)];
       details = { ...details, bottles };
       moved[position] = withLoad(pawn, findLoad(pawn) - fallen);
@@ -324,80 +327,58 @@ export function createBottleHuntRules({
     details = { ...details, bottles: [...details.bottles, bottle] };
   }
 
-  function changeMachine(index: number, change: Partial<MachineState>): void {
+  function changeMachine(index: number, state: MachineState): void {
     details = {
       ...details,
-      machines: details.machines.map((state, other) =>
-        other === index ? { ...state, ...change } : state,
+      machines: details.machines.map((other, at) =>
+        at === index ? state : other,
       ),
     };
   }
 
-  /** Whoever shoves a machine kicks it. */
-  function kick(
-    before: readonly Pawn[],
-    moved: readonly Pawn[],
-    step: number,
-  ): void {
-    machines.forEach((machine, index) => {
-      const { kicksLeft: missing } = details.machines[index] as MachineState;
-      if (missing === 0) return;
-      const kicks = everybody.filter((position) => {
-        const pawn = moved[position] as Pawn;
-        return (
-          pawn.shoveCoolDownSteps === shoveCoolDown &&
-          (before[position]?.shoveCoolDownSteps ?? 0) < shoveCoolDown &&
-          isAtCounter(pawn, machine) &&
-          pawn.facingZ < -0.5
-        );
-      }).length;
-      if (kicks === 0) return;
-      const kicksLeft = Math.max(0, missing - kicks);
-      if (kicksLeft === 0) untilJam[index] = drawUntilJam();
-      changeMachine(index, { kicksLeft, kickedAt: step, tookAt: step });
-    });
+  /** The money comes at the end, for everything the machine has taken. */
+  function payOut(index: number, step: number): void {
+    const state = details.machines[index] as MachineState;
+    const { customer: position, count, tookAt } = state;
+    if (position === undefined) return;
+    if (count === 0) {
+      const { customer: _, ...others } = state;
+      return changeMachine(index, others);
+    }
+    const points = details.points.map((money, at) =>
+      at === position ? money + count : money,
+    );
+    details = { ...details, points };
+    const paid = { position, count, step };
+    changeMachine(index, { count: 0, tookAt, paid });
   }
 
-  /** One after the other. Whoever is served stays until something happens. */
+  /** One after the other. Whoever is served stays until the last bottle. */
   function serve(moved: Pawn[], index: number, step: number): void {
-    const machine = machines[index] as Obstacle;
-    const state = details.machines[index] as MachineState;
+    const machine = machines[index] as Machine;
     const isWaiting = (position: number) => {
       const pawn = moved[position] as Pawn;
       const isAble = pawn.staggerSteps === 0 && pawn.y === 0;
       return isAble && findLoad(pawn) > 0 && isAtCounter(pawn, machine);
     };
-    const wayTo = (position: number) =>
-      Math.abs((moved[position]?.x ?? 0) - machine.x);
-    const { customer: last } = state;
-    const isStillThere = last !== undefined && isWaiting(last);
-    const customer = isStillThere
-      ? last
-      : everybody
-          .filter(isWaiting)
-          .toSorted((one, other) => wayTo(one) - wayTo(other))[0];
+    const { customer: last } = details.machines[index] as MachineState;
+    if (last !== undefined && !isWaiting(last)) payOut(index, step);
+    const state = details.machines[index] as MachineState;
     const { feedSteps, greetSteps } = bottleHunt;
-    if (customer !== last) {
+    if (state.customer === undefined) {
+      const wayTo = (position: number) =>
+        findDistance(moved[position] as Pawn, machine.counter);
+      const [customer] = everybody
+        .filter(isWaiting)
+        .toSorted((one, other) => wayTo(one) - wayTo(other));
+      if (customer === undefined) return;
       const tookAt = step + greetSteps - feedSteps;
-      return changeMachine(index, { customer, streak: 0, tookAt });
+      return changeMachine(index, { ...state, customer, count: 0, tookAt });
     }
-    const isReady = step - state.tookAt >= feedSteps;
-    if (customer === undefined || state.kicksLeft > 0 || !isReady) return;
-    const pawn = moved[customer] as Pawn;
-    moved[customer] = withLoad(pawn, findLoad(pawn) - 1);
-    const { streak } = state;
-    const worth = findWorth(streak, step);
-    const points = details.points.map((count, position) =>
-      position === customer ? count + worth : count,
-    );
-    details = { ...details, points };
-    const left = (untilJam[index] ?? 0) - 1;
-    untilJam[index] = left;
-    changeMachine(index, {
-      streak: streak + 1,
-      tookAt: step,
-      kicksLeft: left === 0 ? bottleHunt.kicksNeeded : 0,
-    });
+    if (step - state.tookAt < feedSteps) return;
+    const pawn = moved[state.customer] as Pawn;
+    moved[state.customer] = withLoad(pawn, findLoad(pawn) - 1);
+    changeMachine(index, { ...state, count: state.count + 1, tookAt: step });
   }
 
   return {
@@ -409,11 +390,13 @@ export function createBottleHuntRules({
       const moved = move(pawns, inputs, step);
       if (details.isOver) return moved;
       dropLoads(pawns, moved, step);
-      kick(pawns, moved, step);
       pickUp(moved, step);
       for (const index of machines.keys()) serve(moved, index, step);
       resupply(moved, step);
-      if (step >= bottleHunt.lastStep) details = { ...details, isOver: true };
+      if (step >= bottleHunt.lastStep) {
+        for (const index of machines.keys()) payOut(index, step);
+        details = { ...details, isOver: true };
+      }
       return moved;
     },
     get isOver() {
@@ -426,12 +409,4 @@ export function createBottleHuntRules({
         .map((count) => everybody.filter((at) => points[at] === count));
     },
   };
-}
-
-function findDistance(
-  one: Pick<Pawn, "x" | "z">,
-  other: Pick<Pawn, "x" | "z">,
-): number {
-  const [x, z] = [one.x - other.x, one.z - other.z];
-  return Math.sqrt(x * x + z * z);
 }

@@ -2,14 +2,13 @@ import { expect, test } from "vitest";
 import { createBottleHuntSounds } from "../../src/client/minigames/bottle-hunt/sounds.ts";
 import {
   type BottleHuntDetails,
-  bottleHunt,
   createBottleHuntPawns,
   type MachineState,
 } from "../../src/shared/minigames/bottle-hunt.ts";
 import type { Pawn } from "../../src/shared/movement.ts";
 import { listenToGame } from "./listen-to-game.ts";
 
-const idleMachine: MachineState = { streak: 0, tookAt: 0, kicksLeft: 0 };
+const idleMachine: MachineState = { count: 0, tookAt: 0 };
 
 function open() {
   let details: BottleHuntDetails = {
@@ -66,26 +65,22 @@ test("feeding a machine breaks nothing", () => {
   expect(carry(2)).toEqual([]);
 });
 
-test("a machine takes one bottle after the other, for more and more", () => {
+test("a machine clonks for every bottle, higher and higher", () => {
   const { learn } = open();
   expect(learn({ customer: 0, tookAt: 117 })).toEqual([]);
-  const paid = [1, 2, 3].map((streak) => learn({ streak, tookAt: 120 }));
-  for (const heard of paid) {
-    expect(namesOf(heard)).toEqual(["machine takes a bottle", "coin"]);
+  const taken = [1, 2, 3].map((count) => learn({ count, tookAt: 120 }));
+  for (const heard of taken) {
+    expect(namesOf(heard)).toEqual(["machine takes a bottle"]);
   }
-  const pitches = paid.map(([, coin]) => coin?.pitch ?? 0);
+  const pitches = taken.map(([clonk]) => clonk?.pitch ?? 0);
   expect(pitches[2]).toBeGreaterThan(pitches[0] ?? Infinity);
-  expect(learn({ customer: 1, streak: 0 })).toEqual([]);
 });
 
-test("a machine jams, gets kicked, and works again", () => {
+test("the money comes at the end, and once", () => {
   const { learn } = open();
-  const { kicksNeeded } = bottleHunt;
-  expect(namesOf(learn({ kicksLeft: kicksNeeded }))).toEqual(["jam"]);
-  expect(learn({})).toEqual([]);
-  expect(namesOf(learn({ kicksLeft: 1, kickedAt: 110 }))).toEqual(["kick"]);
-  expect(namesOf(learn({ kicksLeft: 0, kickedAt: 115 }))).toEqual([
-    "kick",
-    "machine works again",
-  ]);
+  learn({ customer: 0, count: 3, tookAt: 120 });
+  const paid = { position: 0, count: 3, step: 130 };
+  const { customer: _, ...done } = { customer: 0, count: 0, tookAt: 120, paid };
+  expect(namesOf(learn({ ...done, customer: 1 }))).toEqual(["payout"]);
+  expect(learn({ paid })).toEqual([]);
 });

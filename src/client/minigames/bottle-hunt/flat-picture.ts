@@ -1,10 +1,9 @@
 import {
   type Bottle,
   bottleHunt as rules,
-  counterToZ,
-  findAlleyHalfWidth,
   findLoad,
   findMachines,
+  findYard,
 } from "../../../shared/minigames/bottle-hunt.ts";
 import {
   drawFlatPawn,
@@ -33,55 +32,67 @@ export function findFlight({ step, from }: Bottle, now: number): number {
 /** Pfandjagd seen from above. */
 export function createFlatBottleHunt(alley: Alley): FlatPicture {
   const { figureCount } = alley.details;
-  const halfWidth = findAlleyHalfWidth(figureCount);
+  const { halfWidth, halfDepth } = findYard(figureCount);
   const machines = findMachines(figureCount);
-  const pixelsPerMeter = 440 / halfWidth;
+  const pixelsPerMeter = 450 / halfWidth;
   const paper: Projection = {
     pixelsPerMeter,
     toX: (x) => width / 2 + x * pixelsPerMeter,
     toY: (z, up = 0) =>
-      height * 0.54 + (z * depthScale - up * heightScale) * pixelsPerMeter,
+      height * 0.52 + (z * depthScale - up * heightScale) * pixelsPerMeter,
   };
 
   function drawAlley(canvas: CanvasRenderingContext2D): void {
     canvas.fillStyle = "#1c1826";
     canvas.fillRect(0, 0, width, height);
-    const top = paper.toY(-rules.halfDepth);
-    const deep = 2 * rules.halfDepth * depthScale * pixelsPerMeter;
+    const top = paper.toY(-halfDepth);
+    const deep = 2 * halfDepth * depthScale * pixelsPerMeter;
     canvas.fillStyle = "#4a4658";
-    canvas.fillRect(paper.toX(-halfWidth), top, 880, deep);
+    canvas.fillRect(paper.toX(-halfWidth), top, 900, deep);
     canvas.strokeStyle = ink;
     canvas.lineWidth = 6;
-    canvas.strokeRect(paper.toX(-halfWidth), top, 880, deep);
+    canvas.strokeRect(paper.toX(-halfWidth), top, 900, deep);
   }
 
-  function drawMachine(canvas: CanvasRenderingContext2D, index: number): void {
+  /** The counter counts along, and turns yellow when the money comes. */
+  function drawMachine(
+    canvas: CanvasRenderingContext2D,
+    index: number,
+    step: number,
+  ): void {
     const machine = machines[index];
     const state = alley.details.machines[index];
     if (!machine || !state) return;
-    const isJammed = state.kicksLeft > 0;
-    const left = paper.toX(machine.x - machine.halfWidth);
-    const wide = 2 * machine.halfWidth * pixelsPerMeter;
-    const front = paper.toY(machine.z + machine.halfDepth);
-    canvas.fillStyle = isJammed ? "#e5341c50" : "#6fbf3a50";
-    canvas.fillRect(left, front, wide, paper.toY(counterToZ) - front);
-    canvas.fillStyle = isJammed ? "#c9402a" : "#3f8a4a";
-    canvas.fillRect(left, front - 130, wide, 130);
+    const { counter } = machine;
+    const reach = rules.counterRadius * pixelsPerMeter;
+    canvas.beginPath();
+    canvas.ellipse(
+      paper.toX(counter.x),
+      paper.toY(counter.z),
+      reach,
+      reach * depthScale,
+      0,
+      0,
+      2 * Math.PI,
+    );
+    canvas.fillStyle = "#f4d01c40";
+    canvas.fill();
+    canvas.strokeStyle = acid;
+    canvas.lineWidth = 5;
+    canvas.stroke();
+    const { paid, count } = state;
+    const isPaying = paid !== undefined && step - paid.step < 40;
+    const left = paper.toX(machine.x - 1);
+    const wide = 2 * pixelsPerMeter;
+    const front = paper.toY(machine.z + 0.7);
+    canvas.fillStyle = isPaying ? acid : "#3f8a4a";
+    canvas.fillRect(left, front - 120, wide, 120);
     canvas.strokeStyle = ink;
     canvas.lineWidth = 6;
-    canvas.strokeRect(left, front - 130, wide, 130);
-    canvas.beginPath();
-    canvas.arc(left + wide / 2, front - 60, 26, 0, 2 * Math.PI);
-    canvas.fillStyle = ink;
-    canvas.fill();
-    const text = isJammed ? `${state.kicksLeft}× treten` : "Pfand";
-    const color = isJammed ? acid : bone;
-    writeFlat(canvas, text, {
-      x: left + wide / 2,
-      y: front - 98,
-      size: 28,
-      color,
-    });
+    canvas.strokeRect(left, front - 120, wide, 120);
+    const text = isPaying ? `+${paid.count}` : String(count);
+    const place = { x: left + wide / 2, y: front - 46, size: 46, color: bone };
+    writeFlat(canvas, text, place);
   }
 
   function drawBottle(
@@ -105,7 +116,7 @@ export function createFlatBottleHunt(alley: Alley): FlatPicture {
     draw(canvas, moment) {
       const { step, pawns } = moment;
       drawAlley(canvas);
-      for (const index of machines.keys()) drawMachine(canvas, index);
+      for (const index of machines.keys()) drawMachine(canvas, index, step);
       for (const bottle of alley.details.bottles) {
         drawBottle(canvas, bottle, step);
       }

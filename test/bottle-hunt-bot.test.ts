@@ -12,22 +12,21 @@ import {
   playCrowds,
 } from "./crowd.ts";
 
-test("towers grow, machines jam now and then, and it stays open", () => {
+test("towers grow, everybody earns something, and it stays open", () => {
   const games = playCrowds(bottleHunt, 24);
   const highest = games.map(({ states }) =>
     Math.max(...states.flatMap((pawns) => pawns.map(findLoad))),
   );
   expect(findAverage(highest)).toBeGreaterThan(5);
-  const jams = games.map(
-    ({ details }) =>
-      details.filter((known) =>
-        (known as BottleHuntDetails).machines.every(
-          ({ kicksLeft }) => kicksLeft > 0,
-        ),
-      ).length / details.length,
+  const money = games.map(({ details }) =>
+    (details.at(-1) as BottleHuntDetails).points.toSorted(
+      (one, other) => one - other,
+    ),
   );
-  // Both at once would be a pity, so that hardly ever happens.
-  expect(findAverage(jams)).toBeLessThan(0.15);
+  const [poorest, richest] = [0, 3].map((place) =>
+    findAverage(money.map((points) => points[place] ?? 0)),
+  );
+  expect(poorest).toBeGreaterThan(0.5 * (richest ?? 0));
   expect(findShareOfTurns(games)).toBeGreaterThan(0.15);
 });
 

@@ -1,16 +1,13 @@
 import { Group, Vector3 } from "three";
 import {
-  findAlleyHalfWidth,
+  bottleHunt,
   findLoad,
   findMachines,
+  findYard,
 } from "../../../shared/minigames/bottle-hunt.ts";
 import type { Alley } from "../../minigames/bottle-hunt/bottle-hunt.ts";
 import type { Moment } from "../../minigames/moment.ts";
-import {
-  actionOf,
-  followPawn,
-  type Performance,
-} from "../figures/follow-pawn.ts";
+import { actionOf, followPawn } from "../figures/follow-pawn.ts";
 import type { Figure } from "../figures/figure.ts";
 import { chip, Debris } from "../minigame/debris.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
@@ -26,12 +23,15 @@ import { buildCounter, Machines } from "./machines.ts";
 
 export const fieldOfView = 34;
 
-/** The whole alley, with both machines below the title. */
-export function createGameShot(halfWidth: number): Shot {
-  const extra = halfWidth - 6;
+/** Of a whole throw, from the hands at the back to those in front. */
+const throwSeconds = 0.3;
+
+/** The whole yard, with all machines. */
+export function createGameShot(figureCount: number): Shot {
+  const extra = findYard(figureCount).halfWidth - 6;
   return {
-    position: [0, 7.05 + 0.45 * extra, 13.15 + 1.75 * extra],
-    target: [0, 0, -1.3 + 0.85 * extra],
+    position: [0, 7.4 + extra, 13.25 + 1.64 * extra],
+    target: [0, 0, 0.7 * extra - 0.5],
   };
 }
 
@@ -43,13 +43,14 @@ export function buildBottleHuntScenery(alley: Alley): BuildScenery {
 function createScenery(workshop: Workshop, alley: Alley): Scenery {
   const { baker, materials, camera, cast } = workshop;
   const { figureCount } = alley.details;
-  const halfWidth = findAlleyHalfWidth(figureCount);
+  const { halfWidth } = findYard(figureCount);
   const places = findMachines(figureCount);
   const plan = new Group();
-  buildAlley(plan, halfWidth);
+  buildAlley(plan, figureCount);
   for (const place of places) buildCounter(plan, place);
   const pieces = new Pieces();
-  const machines = new Machines(pieces, places);
+  const digits = new Pieces();
+  const machines = new Machines(pieces, digits, places);
   const bottles = new Bottles(pieces, cast);
   const shards = new Debris(pieces, {
     shapes: [
@@ -62,23 +63,39 @@ function createScenery(workshop: Workshop, alley: Alley): Scenery {
     gravity: 12,
   });
   pieces.bake(baker, materials);
-  const gameShot = createGameShot(halfWidth);
+  digits.bake(baker, materials);
+  const gameShot = createGameShot(figureCount);
   /** What the tower of everybody was made of a moment ago. */
   const loads = cast.map(() => 0);
   /** By position, for whatever stands on their heads. */
   const figures = new Map<number, Figure>();
   let time = 0;
 
-  function perform(position: number, moment: Moment): Performance | undefined {
-    const pawn = moment.pawns[position];
-    if (!pawn || findLoad(pawn) === 0) return undefined;
-    const action = actionOf(pawn);
-    const isBusy = action === "STAGGER" || action === "SHOVE";
-    return isBusy ? undefined : { action: "BALANCE" };
+  /** Whoever feeds a machine throws one bottle after the other into it. */
+  function findService(position: number, { pawns, step }: Moment) {
+    const pawn = pawns[position];
+    const index = alley.details.machines.findIndex(
+      ({ customer }) => customer === position,
+    );
+    const place = places[index];
+    const state = alley.details.machines[index];
+    if (!pawn || !place || !state) return undefined;
+    const isMoving = Math.hypot(pawn.velocityX, pawn.velocityZ) > 0.6;
+    if (isMoving || pawn.y > 0 || pawn.staggerSteps > 0) return undefined;
+    const { feedSteps } = bottleHunt;
+    const since = (((step - state.tookAt) % feedSteps) + feedSteps) % feedSteps;
+    return {
+      heading: Math.atan2(place.x - pawn.x, place.z - pawn.z),
+      seconds: (since / feedSteps) * throwSeconds,
+    };
   }
 
   return {
-    objects: [materials.createGroup(baker.bake(plan)), pieces.object],
+    objects: [
+      materials.createGroup(baker.bake(plan)),
+      pieces.object,
+      digits.object,
+    ],
     framing: {
       center: new Vector3(0, 0, -0.5),
       extent: halfWidth + 5,
@@ -109,9 +126,17 @@ function createScenery(workshop: Workshop, alley: Alley): Scenery {
     direct(figure, position, moment) {
       figures.set(position, figure);
       const pawn = moment.pawns[position];
-      const hauls = perform(position, moment);
-      if (!pawn || !hauls || moment.phase === "RANKING") return false;
-      followPawn(figure, pawn, 0, hauls.action);
+      if (!pawn || moment.phase === "RANKING") return false;
+      const service = findService(position, moment);
+      if (service) {
+        followPawn(figure, pawn, 0, "THROW", service.seconds);
+        figure.heading = service.heading;
+        return true;
+      }
+      const action = actionOf(pawn);
+      const isBusy = action === "STAGGER" || action === "SHOVE";
+      if (findLoad(pawn) === 0 || isBusy) return false;
+      followPawn(figure, pawn, 0, "BALANCE");
       return true;
     },
 
@@ -119,8 +144,8 @@ function createScenery(workshop: Workshop, alley: Alley): Scenery {
       time += isCalm ? 0 : seconds;
       const { details } = alley;
       bottles.show(details.bottles, step);
-      if (machines.show(details.machines, step, seconds, isCalm)) {
-        camera.shake(0.05);
+      if (machines.show(details.machines, { pawns, step }, seconds, isCalm)) {
+        camera.shake(0.04);
       }
       pawns.forEach((pawn, position) => {
         const figure = figures.get(position);

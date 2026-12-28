@@ -1,5 +1,5 @@
 import { type Object3D, Vector3 } from "three";
-import { bottleHunt } from "../../../shared/minigames/bottle-hunt.ts";
+import { findYard } from "../../../shared/minigames/bottle-hunt.ts";
 import { addCrate, addNeon, type NeonTube } from "../district/props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -25,8 +25,6 @@ import {
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
 
-const wallZ = -bottleHunt.halfDepth - 0.1;
-
 /** Wet stones, and whatever light finds its way down here. */
 const stones: Drawing = {
   width: 1200,
@@ -49,32 +47,49 @@ const stones: Drawing = {
 };
 
 /** Behind the stalls, where the glasses are washed and the night gets loud. */
-export function buildAlley(plan: Object3D, halfWidth: number): void {
-  const ground = createPanel(30, 19);
+export function buildAlley(plan: Object3D, figureCount: number): void {
+  const { halfWidth, halfDepth } = findYard(figureCount);
+  const wallZ = -halfDepth - 0.1;
+  const ground = createPanel(38, 24);
   const wet = cel("#ffffff", { drawing: stones });
-  layDown(addPart(plan, ground, wet, [0, 0, 1.4]));
-  const { between } = createRandom(8);
-  for (const [x, z, size, color] of [
-    [-1.4, 1.9, 0.9, "#5a7a96"],
-    [3.4, 2.6, 0.7, "#8a5a7a"],
-    [-4.4, 0.7, 0.6, "#8a5a7a"],
-    [1.6, 0.1, 0.55, "#5a7a96"],
+  layDown(addPart(plan, ground, wet, [0, 0, 2]));
+  for (const [across, ahead, size, color] of [
+    [-0.24, 0.55, 0.9, "#5a7a96"],
+    [0.5, 0.7, 0.7, "#8a5a7a"],
+    [-0.62, 0.42, 0.6, "#8a5a7a"],
+    [0.24, 0.05, 0.6, "#5a7a96"],
+    [0.1, -0.5, 0.7, "#8a5a7a"],
   ] as const) {
     const puddle = flat(color, { isPulledForward: true });
-    const part = layDown(
-      addDecal(plan, createDisc(size, 22), puddle, [x, 0.006, z]),
-    );
-    part.scale.set(1.3, between(0.5, 0.7), 1);
+    const place: Position = [across * halfWidth, 0.006, ahead * halfDepth];
+    const part = layDown(addDecal(plan, createDisc(size, 22), puddle, place));
+    part.scale.set(1.3, 0.62, 1);
   }
-  buildWall(plan);
-  buildStall(plan);
-  buildSides(plan, halfWidth);
+  buildWall(plan, wallZ);
+  // With a machine in the middle, there are two stalls next to it.
+  const stalls = figureCount < 5 ? [0] : [-0.5 * halfWidth, 0.5 * halfWidth];
+  for (const x of stalls) buildStall(plan, [x, 0, wallZ + 0.1]);
+  buildSides(plan, halfWidth, halfDepth);
   buildLanterns(plan, halfWidth);
+  buildGutter(plan, halfWidth, halfDepth + 0.25);
 }
 
-function buildWall(plan: Object3D): void {
+/** Where the yard ends at the front. Nobody has ever cleaned it. */
+function buildGutter(plan: Object3D, halfWidth: number, z: number): void {
+  const paint = flat(palette.ink, { isPulledForward: true });
+  const length = 2 * halfWidth;
+  layDown(addDecal(plan, createPanel(length, 0.34), paint, [0, 0.006, z]));
+  const bar = flat("#7d7890", { isPulledForward: true });
+  const count = Math.round(length / 0.42);
+  for (let index = 0; index < count; index++) {
+    const x = ((index + 0.5) / count - 0.5) * length;
+    layDown(addDecal(plan, createPanel(0.2, 0.24), bar, [x, 0.01, z]));
+  }
+}
+
+function buildWall(plan: Object3D, wallZ: number): void {
   const wall = addThing(plan, [0, 0, wallZ - 0.3]);
-  const slab = createBlock(34, 9, 0.6);
+  const slab = createBlock(40, 9, 0.6);
   addPart(wall, slab, cel("#8a4634"), [0, 4.5, 0]);
   const { between, pick } = createRandom(18);
   for (let brick = 0; brick < 90; brick++) {
@@ -83,13 +98,13 @@ function buildWall(plan: Object3D): void {
     const y = Math.round(between(1, 46)) * 0.19;
     addDecal(wall, stone, cel(color), [between(-13, 13), y, 0.31]);
   }
-  const base = createBlock(34, 0.4, 0.8);
+  const base = createBlock(40, 0.4, 0.8);
   addPart(wall, base, cel("#5d5468"), [0, 0.2, 0]);
   // Whoever lives up there does not carry the empties down.
-  for (const x of [-8.8, 0, 8.8]) buildBalcony(plan, x);
+  for (const x of [-8.8, 0, 8.8]) buildBalcony(plan, x, wallZ);
 }
 
-function buildBalcony(plan: Object3D, x: number): void {
+function buildBalcony(plan: Object3D, x: number, wallZ: number): void {
   const balcony = addThing(plan, [x, 3.7, wallZ + 0.35]);
   const slab = createBox(3.4, 0.2, 1, 0.03);
   addPart(balcony, slab, cel(palette.concrete), [0, 0, 0]);
@@ -125,9 +140,9 @@ const fish: readonly NeonTube[] = [
   })),
 ];
 
-/** Between the machines: soup, all night long. */
-function buildStall(plan: Object3D): void {
-  const stall = addGroup(plan, [0, 0, wallZ + 0.1]);
+/** Soup, all night long. */
+function buildStall(plan: Object3D, place: Position): void {
+  const stall = addGroup(plan, place);
   const counter = addThing(stall);
   const box = createBox(3.5, 1.05, 0.7, 0.05);
   addPart(counter, box, cel(palette.darkTeal), [0, 0.52, 0.25]);
@@ -184,25 +199,31 @@ function buildStall(plan: Object3D): void {
   addNeon(sign, fish, [0, -0.08, 0.12], shape);
 }
 
-function buildSides(plan: Object3D, halfWidth: number): void {
+function buildSides(
+  plan: Object3D,
+  halfWidth: number,
+  halfDepth: number,
+): void {
   for (const side of [-1, 1]) {
-    const x = side * (halfWidth + 0.55);
-    // A row of crates and bins says where the alley ends.
+    const x = side * (halfWidth + 0.6);
+    // A row of crates and bins says where the yard ends.
     const row = addGroup(plan, [x, 0, 0]);
-    addCrate(row, [0, 0, -2.6], 0.95, side * 0.1, palette.palePlank);
-    addCrate(row, [side * 0.1, 0.95, -2.6], 0.75, 0.4);
-    buildBin(row, [0.05 * side, 0, -1.2], side > 0 ? "#3f7a6a" : "#8a5a2a");
-    addCrate(row, [0, 0, 0.05], 0.9, -0.15);
-    buildBin(row, [0.1 * side, 0, 1.4], side > 0 ? "#b8542a" : "#4a6a8a");
-    buildSacks(row, [0, 0, 2.7]);
-    const wall = addThing(plan, [side * (halfWidth + 1.5), 0, -2]);
-    const slab = createBlock(0.5, 5, 3.6);
+    addCrate(row, [0, 0, 0.7 - halfDepth], 0.95, side * 0.1, palette.palePlank);
+    addCrate(row, [side * 0.1, 0.95, 0.7 - halfDepth], 0.75, 0.4);
+    buildBin(row, [0, 0, 1], side > 0 ? "#3f7a6a" : "#8a5a2a");
+    addCrate(row, [0, 0, 2.2], 0.9, -0.15);
+    if (halfDepth > 4.5) {
+      buildBin(row, [0.1 * side, 0, 3.4], side > 0 ? "#b8542a" : "#4a6a8a");
+    }
+    buildSacks(row, [0, 0, halfDepth - 0.7]);
+    const wall = addThing(plan, [side * (halfWidth + 1.5), 0, 2 - halfDepth]);
+    const slab = createBlock(0.5, 5, 4.2);
     addPart(wall, slab, cel(side > 0 ? "#6a3a50" : "#3a5a62"), [0, 2.5, 0]);
     // Posters nobody has ever taken off again.
     for (const [z, y, color] of [
       [-0.9, 1.9, palette.acid],
       [0.2, 2.2, palette.red],
-      [1.2, 1.8, palette.neonBlue],
+      [1.3, 1.8, palette.neonBlue],
     ] as const) {
       const poster = createPanel(0.9, 1.2);
       const part = addDecal(wall, poster, cel(color), [-side * 0.27, y, z]);
@@ -246,7 +267,7 @@ function buildSacks(row: Object3D, [x, y, z]: Position): void {
 
 /** Across the alley, and none of them hangs straight. */
 function buildLanterns(plan: Object3D, halfWidth: number): void {
-  const z = -1.5;
+  const z = -2.4;
   const string = addThing(plan);
   const points = Array.from({ length: 9 }, (_, point) => {
     const share = point / 8;
