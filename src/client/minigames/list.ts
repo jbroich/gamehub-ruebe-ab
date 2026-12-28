@@ -2,6 +2,7 @@ import type { Minigame } from "./minigame.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
 import { counterfeit } from "./counterfeit/counterfeit.ts";
 import { cranePull } from "./crane-pull/crane-pull.ts";
+import { crateChain } from "./crate-chain/crate-chain.ts";
 import { crateCraze } from "./crate-craze/crate-craze.ts";
 import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
@@ -43,4 +44,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   peeler,
   "potato-cannon": potatoCannon,
   "black-ice": blackIce,
+  "crate-chain": crateChain,
 };

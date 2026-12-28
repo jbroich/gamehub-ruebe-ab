@@ -2,6 +2,7 @@ import type { Example } from "./example.ts";
 import { blackIce } from "./black-ice.ts";
 import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
+import { crateChain } from "./crate-chain.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
@@ -43,4 +44,5 @@ export const examples: Readonly<Record<string, Example>> = {
   peeler,
   "potato-cannon": potatoCannon,
   "black-ice": blackIce,
+  "crate-chain": crateChain,
 };
