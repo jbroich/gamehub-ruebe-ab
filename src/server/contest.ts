@@ -1,7 +1,7 @@
 import type { GameRequest } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { Random } from "../shared/random.ts";
-import type { Ranking } from "./board.ts";
+import type { Ranking } from "../shared/prizes.ts";
 import type { Room } from "./room.ts";
 
 /** Who controls a figure during a contest. */
@@ -28,7 +28,10 @@ export interface Contest {
   privateDetailsFor?(figure: number): unknown;
   /** Has to be called more often than pawns take steps. */
   advance(now: number): void;
-  /** The player of this figure does not need to read any longer. */
+  /**
+   * The player of this figure does not need to read any longer, neither the
+   * explanation nor how it ended.
+   */
   setReady?(figure: number): void;
   /** Lets a bot take over from a player, or the other way around. */
   assign(contestant: Contestant): void;

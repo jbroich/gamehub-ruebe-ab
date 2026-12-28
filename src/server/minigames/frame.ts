@@ -10,8 +10,8 @@ import {
   stepsPerSecond,
   type MovePawns,
 } from "../../shared/movement.ts";
+import { findPrizes, type Ranking } from "../../shared/prizes.ts";
 import { createRandom, drawInteger, type Random } from "../../shared/random.ts";
-import type { Ranking } from "../board.ts";
 import type { Contest, Contestant } from "../contest.ts";
 import { Room, type Autopilot } from "../room.ts";
 import type {
@@ -32,14 +32,21 @@ export interface Durations {
   readonly patienceMs: number;
   /** With whatever has to happen before the first number, see `findCount`. */
   readonly countdownSteps: number;
+  /** The end, the stage of the winner, the payout and the ranking. */
   readonly rankingSteps: number;
+  /** The same if only bots took part. Whoever watches has seen enough soon. */
+  readonly botRankingSteps: number;
 }
+
+/** Until then, everybody sees at least who won, however often they press. */
+export const leastRankingSteps = Math.round(2.4 * stepsPerSecond);
 
 const usualDurations: Durations = {
   explanationMs: 12_000,
   patienceMs: 45_000,
   countdownSteps: 3 * stepsPerSecond,
-  rankingSteps: 5 * stepsPerSecond,
+  rankingSteps: Math.round(6.8 * stepsPerSecond),
+  botRankingSteps: 3 * stepsPerSecond,
 };
 /**
  * Everybody else has to wait for a duel, and it interrupts a turn. The first two
@@ -51,7 +58,8 @@ const duelDurations: Durations = {
   explanationMs: 5000,
   patienceMs: 20_000,
   countdownSteps: 2 * stepsPerSecond,
-  rankingSteps: 2.5 * stepsPerSecond,
+  rankingSteps: 5 * stepsPerSecond,
+  botRankingSteps: 2.5 * stepsPerSecond,
 };
 /** Whoever has already seen it only has to see which one it is. */
 const knownDuelMs = 3800;
@@ -95,7 +103,7 @@ export class MinigameContest implements Contest {
   /** By the position of the pawns. */
   readonly #isBot: boolean[];
   readonly #durations: Durations;
-  /** The positions of players who want to begin. */
+  /** The positions of players who want to begin, or to go on after the end. */
   readonly #ready = new Set<number>();
   readonly #openedAt: number;
   /** Until then it is explained. Changes as long as there is no room. */
@@ -104,7 +112,16 @@ export class MinigameContest implements Contest {
   #now: number;
   #room: Room | undefined;
   /** Counted in the steps of the room. */
-  #end: { step: number; ranking: Ranking } | undefined;
+  #end:
+    | {
+        /** In which the game was decided. */
+        readonly step: number;
+        /** After which everything is over, unless nobody wants to wait. */
+        readonly plannedStep: number;
+        lastStep: number;
+        readonly ranking: Ranking;
+      }
+    | undefined;
 
   constructor(options: {
     game: Minigame;
@@ -148,10 +165,14 @@ export class MinigameContest implements Contest {
       game: this.#game.id,
       ...this.#findPhase(),
       countdownSteps: this.#durations.countdownSteps,
-      ...(!this.#room && { unready: this.#findUnready() }),
+      ...((!this.#room || this.#end) && { unready: this.#findUnready() }),
       figures: this.#figures,
       details: this.#round.rules.details,
-      ...(this.#end && { ranking: this.#end.ranking }),
+      ...(this.#end && {
+        ranking: this.#end.ranking,
+        prizes: this.#listPrizes(this.#end.ranking),
+        finaleSteps: this.#end.plannedStep - this.#end.step,
+      }),
     };
   }
 
@@ -184,6 +205,7 @@ export class MinigameContest implements Contest {
     if (position < 0) return;
     this.#ready.add(position);
     this.#updateStart();
+    this.#updateEnd();
   }
 
   assign({ figure, playerId }: Contestant): void {
@@ -193,6 +215,7 @@ export class MinigameContest implements Contest {
     if (position < 0 || this.#isBot[position] === isBot) return;
     this.#isBot[position] = isBot;
     this.#updateStart();
+    this.#updateEnd();
     this.#room?.setAutopilot(position, this.#createAutopilot(position));
   }
 
@@ -213,6 +236,21 @@ export class MinigameContest implements Contest {
     } else this.#explainedAt = this.#now;
     // Whoever watches two bots has already waited for the player who left.
     this.#explainedAt = Math.max(this.#explainedAt, this.#now);
+  }
+
+  /** Goes on as soon as nobody wants to look at the end any longer. */
+  #updateEnd(): void {
+    if (!this.#end || !this.#room) return;
+    if (this.#isBot.every(Boolean) || this.#findUnready().length > 0) return;
+    const { step, lastStep } = this.#end;
+    const earliest = Math.max(this.#room.step, step + leastRankingSteps);
+    this.#end.lastStep = Math.min(lastStep, earliest);
+  }
+
+  #listPrizes(ranking: Ranking): number[] {
+    const kind = this.#game.kind === "DUEL" ? "DUEL" : "MINIGAME";
+    const prizes = findPrizes(kind, ranking, this.hasTeams);
+    return this.#figures.map((figure) => prizes.get(figure) ?? 0);
   }
 
   #openRoom(): Room {
@@ -239,7 +277,12 @@ export class MinigameContest implements Contest {
       const ranking = rules
         .rank()
         .map((group) => group.map((position) => this.#findFigure(position)));
-      this.#end = { step, ranking };
+      const isAmongBots = this.#isBot.every(Boolean);
+      const { rankingSteps, botRankingSteps } = this.#durations;
+      const lastStep = step + (isAmongBots ? botRankingSteps : rankingSteps);
+      this.#end = { step, plannedStep: lastStep, lastStep, ranking };
+      // Whoever was ready to begin still wants to see how it ended.
+      this.#ready.clear();
     }
     return moved;
   };
@@ -279,12 +322,12 @@ export class MinigameContest implements Contest {
       };
     }
     const { step } = this.#room;
-    const { countdownSteps, rankingSteps } = this.#durations;
+    const { countdownSteps } = this.#durations;
     const until = (phase: ContestPhase, lastStep: number) => ({
       phase,
       remainingMs: Math.max(0, (lastStep - step) * stepMs),
     });
-    if (this.#end) return until("RANKING", this.#end.step + rankingSteps);
+    if (this.#end) return until("RANKING", this.#end.lastStep);
     if (step < countdownSteps) return until("COUNTDOWN", countdownSteps);
     return until("PLAYING", countdownSteps + longestGameSteps);
   }

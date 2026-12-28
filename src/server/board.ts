@@ -13,8 +13,11 @@ import {
   type GameRequest,
 } from "../shared/board.ts";
 import type { Pad } from "../shared/map.ts";
+import { findPrizes, placementsIn, type Ranking } from "../shared/prizes.ts";
 import { drawFrom, drawInteger, type Random } from "../shared/random.ts";
 import { Schedule } from "./schedule.ts";
+
+export type { Ranking };
 
 interface OpenDecision {
   figure: Figure;
@@ -42,9 +45,6 @@ interface Turf {
   paid: number;
 }
 
-/** The figures from best to worst. Those who are equal share a group. */
-export type Ranking = readonly (readonly number[])[];
-
 /**
  * The rules of the board, without knowing any network, clock or minigame.
  *
@@ -71,7 +71,7 @@ export class Board {
   #game:
     | {
         request: GameRequest;
-        end: (placements: Map<number, number>, hasTeams: boolean) => void;
+        end: (ranking: Ranking, hasTeams: boolean) => void;
       }
     | undefined;
   #placements: readonly number[] | undefined;
@@ -148,7 +148,7 @@ export class Board {
       return false;
     }
     this.#game = undefined;
-    game.end(placementsIn(ranking, hasTeams), hasTeams);
+    game.end(ranking, hasTeams);
     return true;
   }
 
@@ -401,7 +401,8 @@ export class Board {
     this.#events.push({ type: "DUEL_STARTED", ...pair });
     this.#game = {
       request: { kind: "DUEL", figures: [pair.challenger, pair.opponent] },
-      end: (placements) => {
+      end: (ranking) => {
+        const placements = placementsIn(ranking, false);
         const isDraw =
           placements.get(pair.challenger) === placements.get(pair.opponent);
         if (isDraw) {
@@ -443,10 +444,10 @@ export class Board {
         kind: "MINIGAME",
         figures: this.#figures.map(({ number }) => number),
       },
-      end: (placements, hasTeams) => {
-        const payouts = findPayouts(placements, hasTeams);
-        for (const [number, placement] of placements) {
-          const amount = payouts[placement - 1] ?? 0;
+      end: (ranking, hasTeams) => {
+        const prizes = findPrizes("MINIGAME", ranking, hasTeams);
+        for (const [number, placement] of placementsIn(ranking, hasTeams)) {
+          const amount = prizes.get(number) ?? 0;
           this.#find(number).cash += amount;
           this.#events.push({
             type: "PAID_OUT",
@@ -548,33 +549,4 @@ function transferCash(from: Figure, to: Figure, amount: number): number {
   from.cash -= paid;
   to.cash += paid;
   return paid;
-}
-
-/**
- * Equal figures share the better place, the places behind it stay empty. Teams
- * are first or second, no matter how many figures they have.
- */
-function placementsIn(
-  ranking: Ranking,
-  hasTeams: boolean,
-): Map<number, number> {
-  const placements = new Map<number, number>();
-  for (const [index, group] of ranking.entries()) {
-    const placement = hasTeams ? index + 1 : placements.size + 1;
-    for (const figure of group) placements.set(figure, placement);
-  }
-  return placements;
-}
-
-/** What the first place gets, the second one and so on. */
-function findPayouts(
-  placements: Map<number, number>,
-  hasTeams: boolean,
-): readonly number[] {
-  if (!hasTeams) {
-    return rules.payouts.find(({ length }) => length === placements.size) ?? [];
-  }
-  const { winner, loser } = rules.teamPayouts;
-  const isDraw = [...placements.values()].every((placement) => placement === 1);
-  return isDraw ? [(winner + loser) / 2] : [winner, loser];
 }

@@ -8,6 +8,7 @@ import type {
 } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { RoundCount } from "../shared/messages.ts";
+import { limitPrizes } from "../shared/prizes.ts";
 import type { Random } from "../shared/random.ts";
 import { Board } from "./board.ts";
 import { chooseForBot } from "./bot.ts";
@@ -152,11 +153,14 @@ export class Match {
     const { view } = this.#contest.game;
     const remainingMs = view.remainingMs / this.#pace;
     const privateDetails = this.privateDetailsFor(figure);
+    const findCash = (position: number) =>
+      board.figures[view.figures[position] ?? -1]?.cash ?? 0;
     return {
       board,
       contest: {
         ...view,
         remainingMs,
+        ...(view.prizes && { prizes: limitPrizes(view.prizes, findCash) }),
         ...(privateDetails !== undefined && { privateDetails }),
       },
     };

@@ -275,6 +275,27 @@ describe("a contest", () => {
     expect(gains).toEqual([6, 1, 10, 6]);
   });
 
+  test("promises exactly what a duel is worth in the end", () => {
+    const { contests, startContest } = createContests("DUEL");
+    const { match, board, pass, passUntil } = startMatch({
+      playerIds: four,
+      rounds: 12,
+      startContest,
+    });
+    const cashOf = (figure: number) => board().figures[figure]?.cash ?? 0;
+    passUntil(() => match.room !== undefined);
+    const contest = contests.at(-1);
+    const [winner = 0, loser = 0] = contest?.view.figures ?? [];
+    if (contest) contest.view.prizes = [rules.duelStake, -rules.duelStake];
+    const before = [cashOf(winner), cashOf(loser)];
+    const promised = match.viewFor(0).contest?.prizes;
+    contest?.end([[winner], [loser]]);
+    pass(0.1);
+    const now = [cashOf(winner), cashOf(loser)];
+    const gains = now.map((cash, index) => cash - (before[index] ?? 0));
+    expect(promised).toEqual(gains);
+  });
+
   test("that ranks the wrong figures is a mistake, not a draw", () => {
     const { contests, startContest } = createContests("MINIGAME");
     const { match, passUntil, pass } = startMatch({

@@ -1,3 +1,5 @@
+import type { Ranking } from "./prizes.ts";
+
 /** A minigame or duel goes through these phases, always in this order. */
 export type ContestPhase = "EXPLAINING" | "COUNTDOWN" | "PLAYING" | "RANKING";
 
@@ -9,8 +11,8 @@ export interface ContestView {
   /** Until the next phase begins, at the latest. */
   remainingMs: number;
   /**
-   * During the explanation, the figures of players who have not said yet that
-   * they are ready. Nobody waits for bots.
+   * During the explanation and in the last phase, the figures of players who have
+   * not said yet that they are ready to go on. Nobody waits for bots.
    */
   unready?: readonly number[];
   /** For so many steps of the room, everybody waits for the start signal. */
@@ -28,5 +30,15 @@ export interface ContestView {
    */
   privateDetails?: unknown;
   /** Groups from best to worst, only in the last phase. A tie is one group. */
-  ranking?: readonly (readonly number[])[];
+  ranking?: Ranking;
+  /**
+   * What the game was worth, in the order of `figures`. Only in the last phase.
+   * Less than nothing for whoever has to pay.
+   */
+  prizes?: readonly number[];
+  /**
+   * How long the last phase takes if nobody shortens it, in steps of the room.
+   * Together with `remainingMs`, it tells a page that comes late where it is.
+   */
+  finaleSteps?: number;
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Contestant, StartContest } from "../src/server/contest.ts";
 import {
   findDurations,
+  leastRankingSteps,
   longestGameSteps,
 } from "../src/server/minigames/frame.ts";
 import { minigames } from "../src/server/minigames/list.ts";
@@ -113,10 +114,8 @@ function startContest({
   };
 }
 
-const { explanationMs, countdownSteps, rankingSteps } = findDurations(
-  "EVERYONE",
-  { isKnown: false, hasPlayers: true },
-);
+const { explanationMs, countdownSteps, rankingSteps, botRankingSteps } =
+  findDurations("EVERYONE", { isKnown: false, hasPlayers: true });
 /** So that rounding does not decide which step was the last one. */
 const spareMs = stepMs / 2;
 
@@ -156,11 +155,14 @@ describe("the frame", () => {
     expect(contest.view).toMatchObject({
       phase: "RANKING",
       ranking: [[1, 2, 3], [0]],
+      // Three share the victory, and nobody is second.
+      prizes: [1, 10, 10, 10],
+      finaleSteps: botRankingSteps,
       details: { isTense: false },
     });
-    expect(contest.view.remainingMs).toBeCloseTo(rankingSteps * stepMs);
+    expect(contest.view.remainingMs).toBeCloseTo(botRankingSteps * stepMs);
 
-    passSteps(rankingSteps - 1);
+    passSteps(botRankingSteps - 1);
     expect(contest.ranking).toBeUndefined();
     passSteps(1);
     expect(contest.ranking).toEqual([[1, 2, 3], [0]]);
@@ -257,6 +259,59 @@ describe("the frame", () => {
     // The only bot has the second pawn.
     expect(contest.view.figures).toEqual([3, 1]);
     expect(contest.view.ranking).toEqual([[3], [1]]);
+  });
+});
+
+describe("the end", () => {
+  /** Plays until the only bot loses, and everybody else has to see it. */
+  function playToTheEnd(bots: number[]) {
+    const round = startContest({ bots });
+    round.pass(explanationMs + spareMs);
+    round.passSteps(countdownSteps + 40 + Math.min(...bots));
+    expect(round.contest.view.phase).toBe("RANKING");
+    return round;
+  }
+
+  test("takes its time as long as a player looks at it", () => {
+    const { contest, passSteps } = playToTheEnd([2]);
+    // They were ready to begin, but that was long ago.
+    expect(contest.view.unready).toEqual([0, 1, 3]);
+    expect(contest.view.finaleSteps).toBe(rankingSteps);
+    expect(rankingSteps).toBeGreaterThan(botRankingSteps);
+    contest.setReady?.(0);
+    contest.setReady?.(3);
+    passSteps(rankingSteps - 1);
+    expect(contest.view.unready).toEqual([1]);
+    expect(contest.ranking).toBeUndefined();
+    passSteps(1);
+    expect(contest.ranking).toBeDefined();
+  });
+
+  test("is over as soon as nobody wants to see more", () => {
+    const { contest, passSteps } = playToTheEnd([2]);
+    passSteps(leastRankingSteps + 10);
+    for (const figure of [0, 1, 3]) contest.setReady?.(figure);
+    expect(contest.ranking).toBeDefined();
+    // A page that comes late still knows how long it would have taken.
+    expect(contest.view.finaleSteps).toBe(rankingSteps);
+  });
+
+  test("shows at least who won, even to whoever still hits the keys", () => {
+    const { contest, passSteps } = playToTheEnd([2]);
+    for (const figure of [0, 1, 3]) contest.setReady?.(figure);
+    passSteps(leastRankingSteps - 1);
+    expect(contest.ranking).toBeUndefined();
+    passSteps(1);
+    expect(contest.ranking).toBeDefined();
+  });
+
+  test("does not wait for whoever leaves in the middle of it", () => {
+    const { contest, passSteps } = playToTheEnd([1, 2]);
+    passSteps(leastRankingSteps);
+    contest.setReady?.(3);
+    expect(contest.ranking).toBeUndefined();
+    contest.assign({ figure: 0, playerId: undefined });
+    expect(contest.ranking).toBeDefined();
   });
 });
 
