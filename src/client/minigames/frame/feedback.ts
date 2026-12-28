@@ -166,16 +166,18 @@ export class Feedback {
   }
 
   #findHappenings(moment: Moment, before: Moment): Happening[] {
-    const told = this.#round.findHappenings?.(moment, before) ?? [];
+    const told = (this.#round.findHappenings?.(moment, before) ?? []).map(
+      (one) => findBlame(one, moment),
+    );
     const isTold = (position: number) =>
       told.some((one) => one.kind === "HIT" && one.position === position);
     const ownHits = new Set<Happening>();
     const hits = findShoves(moment, before)
       .filter(({ position }) => !isTold(position))
       .map(({ position, by }): Happening => {
-        if (by !== this.#own) return { kind: "HIT", position };
+        if (by !== this.#own) return { kind: "HIT", position, by };
         const text = ownHitWords[this.#ownHitCount++ % ownHitWords.length];
-        const hit = { kind: "HIT", position, text } as const;
+        const hit = { kind: "HIT", position, by, text } as const;
         ownHits.add(hit);
         return hit;
       });
@@ -245,6 +247,16 @@ export class Feedback {
     const distance = Math.hypot(target[0] - pawn.x, target[2] - pawn.z);
     return distance > arrivedDistance ? target : undefined;
   }
+}
+
+/** If a game only says that somebody was hit, their pawn may know by whom. */
+function findBlame(happening: Happening, { pawns }: Moment): Happening {
+  const { kind, position = -1, by, at } = happening;
+  const shovedBy = pawns[position]?.shovedBy;
+  const isUnknown = kind === "HIT" && by === undefined && at === undefined;
+  return isUnknown && shovedBy !== undefined
+    ? { ...happening, by: shovedBy }
+    : happening;
 }
 
 /** How a word looks that appeared `age` milliseconds ago. */

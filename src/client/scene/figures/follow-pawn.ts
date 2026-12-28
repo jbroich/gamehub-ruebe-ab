@@ -51,6 +51,8 @@ export function secondsOf(pawn: Pawn, action: Action): number | undefined {
     case "JUMP":
       return (jumpSpeed - pawn.velocityY) / gravity;
     case "STAGGER":
+      // The body already gives way while the feet still stand.
+      if (pawn.stopSteps) return 0;
       return staggerSeconds - pawn.staggerSteps / stepsPerSecond;
     case "SHOVE":
       return secondsSinceShove(pawn);

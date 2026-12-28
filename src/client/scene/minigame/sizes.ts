@@ -18,3 +18,17 @@ export const minigameScale: Readonly<Record<FigureName, number>> = {
   // His collar is wide, but higher than any crate.
   KOLBEN: 0.63,
 };
+
+/**
+ * How far hands, bags and bellies get in the middle of a shove, in meters from
+ * the center of the body, seen from above. Not everybody has long arms, and
+ * Kolben prefers to use his belly.
+ */
+export const armLength: Readonly<Record<FigureName, number>> = {
+  KNARZ: 0.96,
+  ZUNDER: 1.35,
+  BARON: 1,
+  SPLITTER: 1.2,
+  LOCKE: 1.19,
+  KOLBEN: 0.5,
+};

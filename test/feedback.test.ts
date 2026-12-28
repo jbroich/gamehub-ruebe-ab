@@ -1,3 +1,4 @@
+import { findContact } from "../src/client/minigames/answer-looks.ts";
 import { describe, expect, test } from "vitest";
 import { Feedback } from "../src/client/minigames/frame/feedback.ts";
 import { poseFlight } from "../src/client/minigames/frame/flights.ts";
@@ -252,11 +253,26 @@ describe("what happens", () => {
         seen.push(...feedback.happenings);
         ownHits.push(...feedback.ownHits);
       }
-      expect(seen).toMatchObject([{ kind: "HIT", position: 1 }]);
+      expect(seen).toMatchObject([{ kind: "HIT", position: 1, by: 0 }]);
       expect(ownHits).toHaveLength(own === 0 ? 1 : 0);
       expect(Boolean(seen[0]?.text)).toBe(own === 0);
     }
   });
+});
+
+test("a star appears where both of them touch, whoever told about it", () => {
+  const { feedback, pass, report } = start();
+  const shoved = { ...createPawn(2, 0), staggerSteps: 9, shovedBy: 0 };
+  pass(100);
+  report({ kind: "HIT", position: 1 });
+  pass(frameMs, { pawns: [createPawn(0, 0), shoved] });
+  expect(feedback.happenings).toEqual([{ kind: "HIT", position: 1, by: 0 }]);
+  // Between them, but at the one who was hit, however far away the other is.
+  const at = (shover: { x: number; z: number }) =>
+    findContact({ x: 2, z: 0 }, shover);
+  expect(at({ x: 0, z: 0 }).x).toBeCloseTo(1.62);
+  expect(at({ x: 2, z: -1.2 }).z).toBeCloseTo(-0.38);
+  expect(at({ x: 2, z: 0 })).toEqual({ x: 2, z: 0 });
 });
 
 describe("the arrow", () => {

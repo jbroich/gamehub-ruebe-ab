@@ -63,7 +63,7 @@ Nobody may have to guess whether something has worked. A round only says what is
 | Part of the round | What the frame makes of it |
 |---|---|
 | `readScore` | A large number on every card, with a bar if there is a `goal`, and a crown for whoever is ahead alone. Every change flies up at the figure and into its card, with a sound. In games with `teams`, both scores stand at the top against each other |
-| `findHappenings` | `TAKE` sparkles, `BRING` is ticked off, `HIT` is a star, `LOSE` is crossed out and falls down, `WARN` is a sign. Each has its sound, and the picture shakes if it was the own figure |
+| `findHappenings` | `TAKE` sparkles, `BRING` is ticked off, `HIT` is a star, with `by` right where both of them touch, `LOSE` is crossed out and falls down, `WARN` is a sign. Each has its sound, and the picture shakes if it was the own figure |
 | `findTarget` | An arrow for the first six seconds, and again for whoever has achieved nothing for nine |
 
 - Both read the same `Moment` as everything else. Use `seenStep` for what the others do and `step` for the own figure, or a number changes before anybody can see why.

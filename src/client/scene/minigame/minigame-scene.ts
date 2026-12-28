@@ -24,6 +24,7 @@ import {
 import type { StageScene } from "../stage.ts";
 import { Answers, type SceneFeedback } from "./answers.ts";
 import type { Team } from "../../minigames/minigame.ts";
+import { Blows } from "./blows.ts";
 import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
 import {
@@ -164,6 +165,7 @@ export class MinigameScene implements StageScene {
   readonly #footing = new Footing();
   readonly #answers: Answers;
   readonly #teamSigns: TeamSigns | undefined;
+  readonly #blows: Blows;
   readonly #tagHeights: readonly number[];
   /** Since when somebody is out, by position. */
   readonly #secondsOut: (number | undefined)[];
@@ -215,6 +217,7 @@ export class MinigameScene implements StageScene {
     const { teams } = options;
     this.#marker = buildMarker(workshop, ownColor, teams !== undefined);
     this.#marker.visible = false;
+    this.#blows = new Blows(workshop, cast);
     const { markerSize = 1 } = this.#scenery;
     this.#marker.scale.set(markerSize, 1, markerSize);
     this.#answers = new Answers(workshop, ownColor);
@@ -233,6 +236,7 @@ export class MinigameScene implements StageScene {
       ...this.#scenery.objects,
       ...this.figures.map(({ object }) => object),
       this.#marker,
+      this.#blows.object,
     );
     this.#renderer.add(this.#everything);
     this.advance(0);
@@ -258,6 +262,7 @@ export class MinigameScene implements StageScene {
   advance(seconds: number): boolean {
     const { own, readMoment } = this.#options;
     const moment = this.#footing.follow(readMoment());
+    this.#blows.follow(moment.pawns, seconds);
     for (const position of this.figures.keys()) {
       this.#moveFigure(position, moment, seconds);
     }
@@ -306,6 +311,7 @@ export class MinigameScene implements StageScene {
       const { action, seconds: since, heading } = performance ?? {};
       followPawn(figure, pawn, turnToCamera, action, since);
       if (heading !== undefined) figure.heading = heading;
+      if (!hasFallen(pawn)) this.#blows.lean(position, figure);
     }
     if (hasFallen(pawn)) {
       const before = this.#secondsOut[position];

@@ -24,7 +24,6 @@ const ink = "#120d18";
 const bone = "#efe4c8";
 const acid = "#f4d01c";
 const red = "#e5341c";
-const lampLight = "#ffe96a";
 const sky = "#7cc4d6";
 
 /** Every second tip is shorter, because nobody draws a perfect star in a hurry. */
@@ -108,13 +107,15 @@ export const answerLooks: Readonly<Record<AnswerKind, AnswerLook>> = {
     seconds: 0.62,
     height: 1.35,
   },
+  /** Small and quickly gone, so that nobody misses the face behind it. */
   HIT: {
     layers: [
-      { corners: cutStar(9, 0.42, 0.21), color: red },
-      { corners: cutStar(9, 0.26, 0.14), color: lampLight },
+      { corners: cutStar(9, 0.46, 0.25), color: ink },
+      { corners: cutStar(9, 0.4, 0.2), color: acid },
+      { corners: cutStar(9, 0.23, 0.12), color: bone },
     ],
-    seconds: 0.32,
-    height: 0.95,
+    seconds: 0.26,
+    height: 0.8,
   },
   /** Crossed out, and then it falls down. */
   LOSE: {
@@ -137,6 +138,22 @@ export const answerLooks: Readonly<Record<AnswerKind, AnswerLook>> = {
   },
 };
 
+/**
+ * How far from the middle of a figure somebody touches it who shoves it. A bit
+ * less than its body, because a hand does not stop at the surface.
+ */
+const touchDistance = 0.38;
+
+/** Where a blow lands on somebody, seen from above. */
+export function findContact(
+  victim: { readonly x: number; readonly z: number },
+  shover: { readonly x: number; readonly z: number },
+): { x: number; z: number } {
+  const [x, z] = [shover.x - victim.x, shover.z - victim.z];
+  const share = touchDistance / Math.max(touchDistance, Math.hypot(x, z));
+  return { x: victim.x + x * share, z: victim.z + z * share };
+}
+
 /** How an answer moves while it is to be seen. */
 export interface AnswerPose {
   readonly scale: number;
@@ -158,7 +175,8 @@ export function poseAnswer(kind: AnswerKind, share: number): AnswerPose {
     case "BRING":
       return { scale: slam * fade, rise: 0.2 * share, turn: -0.14 };
     case "HIT":
-      return { scale: pop + 0.7 * Math.sqrt(share), rise: 0, turn: share / 2 };
+      // Whoever was hit makes a face that nobody should miss.
+      return { scale: (pop + slam) * 0.5 * fade, rise: 0, turn: share / 2 };
     case "LOSE":
       return {
         scale: slam * fade,

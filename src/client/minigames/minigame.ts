@@ -190,6 +190,8 @@ export interface Happening {
   readonly kind: "TAKE" | "BRING" | "HIT" | "LOSE" | "WARN";
   /** Who did it, or whom it happened to, by the position of the pawns. */
   readonly position?: number;
+  /** For a HIT: by whom, so that the star appears where both of them touch. */
+  readonly by?: number;
   /** Where it happened, if not right at that figure. */
   readonly at?: ScenePlace;
   /** What flies up there, in a few characters, such as "Klemmt!" */

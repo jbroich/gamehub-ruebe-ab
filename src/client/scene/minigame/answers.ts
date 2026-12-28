@@ -4,6 +4,7 @@ import {
   answerLooks,
   arrowCorners,
   bounceArrow,
+  findContact,
   poseAnswer,
 } from "../../minigames/answer-looks.ts";
 import type { Happening, ScenePlace } from "../../minigames/minigame.ts";
@@ -109,7 +110,8 @@ export class Answers {
     this.#point(target, camera, seconds, isCalm);
   }
 
-  #start({ kind, position, at }: Happening, figures: readonly Figure[]): void {
+  #start(happening: Happening, figures: readonly Figure[]): void {
+    const { kind, position, by, at } = happening;
     const pool = this.#pools.get(kind) ?? [];
     const next = this.#next.get(kind) ?? 0;
     this.#next.set(kind, (next + 1) % mostAtOnce);
@@ -119,6 +121,11 @@ export class Answers {
     if (at) answer.place.set(...at);
     else if (figure) {
       answer.place.copy(figure.position);
+      const shover = by === undefined ? undefined : figures[by];
+      if (shover) {
+        const { x, z } = findContact(figure.position, shover.position);
+        answer.place.set(x, answer.place.y, z);
+      }
       answer.place.y += answerLooks[kind].height;
     }
     answer.size = position === this.#workshop.own ? ownSize : 1;

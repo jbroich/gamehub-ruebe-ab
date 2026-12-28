@@ -3,6 +3,7 @@ import {
   answerLooks,
   arrowCorners,
   bounceArrow,
+  findContact,
   poseAnswer,
 } from "../answer-looks.ts";
 import type { Happening, ScenePlace } from "../minigame.ts";
@@ -44,12 +45,22 @@ export class FlatAnswers {
     now: number,
   ): void {
     const { happenings, target, own, ownColor, findFigure } = shown;
-    const fresh = happenings.flatMap(({ kind, position, at }) => {
+    const { pixelsPerMeter } = projection;
+    const findBlow = (position?: number, by?: number) => {
+      const figure = position === undefined ? undefined : findFigure(position);
+      const shover = by === undefined ? undefined : findFigure(by);
+      if (!figure || !shover) return figure;
+      const toMeters = ({ x, y }: { x: number; y: number }) => ({
+        x: x / pixelsPerMeter,
+        z: y / pixelsPerMeter,
+      });
+      const { x, z } = findContact(toMeters(figure), toMeters(shover));
+      return { x: x * pixelsPerMeter, y: z * pixelsPerMeter };
+    };
+    const fresh = happenings.flatMap(({ kind, position, by, at }) => {
       const place = at
         ? { x: projection.toX(at[0]), y: projection.toY(at[2], at[1]) }
-        : position === undefined
-          ? undefined
-          : findFigure(position);
+        : findBlow(position, by);
       if (!place) return [];
       const isOwn = position === own;
       return [{ kind, x: place.x, y: place.y, isOwn, startedAt: now }];
@@ -57,7 +68,6 @@ export class FlatAnswers {
     const isVisible = ({ kind, startedAt }: Answer) =>
       now - startedAt < answerLooks[kind].seconds * 1000;
     this.#answers = [...this.#answers, ...fresh].filter(isVisible);
-    const { pixelsPerMeter } = projection;
     for (const { kind, x, y, isOwn, startedAt } of this.#answers) {
       const { layers, seconds } = answerLooks[kind];
       const share = (now - startedAt) / 1000 / seconds;

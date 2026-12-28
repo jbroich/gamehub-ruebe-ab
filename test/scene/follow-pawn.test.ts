@@ -17,6 +17,7 @@ import type { Moment } from "../../src/client/minigames/moment.ts";
 import {
   type Arena,
   createPawn,
+  hitStopSteps,
   idle,
   type Input,
   movePawns,
@@ -123,7 +124,10 @@ test("one shoves, the other one staggers, and both recover", () => {
   expect(storyOf(shoved).slice(0, 2)).toEqual(["STAND", "STAGGER"]);
   expect(storyOf(shoved).at(-1)).toBe("STAND");
   const staggering = shoved.filter((pawn) => actionOf(pawn) === "STAGGER");
-  expect(staggering.length / stepsPerSecond).toBeCloseTo(staggerSeconds);
+  const stopSeconds = hitStopSteps / stepsPerSecond;
+  expect(staggering.length / stepsPerSecond).toBeCloseTo(
+    stopSeconds + staggerSeconds,
+  );
   const seconds = staggering.map((pawn) => secondsOf(pawn, "STAGGER"));
   expect(seconds[0]).toBeCloseTo(0);
   expect(seconds.at(-1)).toBeCloseTo(staggerSeconds - 1 / stepsPerSecond);
