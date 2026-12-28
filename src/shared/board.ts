@@ -152,6 +152,9 @@ export type BoardEvent =
       pad: number;
       price: number;
     }
+  /** Whoever stops on a turf without a choice still gets to hear why. */
+  | { type: "OWN_TURF_VISITED"; figure: number; pad: number }
+  | { type: "TURF_TOO_EXPENSIVE"; figure: number; pad: number; price: number }
   /** The other figure goes the opposite way. */
   | {
       type: "SWAPPED";
@@ -188,6 +191,9 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   CASH_FOUND: 900,
   TURF_CLAIMED: 1000,
   TURF_TAKEN_OVER: 1300,
+  // Long enough to notice that this was all.
+  OWN_TURF_VISITED: 400,
+  TURF_TOO_EXPENSIVE: 400,
   SWAPPED: 1200,
   TRAPPED: 2300,
   PASSED: 400,

@@ -332,11 +332,15 @@ export class Board {
   }
 
   #offerTurf(figure: Figure): void {
-    const { pad } = figure;
+    const { number, pad } = figure;
     const turf = this.#turfs.get(pad);
     const price = turf ? turf.paid + rules.takeoverSurcharge : rules.turfPrice;
-    if (turf?.owner === figure || figure.cash < price) {
-      this.#startNextTurn();
+    if (turf?.owner === figure) {
+      this.#endTurn({ type: "OWN_TURF_VISITED", figure: number, pad });
+      return;
+    }
+    if (figure.cash < price) {
+      this.#endTurn({ type: "TURF_TOO_EXPENSIVE", figure: number, pad, price });
       return;
     }
     this.#ask(
@@ -344,10 +348,7 @@ export class Board {
       { kind: "TURF", options: [pad, "PASS"], fallback: "PASS", price },
       (choice) => {
         if (choice !== "PASS") this.#takeTurf(figure, pad, price);
-        else {
-          const { number } = figure;
-          this.#endTurn({ type: "PASSED", figure: number, kind: "TURF" });
-        }
+        else this.#endTurn({ type: "PASSED", figure: number, kind: "TURF" });
       },
     );
   }

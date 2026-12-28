@@ -96,6 +96,36 @@ describe("bots among themselves", () => {
     },
   );
 
+  test("every turn says what happened on its pad, even if nothing did", () => {
+    const outcomes = new Set<BoardEvent["type"] | undefined>();
+    for (let seed = 0; seed < 40; seed++) {
+      // Only a long game leads bots back to a turf of their own.
+      const game = startMatch({ playerIds: four, rounds: 12, seed });
+      let latest: BoardEvent["type"] | undefined;
+      game.passUntil(() => {
+        for (const { type } of game.match.takeEvents()) {
+          const isNext = type === "TURN_STARTED" || type === "MINIGAME_STARTED";
+          if (isNext && latest !== "ROUND_STARTED") outcomes.add(latest);
+          latest = type;
+        }
+        return game.match.standings !== undefined;
+      });
+    }
+    expect(outcomes).toEqual(
+      new Set([
+        "CASH_FOUND",
+        "TURF_CLAIMED",
+        "TURF_TAKEN_OVER",
+        "OWN_TURF_VISITED",
+        "TURF_TOO_EXPENSIVE",
+        "PASSED",
+        "SWAPPED",
+        "TRAPPED",
+        "DUEL_WON",
+      ]),
+    );
+  });
+
   test("the same seed leads to the same game", () => {
     const [one, other] = [1, 2].map(() => {
       const game = startMatch({ playerIds: four, startContest: startStandIn });

@@ -51,6 +51,20 @@ describe("the news", () => {
     for (const line of lines) expect(line).toMatch(/^Baron .+\.$/);
   });
 
+  test("tell why nothing happens on a turf", () => {
+    const lines = describeNews(
+      [
+        { type: "OWN_TURF_VISITED", figure: 0, pad: 7 },
+        { type: "TURF_TOO_EXPENSIVE", figure: 2, pad: 50, price: 12 },
+      ],
+      players,
+    );
+    expect(lines).toEqual([
+      "Mia schaut im eigenen Revier vorbei. Steht noch.",
+      "Das Revier kostet 12 Kohle. Baron hat sie nicht.",
+    ]);
+  });
+
   test("leave out single steps", () => {
     const events: BoardEvent[] = [
       { type: "STEPPED", figure: 0, from: 0, to: 1 },

@@ -474,7 +474,9 @@ describe("a turf", () => {
     poor.untilPhase("MINIGAME");
     // It stood there, but nobody asked, so it did not refuse either.
     expect(poor.positions()).toEqual([1, 2]);
-    expect(poor.seen("PASSED")).toEqual([]);
+    expect(poor.seen("PASSED", "TURF_TOO_EXPENSIVE")).toEqual([
+      { type: "TURF_TOO_EXPENSIVE", figure: 1, pad: 2, price: 8 },
+    ]);
 
     const exact = startBoard({
       pads: ["CASH", "TURF", "TURF", ...fill(3)],
@@ -504,7 +506,9 @@ describe("a turf", () => {
     expect(cash()[0]).toBe(10 - 8 + 2 + 10);
     seen();
     playMinigame([[0], [1]]);
-    expect(seen("TOLL_PAID", "PASSED")).toEqual([]);
+    expect(seen("TOLL_PAID", "PASSED", "OWN_TURF_VISITED")).toEqual([
+      { type: "OWN_TURF_VISITED", figure: 0, pad: 1 },
+    ]);
     expect(view().figures[0]?.pad).toBe(1);
     expect(cash()[0]).toBe(14 + 10);
   });
@@ -1060,6 +1064,6 @@ describe("whole games", () => {
       }
     }
     // Otherwise, the games would prove less than they seem to.
-    expect(seenTypes.size).toBe(18);
+    expect(seenTypes.size).toBe(20);
   });
 });

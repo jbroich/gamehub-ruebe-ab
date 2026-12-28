@@ -70,6 +70,10 @@ function describeEvent(
       return `${name(event.figure)} krallt sich ein Revier für ${event.price} Kohle (${areaOf(event.pad)}).`;
     case "TURF_TAKEN_OVER":
       return `${name(event.figure)} nimmt ${name(event.previousOwner)} ein Revier ab, für ${event.price} Kohle (${areaOf(event.pad)}).`;
+    case "OWN_TURF_VISITED":
+      return `${name(event.figure)} schaut im eigenen Revier vorbei. Steht noch.`;
+    case "TURF_TOO_EXPENSIVE":
+      return `Das Revier kostet ${event.price} Kohle. ${name(event.figure)} hat sie nicht.`;
     case "SWAPPED":
       return `${name(event.figure)} tauscht den Platz mit ${name(event.other)}. Ungefragt.`;
     case "TRAPPED":
