@@ -16,7 +16,10 @@ export interface Example {
   /** Which seed belongs to the reference image. */
   readonly seed: number;
   readonly figureCount: number;
-  /** Who takes part, by the position in `gang`. Without it, the first ones. */
+  /**
+   * Who takes part, by the position in `gang`. Without it, the first ones. May
+   * name more than there are, for pictures with another number of them.
+   */
   readonly characters?: readonly number[];
   /** The position of the own figure. */
   readonly own: number;

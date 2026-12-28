@@ -76,7 +76,10 @@ let moment: Moment = {
 };
 const scene = new MinigameScene(canvas, context, {
   ...(await round.loadScenery()),
-  characters: characters ?? example.characters ?? everybody,
+  characters: (characters ?? example.characters ?? everybody).slice(
+    0,
+    figureCount,
+  ),
   own: example.own,
   readMoment: () => moment,
 });
