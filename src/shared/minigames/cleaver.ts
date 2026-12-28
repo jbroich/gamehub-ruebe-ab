@@ -45,9 +45,9 @@ export const cleaver = {
   fallSteps: 3,
   /** It stays there for a moment, and then it goes up again. */
   downSteps: 10,
-  riseSteps: 12,
+  riseSteps: 20,
   /** Two of them would never let anybody through, so they take longer. */
-  slowRiseSteps: 32,
+  slowRiseSteps: 34,
   /** Boards have to be sanded sometimes. The oldest notch disappears first. */
   mostNotches: 9,
   /** Around the blade, everybody trips who has both feet on the wood. */
@@ -60,7 +60,7 @@ export const cleaver = {
 export const lastStep = cleaver.seconds * stepsPerSecond;
 /** With so many flags at home, the runners win. Found with simulated games. */
 export const goals: Readonly<Record<number, number>> = {
-  4: 10,
+  4: 11,
   6: 7,
 };
 
@@ -194,7 +194,7 @@ export class Board {
 
   #moveLeaders(pawns: readonly Pawn[], inputs: readonly Input[]): Pawn[] {
     const ages = pawns.map((pawn, position) =>
-      goOn(readAge(pawn), inputs[position] ?? idle, this.riseSteps),
+      goOn(pawn, inputs[position] ?? idle, this.riseSteps),
     );
     const wishes = pawns.map((_, position): Input => {
       const { x, z } = inputs[position] ?? idle;
@@ -209,6 +209,7 @@ export class Board {
     return movePawns(grounded, wishes, this.#rail).map((moved, position) => {
       const age = ages[position] ?? 0;
       const isHeld = age > followSteps;
+      const input = inputs[position] ?? idle;
       const before = pawns[position] as Pawn;
       return {
         ...moved,
@@ -216,7 +217,7 @@ export class Board {
         y: round(heightAt(age, this.riseSteps)),
         staggerSteps: 0,
         shoveCoolDownSteps: 0,
-        ride: { gauges: [], marks: [age] },
+        ride: { gauges: [], marks: [age, hasPressed(input) ? 1 : 0] },
       };
     });
   }
@@ -250,9 +251,16 @@ export class Board {
   }
 }
 
+function hasPressed({ jump, shove }: Input): boolean {
+  return jump || shove;
+}
+
 /** One step further in a blow, or the first one of the next blow. */
-function goOn(age: number, { jump, shove }: Input, riseSteps: number): number {
-  if (age === 0) return jump || shove ? 1 : 0;
+function goOn(pawn: Pawn, input: Input, riseSteps: number): number {
+  const age = readAge(pawn);
+  // Every blow needs a new press, so nobody wins by holding a key.
+  const wasDown = pawn.ride?.marks[1] === 1;
+  if (age === 0) return hasPressed(input) && !wasDown ? 1 : 0;
   return age >= landsAt + downSteps + riseSteps ? 0 : age + 1;
 }
 
@@ -316,7 +324,7 @@ export function createCleaverPawns(figureCount: number): Pawn[] {
     return {
       ...pawn,
       y: cleaver.hangingY,
-      ride: { gauges: [], marks: [0] },
+      ride: { gauges: [], marks: [0, 0] },
     };
   });
 }
