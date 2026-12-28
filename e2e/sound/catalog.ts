@@ -4,6 +4,7 @@ import * as answers from "../../src/client/sound/effects/answers.ts";
 import * as board from "../../src/client/sound/effects/board.ts";
 import * as finale from "../../src/client/sound/effects/finale.ts";
 import * as frame from "../../src/client/sound/effects/frame.ts";
+import { hostDesigns } from "../../src/client/sound/effects/host.ts";
 import * as house from "../../src/client/sound/effects/house.ts";
 import * as moves from "../../src/client/sound/effects/moves.ts";
 import { steps } from "../../src/client/sound/effects/steps.ts";
@@ -34,6 +35,7 @@ const entries: readonly CatalogEntry[] = [
   ...group("moves", Object.values(moves)),
   ...group("frame", Object.values(frame)),
   ...group("finale", Object.values(finale)),
+  ...group("host", hostDesigns),
   ...group("answers", Object.values(answers)),
   ...minigames.flatMap((game) => group(game.id, designsOf(game))),
 ];

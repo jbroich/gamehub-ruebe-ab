@@ -17,7 +17,7 @@ function createStore(content?: string) {
 
 test("what the player chose is still there after a reload", () => {
   const findStore = createStore();
-  const volumes = { music: 0.1, effects: 1, isMuted: true };
+  const volumes = { music: 0.1, effects: 1, isMuted: true, isHostQuiet: true };
   saveVolumes(volumes, findStore);
   expect(readVolumes(findStore)).toEqual(volumes);
 });

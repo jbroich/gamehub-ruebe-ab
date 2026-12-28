@@ -117,8 +117,17 @@ export function createWebServer(options: {
     page.sentPrivately = describePrivately(page, session);
     const content = withoutTime(view);
     if (content === page.sent && events.length === 0) return;
+    const isFirst = page.sent === "";
     page.sent = content;
-    send(page.socket, { type: "VIEW", view, events });
+    const { history } = session;
+    // Whoever comes late also has to know what everybody else has seen.
+    const past = history.slice(0, history.length - events.length);
+    send(page.socket, {
+      type: "VIEW",
+      view,
+      events,
+      ...(isFirst && { past }),
+    });
   }
 
   function describePrivately(

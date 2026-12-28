@@ -62,10 +62,10 @@ const stances: Readonly<Record<HostPose, Stance>> = {
       [0.95, -0.25, 0.55],
     ],
     rightArm: [
-      [0.8, -0.65, 0.1],
-      [0.5, -0.8, 0.4],
+      [0.75, -0.65, 0.1],
+      [0.75, 0.35, 0.5],
     ],
-    aim: [0.6, -0.55, 0.7],
+    aim: [0.75, 0.6, 0.35],
     hand: "OPEN",
     face: "LAUGHING",
     lean: [-0.2, 0.06],
@@ -92,10 +92,11 @@ const stances: Readonly<Record<HostPose, Stance>> = {
       [0.55, 0.72, 0.35],
     ],
     rightArm: [
-      [0.4, -0.95, 0.05],
-      [0.15, -0.95, 0.25],
+      [0.6, -0.75, 0.15],
+      [0.25, 0.8, 0.35],
     ],
-    aim: [0.25, -0.9, 0.4],
+    // Over her shoulder
+    aim: [0.5, 0.75, -0.4],
     hand: "FIST",
     face: "BORED",
     lean: [0.03, 0.13],
@@ -158,6 +159,11 @@ export class Host {
     this.object = pieces.object;
     this.#now = flatten(stances[this.#pose]);
     this.#apply(true);
+  }
+
+  /** For wherever something else covers it. */
+  hideStool(): void {
+    hidePiece(this.#joints.stool);
   }
 
   /** @param isTalking Whether her mouth moves. */

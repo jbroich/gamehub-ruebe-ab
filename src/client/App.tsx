@@ -1,7 +1,10 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { ContestView } from "../shared/contest.ts";
 import type { ClientMessage, RankedPlayer } from "../shared/messages.ts";
 import { BoardScreen } from "./BoardScreen.tsx";
+import { HostContext } from "./host/HostContext.ts";
+import { HostOnBoard } from "./host/HostOnBoard.tsx";
+import { usePerformance, useRemark } from "./host/use-host.ts";
 import type { Screen } from "./connection.ts";
 import { ContestScreen } from "./ContestScreen.tsx";
 import { FinalRanking } from "./FinalRanking.tsx";
@@ -12,7 +15,7 @@ import { BackToLobby, Sheet } from "./Sheet.tsx";
 import { SoundControl } from "./SoundControl.tsx";
 import { useBoardShow, useCover, useCurtain } from "./useBoardShow.ts";
 import { useBoardSound } from "./useBoardSound.ts";
-import { useMusic } from "./sound/use-sounds.ts";
+import { useMusic, useVolumes } from "./sound/use-sounds.ts";
 import { WaitingRoom } from "./WaitingRoom.tsx";
 
 type GameScreen = Extract<Screen, { name: "GAME" }>;
@@ -75,8 +78,24 @@ function Game({
   // Has to come after the show got the events, to know how long they take.
   // Effects of components further down would already run before that.
   const isContestOpen = useCurtain(show, contest);
+  const performance = usePerformance(board, players, screen.history);
+  const { isHostQuiet } = useVolumes();
+  const remark = useRemark({
+    show: visibleShow,
+    board,
+    events: screen.events,
+    performance,
+    isBusy: isContestOpen,
+  });
+  const host = board && !isHostQuiet && (
+    <HostOnBoard
+      remark={remark}
+      scene={visibleShow && scene}
+      place={phase.name === "FINISHED" ? "ENDING" : "BOARD"}
+    />
+  );
   return (
-    <>
+    <HostContext value={isHostQuiet ? undefined : performance.script}>
       <DistrictStage
         onReady={setScene}
         onMissing={() => setIsSceneMissing(true)}
@@ -90,9 +109,10 @@ function Game({
         screen={screen}
         contest={isContestOpen ? contest : undefined}
         show={show}
+        host={host}
         send={send}
       />
-    </>
+    </HostContext>
   );
 }
 
@@ -100,12 +120,15 @@ function Phase({
   screen,
   contest,
   show,
+  host,
   send,
 }: {
   screen: GameScreen;
   /** Missing as long as something is still to be seen on the board. */
   contest: ContestView | undefined;
   show: BoardShow | undefined;
+  /** Kresse, if anybody wants to hear her. */
+  host: ReactNode;
   send: (message: ClientMessage) => void;
 }) {
   const { events, receivedAt } = screen;
@@ -118,11 +141,22 @@ function Phase({
       return contest ? (
         <ContestScreen {...common} contest={contest} />
       ) : (
-        <BoardScreen {...common} events={events} show={show} send={send} />
+        <BoardScreen
+          {...common}
+          events={events}
+          show={show}
+          host={host}
+          send={send}
+        />
       );
     }
     case "FINISHED":
-      return <Ending ranking={phase.ranking} show={show} />;
+      return (
+        <>
+          <Ending ranking={phase.ranking} show={show} />
+          {host}
+        </>
+      );
     case "ABORTED":
       return (
         <Sheet title="Abgebrochen">

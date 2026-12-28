@@ -2,13 +2,13 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { PhaseView } from "../../shared/messages.ts";
 import { pitchOf, planTicks } from "./clock.ts";
 import { closingTime, press, tick } from "./effects/house.ts";
-import type { Volumes } from "./mixer.ts";
 import type { MusicRequest } from "./music/band.ts";
 import { closing } from "./music/closing.ts";
 import { market } from "./music/market.ts";
 import { pageSound } from "./page-sound.ts";
+import type { SoundSettings } from "./settings.ts";
 
-export function useVolumes(): Volumes {
+export function useVolumes(): SoundSettings {
   return useSyncExternalStore(pageSound.subscribe, pageSound.readVolumes);
 }
 

@@ -20,6 +20,8 @@ export type Screen =
        * contains their outcome.
        */
       events: readonly BoardEvent[];
+      /** Everything since the session began, no matter which page was open. */
+      history: readonly BoardEvent[];
       /** When the view arrived, to count down from there. */
       receivedAt: number;
       connected: boolean;
@@ -150,11 +152,15 @@ export class Connection {
         const message = JSON.parse(data) as ServerMessage;
         if (message.type === "SNAPSHOT") this.#showSnapshot?.(message);
         if (message.type !== "VIEW") return;
-        const { view } = message;
+        const { view, past } = message;
         this.#lastGame = {
           name: "GAME",
           view,
           events: [...(this.#lastGame?.events ?? []), ...message.events],
+          history: [
+            ...(past ?? this.#lastGame?.history ?? []),
+            ...message.events,
+          ],
           receivedAt: performance.now(),
           connected: true,
         };

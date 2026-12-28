@@ -309,6 +309,7 @@ function growTufts(): ((tuft: Group) => void)[] {
     { stems: [] },
   ];
   const count = 78;
+  const leafShape = createBall(0.085, 9, 6);
   for (let index = 0; index < count; index++) {
     const across = random.between(-1, 1);
     const depth = random.between(-1, 1);
@@ -340,13 +341,12 @@ function growTufts(): ((tuft: Group) => void)[] {
       const crown = addGroup(group, tip.toArray());
       crown.rotation.set(0.35, turn, -lean * 0.6);
       for (const side of [-1, 1]) {
-        const leaf = addPart(
-          crown,
-          createBall(0.085 * size, 9, 6),
-          cel(color),
-          [side * 0.075 * size, 0.02, 0],
-        );
-        leaf.scale.set(1.15, 0.42, 0.8);
+        const leaf = addPart(crown, leafShape, cel(color), [
+          side * 0.075 * size,
+          0.02,
+          0,
+        ]);
+        leaf.scale.set(1.15 * size, 0.42 * size, 0.8 * size);
         leaf.rotation.z = side * 0.45;
       }
     });

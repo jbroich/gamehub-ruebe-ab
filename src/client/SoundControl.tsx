@@ -62,7 +62,7 @@ export function SoundControl() {
     setIsOpen(false);
     opener.current?.focus();
   };
-  const { isMuted } = volumes;
+  const { isMuted, isHostQuiet } = volumes;
   return (
     <div ref={control} className="sound" onKeyDown={handleKey}>
       <button
@@ -91,6 +91,14 @@ export function SoundControl() {
         >
           <kbd>M</kbd>
           {isMuted ? "Ton an" : "Ton aus"}
+        </button>
+        <button
+          type="button"
+          aria-pressed={isHostQuiet}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => pageSound.change({ isHostQuiet: !isHostQuiet })}
+        >
+          {isHostQuiet ? "Kresse darf wieder" : "Kresse, Klappe!"}
         </button>
       </div>
     </div>

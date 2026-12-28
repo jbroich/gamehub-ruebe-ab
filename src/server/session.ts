@@ -68,6 +68,7 @@ export class Session {
   readonly #pace: number;
   readonly #onResult: (result: Result) => void;
   #phase: Phase = { name: "WAITING" };
+  readonly #history: BoardEvent[] = [];
   #rounds: RoundCount = defaultRounds;
   /** Since when fewer players are here than a game needs. */
   #tooFewSince: number;
@@ -225,7 +226,14 @@ export class Session {
 
   /** What happened since the last call. */
   takeEvents(): BoardEvent[] {
-    return "match" in this.#phase ? this.#phase.match.takeEvents() : [];
+    const events = "match" in this.#phase ? this.#phase.match.takeEvents() : [];
+    this.#history.push(...events);
+    return events;
+  }
+
+  /** Everything that was ever taken, for pages that come late. */
+  get history(): readonly BoardEvent[] {
+    return this.#history;
   }
 
   viewFor(playerId: string): View {

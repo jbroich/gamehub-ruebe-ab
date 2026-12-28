@@ -6,12 +6,13 @@ import { findTeamLook } from "../../minigames/team-looks.ts";
 import { figureDesigns, type FigureName } from "../figures/cast.ts";
 import type { Figure } from "../figures/figure.ts";
 import { peltedSeconds } from "../figures/finales/finale.ts";
+import { Host } from "../host/host.ts";
 import type { Baker } from "../ink/baker.ts";
 import type { InkMaterials } from "../ink/ink-materials.ts";
 import type { Framing } from "../ink/ink-renderer.ts";
 import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addPart, type Thing } from "../ink/parts.ts";
+import { addPart, addThing, type Thing } from "../ink/parts.ts";
 import { buildCrate } from "../minigame/goods.ts";
 import { MinigameCamera } from "../minigame/minigame-camera.ts";
 import { hidePiece, Pieces } from "../minigame/pieces.ts";
@@ -58,6 +59,12 @@ const crowdedFrom = 5;
 const lookUpSeconds = 0.75;
 const riseSeconds = 1.25;
 
+/** To the right of everybody, however many there are. */
+const hostPlace = { x: 4.5, z: -1.25, turn: -0.35, size: 0.72 } as const;
+const hostCrates = 1;
+/** In seconds. Then she is done with the winner, and enjoys the others. */
+const verdictSeconds = 2.2;
+
 /** A flake of lettuce, a bit bent. */
 const flake: readonly FlatPoint[] = [
   [-0.1, -0.02],
@@ -84,6 +91,7 @@ export class FinaleStage {
   readonly #sizes: readonly number[];
   readonly #crates: readonly Bone[];
   readonly #cabbage: Bone;
+  readonly #host: Host;
   readonly #acts: readonly Act[];
   /** By position, for games with teams. */
   readonly #scarves: readonly (Scarf | undefined)[];
@@ -112,6 +120,17 @@ export class FinaleStage {
     );
     const set = new Group();
     buildStageSet(set);
+    const isCrowded = figures.length >= crowdedFrom;
+    const hostX = hostPlace.x + (isCrowded ? crowdedShift / 2 : 0);
+    for (let layer = 0; layer < hostCrates; layer++) {
+      const y = (layer + 0.5) * crateSize.height;
+      const place = [hostX, y, hostPlace.z] as const;
+      buildCrate(addThing(set, place, 0.1 - layer * 0.22), {
+        halfWidth: crateSize.width / 2,
+        halfDepth: crateSize.depth / 2,
+        height: crateSize.height,
+      });
+    }
 
     const pieces = new Pieces();
     this.#crates = Array.from({ length: mostCrates }, () =>
@@ -165,10 +184,19 @@ export class FinaleStage {
       flutter: 0,
     });
     for (const one of [pieces, flying]) one.bake(baker, materials);
+    this.#host = new Host(baker, materials);
+    this.#host.object.position.set(
+      hostX,
+      hostCrates * crateSize.height,
+      hostPlace.z,
+    );
+    this.#host.object.rotation.y = hostPlace.turn;
+    this.#host.object.scale.setScalar(hostPlace.size);
     this.object.add(
       materials.createGroup(baker.bake(set)),
       pieces.object,
       flying.object,
+      this.#host.object,
     );
     this.#hideAll();
   }
@@ -208,6 +236,7 @@ export class FinaleStage {
         this.#acts[position]?.show(figure, since, before);
       }
     });
+    this.#moveHost(moment, step, plan.isDraw, isCalm);
     this.#missiles.show(seconds, elapsed, this.#figures);
     if (!plan.isDraw && !isCalm) {
       this.#lettuce.show(since + 0.6);
@@ -215,6 +244,29 @@ export class FinaleStage {
     }
     this.#moveCamera(isCalm ? Infinity : since, plan);
     this.camera.advance(elapsed, Infinity);
+  }
+
+  /** She does not know who won before everybody else does. */
+  #moveHost(
+    { seconds, plan: { titleAt, judgedAt } }: FinaleMoment,
+    step: number,
+    isDraw: boolean,
+    isCalm: boolean,
+  ): void {
+    const isTalking =
+      seconds >= judgedAt && seconds < judgedAt + verdictSeconds;
+    const isOver = seconds >= judgedAt + verdictSeconds;
+    const pose = isDraw
+      ? "BORED"
+      : isTalking
+        ? "TALK"
+        : isOver
+          ? "LAUGH"
+          : seconds >= titleAt
+            ? "POINT"
+            : "BORED";
+    this.#host.perform(pose, isTalking);
+    this.#host.advance(step, isCalm);
   }
 
   /** Puts everything into place that stays there. */

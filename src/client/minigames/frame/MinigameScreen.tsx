@@ -164,6 +164,7 @@ export function MinigameScreen({
             show={show}
           />
           <LessonPanel
+            game={contest.game}
             minigame={minigame}
             teams={play.round.teams}
             own={play.own}

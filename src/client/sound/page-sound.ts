@@ -1,6 +1,6 @@
-import { Mixer, type Volumes } from "./mixer.ts";
+import { Mixer } from "./mixer.ts";
 import { musicFiles } from "./music/files.ts";
-import { readVolumes, saveVolumes } from "./settings.ts";
+import { readVolumes, saveVolumes, type SoundSettings } from "./settings.ts";
 
 /**
  * Browsers only allow a sound after one of these. Which of them counts depends
@@ -13,7 +13,7 @@ const findStore = (): Storage => localStorage;
 /** The sound of the page together with what the player wants to hear of it. */
 export class PageSound {
   readonly mixer: Mixer;
-  #volumes: Volumes;
+  #volumes: SoundSettings;
   readonly #listeners = new Set<() => void>();
 
   constructor(page: Window & typeof globalThis) {
@@ -46,14 +46,14 @@ export class PageSound {
     this.mixer.wake();
   }
 
-  readonly readVolumes = (): Volumes => this.#volumes;
+  readonly readVolumes = (): SoundSettings => this.#volumes;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   };
 
-  change(changes: Partial<Volumes>): void {
+  change(changes: Partial<SoundSettings>): void {
     this.#volumes = { ...this.#volumes, ...changes };
     this.mixer.setVolumes(this.#volumes);
     saveVolumes(this.#volumes, findStore);

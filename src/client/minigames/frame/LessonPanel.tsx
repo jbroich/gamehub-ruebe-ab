@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { HostAnnouncement } from "../../host/HostSpeech.tsx";
 import type { Contender } from "../contender.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import { figureStyleOf } from "../../characters.ts";
@@ -7,11 +8,14 @@ import { listSides } from "./teams.ts";
 
 /** Next to the television: what it is about, and nothing that it shows. */
 export function LessonPanel({
+  game,
   minigame: { title, goal, motto, explanation },
   teams,
   own,
   children,
 }: {
+  /** The id of the minigame */
+  game: string;
   minigame: Minigame;
   teams?: readonly Team[];
   /** The position of the own pawn, or -1 for whoever only watches. */
@@ -34,6 +38,7 @@ export function LessonPanel({
         ))}
       <p>{explanation}</p>
       {isWatching && <p>Du schaust diesmal nur zu.</p>}
+      <HostAnnouncement game={game} />
       {children}
     </section>
   );
