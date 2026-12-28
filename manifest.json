@@ -2,8 +2,8 @@
   "contractVersion": "1",
   "id": "halt-die-kresse",
   "name": "Halt die Kresse!",
-  "version": "0.2.0",
-  "image": "ghcr.io/jbroich/gamehub-halt-die-kresse:0.2.0",
+  "version": "0.3.0",
+  "image": "ghcr.io/jbroich/gamehub-halt-die-kresse:0.3.0",
   "minPlayers": 2,
   "maxPlayers": 6,
   "port": 8080,
@@ -12,5 +12,5 @@
     "cpu": "500m",
     "memory": "256Mi"
   },
-  "maxSessionDurationMinutes": 60
+  "maxSessionDurationMinutes": 90
 }

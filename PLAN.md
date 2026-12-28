@@ -85,7 +85,7 @@ prototype      the district in real time, starting point for src/client
 - Health check, one-time codes, `__Host-` cookie, origin check for the WebSocket, heartbeat every 15 seconds, result with retries. All of it exists in Quiz Battle and is adapted.
 - Bots never appear in the result. The placements are recalculated among the participants the hub named, including those who never joined.
 - A bot takes over for whoever loses the connection, until they return. If nobody is there for a minute, the game ends as `ABORTED`.
-- First values for the manifest: 2 to 6 players, `500m`, `256Mi`, 60 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
+- First values for the manifest: 2 to 6 players, `500m`, `256Mi`, 60 minutes, since 1.3b 90 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
 
 ## Risks
 
@@ -164,10 +164,12 @@ The whole district from the prototype.
 - [x] Pads differ in symbol and color, not in color alone
 
 ### 1.3b Turns one after another (M), after 1.3
-- [ ] Only the figure whose turn it is rolls, walks and decides, on the server and in the scene
-- [ ] Everybody sees whose turn it is, and who comes next
-- [ ] The camera follows the figure whose turn it is
-- [ ] A turn of a bot takes at most 8 seconds on average, measured
+- [x] Only the figure whose turn it is rolls, walks and decides, on the server and in the scene
+- [x] Everybody sees whose turn it is, and who comes next
+- [x] The camera follows the figure whose turn it is
+- [x] A turn of a bot takes at most 8 seconds on average, measured
+
+A turn of a bot takes 6.0 s on average with four and with six figures, 95 % take less than 7.9 s. With people who think for 4 s, 8 rounds take 15 minutes for four figures and 19 minutes for six. If six people answer everything at the last moment, 12 rounds take 41 minutes on average, and up to 64 with a duel at every chance, because a duel is a whole Häcksler until 2.1. That is why the manifest allows 90 minutes. Whether the pace feels right is up to the owner.
 
 ### 1.4 Minigame frame and Häcksler (L), after 0.3 and 1.1
 Kresse announces the game and explains the keys.
@@ -221,7 +223,7 @@ After all waves:
 
 ## Later, Not in 1.0
 
-More maps (sewer, canteen kitchen, night train), touch controls for phones.
+More maps (sewer, canteen kitchen, night train), touch controls for phones. A phone on its side needs its own layout then: at 740×360, a question with four answers pushes the standings out of the picture, and in a duel a portrait covers the countdown.
 
 This game does not replace package 6.3 of the hub's plan. That one asks for a very small game in a third language.
 
