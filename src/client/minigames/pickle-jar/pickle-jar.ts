@@ -10,6 +10,7 @@ import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatPickleJar } from "./flat-picture.ts";
+import { createPickleJarSounds } from "./sounds.ts";
 import { rideAlong } from "./ride.ts";
 
 /** For so many steps, something is news. */
@@ -52,6 +53,7 @@ export const pickleJar: Minigame = {
         return { build: buildPickleJarScenery(jar), fieldOfView };
       },
       flatPicture: createFlatPickleJar(jar),
+      sounds: createPickleJarSounds(jar),
     };
   },
 };
