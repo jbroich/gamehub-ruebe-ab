@@ -1,0 +1,167 @@
+/* Above the card of each fighter and exactly as wide, so that the middle of the
+   picture belongs to the two themselves. */
+.feint {
+  inset: 0;
+  pointer-events: none;
+}
+.feint .corner {
+  position: absolute;
+  bottom: 6.8em;
+  width: 14.1em;
+  display: grid;
+  gap: 0.35em;
+}
+.feint .left {
+  left: 1.5em;
+}
+.feint .right {
+  right: 1.5em;
+}
+.feint .teeth {
+  display: flex;
+  gap: 0.25em;
+  padding-left: 0.2em;
+}
+.feint .teeth svg {
+  width: 1.9em;
+  height: 2.3em;
+  overflow: visible;
+}
+.feint .teeth path {
+  fill: var(--bone);
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+.feint .teeth .gold path {
+  fill: var(--acid);
+}
+.feint .teeth .gone {
+  animation: tooth-lost 0.4s ease-out;
+}
+.feint .teeth .gone path {
+  fill: #120d18b0;
+  stroke-width: 1.6;
+}
+@keyframes tooth-lost {
+  from {
+    transform: translateY(-0.9em) rotate(35deg) scale(1.5);
+  }
+}
+.feint ul {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25em;
+}
+.feint li {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  height: 2.25em;
+  padding: 0 0.7em 0 0.35em;
+  background: var(--ink);
+  color: var(--bone);
+  clip-path: polygon(0 5%, 98.5% 0, 100% 94%, 1.5% 100%);
+}
+.feint li b {
+  flex: 1;
+  font: 900 1.3em/1 var(--headline);
+}
+.feint kbd {
+  flex: none;
+  width: 1.45em;
+  height: 1.35em;
+  display: grid;
+  place-items: center;
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1.15em/1 var(--headline);
+  clip-path: polygon(0 6%, 96% 0, 100% 94%, 4% 100%);
+}
+.feint .icon {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+  fill: var(--bone);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+/* Three pips, and a full row is hard to overlook. */
+.feint .strength {
+  display: flex;
+  gap: 0.18em;
+}
+.feint .strength i {
+  width: 0.62em;
+  height: 1.15em;
+  background: #453a52;
+  transform: skewX(-10deg);
+}
+.feint .strength .full {
+  background: var(--bone);
+}
+.feint [data-strength="2"] .full {
+  background: var(--acid);
+}
+.feint [data-strength="3"] .full {
+  background: var(--red);
+}
+.feint .picked,
+.feint .used {
+  background: var(--acid);
+  color: var(--ink);
+}
+.feint .picked .icon,
+.feint .used .icon {
+  fill: var(--ink);
+  stroke: var(--acid);
+}
+.feint .picked [class="full"],
+.feint .used [class="full"] {
+  background: var(--ink);
+}
+.feint .picked .strength i:not(.full),
+.feint .used .strength i:not(.full) {
+  background: #120d1840;
+}
+.feint .left .used {
+  transform: translateX(0.9em);
+}
+.feint .right .used {
+  transform: translateX(-0.9em);
+}
+.feint .idle {
+  opacity: 0.55;
+}
+.feint .prompt {
+  position: absolute;
+  bottom: 1.4em;
+  left: 50%;
+  width: 21em;
+  display: grid;
+  gap: 0.4em;
+  padding: 0.5em 1.2em 0.9em;
+  background: var(--ink);
+  color: var(--acid);
+  text-align: center;
+  transform: translateX(-50%) rotate(-0.8deg);
+  clip-path: polygon(0 5%, 98.5% 0, 100% 95%, 1.5% 100%);
+}
+.feint .prompt b {
+  font: 900 2.1em/1 var(--headline);
+}
+.feint .time-left {
+  height: 0.75em;
+  background: #453a52;
+}
+.feint .time-left i {
+  display: block;
+  height: 100%;
+  background: var(--acid);
+}
+@media (prefers-reduced-motion: reduce) {
+  .feint .teeth .gone {
+    animation: none;
+  }
+}

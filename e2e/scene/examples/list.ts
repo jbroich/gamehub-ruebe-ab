@@ -4,6 +4,7 @@ import { marketBell } from "./market-bell.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
+import { feint } from "./feint.ts";
 import { shredder } from "./shredder.ts";
 
 /**
@@ -17,4 +18,5 @@ export const examples: Readonly<Record<string, Example>> = {
   sewer,
   foreman,
   "short-circuit": shortCircuit,
+  feint,
 };

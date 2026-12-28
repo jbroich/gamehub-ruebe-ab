@@ -6,6 +6,7 @@
  *     game=shredder  which one, by its name in `examples/list.ts`
  *     figures=6      another number of them than in the reference image
  *     seed=3         another round than in the reference image
+ *     characters=5,2 others than in the reference image
  */
 import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { Moment } from "../../src/client/minigames/moment.ts";
@@ -46,6 +47,7 @@ const look = looks[game];
 if (!example || !minigame || !look) throw new Error(`There is no ${game}`);
 const seed = Number(query.get("seed") ?? example.seed);
 const figureCount = Number(query.get("figures") ?? example.figureCount);
+const characters = query.get("characters")?.split(",").map(Number);
 const everybody = Array.from({ length: figureCount }, (_, index) => index);
 
 const { rules } = minigame.create({
@@ -73,7 +75,7 @@ let moment: Moment = {
 };
 const scene = new MinigameScene(canvas, context, {
   ...(await round.loadScenery()),
-  characters: example.characters ?? everybody,
+  characters: characters ?? example.characters ?? everybody,
   own: example.own,
   readMoment: () => moment,
 });

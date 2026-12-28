@@ -36,7 +36,7 @@ A bot must not know more than a player in its place. In games with secrets, give
 
 ## Texts: `src/client/minigames/<game>/<game>.ts`
 
-A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details`, and the private ones if this page has any, and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details`, and the private ones if this page has any, and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. `Overlay` is a component of your own above the picture, for whatever has to be read, such as a choice between several things. It hides during the explanation and the ranking, because their panels cover the left side. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
 
 Each `Team` has a name, its positions, and its own `task` and `keys`. The explanation shows the own side with its keys and says what the other one is up to, cards and ranking name both sides. Leave `keys` of the minigame empty then, unless both sides use the same ones. Teams differ in light and dark everywhere, never in color alone.
 
@@ -54,6 +54,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
 | `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK` or `SHOCK`. Nothing for everybody who just walks, jumps and shoves |
+| `direct` | Also moves a figure to places its pawn knows nothing about. If everything is decided at once and secretly, pawns stand still and the scene shows afterwards how it went, as in Finte |
 | `turnToCamera` | By which angle everybody turns the face to the camera while looking to the side. 0.6 is a good value for two who face each other |
 
 - `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.

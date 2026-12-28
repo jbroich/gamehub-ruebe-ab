@@ -371,7 +371,7 @@ describe("a duel takes less time", () => {
 });
 
 describe("a bot", () => {
-  const [shredder] = minigames;
+  const shredder = minigames.find(({ id }) => id === "shredder");
   if (!shredder) throw new Error("There is no minigame");
 
   test("takes over at any time and gives back, without a jump", () => {
