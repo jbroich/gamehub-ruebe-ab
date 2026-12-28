@@ -16,7 +16,7 @@ import {
   treadWith,
   turnBoot,
 } from "./anatomy.ts";
-import type { FigureDesign, PendulumPlan } from "./design.ts";
+import type { FigureLook, PendulumPlan } from "./design.ts";
 import { type JointName, jointNames, jointOn } from "./joints.ts";
 import { bootHeight } from "./limbs.ts";
 import type { ArmPose, LegPose, Pose, TrunkPose } from "./pose.ts";
@@ -118,7 +118,7 @@ export class Rig {
   readonly #bootSize: number;
   readonly #lift: number;
   readonly #trouserSpread: number;
-  readonly #collar?: FigureDesign["collar"];
+  readonly #collar?: FigureLook["collar"];
   readonly #collarRest: Vector3;
   readonly #pendulum?: PendulumPlan;
   /** Compared to the chest */
@@ -129,7 +129,7 @@ export class Rig {
   readonly #carriers: readonly Bone[];
   readonly #hasClosedHands: boolean;
 
-  constructor(design: FigureDesign, anatomy: Anatomy = measureAnatomy(design)) {
+  constructor(design: FigureLook, anatomy: Anatomy = measureAnatomy(design)) {
     const { waist, crown, coat, hip: hipPlace, body } = design;
     const { collar, pendulum, fist } = design;
     this.stance = anatomy.stance;

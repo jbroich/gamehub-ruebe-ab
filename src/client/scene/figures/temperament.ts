@@ -9,6 +9,8 @@ export interface Temperament {
   readonly run: GaitPlan;
   readonly brawl: Brawl;
   readonly riding: Riding;
+  /** Without a sound. Whoever stops freezes in the middle of a step. */
+  readonly sneak: GaitPlan;
   readonly breath: { readonly depth: number; readonly seconds: number };
   /** Some cannot even stand still. */
   readonly bounce?: {

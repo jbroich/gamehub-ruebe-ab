@@ -133,7 +133,7 @@ const columns = 8;
 /** Which moments of an action tell the most, in seconds */
 function momentsOf(name: FigureName, action: Action): number[] {
   const { temperament, size } = figureDesigns[name];
-  const { habits, cheer, sulk, surf, walk, run, brawl } = temperament;
+  const { habits, cheer, sulk, surf, walk, run, brawl, sneak } = temperament;
   const { ride, drive } = temperament.riding;
   const spread = (from: number, to: number) =>
     Array.from(
@@ -155,6 +155,10 @@ function momentsOf(name: FigureName, action: Action): number[] {
       const speed = speedOf(name, action);
       const gait = new Gait(walk, run, size);
       return spread(1, 1 + 1 / gait.turnsPerSecond(speed, haste));
+    }
+    case "SNEAK": {
+      const gait = new Gait(sneak, sneak, size);
+      return spread(1, 1 + 1 / gait.turnsPerSecond(sneak.speed, 1));
     }
     case "JUMP":
       return spread(-0.08, 0.72);
@@ -190,8 +194,10 @@ function momentsOf(name: FigureName, action: Action): number[] {
 }
 
 function speedOf(name: FigureName, action: Action): number {
+  const { walk, sneak } = figureDesigns[name].temperament;
   if (action === "RUN") return walkSpeed;
-  return action === "WALK" ? figureDesigns[name].temperament.walk.speed : 0;
+  if (action === "SNEAK") return sneak.speed;
+  return action === "WALK" ? walk.speed : 0;
 }
 
 /** Starts from scratch, so that a picture only depends on its own moment. */
@@ -249,8 +255,7 @@ window.gang = {
       const distance = height * (isHigh ? 4.3 : 3.35);
       momentsOf(name, action).forEach((seconds, column) => {
         const figure = showMoment(name, action, seconds);
-        const isStepping = action === "WALK" || action === "RUN";
-        moveFloor(figure.heading, isStepping ? figure.speed * seconds : 0);
+        moveFloor(figure.heading, figure.speed * seconds);
         lookAt(
           new Vector3(0, center, 0),
           new Vector3(0, center + 1.6, distance),

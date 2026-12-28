@@ -1,5 +1,5 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from "three";
-import type { FigureDesign } from "./design.ts";
+import type { FigureLook } from "./design.ts";
 import {
   bendLimb,
   bootBack,
@@ -89,7 +89,7 @@ export interface Anatomy {
 }
 
 /** Works out where all joints are while a figure stands. */
-export function measureAnatomy(design: FigureDesign): Anatomy {
+export function measureAnatomy(design: FigureLook): Anatomy {
   const { stance } = design;
   const left = measureSide(design, stance.leftArm, stance.leftLeg, -1);
   const right = measureSide(design, stance.rightArm, stance.rightLeg, 1);
@@ -104,7 +104,7 @@ export function measureAnatomy(design: FigureDesign): Anatomy {
 }
 
 function measureSide(
-  design: FigureDesign,
+  design: FigureLook,
   arm: LimbPose,
   leg: LimbPose,
   side: Side,

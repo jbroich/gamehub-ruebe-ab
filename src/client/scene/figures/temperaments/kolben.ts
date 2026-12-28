@@ -1,6 +1,7 @@
 import { kolbenBrawl } from "../brawls/kolben.ts";
 import { kolbenRiding } from "../rides/kolben.ts";
 import type { LimbPose } from "../pose.ts";
+import { kolbenSneak } from "../sneaks/kolben.ts";
 import type { Temperament } from "../temperament.ts";
 
 /** The hand lies on the quiff, whatever happens to the rest of him. */
@@ -144,6 +145,7 @@ export const kolbenTemperament: Temperament = {
   },
   brawl: kolbenBrawl,
   riding: kolbenRiding,
+  sneak: kolbenSneak,
   breath: { depth: 0.016, seconds: 2.6 },
   landing: { depth: 0.16, seconds: 0.06, squash: 0.01 },
   // Holds his rings into the light and rubs them on the jacket. Then he makes

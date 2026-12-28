@@ -40,6 +40,7 @@ const transitionSeconds: Record<Action, number> = {
   DRIVE: 0.25,
   ROW: 0.2,
   LISTEN: 0.3,
+  SNEAK: 0.16,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */
@@ -221,7 +222,7 @@ export class Figure {
         moment.action === "DUCK" ? gettingUpSeconds : 0;
       moment.haste = action === "WALK" ? 0 : 1;
     }
-    if (isStepping && moment.action === "STAND") {
+    if ((isStepping || action === "SNEAK") && moment.action === "STAND") {
       // One foot is already below the body, so the other one goes ahead.
       moment.turns = 0.15;
     }
@@ -302,7 +303,7 @@ export class Figure {
    */
   #takeSteps(seconds: number): void {
     const moment = this.#moment;
-    const { gait } = this.#animation;
+    const gait = this.#animation.gaitOf(moment.action);
     const hasteGoal = moment.action === "WALK" ? 0 : 1;
     let left = seconds;
     while (left > 0) {

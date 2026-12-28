@@ -30,6 +30,7 @@ export const actions = [
   "DRIVE",
   "ROW",
   "LISTEN",
+  "SNEAK",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -63,13 +64,16 @@ const shoveWhileWalking = { from: 0.5, to: 2.5 };
 const staggerLean = 0.42;
 /** How far somebody leans into a turn who steers at full speed. */
 const surfLean = { angle: 0.26, speed: 5 };
+/** How hard it is to stand still on one leg. */
+const wobble = { roll: 0.05, perSecond: 0.9 };
 /** How much larger a breath makes the whole figure. */
 const stretch = 0.012;
 
 /** Everything one figure can do. The same moment always leads to the same pose. */
 export class Animation {
   readonly stance: Pose;
-  readonly gait: Gait;
+  readonly #gait: Gait;
+  readonly #sneaking: Gait;
   readonly #design: FigureDesign;
   readonly #clips: Record<
     | "habits"
@@ -93,7 +97,9 @@ export class Animation {
     const { temperament, size } = design;
     this.stance = stance;
     this.#design = design;
-    this.gait = new Gait(temperament.walk, temperament.run, size);
+    const { walk, run, sneak } = temperament;
+    this.#gait = new Gait(walk, run, size);
+    this.#sneaking = new Gait(sneak, sneak, size);
     const createClip = (plan: ClipPlan) => new Clip(stance, plan);
     this.#clips = {
       habits: createClip(temperament.habits),
@@ -116,6 +122,11 @@ export class Animation {
     };
   }
 
+  /** Decides how often the feet take their turn. */
+  gaitOf(action: Action): Gait {
+    return action === "SNEAK" ? this.#sneaking : this.#gait;
+  }
+
   /** Writes the pose of this moment into `target`. */
   pose(target: Pose, moment: Moment): void {
     switch (moment.action) {
@@ -125,7 +136,7 @@ export class Animation {
       case "WALK":
       case "RUN":
         copyPose(target, this.stance);
-        this.gait.apply(target, moment.turns, moment.speed, moment.haste);
+        this.#gait.apply(target, moment.turns, moment.speed, moment.haste);
         break;
       case "JUMP":
         this.#jump(target, moment);
@@ -176,6 +187,9 @@ export class Animation {
       case "FEINT":
         this.#clips.feint.sample(target, moment.seconds);
         break;
+      case "SNEAK":
+        this.#sneak(target, moment);
+        break;
     }
     this.#land(target, moment.secondsSinceLanding);
   }
@@ -196,6 +210,25 @@ export class Animation {
     target.trunk.roll += bounce.sway * 0.6 * side;
     target.leftLeg.pitch += up * 0.3;
     target.rightLeg.pitch += up * 0.3;
+  }
+
+  /**
+   * Always takes whole steps, however slow. So whoever stops stays on one leg,
+   * and has a hard time doing so.
+   */
+  #sneak(target: Pose, { turns, speed, seconds, isCalm }: Moment): void {
+    const usualSpeed = this.#design.temperament.sneak.speed;
+    copyPose(target, this.stance);
+    this.#sneaking.apply(target, turns, usualSpeed, 1);
+    target.expression = "STRAINED";
+    if (isCalm) return;
+    const stillness = 1 - clamp(speed / usualSpeed, 0, 1);
+    const angle = seconds * wobble.perSecond * Math.PI * 2;
+    const { trunk } = target;
+    trunk.roll += stillness * wobble.roll * Math.sin(angle);
+    trunk.chestRoll -= stillness * wobble.roll * 1.4 * Math.sin(angle - 0.8);
+    trunk.crownRoll += stillness * wobble.roll * 2 * Math.sin(angle - 1.4);
+    this.#breathe(target, seconds);
   }
 
   /** In calm times, a movement that never ends stops after one round. */
@@ -257,7 +290,7 @@ export class Animation {
     const share = smoothstep(speed, from, to);
     if (share === 0) return;
     const walking = this.#walking;
-    this.gait.apply(walking, turns, speed, haste);
+    this.#gait.apply(walking, turns, speed, haste);
     mixLeg(target.leftLeg, target.leftLeg, walking.leftLeg, share);
     mixLeg(target.rightLeg, target.rightLeg, walking.rightLeg, share);
     for (const key of ["up", "sideways", "forward"] as const) {

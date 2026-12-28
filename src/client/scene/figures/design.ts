@@ -106,3 +106,6 @@ export interface FigureDesign {
   /** Rings and the like. Is called for the fist and for the open fingers. */
   readonly dressHand?: (hand: Object3D, side: Side, isOpen: boolean) => void;
 }
+
+/** Enough to build somebody who does not belong to the gang and never walks. */
+export type FigureLook = Omit<FigureDesign, "temperament">;

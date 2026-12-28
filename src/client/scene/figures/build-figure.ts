@@ -3,7 +3,7 @@ import { type Grip, Jointed } from "../ink/joints.ts";
 import { Part, Thing } from "../ink/parts.ts";
 import { type Anatomy, measureAnatomy, type SideAnatomy } from "./anatomy.ts";
 import { Body } from "./body.ts";
-import type { FigureDesign, Hooks } from "./design.ts";
+import type { FigureLook, Hooks } from "./design.ts";
 import {
   addBoot,
   addFingers,
@@ -32,7 +32,7 @@ const usualStrokes = 0.5;
  * the ground.
  */
 export function buildFigure(
-  design: FigureDesign,
+  design: FigureLook,
   anatomy: Anatomy = measureAnatomy(design),
 ): Thing {
   const figure = new Thing();
@@ -70,7 +70,7 @@ export function buildFigure(
 }
 
 function addLimbs(
-  design: FigureDesign,
+  design: FigureLook,
   { side, arm, hand, leg, boot }: SideAnatomy,
   addTo: (joint: JointOfSide) => Jointed,
 ): void {
@@ -101,7 +101,7 @@ function gripFirmly(joint: JointName): Grip {
 const { hips, chest, crown, crownTip } = jointNumbers;
 
 /** Everything on the trunk bends with it, or the clothes would get holes. */
-function gripTrunk({ waist }: FigureDesign): Grip {
+function gripTrunk({ waist }: FigureLook): Grip {
   return ({ y }) => {
     const share = smoothstep(y, waist.from, waist.to);
     return [
@@ -112,7 +112,7 @@ function gripTrunk({ waist }: FigureDesign): Grip {
 }
 
 /** Firm where it grows out of the head, loose at its tips. */
-function gripCrown({ crown: { at, length } }: FigureDesign): Grip {
+function gripCrown({ crown: { at, length } }: FigureLook): Grip {
   return ({ x, y, z }) => {
     const distance = Math.hypot(x - at[0], y - at[1], z - at[2]) / length;
     const loose = smoothstep(distance, 0, 0.4);
@@ -126,7 +126,7 @@ function gripCrown({ crown: { at, length } }: FigureDesign): Grip {
 }
 
 /** Firm around the neck, loose at the tips of the leaves. */
-function gripCollar(design: FigureDesign): Grip {
+function gripCollar(design: FigureLook): Grip {
   const { collar, body } = design;
   const gripBody = gripTrunk(design);
   if (!collar) return gripBody;
@@ -145,7 +145,7 @@ function gripCollar(design: FigureDesign): Grip {
 }
 
 /** A bag hangs on its handle. A chain lies around the neck, so its ends stay. */
-function gripPendulum(design: FigureDesign): Grip {
+function gripPendulum(design: FigureLook): Grip {
   const { pendulum } = design;
   const gripBody = gripTrunk(design);
   if (pendulum?.hangsOn !== "NECK") return () => [[jointNumbers.pendulum, 1]];
@@ -166,7 +166,7 @@ function gripPendulum(design: FigureDesign): Grip {
  * seat of the trousers rather stays with the hips, or it would cave in as soon
  * as a knee comes up.
  */
-function gripTrousers({ trousers }: FigureDesign): Grip {
+function gripTrousers({ trousers }: FigureLook): Grip {
   return ({ x, y, z }) => {
     if (!trousers) return [[hips, 1]];
     const seat = 0.4 * smoothstep(-z, 0, 0.2);
@@ -181,7 +181,7 @@ function gripTrousers({ trousers }: FigureDesign): Grip {
 }
 
 /** Above its hinge, a coat bends with the trunk. Below, three flaps swing. */
-function gripCoat(design: FigureDesign): Grip {
+function gripCoat(design: FigureLook): Grip {
   const { coat } = design;
   const gripUpperPart = gripTrunk(design);
   if (!coat) return gripUpperPart;
