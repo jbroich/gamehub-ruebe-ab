@@ -113,6 +113,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `advance` | Moves everything for the current `Moment`. Use `moment.step`, or `moment.seenStep` for what somebody has to react to, never a clock of your own |
 | `groundBelow` | How high the marker of the own figure lies. Without it, on whatever the pawn stands on, or stood on before it jumped |
 | `dress` | Puts something onto a figure or into its hands, once it is where it belongs |
+| `raiseTag` | How much higher the name hangs, for whoever holds something above their head |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
 | `performFor` | What somebody does whose pawn alone does not tell, such as `SURF`, `DUCK`, `SHOCK`, `LISTEN`, `SNEAK`, `REACH`, `SAW`, `PUSH`, or `HAUL` on a rope that hangs at its `ropePlaces`, `heading` for where they look, and `tilt` for how far they lean with what they stand on. Nothing for everybody who just walks, jumps and shoves |
 | `coatFor` | What somebody is covered in, such as soot or paint |

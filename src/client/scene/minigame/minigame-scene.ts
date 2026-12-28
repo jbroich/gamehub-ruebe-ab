@@ -104,6 +104,11 @@ export interface Scenery {
    */
   dress?(figure: Figure, position: number, moment: Moment): void;
   /**
+   * By how many meters the name hangs higher than usual, for whoever holds
+   * something above their head. Is called for every frame.
+   */
+  raiseTag?(position: number, moment: Moment): number;
+  /**
    * How high the marker lies below a pawn. Without it, on whatever the pawn stands
    * on, or stood on before it jumped.
    */
@@ -427,7 +432,8 @@ export class MinigameScene implements StageScene {
         continue;
       }
       this.#tagPosition.copy(this.figures[position]?.position ?? pawn);
-      this.#tagPosition.y += height;
+      const raised = this.#scenery.raiseTag?.(position, moment) ?? 0;
+      this.#tagPosition.y += height + raised;
       const isAhead = this.camera.project(this.#tagPosition, this.#place);
       placeTag(position, isAhead ? this.#place : undefined);
     }
