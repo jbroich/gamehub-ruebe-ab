@@ -21,7 +21,7 @@ import {
   type Pawn,
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
-import { createWanderers } from "./network.ts";
+import { badConnection, createWanderers, World } from "./network.ts";
 
 /** Hundreds of whole rides take a while on a busy computer. */
 vi.setConfig({ testTimeout: 30_000 });
@@ -407,4 +407,45 @@ test.each([4, 6])("both sides come to the same result (%i)", (count) => {
     there = (JSON.parse(text) as ReturnType<typeof packPawn>[]).map(unpackPawn);
     expect(there).toEqual(here);
   }
+});
+
+test("with 100 ms delay, ducking and jumping are predicted correctly", () => {
+  const rules = start(2, 5);
+  const { seed, figureCount } = rules.details as SewerDetails;
+  const canals = rules.pawns.map(() => new Canal(seed, figureCount));
+  const world = new World({
+    starts: rules.pawns.map(({ x, z }) => ({ x, z })),
+    arena: {
+      server: rules.step,
+      page: (player) => (canals[player] as Canal).move,
+    },
+    conditions: badConnection,
+  });
+  world.readInput = (player) => {
+    const canal = canals[player] as Canal;
+    const own = world.shownBy(player)[player];
+    const mirror = world.pages[player]?.mirror;
+    const step = Math.round(mirror?.visibleSteps.own ?? 0);
+    const next = canal.obstaclesAt(step).find(({ z }) => z < (own?.z ?? 0));
+    if (!own || !next) return idle;
+    const seconds = (own.z - next.z) / Math.max(1, canal.speedAt(step));
+    if (seconds > 0.33) return idle;
+    return next.kind === "PIPE"
+      ? { ...idle, z: 1 }
+      : { ...idle, jump: true, x: next.x > own.x ? -1 : 1 };
+  };
+  const corrections: number[] = [];
+  const seen = { ducks: 0, highest: 0 };
+  world.run(3000);
+  world.onCorrection = (_, meters) => corrections.push(meters);
+  world.onFrame = (player) => {
+    const own = world.shownBy(player)[player];
+    if (own?.isDucking) seen.ducks++;
+    seen.highest = Math.max(seen.highest, own?.y ?? 0);
+  };
+  world.run(14_000);
+  expect(seen.ducks).toBeGreaterThan(20);
+  expect(seen.highest).toBeGreaterThan(1);
+  const wrong = corrections.filter((meters) => meters > 0);
+  expect(wrong.length / corrections.length).toBeLessThan(0.05);
 });
