@@ -1,3 +1,4 @@
+import { crateCraze } from "./crate-craze/crate-craze.ts";
 import type { Minigame } from "./minigame.ts";
 import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
@@ -21,4 +22,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "short-circuit": shortCircuit,
   feint,
   "rat-race": ratRace,
+  "crate-craze": crateCraze,
 };
