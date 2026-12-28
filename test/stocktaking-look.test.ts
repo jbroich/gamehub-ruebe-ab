@@ -89,6 +89,11 @@ describe("what the page says", () => {
     expect(tell(endsAt + 1, endsAt)).toEqual([]);
   });
 
+  test("has a title that hides nothing in the shelf", () => {
+    // More than that takes a second line, right in front of the first bay.
+    expect(stocktaking.motto.length).toBeLessThan(40);
+  });
+
   test("never points to the answer", () => {
     expect(stocktaking.start(solved, 2).findTarget).toBeUndefined();
   });
