@@ -58,6 +58,7 @@ import {
   createWaterLights,
   type Mover,
 } from "./life.ts";
+import { fillAreas } from "./inside.ts";
 import { addWheel } from "./props.ts";
 import { addWallArt } from "./wall-art.ts";
 
@@ -82,6 +83,7 @@ export function buildDetails(district: Object3D): Mover[] {
     ...furnishScrapyard(district, heaps),
     ...furnishCanal(district, heaps),
     ...buildRailway(district, heaps),
+    ...fillAreas(district),
   ];
 }
 
@@ -146,7 +148,6 @@ function furnishColdStore(
   addGoods(one, [-20.5, 0, -3.1], "FISH", 0.1);
   addGoods(two, [-20.4, 0.42, -3.15], "FISH", -0.2);
   addGoods(three, [-16.9, 0, -3.1], "TOMATOES", 0.15);
-  addBarrel(two, [-13.2, 0, -2.4], palette.blue, true);
   addCoil(one, [-24.2, 0, -1.6], palette.orange);
   addBollard(one, -21.5, 6.6);
   addBollard(one, -14.6, 6.6);
@@ -190,7 +191,7 @@ function furnishPort(district: Object3D, [one, two, three]: Heaps): Mover[] {
   addGoods(two, [18.9, 0.8, 1.1], "FISH", 0.2);
   addBarrel(two, [20.3, 0, 0.6], palette.rust);
   addBarrel(three, [21.05, 0, 0.8], palette.teal);
-  addBarrel(one, [20.7, 0, 1.45], palette.acid, true);
+  addBarrel(one, [22.3, 0, 0.7], palette.acid, true);
   addSacks(two, [23.4, 0, 0.6], -0.2);
   addCoil(three, [16.6, 0, 1], palette.palePlank);
   addTrashBags(two, [14.3, 0, 0.5], 0.4);
@@ -324,7 +325,6 @@ function furnishFoodAlley(
   addWallArt(district, "MISSING", 0.52, [5.2, 0.44, 14.84], 0.03);
   addBin(one, [6.25, 0, 14.75], 0.4);
   addBin(two, [-6.45, 0, 14.75], -0.3);
-  addTrashBags(three, [-6.6, 0, 13.6], 0.2);
   addBottles(one, [2.7, 0, 13.7]);
   addBottles(two, [-10.1, 0, 15.95]);
   addPallets(one, [10, 0, 13.55], 5, 0.1);
@@ -363,18 +363,18 @@ function furnishScrapyard(
   [one, two, three]: Heaps,
 ): Mover[] {
   const { eyes, eyeRadius } = addScrapGiant(district, [15.75, 0, 13.35]);
-  const sign = addThing(district, [22.4, 0, 12.95]);
+  const sign = addThing(district, [21.9, 0, 12.95]);
   for (const x of [-1.1, 1.1]) {
-    const post = createBlock(0.12, 3, 0.12);
-    addPart(sign, post, cel(palette.iron), [x, 1.5, 0]);
+    const post = createBlock(0.12, 3.2, 0.12);
+    addPart(sign, post, cel(palette.iron), [x, 1.6, 0]);
   }
   addPart(
     sign,
     createBox(2.9, 0.98, 0.1, 0.03),
     cel(palette.iron),
-    [0, 2.7, 0],
+    [0, 2.95, 0],
   );
-  addWallArt(sign, "SCRAP", 2.75, [0, 2.7, 0.07]);
+  addWallArt(sign, "SCRAP", 2.75, [0, 2.95, 0.07]);
   buildWashingMachine(one, 26.85, 13.7, 0);
   buildWashingMachine(two, 27.6, 13.75, 0.15);
   buildWashingMachine(three, 27.2, 13.7, -0.1, 0.85);
