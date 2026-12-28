@@ -1,7 +1,6 @@
 // Hackbeil: one or two sit on giant cleavers above a cutting board, everybody
 // else runs across it, takes a little flag at the far end and brings it back.
-// Every blow is announced and leaves a notch. Whoever hits the same notch twice
-// is stuck in it, and everybody on the board knows that.
+// Every blow is announced, and until it falls, the cleaver still follows them.
 
 import {
   bodyRadius,
@@ -15,59 +14,75 @@ import {
   type MovePawns,
   type Pawn,
 } from "../movement.ts";
+import { growField } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { countSmallerTeam } from "./teams.ts";
 import { brakeLanding } from "./track.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const cleaver = {
-  seconds: 34,
+  seconds: 32,
+  /** With four of them. Six get more of everything. */
   halfWidth: 6.2,
   halfDepth: 2.9,
   /** So much at both ends of the board belongs to the runners. */
   safeWidth: 1.5,
   /** How high the cleaver hangs. */
   hangingY: 2.4,
-  /** Half of what the blade covers, along the board and across it. */
-  blade: { halfWidth: 0.55, halfDepth: 1.75 },
-  /** Compared to somebody who runs, because a cleaver is heavy. */
-  pace: 0.86,
+  /**
+   * Half of what the blade covers, along the board and across it. Everybody sees
+   * exactly this on the wood.
+   */
+  blade: { halfWidth: 1.15, halfDepth: 1.35 },
+  /** So much of a body has to be below it, compared to all of it. */
+  share: 0.55,
+  /** Compared to somebody who runs. Almost as fast, so one can stay above them. */
+  pace: 0.95,
   /** From the first twitch until it hits the wood. */
-  announceSteps: 16,
-  fallSteps: 4,
+  announceSteps: 15,
+  /** So long, it still follows whoever steers it. Then everybody knows where. */
+  followSteps: 9,
+  fallSteps: 3,
   /** It stays there for a moment, and then it goes up again. */
-  downSteps: 5,
-  riseSteps: 7,
-  /** In a notch, it takes that long, */
-  stuckSteps: 75,
-  /** unless somebody rattles: every new direction saves so many steps. */
-  rattleSteps: 3,
-  /** This close to an old notch, the blade slides into it. */
-  notchReach: 0.42,
-  notchDepth: 1.1,
+  downSteps: 10,
+  riseSteps: 12,
+  /** Two of them would never let anybody through, so they take longer. */
+  slowRiseSteps: 32,
   /** Boards have to be sanded sometimes. The oldest notch disappears first. */
   mostNotches: 9,
   /** Around the blade, everybody trips who has both feet on the wood. */
-  tremorReach: 1.5,
+  tremorReach: 0.9,
   tremorSteps: 9,
   /** Whoever is hit is gone for so many steps, and starts again at the edge. */
-  slicedSteps: 48,
+  slicedSteps: 36,
 } as const;
 
 export const lastStep = cleaver.seconds * stepsPerSecond;
-/** On the left, everybody starts, and the flags are on the right. */
-export const homeX = -(cleaver.halfWidth - cleaver.safeWidth);
-export const flagX = cleaver.halfWidth - cleaver.safeWidth;
-
 /** With so many flags at home, the runners win. Found with simulated games. */
 export const goals: Readonly<Record<number, number>> = {
-  4: 15,
-  6: 14,
+  4: 10,
+  6: 7,
 };
+
+/** How large the board is, and where on it everybody is safe. */
+export interface BoardPlan {
+  readonly halfWidth: number;
+  readonly halfDepth: number;
+  /** On the left, everybody starts, */
+  readonly homeX: number;
+  /** and the flags are on the right. */
+  readonly flagX: number;
+}
+
+export function planBoard(figureCount: number): BoardPlan {
+  const { halfWidth, halfDepth } = growField(cleaver, figureCount);
+  const flagX = round(halfWidth - cleaver.safeWidth);
+  return { halfWidth, halfDepth, homeX: -flagX, flagX };
+}
 
 /** What a cleaver is doing, one after the other. */
 export type CleaverState =
-  "HANGING" | "ANNOUNCED" | "FALLING" | "DOWN" | "STUCK" | "RISING";
+  "HANGING" | "ANNOUNCED" | "FALLING" | "DOWN" | "RISING";
 
 export interface Notch {
   readonly x: number;
@@ -82,7 +97,6 @@ export interface Blow {
   readonly x: number;
   readonly z: number;
   readonly hits: readonly number[];
-  readonly isStuck: boolean;
 }
 
 /** What pages have to know. Everything else is in the pawns. */
@@ -91,31 +105,22 @@ export interface CleaverDetails {
   notches: readonly Notch[];
   /** Only the latest ones. */
   blows: readonly Blow[];
+  /** How often anybody was hit so far. */
+  hits: number;
   flags: number;
 }
 
-const { announceSteps, fallSteps, downSteps, riseSteps } = cleaver;
+const { announceSteps, followSteps, fallSteps, downSteps } = cleaver;
 const landsAt = announceSteps + fallSteps;
 
-/**
- * For how many steps a blow has been going on, 0 without any, for how many more
- * it is stuck, and the direction in which it was pulled last.
- */
-interface Swing {
-  readonly age: number;
-  readonly stuck: number;
-  readonly pull: number;
-}
-
-function readSwing({ ride }: Pawn): Swing {
-  const [age = 0, stuck = 0, pull = 0] = ride?.marks ?? [];
-  return { age, stuck, pull };
+/** For how many steps a blow has been going on, 0 without any. */
+function readAge({ ride }: Pawn): number {
+  return ride?.marks[0] ?? 0;
 }
 
 export function readState(pawn: Pawn): CleaverState {
-  const { age, stuck } = readSwing(pawn);
+  const age = readAge(pawn);
   if (age === 0) return "HANGING";
-  if (stuck > 0) return "STUCK";
   if (age <= announceSteps) return "ANNOUNCED";
   if (age <= landsAt) return "FALLING";
   return age <= landsAt + downSteps ? "DOWN" : "RISING";
@@ -123,15 +128,10 @@ export function readState(pawn: Pawn): CleaverState {
 
 /** From 0 to 1, how much of its announcement is over. */
 export function readAnnouncement(pawn: Pawn): number {
-  return Math.min(1, readSwing(pawn).age / announceSteps);
+  return Math.min(1, readAge(pawn) / announceSteps);
 }
 
-/** For how long it is still stuck, from 1 to 0. */
-export function readStuck(pawn: Pawn): number {
-  return readSwing(pawn).stuck / cleaver.stuckSteps;
-}
-
-function heightAt(age: number): number {
+function heightAt(age: number, riseSteps: number): number {
   const { hangingY } = cleaver;
   // It goes up a bit before it comes down, like every blow.
   if (age <= announceSteps) return hangingY + (0.7 * age) / announceSteps;
@@ -143,23 +143,17 @@ function heightAt(age: number): number {
   return hangingY * Math.min(1, risen / riseSteps);
 }
 
-const board: Arena = {
-  halfWidth: cleaver.halfWidth,
-  halfDepth: cleaver.halfDepth,
-  edge: "WALL",
-};
-/** The blade never gets to where everybody has to be safe. */
-const rail: Arena = {
-  halfWidth: flagX - cleaver.blade.halfWidth + bodyRadius,
-  halfDepth: cleaver.halfDepth - cleaver.blade.halfDepth + bodyRadius,
-  edge: "WALL",
-};
-
 /** The cutting board, and everything that happens on it and above it. */
 export class Board {
   /** The first figures sit on the cleavers, all others run. */
   readonly leaderCount: number;
   readonly goal: number;
+  readonly plan: BoardPlan;
+  /** So long it takes until a cleaver hangs again. */
+  readonly riseSteps: number;
+  readonly #board: Arena;
+  /** The blade never gets to where everybody has to be safe. */
+  readonly #rail: Arena;
   /** Whatever the server says from now on, this is what counts. */
   details: CleaverDetails;
 
@@ -167,36 +161,29 @@ export class Board {
     const goal = goals[figureCount];
     if (!goal) throw new RangeError(`${figureCount} do not fit on the board`);
     this.goal = goal;
+    this.plan = planBoard(figureCount);
+    const { halfWidth, halfDepth, flagX } = this.plan;
+    const { blade } = cleaver;
+    this.#board = { halfWidth, halfDepth, edge: "WALL" };
+    this.#rail = {
+      halfWidth: flagX - blade.halfWidth + bodyRadius,
+      halfDepth: halfDepth - blade.halfDepth + bodyRadius,
+      edge: "WALL",
+    };
     this.leaderCount = countSmallerTeam(figureCount);
-    this.details = { figureCount, notches: [], blows: [], flags: 0 };
+    const { riseSteps, slowRiseSteps } = cleaver;
+    this.riseSteps = this.leaderCount > 1 ? slowRiseSteps : riseSteps;
+    this.details = { figureCount, notches: [], blows: [], hits: 0, flags: 0 };
   }
 
   isLeader(position: number): boolean {
     return position < this.leaderCount;
   }
 
-  /** Into which notch a blow at this place slides that lands in this step. */
-  findNotch(
-    { x, z }: Pick<Pawn, "x" | "z">,
-    landing = Infinity,
-  ): Notch | undefined {
-    const { notchReach, notchDepth } = cleaver;
-    return this.details.notches.find(
-      (notch) =>
-        notch.step < landing &&
-        Math.abs(notch.x - x) < notchReach &&
-        Math.abs(notch.z - z) < notchDepth,
-    );
-  }
-
   /** Moves all pawns by one step. Pages run it, too. */
-  readonly move: MovePawns = (pawns, inputs, step) => {
+  readonly move: MovePawns = (pawns, inputs) => {
     const { leaderCount } = this;
-    const leaders = this.#moveLeaders(
-      pawns.slice(0, leaderCount),
-      inputs,
-      step,
-    );
+    const leaders = this.#moveLeaders(pawns.slice(0, leaderCount), inputs);
     const runners = this.#moveRunners(
       pawns.slice(leaderCount),
       inputs.slice(leaderCount),
@@ -205,54 +192,33 @@ export class Board {
     return [...leaders, ...runners];
   };
 
-  #moveLeaders(
-    pawns: readonly Pawn[],
-    inputs: readonly Input[],
-    step: number,
-  ): Pawn[] {
-    const swings = pawns.map((pawn, position) =>
-      this.#swing(pawn, inputs[position] ?? idle, step),
+  #moveLeaders(pawns: readonly Pawn[], inputs: readonly Input[]): Pawn[] {
+    const ages = pawns.map((pawn, position) =>
+      goOn(readAge(pawn), inputs[position] ?? idle, this.riseSteps),
     );
     const wishes = pawns.map((_, position): Input => {
       const { x, z } = inputs[position] ?? idle;
-      // Once it is announced, nobody changes their mind.
-      if ((swings[position]?.age ?? 0) > 0) return idle;
+      const age = ages[position] ?? 0;
+      // From then on, nobody changes their mind.
+      if (age > followSteps) return idle;
       const length = Math.max(1, Math.sqrt(x * x + z * z));
       const share = cleaver.pace / length;
       return { ...idle, x: x * share, z: z * share };
     });
     const grounded = pawns.map((pawn) => ({ ...pawn, y: 0, velocityY: 0 }));
-    return movePawns(grounded, wishes, rail).map((moved, position) => {
-      const { age, stuck, pull } = swings[position] as Swing;
-      const isHeld = age > 0;
+    return movePawns(grounded, wishes, this.#rail).map((moved, position) => {
+      const age = ages[position] ?? 0;
+      const isHeld = age > followSteps;
       const before = pawns[position] as Pawn;
       return {
         ...moved,
         ...(isHeld && { x: before.x, z: before.z, velocityX: 0, velocityZ: 0 }),
-        y: round(heightAt(age)),
+        y: round(heightAt(age, this.riseSteps)),
         staggerSteps: 0,
         shoveCoolDownSteps: 0,
-        ride: { gauges: [], marks: [age, stuck, pull] },
+        ride: { gauges: [], marks: [age] },
       };
     });
-  }
-
-  #swing(pawn: Pawn, { x, jump, shove }: Input, step: number): Swing {
-    const { age, stuck, pull } = readSwing(pawn);
-    if (age === 0) return { age: jump || shove ? 1 : 0, stuck: 0, pull: 0 };
-    if (age === landsAt && stuck === 0 && this.findNotch(pawn, step - 1)) {
-      return { age, stuck: cleaver.stuckSteps, pull: 0 };
-    }
-    if (age === landsAt && stuck > 0) {
-      const next = Math.sign(x);
-      const isRattling = next !== 0 && next !== pull;
-      const left = stuck - 1 - (isRattling ? cleaver.rattleSteps : 0);
-      // Whatever is free goes on as if nothing had happened.
-      if (left <= 0) return { age: age + 1, stuck: 0, pull: 0 };
-      return { age, stuck: left, pull: next === 0 ? pull : next };
-    }
-    const isUp = age >= landsAt + downSteps + riseSteps;
-    return { age: isUp ? 0 : age + 1, stuck: 0, pull: 0 };
   }
 
   #moveRunners(
@@ -266,30 +232,37 @@ export class Board {
         ? idle
         : { ...(inputs[index] ?? idle), seenPawns: undefined },
     );
-    const moved = movePawns(pawns, wishes, board);
+    const moved = movePawns(pawns, wishes, this.#board);
     return moved.map((pawn, index) => {
       const before = pawns[index] as Pawn;
       const { loot = 0, slicedSteps = 0 } = before;
       if (slicedSteps > 1) {
         return { ...before, slicedSteps: slicedSteps - 1 };
       }
-      if (slicedSteps === 1) return createRunner(index, pawns.length);
+      if (slicedSteps === 1) {
+        return createRunner(index, pawns.length, this.plan);
+      }
       const landed = brakeLanding(before, pawn);
-      const runner = carryFlag({ ...landed, ...(loot > 0 && { loot }) });
+      const held = { ...landed, ...(loot > 0 && { loot }) };
+      const runner = carryFlag(held, this.plan);
       return leaders.reduce(hitBy, runner);
     });
   }
 }
 
+/** One step further in a blow, or the first one of the next blow. */
+function goOn(age: number, { jump, shove }: Input, riseSteps: number): number {
+  if (age === 0) return jump || shove ? 1 : 0;
+  return age >= landsAt + downSteps + riseSteps ? 0 : age + 1;
+}
+
 /** What a blade does with whoever is below it, or too close. */
 function hitBy(runner: Pawn, leader: Pawn): Pawn {
-  const { age, stuck } = readSwing(leader);
-  const hasLanded = age === landsAt && stuck === 0;
-  if (!hasLanded || isSliced(runner)) return runner;
-  const { blade, tremorReach, tremorSteps, slicedSteps } = cleaver;
+  if (readAge(leader) !== landsAt || isSliced(runner)) return runner;
+  const { blade, share, tremorReach, tremorSteps, slicedSteps } = cleaver;
   const beside = Math.abs(runner.x - leader.x) - blade.halfWidth;
   const before = Math.abs(runner.z - leader.z) - blade.halfDepth;
-  const isBelow = beside < bodyRadius * 0.6 && before < bodyRadius * 0.6;
+  const isBelow = beside < bodyRadius * share && before < bodyRadius * share;
   // It comes from above, so jumping does not help.
   if (isBelow) {
     const { loot, ...rest } = runner;
@@ -310,15 +283,18 @@ export function isSliced({ slicedSteps = 0 }: Pawn): boolean {
 }
 
 /** Into the hands at the far end, and out of them at home. */
-function carryFlag(pawn: Pawn): Pawn {
+function carryFlag(pawn: Pawn, { homeX, flagX }: BoardPlan): Pawn {
   if (pawn.x > flagX) return { ...pawn, loot: 1 };
   if (pawn.x > homeX) return pawn;
   const { loot, ...rest } = pawn;
   return rest;
 }
 
-function createRunner(index: number, count: number): Pawn {
-  const { halfWidth, halfDepth } = cleaver;
+function createRunner(
+  index: number,
+  count: number,
+  { halfWidth, halfDepth }: BoardPlan,
+): Pawn {
   const share = (index + 0.5) / count - 0.5;
   const pawn = createPawn(-halfWidth + 0.75, share * 2 * (halfDepth - 0.1));
   return { ...pawn, facingX: 1, facingZ: 0 };
@@ -326,16 +302,21 @@ function createRunner(index: number, count: number): Pawn {
 
 export function createCleaverPawns(figureCount: number): Pawn[] {
   const leaderCount = countSmallerTeam(figureCount);
+  const plan = planBoard(figureCount);
   return Array.from({ length: figureCount }, (_, position) => {
     if (position >= leaderCount) {
-      return createRunner(position - leaderCount, figureCount - leaderCount);
+      const [index, count] = [
+        position - leaderCount,
+        figureCount - leaderCount,
+      ];
+      return createRunner(index, count, plan);
     }
     const x = position * 3.4 - 1.2;
     const pawn = createPawn(x, 0);
     return {
       ...pawn,
       y: cleaver.hangingY,
-      ride: { gauges: [], marks: [0, 0, 0] },
+      ride: { gauges: [], marks: [0] },
     };
   });
 }
@@ -358,27 +339,21 @@ export function createCleaverRules({
     step: number,
   ): void {
     const pawn = moved[leader] as Pawn;
-    const { age, stuck } = readSwing(pawn);
-    const hasLanded =
-      age === landsAt && readSwing(before[leader] as Pawn).age < age;
-    if (!hasLanded || stuck > 0) return;
+    if (readAge(pawn) !== landsAt) return;
     const { x, z } = pawn;
     const hits = runners.filter(
       (position) =>
         isSliced(moved[position] as Pawn) &&
         !isSliced(before[position] as Pawn),
     );
-    const known = table.findNotch(pawn);
-    const blow: Blow = { step, by: leader, x, z, hits, isStuck: !!known };
+    const blow: Blow = { step, by: leader, x, z, hits };
     const { details } = table;
-    // The old notch only gets deeper.
-    const notches = known
-      ? details.notches
-      : [...details.notches, { x, z, step }].slice(-cleaver.mostNotches);
+    const notches = [...details.notches, { x, z, step }];
     table.details = {
       ...details,
-      notches,
+      notches: notches.slice(-cleaver.mostNotches),
       blows: [...details.blows, blow].slice(-4),
+      hits: details.hits + hits.length,
     };
   }
 

@@ -1,5 +1,5 @@
 import { type Object3D, Vector3 } from "three";
-import { cleaver, flagX, homeX } from "../../../shared/minigames/cleaver.ts";
+import { type BoardPlan, cleaver } from "../../../shared/minigames/cleaver.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
@@ -23,7 +23,7 @@ import {
 import { createRandom } from "../shapes/random.ts";
 import { wallZ, worktopY } from "./measures.ts";
 
-const { halfWidth, halfDepth, safeWidth, hangingY } = cleaver;
+const { safeWidth, hangingY } = cleaver;
 
 const grain: Drawing = {
   width: 2048,
@@ -101,7 +101,11 @@ const wallTiles: Drawing = {
 };
 
 /** A kitchen for giants. Nothing in here moves, except what falls on it. */
-export function buildWorktop(kitchen: Object3D, leaderCount: number): void {
+export function buildWorktop(
+  kitchen: Object3D,
+  plan: BoardPlan,
+  leaderCount: number,
+): void {
   const top = createPanel(70, 34);
   const steel = cel("#5f8088");
   layDown(addPart(kitchen, top, steel, [0, worktopY, 3]));
@@ -120,19 +124,22 @@ export function buildWorktop(kitchen: Object3D, leaderCount: number): void {
     const place = [between(-11, 9), worktopY + 0.005, between(-5, 7)] as const;
     layDown(addDecal(kitchen, streakOf(streak), cel("#7c9da3"), place));
   }
-  addBoard(kitchen);
-  addSalt(kitchen, [-9.2, worktopY, -4.4]);
-  addPepperMill(kitchen, [9.3, worktopY, -4.9]);
-  addCheese(kitchen);
+  addBoard(kitchen, plan);
+  addSalt(kitchen, [-plan.halfWidth - 3, worktopY, -4.4]);
+  addPepperMill(kitchen, [plan.halfWidth + 3.1, worktopY, -4.9]);
+  addCheese(kitchen, plan);
   addLemon(kitchen, [-4.6, worktopY, -5.6], 0.5);
   addLemon(kitchen, [-2.3, worktopY, -6], -0.4);
   addJar(kitchen, [4.6, worktopY, -6]);
-  for (let rail = 0; rail < leaderCount; rail++) addRail(kitchen, rail);
+  for (let rail = 0; rail < leaderCount; rail++) addRail(kitchen, plan, rail);
 }
 
 const streakOf = (corners: readonly FlatPoint[]) => createSlab(corners, 0.001);
 
-function addBoard(kitchen: Object3D): void {
+function addBoard(
+  kitchen: Object3D,
+  { halfWidth, halfDepth, homeX, flagX }: BoardPlan,
+): void {
   const board = addThing(kitchen);
   const [width, depth] = [2 * halfWidth + 0.7, 2 * halfDepth + 0.7];
   const body = createBox(width, 0.55, depth, 0.12);
@@ -158,7 +165,7 @@ function addBoard(kitchen: Object3D): void {
 }
 
 /** On the right, everything is worth the way. */
-function addCheese(kitchen: Object3D): void {
+function addCheese(kitchen: Object3D, { halfWidth }: BoardPlan): void {
   const cheese = addThing(kitchen, [halfWidth + 1.75, worktopY, 0]);
   const wedge: FlatPoint[] = [
     [-1.15, 0],
@@ -306,7 +313,11 @@ function addJar(kitchen: Object3D, place: Position): void {
 }
 
 /** The cleavers run on it from one end of the board to the other. */
-function addRail(kitchen: Object3D, rail: number): void {
+function addRail(
+  kitchen: Object3D,
+  { halfDepth }: BoardPlan,
+  rail: number,
+): void {
   const z = -halfDepth - 1.7 - rail * 0.7;
   const y = hangingY + 3.7;
   const from = new Vector3(-13, y, z);

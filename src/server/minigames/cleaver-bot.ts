@@ -1,8 +1,6 @@
 import {
   type Board,
   cleaver,
-  flagX,
-  homeX,
   isSliced,
   readAnnouncement,
   readState,
@@ -32,33 +30,23 @@ interface LeaderWeaknesses {
   foresight: number;
   /** How likely it strikes in every step in which somebody would be hit. */
   nerve: number;
-  /** How often it looks for old notches first. */
-  care: number;
-  /** Between two directions while it rattles. */
-  rattlePause: number;
 }
 
 const leaderWeaknesses: Record<BotStrength, LeaderWeaknesses> = {
   WEAK: {
-    reaction: 12,
-    foresight: 0.75,
-    nerve: 0.15,
-    care: 0.35,
-    rattlePause: 11,
+    reaction: 13,
+    foresight: 0.95,
+    nerve: 0.1,
   },
   AVERAGE: {
-    reaction: 7,
-    foresight: 0.95,
-    nerve: 0.42,
-    care: 0.65,
-    rattlePause: 7,
+    reaction: 11,
+    foresight: 1,
+    nerve: 0.22,
   },
   STRONG: {
-    reaction: 5,
-    foresight: 1,
-    nerve: 0.55,
-    care: 0.92,
-    rattlePause: 5,
+    reaction: 7,
+    foresight: 0.95,
+    nerve: 0.3,
   },
 };
 
@@ -72,9 +60,9 @@ function createLeaderBot(
   { position, strength, random }: BotOptions,
 ): Autopilot {
   const weakness = leaderWeaknesses[strength];
+  const { plan } = board;
   const memory: (readonly Pawn[])[] = [];
   let prey: number | undefined;
-  let isCareful = true;
   let moodEndsAt = -Infinity;
 
   /** Where somebody will be once the blade is there, as far as one can tell. */
@@ -91,7 +79,7 @@ function createLeaderBot(
     const [best] = seen
       .map((pawn, index) => {
         const { x } = foresee(pawn);
-        const isReachable = x > homeX && x < flagX;
+        const isReachable = x > plan.homeX && x < plan.flagX;
         const isTarget = !board.isLeader(index) && !isSliced(pawn);
         const worth = (pawn.loot ? 2.4 : 0) - Math.abs(x - me.x) + 2 * random();
         return { index, worth: isTarget && isReachable ? worth : -Infinity };
@@ -107,13 +95,8 @@ function createLeaderBot(
     const me = pawns[position];
     const seen = memory[0];
     if (!me || !seen) return idle;
-    if (readState(me) === "STUCK") {
-      const isLeft = Math.floor(step / weakness.rattlePause) % 2 === 0;
-      return { ...idle, x: isLeft ? -1 : 1 };
-    }
     if (step >= moodEndsAt) {
       moodEndsAt = step + drawInteger(random, shortestMood, longestMood);
-      isCareful = random() < weakness.care;
       prey = choosePrey(me, seen);
     }
     const target = prey === undefined ? undefined : seen[prey];
@@ -132,13 +115,13 @@ function createLeaderBot(
         Math.abs(place.z - me.z) < blade.halfDepth + 0.1
       );
     });
-    const isNotched = isCareful && board.findNotch(me) !== undefined;
-    if (isHit && !isNotched && random() < weakness.nerve) {
-      return { ...idle, jump: true };
-    }
-    // Next to an old notch, there is always fresh wood.
-    const x = isNotched ? me.x + (goal.x > me.x ? 1 : -1) : goal.x;
-    return { ...idle, x: signOf(x - me.x), z: signOf(goal.z - me.z) };
+    const isHanging = readState(me) === "HANGING";
+    return {
+      ...idle,
+      x: signOf(goal.x - me.x),
+      z: signOf(goal.z - me.z),
+      jump: isHanging && isHit && random() < weakness.nerve,
+    };
   };
 }
 
@@ -155,8 +138,8 @@ interface RunnerWeaknesses {
 
 const runnerWeaknesses: Record<BotStrength, RunnerWeaknesses> = {
   WEAK: { reaction: 11, attention: 0.45, caution: 0.15, agility: 0.2 },
-  AVERAGE: { reaction: 8, attention: 0.75, caution: 0.3, agility: 0.45 },
-  STRONG: { reaction: 5, attention: 0.86, caution: 0.45, agility: 0.75 },
+  AVERAGE: { reaction: 10, attention: 0.7, caution: 0.3, agility: 0.45 },
+  STRONG: { reaction: 6, attention: 0.76, caution: 0.4, agility: 0.7 },
 };
 
 function createRunnerBot(
@@ -172,7 +155,7 @@ function createRunnerBot(
 
   function changeMood(step: number): void {
     moodEndsAt = step + drawInteger(random, shortestMood, longestMood);
-    laneZ = (cleaver.halfDepth - bodyRadius) * (2 * random() - 1);
+    laneZ = (board.plan.halfDepth - bodyRadius) * (2 * random() - 1);
     isAttentive = random() < weakness.attention;
     isBold = random() > weakness.caution;
   }

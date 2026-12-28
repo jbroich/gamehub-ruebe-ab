@@ -14,30 +14,28 @@ import {
   walkSpeed,
 } from "../../../shared/movement.ts";
 import { formatTime } from "../frame/numbers.ts";
-import type { KeyHelp, Minigame, Team } from "../minigame.ts";
+import type { KeyHelp, Minigame, ScenePlace, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { cleaverDemo } from "./demo.ts";
 import { createFlatCleaver } from "./flat-picture.ts";
+import { createHappeningFinder } from "./happenings.ts";
 import { createCleaverSounds } from "./sounds.ts";
 
 const leaderKeys: readonly KeyHelp[] = [
-  { keys: "WASD oder Pfeile", meaning: "Das Beil über das Brett fahren" },
-  {
-    keys: "Leertaste oder J",
-    meaning: "Zuschlagen, aber alle sehen es kommen",
-  },
-  { keys: "Links, rechts, links", meaning: "Rütteln, wenn es feststeckt" },
+  { keys: "WASD oder Pfeile", meaning: "Das Beil verschieben" },
+  { keys: "Leertaste oder J", meaning: "Zuschlagen" },
 ];
 const runnerKeys: readonly KeyHelp[] = [
-  { keys: "WASD oder Pfeile", meaning: "Rüber zum Käse und wieder zurück" },
-  { keys: "Leertaste", meaning: "Springen, wenn das Brett bebt" },
-  { keys: "Umschalt oder J", meaning: "Kollegen aus dem Weg schubsen" },
+  { keys: "WASD oder Pfeile", meaning: "Zum Käse und zurück" },
 ];
 
 export const cleaver: Minigame = {
   title: "Hackbeil",
   motto: "Wer trödelt, wird Beilage",
+  goal: "Das Gemüse braucht genug Fähnchen, das Beil verhindert es",
+  demo: cleaverDemo,
   explanation:
-    "Jeder Hieb hinterlässt eine Kerbe. Zweimal in dieselbe Kerbe, und das Beil steckt fest.",
+    "Der Rahmen auf dem Brett zeigt, wo das Beil trifft. Wird er rot, kommt es runter.",
   keys: [],
   verdicts: { winner: "Gut abgeschnitten", others: "Kleingehackt" },
 
@@ -63,6 +61,12 @@ export const cleaver: Minigame = {
       }),
       teams: createTeams(board, figureCount),
       describePawn: (position, moment) => describePawn(position, moment, board),
+      readScore: (position) =>
+        board.isLeader(position)
+          ? { value: board.details.hits }
+          : { value: board.details.flags, goal: board.goal },
+      findHappenings: createHappeningFinder(board),
+      findTarget: (own, { pawns }) => findTarget(own, pawns, board),
       async loadScenery() {
         const { buildCleaverScenery, fieldOfView } =
           await import("../../scene/cleaver/cleaver-scenery.ts");
@@ -85,6 +89,25 @@ function guessInput(pawn: Pawn): Input {
     jump: false,
     shove: false,
   };
+}
+
+/** To the flags and back again, or to whoever is worth a blow. */
+function findTarget(
+  own: number,
+  pawns: readonly Pawn[],
+  { plan, leaderCount }: Board,
+): ScenePlace | undefined {
+  const me = pawns[own];
+  if (!me) return undefined;
+  if (own >= leaderCount) {
+    return [me.loot ? plan.homeX - 0.7 : plan.flagX + 0.7, 0, me.z];
+  }
+  const wayTo = ({ x }: Pawn) => Math.abs(x - me.x);
+  const [prey] = pawns
+    .slice(leaderCount)
+    .filter((pawn) => !isSliced(pawn) && Math.abs(pawn.x) < plan.flagX)
+    .toSorted((one, other) => wayTo(one) - wayTo(other));
+  return prey && [prey.x, 0, prey.z];
 }
 
 function describeLeft(count: number): string {
@@ -136,8 +159,6 @@ function describePawn(
 
 function describeLeader(pawn: Pawn): string {
   switch (readState(pawn)) {
-    case "STUCK":
-      return "steckt fest";
     case "ANNOUNCED":
     case "FALLING":
       return "holt aus";

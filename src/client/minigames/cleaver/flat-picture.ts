@@ -1,8 +1,6 @@
 import {
   type Board,
   cleaver,
-  flagX,
-  homeX,
   isSliced,
   readAnnouncement,
   readState,
@@ -24,29 +22,28 @@ const height = 620;
 /** Seen from above at an angle, so depth and height look shorter than width. */
 const depthScale = 0.86;
 const heightScale = 0.42;
-const { halfWidth, halfDepth, blade } = cleaver;
-const pixelsPerMeter = width / (2 * halfWidth + 2);
-
-const paper: Projection = {
-  pixelsPerMeter,
-  toX: (x) => width / 2 + x * pixelsPerMeter,
-  toY: (z, up = 0) =>
-    height * 0.58 + (z * depthScale - up * heightScale) * pixelsPerMeter,
-};
-const { toX, toY } = paper;
+const { blade } = cleaver;
 
 type Canvas = CanvasRenderingContext2D;
 
 /** Hackbeil seen from above. */
 export function createFlatCleaver(board: Board): FlatPicture {
+  const pixelsPerMeter = width / (2 * board.plan.halfWidth + 2);
+  const paper: Projection = {
+    pixelsPerMeter,
+    toX: (x) => width / 2 + x * pixelsPerMeter,
+    toY: (z, up = 0) =>
+      height * 0.58 + (z * depthScale - up * heightScale) * pixelsPerMeter,
+  };
+  const { toX, toY } = paper;
   return {
     width,
     height,
     draw(canvas, moment) {
       const { pawns } = moment;
-      drawBoard(canvas, board);
+      drawBoard(canvas, paper, board);
       for (const leader of pawns.slice(0, board.leaderCount)) {
-        drawTarget(canvas, board, leader);
+        drawTarget(canvas, paper, leader);
       }
       const runners = [...pawns.keys()]
         .slice(board.leaderCount)
@@ -56,14 +53,14 @@ export function createFlatCleaver(board: Board): FlatPicture {
       for (const position of runners) {
         const pawn = pawns[position];
         if (!pawn) continue;
-        if (isSliced(pawn)) drawSlices(canvas, pawn);
+        if (isSliced(pawn)) drawSlices(canvas, paper, pawn);
         else {
           drawFlatPawn(canvas, paper, moment, position, 0);
           if (pawn.loot) drawFlag(canvas, toX(pawn.x) + 24, toY(pawn.z, 1.4));
         }
       }
       pawns.slice(0, board.leaderCount).forEach((leader, position) => {
-        drawBlade(canvas, leader);
+        drawBlade(canvas, paper, leader);
         // The figure sits on top of its cleaver.
         const raised = pawns.map((pawn, index) =>
           index === position ? { ...pawn, y: pawn.y + 1.2 } : pawn,
@@ -75,7 +72,12 @@ export function createFlatCleaver(board: Board): FlatPicture {
   };
 }
 
-function drawBoard(canvas: Canvas, { details, goal }: Board): void {
+function drawBoard(
+  canvas: Canvas,
+  { toX, toY }: Projection,
+  { details, goal, plan }: Board,
+): void {
+  const { halfWidth, halfDepth, homeX, flagX } = plan;
   canvas.fillStyle = "#5f8088";
   canvas.fillRect(0, 0, width, height);
   const [left, top] = [toX(-halfWidth), toY(-halfDepth)];
@@ -96,7 +98,7 @@ function drawBoard(canvas: Canvas, { details, goal }: Board): void {
   canvas.lineWidth = 6;
   canvas.strokeRect(left, top, wide, deep);
   for (const { x, z } of details.notches) {
-    canvas.lineWidth = 9;
+    canvas.lineWidth = 14;
     canvas.strokeStyle = "#4a2c14";
     const reach = blade.halfDepth * 0.9;
     drawLine(canvas, toX(x), toY(z - reach), toX(x), toY(z + reach));
@@ -117,13 +119,16 @@ function drawFlag(canvas: Canvas, x: number, y: number): void {
   canvas.strokeRect(x, y - 32, 22, 15);
 }
 
-function drawTarget(canvas: Canvas, board: Board, leader: Pawn): void {
+function drawTarget(
+  canvas: Canvas,
+  { toX, toY, pixelsPerMeter }: Projection,
+  leader: Pawn,
+): void {
   const state = readState(leader);
   const isComing = state === "ANNOUNCED" || state === "FALLING";
-  const isNotched = board.findNotch(leader) !== undefined;
   const size = isComing ? 0.55 + 0.45 * readAnnouncement(leader) : 1;
   const [wide, deep] = [
-    2 * (blade.halfWidth + 0.12) * pixelsPerMeter * size,
+    2 * blade.halfWidth * pixelsPerMeter * size,
     2 * blade.halfDepth * depthScale * pixelsPerMeter * size,
   ];
   const [x, y] = [toX(leader.x), toY(leader.z)];
@@ -132,24 +137,30 @@ function drawTarget(canvas: Canvas, board: Board, leader: Pawn): void {
     canvas.fillRect(x - wide / 2, y - deep / 2, wide, deep);
   }
   canvas.lineWidth = 6;
-  canvas.strokeStyle = isNotched ? acid : bone;
+  canvas.strokeStyle = bone;
   canvas.strokeRect(x - wide / 2, y - deep / 2, wide, deep);
-  if (!isNotched) return;
-  drawLine(canvas, x - wide / 2, y - 30, x + wide / 2, y + 30);
-  drawLine(canvas, x + wide / 2, y - 30, x - wide / 2, y + 30);
 }
 
-function drawBlade(canvas: Canvas, { x, y, z }: Pawn): void {
+function drawBlade(
+  canvas: Canvas,
+  { toX, toY, pixelsPerMeter }: Projection,
+  { x, y, z }: Pawn,
+): void {
   const [middle, bottom] = [toX(x), toY(z + blade.halfDepth * 0.6, y)];
   const tall = 2 * blade.halfDepth * pixelsPerMeter * 0.7;
   canvas.fillStyle = "#aebfc4";
   canvas.strokeStyle = ink;
   canvas.lineWidth = 5;
-  canvas.fillRect(middle - 13, bottom - tall, 26, tall);
-  canvas.strokeRect(middle - 13, bottom - tall, 26, tall);
+  const half = blade.halfWidth * pixelsPerMeter;
+  canvas.fillRect(middle - half, bottom - tall, 2 * half, tall);
+  canvas.strokeRect(middle - half, bottom - tall, 2 * half, tall);
 }
 
-function drawSlices(canvas: Canvas, { x, z }: Pawn): void {
+function drawSlices(
+  canvas: Canvas,
+  { toX, toY }: Projection,
+  { x, z }: Pawn,
+): void {
   for (let slice = 0; slice < 4; slice++) {
     canvas.beginPath();
     const across = toX(x) + (slice - 1.5) * 26;

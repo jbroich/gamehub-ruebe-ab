@@ -3,12 +3,13 @@ import { createCleaverSounds } from "../../src/client/minigames/cleaver/sounds.t
 import {
   cleaver,
   createCleaverRules,
-  flagX,
-  homeX,
+  planBoard,
   readState,
 } from "../../src/shared/minigames/cleaver.ts";
 import { idle, type Input, type Pawn } from "../../src/shared/movement.ts";
 import { listenToGame } from "./listen-to-game.ts";
+
+const { homeX, flagX } = planBoard(4);
 
 /** Plays by the real rules. The first one sits on the cleaver. */
 function startRound(runner: Partial<Pawn> = {}) {
@@ -60,33 +61,6 @@ test("whoever is below it falls into slices, once", () => {
   strike();
   waitUntil("HANGING");
   expect(names()).toEqual(["announcement", "blow", "slices"]);
-});
-
-test("an old notch only sounds like one once the blade is in it", () => {
-  const first = startRound();
-  first.strike();
-  first.waitUntil("HANGING");
-  const known = first.heard.length;
-  first.strike();
-  expect(first.names().slice(known)).toEqual(["announcement", "blow"]);
-  first.pass();
-  expect(first.names().slice(known + 2)).toEqual(["stuck"]);
-});
-
-test("everybody hears how somebody rattles, until the blade is free", () => {
-  const { strike, waitUntil, pass, state, heard, names } = startRound();
-  strike();
-  waitUntil("HANGING");
-  strike();
-  waitUntil("STUCK");
-  const known = heard.length;
-  pass({ 0: { x: 1 } });
-  // Pulling in the same direction does not help.
-  pass({ 0: { x: 1 } });
-  pass({ 0: { x: -1 } });
-  expect(names().slice(known)).toEqual(["rattling", "rattling"]);
-  while (state() === "STUCK") pass();
-  expect(names().at(-1)).toBe("free again");
 });
 
 test("a flag is heard when it is taken, and when it is at home", () => {

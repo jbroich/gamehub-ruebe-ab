@@ -5,6 +5,7 @@ import {
   isSliced,
   readState,
 } from "../../../shared/minigames/cleaver.ts";
+import { findGrowth } from "../../../shared/minigames/field-size.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import { colorOf } from "../../characters.ts";
@@ -14,7 +15,7 @@ import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, type Thing } from "../ink/parts.ts";
 import { chip, cloud, Debris } from "../minigame/debris.ts";
-import type { Shot } from "../minigame/minigame-camera.ts";
+import { type Shot, stepBack } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
   Scenery,
@@ -30,10 +31,11 @@ import { buildFlag, buildWorktop } from "./worktop.ts";
 export const fieldOfView = 34;
 
 /** From above the front, with both ends of the board in the picture. */
-export const gameShot: Shot = {
-  position: [0, 8, 12.6],
-  target: [0, 1.9, 0],
-};
+export function createGameShot(figureCount: number): Shot {
+  const { width } = findGrowth(figureCount);
+  const shot: Shot = { position: [0, 8, 12.6], target: [0, 1.9, 0] };
+  return stepBack(shot, 1 + 0.85 * (width - 1));
+}
 /** The explanation covers the left side, so everything else is on the right. */
 const introShot: Shot = {
   position: [-6.8, 4.4, 12.4],
@@ -51,9 +53,10 @@ export function buildCleaverScenery(board: Board): BuildScenery {
 
 function createScenery(workshop: Workshop, board: Board): Scenery {
   const { baker, materials, camera, cast } = workshop;
-  const { leaderCount, goal } = board;
+  const { leaderCount, goal, plan } = board;
+  const gameShot = createGameShot(cast.length);
   const kitchen = new Group();
-  buildWorktop(kitchen, leaderCount);
+  buildWorktop(kitchen, plan, leaderCount);
   const pieces = new Pieces();
   const cleavers = new Cleavers(pieces, leaderCount);
   const home = Array.from({ length: goal }, () => pieces.add(buildFlag));
@@ -102,8 +105,8 @@ function createScenery(workshop: Workshop, board: Board): Scenery {
       const pawn = pawns[leader];
       if (!pawn) continue;
       const state = readState(pawn);
-      const isDown = state === "DOWN" || state === "STUCK";
-      const wasDown = states[leader] === "DOWN" || states[leader] === "STUCK";
+      const isDown = state === "DOWN";
+      const wasDown = states[leader] === "DOWN";
       states[leader] = state;
       if (!isDown || wasDown) continue;
       const { x, z } = pawn;
@@ -132,7 +135,7 @@ function createScenery(workshop: Workshop, board: Board): Scenery {
     knownFlags = flags;
     home.forEach((flag: Bone, index) => {
       if (index >= flags) return hidePiece(flag);
-      const { x, z } = findFlagPlace(index, goal);
+      const { x, z } = findFlagPlace(index, goal, plan);
       const isNew = index === flags - 1 && secondsSinceFlag < 0.8;
       const swing =
         isNew && !isCalm ? 0.6 * Math.exp(-4 * secondsSinceFlag) : 0;
@@ -144,7 +147,11 @@ function createScenery(workshop: Workshop, board: Board): Scenery {
 
   return {
     objects: [materials.createGroup(baker.bake(kitchen)), pieces.object],
-    framing: { center: new Vector3(0, 0.6, -0.8), extent: 12, lineScale: 1.05 },
+    framing: {
+      center: new Vector3(0, 0.6, -0.8),
+      extent: plan.halfWidth + 5.8,
+      lineScale: 1.05,
+    },
 
     turnToCamera: 0.45,
 
@@ -175,7 +182,7 @@ function createScenery(workshop: Workshop, board: Board): Scenery {
       if (position >= leaderCount) return isSliced(pawn);
       const state = readState(pawn);
       const seat = spineY + 0.18 - seatHeightOf(name, minigameScale[name]);
-      const isDown = state === "DOWN" || state === "STUCK";
+      const isDown = state === "DOWN";
       figure.position.set(pawn.x, (isDown ? -0.12 : pawn.y) + seat, pawn.z);
       figure.heading = 0.12 * Math.sign(pawn.velocityX);
       figure.speed = 0;

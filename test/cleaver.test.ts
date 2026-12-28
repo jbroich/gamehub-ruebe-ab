@@ -5,10 +5,9 @@ import {
   type CleaverDetails,
   createCleaverPawns,
   createCleaverRules,
-  flagX,
-  homeX,
   isSliced,
   lastStep,
+  planBoard,
   readState,
 } from "../src/shared/minigames/cleaver.ts";
 import { countSmallerTeam } from "../src/shared/minigames/teams.ts";
@@ -26,6 +25,7 @@ const right: Input = { ...idle, x: 1 };
 const left: Input = { ...idle, x: -1 };
 const strike: Input = { ...idle, jump: true };
 const { announceSteps, fallSteps, downSteps, riseSteps } = cleaver;
+const { homeX, flagX } = planBoard(4);
 /** From the key until the blade is in the wood. */
 const blowSteps = announceSteps + fallSteps;
 const wholeBlow = blowSteps + downSteps + riseSteps + 1;
@@ -81,13 +81,20 @@ describe("the board", () => {
         expect(readState(pawn)).toBe("HANGING");
       } else {
         expect(pawn.y).toBe(0);
-        expect(pawn.x).toBeLessThan(homeX - 0.2);
+        expect(pawn.x).toBeLessThan(planBoard(n).homeX - 0.2);
       }
       for (const other of pawns.slice(position + 1)) {
         const distance = Math.hypot(pawn.x - other.x, pawn.z - other.z);
         expect(distance).toBeGreaterThan(2 * bodyRadius);
       }
     });
+  });
+
+  test("is larger for six, but not deeper than it has to be", () => {
+    const [small, large] = [planBoard(4), planBoard(6)];
+    const areaOf = ({ halfWidth, halfDepth }: typeof small) =>
+      halfWidth * halfDepth;
+    expect(areaOf(large) / areaOf(small)).toBeCloseTo(1.5, 1);
   });
 
   test("only knows teams of these sizes", () => {
@@ -106,21 +113,49 @@ describe("the board", () => {
 });
 
 describe("a blow", () => {
-  test("is announced, and nobody can change their mind", () => {
+  test("is announced, and only follows until it falls", () => {
     const { pass, pawn } = startRound();
-    pass(1, { 0: strike });
     const { x } = pawn(0);
+    pass(1, { 0: strike });
     expect(readState(pawn(0))).toBe("ANNOUNCED");
     pass(announceSteps - 1, { 0: right });
-    expect(pawn(0).x).toBe(x);
+    const goal = pawn(0).x;
+    expect(goal).toBeGreaterThan(x + 0.8);
     expect(pawn(0).y).toBeGreaterThan(cleaver.hangingY);
     pass(fallSteps, { 0: right });
-    expect(pawn(0)).toMatchObject({ x, y: 0 });
+    expect(pawn(0)).toMatchObject({ x: goal, y: 0 });
     // Half a second is enough to see it coming, even on a slow connection.
     expect(blowSteps).toBeGreaterThanOrEqual(15);
     pass(downSteps + riseSteps + 1);
     expect(readState(pawn(0))).toBe("HANGING");
     expect(pawn(0).y).toBe(cleaver.hangingY);
+  });
+
+  test("hits what is below the frame, and nobody next to it", () => {
+    const { halfWidth, halfDepth } = cleaver.blade;
+    const isHit = (x: number, z: number) => {
+      const round = startRound(4, { 0: { x: 0, z: 0 } });
+      round.pass(blowSteps - 1, { 0: strike });
+      round.place(1, { x, z });
+      round.pass(1);
+      return isSliced(round.pawn(1));
+    };
+    expect(isHit(halfWidth, 0)).toBe(true);
+    expect(isHit(0, halfDepth)).toBe(true);
+    // Whoever only sticks out with an arm gets away.
+    expect(isHit(halfWidth + bodyRadius * 0.8, 0)).toBe(false);
+    expect(isHit(0, halfDepth + bodyRadius * 0.8)).toBe(false);
+  });
+
+  test("leaves notches, but not forever", () => {
+    const { pass, board } = startRound();
+    pass(wholeBlow, { 0: strike });
+    expect(board.details.notches).toHaveLength(1);
+    for (let blow = 0; blow < 12; blow++) {
+      pass(6, { 0: blow % 2 ? left : right });
+      pass(wholeBlow, { 0: strike });
+    }
+    expect(board.details.notches).toHaveLength(cleaver.mostNotches);
   });
 
   test("slices whoever is below it, also in the air", () => {
@@ -133,6 +168,7 @@ describe("a blow", () => {
       expect(isSliced(round.pawn(1))).toBe(true);
       expect(round.pawn(1).loot).toBeUndefined();
       expect(round.board.details.blows.at(-1)).toMatchObject({ hits: [1] });
+      expect(round.board.details.hits).toBe(1);
     }
   });
 
@@ -150,7 +186,7 @@ describe("a blow", () => {
   });
 
   test("lets everybody next to it stumble who does not jump", () => {
-    const beside = 1 + cleaver.blade.halfWidth + 0.9;
+    const beside = 1 + cleaver.blade.halfWidth + 0.6;
     const staggerOf = (pawn: Partial<Pawn>) => {
       const round = startRound(4, { 0: { x: 1, z: 0 } });
       round.pass(blowSteps - 1, { 0: strike });
@@ -162,63 +198,6 @@ describe("a blow", () => {
     expect(staggerOf({})).toBe(cleaver.tremorSteps);
     expect(staggerOf({ y: 0.6, velocityY: 3 })).toBe(0);
     expect(staggerOf({ x: beside + 2 })).toBe(0);
-  });
-});
-
-describe("a notch", () => {
-  test("holds on to whoever hits it a second time", () => {
-    const { pass, pawn, board } = startRound();
-    pass(wholeBlow, { 0: strike });
-    expect(board.details.notches).toHaveLength(1);
-    expect(board.findNotch(pawn(0))).toBeDefined();
-    pass(1, { 0: strike });
-    pass(blowSteps);
-    expect(readState(pawn(0))).toBe("STUCK");
-    expect(board.details.blows.at(-1)).toMatchObject({ isStuck: true });
-    // It only gets deeper, there is no second one.
-    expect(board.details.notches).toHaveLength(1);
-    pass(cleaver.stuckSteps - 3);
-    expect(readState(pawn(0))).toBe("STUCK");
-    pass(downSteps + riseSteps + 5);
-    expect(readState(pawn(0))).toBe("HANGING");
-  });
-
-  test("lets go earlier if somebody rattles, but not of a held key", () => {
-    const stuckFor = (inputAt: (step: number) => Input) => {
-      const { pass, pawn } = startRound();
-      pass(wholeBlow, { 0: strike });
-      pass(1, { 0: strike });
-      pass(blowSteps);
-      let steps = 0;
-      while (readState(pawn(0)) === "STUCK") pass(1, { 0: inputAt(steps++) });
-      return steps;
-    };
-    const waiting = stuckFor(() => idle);
-    const rattling = stuckFor((step) => (step % 10 < 5 ? left : right));
-    const holding = stuckFor(() => right);
-    expect(rattling).toBeLessThan(waiting * 0.7);
-    expect(holding).toBeGreaterThan(waiting - 6);
-  });
-
-  test("is only there where the blade was", () => {
-    const { pass, pawn, board } = startRound();
-    pass(wholeBlow, { 0: strike });
-    pass(10, { 0: right });
-    expect(board.findNotch(pawn(0))).toBeUndefined();
-    pass(1, { 0: strike });
-    pass(blowSteps);
-    expect(readState(pawn(0))).toBe("DOWN");
-    expect(board.details.notches).toHaveLength(2);
-  });
-
-  test("disappears after enough others, so the board stays readable", () => {
-    const { pass, board } = startRound();
-    for (let blow = 0; blow < 14; blow++) {
-      pass(6, { 0: { ...(blow % 2 ? left : right), z: blow % 3 ? 1 : -1 } });
-      pass(wholeBlow + (blow % 5) * 3, { 0: strike });
-    }
-    const { notches } = board.details;
-    expect(notches.length).toBeLessThanOrEqual(cleaver.mostNotches);
   });
 });
 

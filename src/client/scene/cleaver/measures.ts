@@ -1,4 +1,4 @@
-import { cleaver } from "../../../shared/minigames/cleaver.ts";
+import { type BoardPlan, cleaver } from "../../../shared/minigames/cleaver.ts";
 
 /** Lengths in meters that several parts of the scene share. */
 
@@ -10,10 +10,14 @@ export const spineY = 1.2;
 export const bladeLength = 2 * cleaver.blade.halfDepth;
 
 /** Where the flags stand that have made it home. */
-export function findFlagPlace(index: number, goal: number) {
+export function findFlagPlace(
+  index: number,
+  goal: number,
+  { halfWidth, halfDepth }: BoardPlan,
+) {
   const share = goal > 1 ? index / (goal - 1) : 0.5;
   return {
-    x: -cleaver.halfWidth + 0.35,
-    z: -cleaver.halfDepth + 0.35 + share * 2 * (cleaver.halfDepth - 0.35),
+    x: -halfWidth + 0.35,
+    z: -halfDepth + 0.35 + share * 2 * (halfDepth - 0.35),
   };
 }

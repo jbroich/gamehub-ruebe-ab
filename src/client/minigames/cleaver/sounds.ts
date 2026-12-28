@@ -1,10 +1,8 @@
 import {
   type Board,
-  homeX,
   isSliced,
   readState,
 } from "../../../shared/minigames/cleaver.ts";
-import type { Pawn } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
 import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
@@ -96,66 +94,6 @@ const fallsIntoSlices: SoundDesign = {
   },
 };
 
-/** In the same notch once more, and it does not come out. */
-const bladeSticks: SoundDesign = {
-  name: "Hackbeil stuck",
-  seconds: 1,
-  level: "EVENT",
-  isImportant: true,
-  build(studio) {
-    studio.strike(materials.wood, { pitch: 230, force: 0.7 });
-    studio.tone({
-      pitch: [
-        [0, 290],
-        [0.1, 215],
-        [0.9, 205],
-      ],
-      shape: "sawtooth",
-      volume: [
-        [0, 0.5],
-        [0.04, 1],
-        [0.92, 0],
-      ],
-      into: studio.flutter(
-        [
-          [0, 11],
-          [0.9, 24],
-        ],
-        0.95,
-        studio.filter("bandpass", 900, 0.8),
-      ),
-    });
-  },
-};
-
-/** To the left, to the right, and please hurry. */
-const bladeRattles: SoundDesign = {
-  name: "Hackbeil rattling",
-  seconds: 0.22,
-  level: "ACTION",
-  build(studio) {
-    studio.strike(materials.sheet, { pitch: 380, force: 0.8, ringing: 0.2 });
-    studio.noise({
-      volume: [
-        [0, 0.7],
-        [0.14, 0],
-      ],
-      into: studio.flutter(39, 0.8, studio.filter("bandpass", 1000, 1.1)),
-    });
-  },
-};
-
-/** Out, and everybody on the board had better know that. */
-const bladeIsFree: SoundDesign = {
-  name: "Hackbeil free again",
-  seconds: 0.5,
-  level: "EVENT",
-  build(studio) {
-    studio.strike(materials.wood, { pitch: 350, force: 0.9 });
-    studio.strike(materials.sheet, { pitch: 640, force: 0.9, ringing: 0.6 });
-  },
-};
-
 /** A little paper flag on a toothpick. */
 const takesFlag: SoundDesign = {
   name: "Hackbeil flag",
@@ -192,29 +130,11 @@ const flagIsHome: SoundDesign = {
   },
 };
 
-/** In meters, from the middle to the edge of the picture. */
-const halfWidth = 8;
-
-/** In which direction whoever is stuck pulled last, or 0. */
-const readPull = ({ ride }: Pawn): number => ride?.marks[2] ?? 0;
-
-/**
- * Everybody is shown at the same moment here, and everything is in the pawns.
- * Whether a blow hits an old notch is known before, but nobody hears it until
- * the blade is in there.
- */
+/** Everybody is shown at the same moment here, and everything is in the pawns. */
 export function createCleaverSounds(board: Board): MinigameSounds {
+  const { halfWidth, homeX } = board.plan;
   return {
-    designs: [
-      bladeRises,
-      cleaverHits,
-      fallsIntoSlices,
-      bladeSticks,
-      bladeRattles,
-      bladeIsFree,
-      takesFlag,
-      flagIsHome,
-    ],
+    designs: [bladeRises, cleaverHits, fallsIntoSlices, takesFlag, flagIsHome],
     // Whoever sits on a cleaver does not walk.
     hasSteps: (position) => !board.isLeader(position),
 
@@ -227,19 +147,11 @@ export function createCleaverSounds(board: Board): MinigameSounds {
         const pan = panOf(pawn.x, halfWidth);
         if (board.isLeader(position)) {
           const [state, was] = [readState(pawn), readState(last)];
-          const isStuck = state === "STUCK";
           if (state === "ANNOUNCED" && was !== "ANNOUNCED") {
             speaker.play(bladeRises, { pan });
           }
           // It hits in its last step of falling, so the state would be late.
           if (pawn.y === 0 && last.y > 0) speaker.play(cleaverHits, { pan });
-          if (isStuck && was !== "STUCK") speaker.play(bladeSticks, { pan });
-          if (!isStuck && was === "STUCK") speaker.play(bladeIsFree, { pan });
-          const pull = readPull(pawn);
-          if (isStuck && pull !== 0 && pull !== readPull(last)) {
-            // To each side, it complains a bit differently.
-            speaker.play(bladeRattles, { pan, pitch: pull < 0 ? 0.88 : 1.06 });
-          }
           continue;
         }
         const place = {

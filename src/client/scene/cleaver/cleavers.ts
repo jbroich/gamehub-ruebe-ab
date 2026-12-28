@@ -4,7 +4,6 @@ import {
   cleaver,
   readAnnouncement,
   readState,
-  readStuck,
 } from "../../../shared/minigames/cleaver.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import { cel, flat } from "../ink/paint.ts";
@@ -14,6 +13,7 @@ import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import {
   createBox,
   createCylinder,
+  createDisc,
   createPanel,
   createSlab,
   type FlatPoint,
@@ -22,13 +22,14 @@ import { bladeLength, spineY } from "./measures.ts";
 
 /** How deep the edge goes into the wood. */
 const cutDepth = 0.12;
-const { blade, mostNotches } = cleaver;
+const { blade, mostNotches, followSteps, announceSteps } = cleaver;
+/** From then on, the place is settled, and the red is as large as the blade. */
+const settledAt = followSteps / announceSteps;
 
 interface ShownCleaver {
   readonly body: Bone;
   readonly calm: Bone;
   readonly alarm: Bone;
-  readonly warning: Bone;
 }
 
 /** The cleavers, where they come down, and what they have left behind. */
@@ -41,7 +42,6 @@ export class Cleavers {
       body: pieces.add((body) => buildCleaver(body, index)),
       calm: pieces.add((sign) => buildFrame(sign, palette.bone)),
       alarm: pieces.add((sign) => buildAlarm(sign)),
-      warning: pieces.add(buildWarning),
     }));
     this.#notches = Array.from({ length: mostNotches }, () =>
       pieces.add(buildNotch),
@@ -57,7 +57,7 @@ export class Cleavers {
     this.#cleavers.forEach((shown, position) => {
       const pawn = pawns[position];
       if (!pawn) return;
-      this.#showCleaver(board, shown, pawn, step, isRunning);
+      this.#showCleaver(shown, pawn, step, isRunning);
     });
     const { notches } = board.details;
     this.#notches.forEach((joint, index) => {
@@ -69,79 +69,76 @@ export class Cleavers {
   }
 
   #showCleaver(
-    board: Board,
-    { body, calm, alarm, warning }: ShownCleaver,
+    { body, calm, alarm }: ShownCleaver,
     pawn: Pawn,
     step: number,
     isRunning: boolean,
   ): void {
     const state = readState(pawn);
-    const isDown = state === "DOWN" || state === "STUCK";
+    const isDown = state === "DOWN";
     const shiver = state === "ANNOUNCED" ? 0.05 * Math.sin(step * 2.6) : 0;
     body.position.set(
       pawn.x + shiver,
       isDown ? -cutDepth : Math.max(-cutDepth, pawn.y),
       pawn.z,
     );
-    // It leans into the way it moves, and it rattles while it is stuck.
-    const rattle =
-      state === "STUCK" ? 0.09 * Math.sin(step * 1.3) * readStuck(pawn) : 0;
-    body.rotation.z = -pawn.velocityX * 0.022 + rattle;
-    const isNotched = board.findNotch(pawn) !== undefined;
-    const isHanging = state === "HANGING" || state === "RISING";
+    // It leans into the way it moves.
+    body.rotation.z = -pawn.velocityX * 0.022;
     const isComing = state === "ANNOUNCED" || state === "FALLING";
     const place = (sign: Bone, isVisible: boolean, size = 1) => {
       sign.position.set(pawn.x, 0.02, pawn.z);
       if (isVisible && isRunning) sign.scale.set(size, 1, size);
       else hidePiece(sign);
     };
-    place(calm, isHanging && !isNotched);
-    place(alarm, isComing, 0.55 + 0.45 * readAnnouncement(pawn));
-    // Everybody sees that a blow would get stuck here.
-    place(warning, isHanging && isNotched);
+    place(calm, state === "HANGING");
+    place(
+      alarm,
+      isComing,
+      0.55 + 0.45 * Math.min(1, readAnnouncement(pawn) / settledAt),
+    );
   }
 }
 
-const outline: readonly FlatPoint[] = [
-  [-bladeLength / 2, 0.05],
-  [-bladeLength / 2 + 0.2, 0],
-  [bladeLength / 2 - 0.35, 0],
-  [bladeLength / 2, 0.3],
-  [bladeLength / 2, spineY],
-  [-bladeLength / 2, spineY],
+/** How wide it is above the edge. At the bottom, it is sharp. */
+const shoulderX = blade.halfWidth * 0.86;
+const shoulderY = 0.86;
+
+/** Seen from the front: a wedge that gets as wide as the frame on the wood. */
+const wedge: readonly FlatPoint[] = [
+  [-0.05, 0],
+  [0.05, 0],
+  [shoulderX, shoulderY],
+  [shoulderX, spineY],
+  [-shoulderX, spineY],
+  [-shoulderX, shoulderY],
+];
+/** Freshly sharpened, on both sides. */
+const shine: readonly FlatPoint[] = [
+  [-0.03, 0.04],
+  [0.03, 0.04],
+  [shoulderX - 0.06, shoulderY],
+  [shoulderX - 0.06, shoulderY + 0.16],
+  [0, 0.24],
+  [-shoulderX + 0.06, shoulderY + 0.16],
+  [-shoulderX + 0.06, shoulderY],
 ];
 
 /** Its edge is at the origin, and its handle points away from the camera. */
 function buildCleaver(body: Thing, index: number): void {
   const steel = cel("#aebfc4");
-  // Built along x, but it cuts along z.
-  const plate = addPart(body, createSlab(outline, 0.2), steel, [0.1, 0, 0]);
-  plate.rotation.y = -Math.PI / 2;
-  const edge: FlatPoint[] = [
-    [-bladeLength / 2 + 0.12, 0.05],
-    [bladeLength / 2 - 0.36, 0.05],
-    [bladeLength / 2 - 0.12, 0.3],
-    [-bladeLength / 2 + 0.12, 0.3],
-  ];
-  for (const side of [-1, 1]) {
-    const shine = createSlab(edge, 0.01);
-    const part = addDecal(body, shine, cel("#e6eff0"), [
-      side * 0.112 + 0.005,
-      0,
-      0,
-    ]);
-    part.rotation.y = -Math.PI / 2;
-  }
-  // One can always hang it up, only not in this kitchen.
-  const hole = createCylinder(0.16, 0.16, 0.24, 18);
-  addPart(body, hole, cel(palette.ink), [
+  addPart(body, createSlab(wedge, bladeLength), steel, [
     0,
-    spineY - 0.32,
-    bladeLength / 2 - 0.45,
-  ]).rotation.z = Math.PI / 2;
-  const spine = createBox(0.34, 0.12, bladeLength + 0.02, 0.03);
+    0,
+    -bladeLength / 2,
+  ]);
+  const front = bladeLength / 2 + 0.006;
+  addDecal(body, createSlab(shine, 0.004), cel("#eef5f5"), [0, 0, front]);
+  // One can always hang it up, only not in this kitchen.
+  const hole = createDisc(0.13, 20);
+  addDecal(body, hole, cel(palette.ink), [shoulderX - 0.28, 1.02, front]);
+  const spine = createBox(2 * shoulderX + 0.1, 0.16, bladeLength + 0.04, 0.04);
   addPart(body, spine, cel("#7f949a"), [0, spineY, 0]);
-  const saddle = createBox(0.62, 0.16, 0.95, 0.05);
+  const saddle = createBox(0.95, 0.16, 0.95, 0.05);
   const colors = [palette.red, palette.teal];
   addPart(body, saddle, cel(colors[index] ?? palette.red), [
     0,
@@ -151,12 +148,12 @@ function buildCleaver(body: Thing, index: number): void {
   const wood = cel("#7a4522");
   const handleZ = -bladeLength / 2 - 1.05;
   const handle = createBox(0.36, 0.5, 2.1, 0.12);
-  addPart(body, handle, wood, [0, spineY - 0.32, handleZ]);
+  addPart(body, handle, wood, [0, spineY - 0.22, handleZ]);
   for (const at of [-0.6, 0, 0.6]) {
     const rivet = createCylinder(0.075, 0.075, 0.4, 12);
     addPart(body, rivet, cel(palette.acid), [
       0,
-      spineY - 0.32,
+      spineY - 0.22,
       handleZ + at,
     ]).rotation.z = Math.PI / 2;
   }
@@ -168,7 +165,7 @@ function buildCleaver(body: Thing, index: number): void {
 }
 
 function buildFrame(sign: Thing, color: string): void {
-  const [halfWidth, halfDepth] = [blade.halfWidth + 0.12, blade.halfDepth];
+  const { halfWidth, halfDepth } = blade;
   for (const [thickness, paint, height] of [
     [0.13, palette.ink, 0],
     [0.07, color, 0.004],
@@ -187,7 +184,7 @@ function buildFrame(sign: Thing, color: string): void {
 
 /** Grows until the blade is there. */
 function buildAlarm(sign: Thing): void {
-  const [width, depth] = [2 * blade.halfWidth + 0.3, 2 * blade.halfDepth + 0.1];
+  const [width, depth] = [2 * blade.halfWidth, 2 * blade.halfDepth];
   for (const [more, paint, height] of [
     [0.14, palette.ink, 0],
     [0, palette.red, 0.004],
@@ -199,28 +196,11 @@ function buildAlarm(sign: Thing): void {
   }
 }
 
-/** A cross means the same everywhere. */
-function buildWarning(sign: Thing): void {
-  buildFrame(sign, palette.acid);
-  for (const [thickness, paint, height] of [
-    [0.24, palette.ink, 0.008],
-    [0.13, palette.acid, 0.012],
-  ] as const) {
-    for (const turn of [-1, 1]) {
-      const decal = flat(paint, { isPulledForward: true });
-      const bar = layDown(
-        addDecal(sign, createPanel(thickness, 1.5), decal, [0, height, 0]),
-      );
-      bar.rotation.z = turn * 0.6;
-    }
-  }
-}
-
 function buildNotch(notch: Thing): void {
   const half = blade.halfDepth;
   for (const [width, color, height] of [
-    [0.17, "#8a5a24", 0],
-    [0.09, "#3a2110", 0.002],
+    [0.34, "#8a5a24", 0],
+    [0.18, "#3a2110", 0.002],
   ] as const) {
     const corners: FlatPoint[] = [
       [-width / 2, half * 0.86],
