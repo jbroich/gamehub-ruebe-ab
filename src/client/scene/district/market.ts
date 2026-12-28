@@ -55,8 +55,6 @@ export function buildMarket(district: Object3D): {
   const flames = buildFireBarrel(district);
   buildTruck(district);
   buildTrafficCone(district);
-  addPennant(district, [-6.3, 0.9, -4.3], "#9a62b8");
-  addPennant(district, [5.6, 1.5, -3.2], "#8fb63f");
   return { flames, forklift, cleaver };
 }
 
@@ -396,23 +394,4 @@ export function buildTrafficCone(district: Object3D): void {
   addPart(cone, createCylinder(0.05, 0.19, 0.6, 24), orange, [0, 0.34, 0]);
   const stripe = createCylinder(0.105, 0.14, 0.15, 24);
   addPart(cone, stripe, cel(palette.bone), [0, 0.36, 0]);
-}
-
-function addPennant(
-  district: Object3D,
-  position: Position,
-  color: string,
-): void {
-  const pennant = addThing(district, position);
-  const pole = createCylinder(0.035, 0.035, 1.8, 10);
-  addPart(pennant, pole, cel(palette.bone), [0, 0.9, 0]);
-  const cloth: FlatPoint[] = [
-    [0, 0],
-    [0.95, 0.1],
-    [0.72, -0.18],
-    [0.98, -0.42],
-    [0.5, -0.4],
-    [0, -0.58],
-  ];
-  addPart(pennant, createSlab(cloth, 0.03), cel(color), [0.03, 1.75, 0]);
 }

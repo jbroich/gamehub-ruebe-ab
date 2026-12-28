@@ -234,13 +234,13 @@ legend {
   font: 900 20px/1.2 var(--headline);
 }
 /* Whoever would win right now */
-.standings .crown {
+.standings .leader-crown {
   display: inline-block;
   width: 24px;
   margin: -3px 6px -1px 0;
   vertical-align: middle;
 }
-.standings .crown path {
+.standings .leader-crown path {
   fill: var(--acid);
   stroke: var(--ink);
   stroke-width: 2;

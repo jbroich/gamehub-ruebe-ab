@@ -186,7 +186,10 @@ describe("the result for the hub", () => {
 
   test("also counts if everyone leaves shortly before the end", () => {
     const game = startGame({ players: 2 });
-    game.playToTheEnd(() => game.phaseFor("Mia", "PLAYING").board.round === 5);
+    game.playToTheEnd(() => {
+      const { round, order, turn } = game.phaseFor("Mia", "PLAYING").board;
+      return round === 5 && turn?.figure === order.at(-1);
+    });
     game.session.disconnect("Mia");
     game.session.disconnect("Jonas");
     game.pass(59);

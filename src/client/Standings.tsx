@@ -109,7 +109,12 @@ export function findLeaders({
 
 function Crown() {
   return (
-    <svg className="crown" viewBox="0 0 26 20" role="img" aria-label="Führt: ">
+    <svg
+      className="leader-crown"
+      viewBox="0 0 26 20"
+      role="img"
+      aria-label="Führt: "
+    >
       <path d="M2 18 1 4l7 6 5-9 5 9 7-6-1 14z" />
     </svg>
   );
