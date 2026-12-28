@@ -7,6 +7,7 @@ import { crateCraze } from "./crate-craze.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
+import { getaway } from "./getaway.ts";
 import { marketBell } from "./market-bell.ts";
 import { nightWatchman } from "./night-watchman.ts";
 import { palletSumo } from "./pallet-sumo.ts";
@@ -48,4 +49,5 @@ export const minigames: readonly Minigame[] = [
   scrapMagnet,
   forklift,
   smugglerBoat,
+  getaway,
 ];

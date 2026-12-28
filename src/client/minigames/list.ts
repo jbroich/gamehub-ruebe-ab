@@ -7,6 +7,7 @@ import { crateCraze } from "./crate-craze/crate-craze.ts";
 import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { forklift } from "./forklift/forklift.ts";
+import { getaway } from "./getaway/getaway.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { nightWatchman } from "./night-watchman/night-watchman.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
@@ -51,4 +52,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "scrap-magnet": scrapMagnet,
   forklift,
   "smuggler-boat": smugglerBoat,
+  getaway,
 };
