@@ -287,7 +287,8 @@ describe("whoever lies in the vinegar", () => {
 
   test("can still push somebody off a slice", () => {
     const game = startGame();
-    const { x, z } = game.jar.sliceAt(0, 0);
+    const slice = game.jar.startSlices[0] ?? 0;
+    const { x, z } = game.jar.sliceAt(slice, 0);
     // Between the glass and the slice, looking to the middle.
     const reach = Math.hypot(x, z);
     const away = { x: x / reach, z: z / reach };
@@ -301,7 +302,7 @@ describe("whoever lies in the vinegar", () => {
     game.pass(1, [{}, { shove: true }]);
     expect(game.pawnOf(0).staggerSteps).toBeGreaterThan(0);
     game.pass(20);
-    expect(game.sliceOf(0)?.index).not.toBe(0);
+    expect(game.sliceOf(0)?.index).not.toBe(slice);
   });
 });
 
