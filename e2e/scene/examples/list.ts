@@ -10,6 +10,7 @@ import { crosscut } from "./crosscut.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
+import { fryingPan } from "./frying-pan.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
 import { loadingRamp } from "./loading-ramp.ts";
@@ -69,4 +70,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "loading-ramp": loadingRamp,
   "wrecking-ball": wreckingBall,
   "bottle-hunt": bottleHunt,
+  "frying-pan": fryingPan,
 };

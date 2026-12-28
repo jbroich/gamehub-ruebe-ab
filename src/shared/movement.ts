@@ -114,6 +114,10 @@ export interface PawnExtras {
   isWet?: true;
   /** How many bottles somebody carries, in the game that is about them. */
   load?: number;
+  /** Only in the frying pan: how often somebody has burnt their feet, */
+  blisters?: number;
+  /** and in which step the last time. */
+  burntAt?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */

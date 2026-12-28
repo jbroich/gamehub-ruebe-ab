@@ -10,6 +10,7 @@ import { crosscut } from "./crosscut.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
+import { fryingPan } from "./frying-pan.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
 import { loadingRamp } from "./loading-ramp.ts";
@@ -66,4 +67,5 @@ export const minigames: readonly Minigame[] = [
   loadingRamp,
   wreckingBall,
   bottleHunt,
+  fryingPan,
 ];
