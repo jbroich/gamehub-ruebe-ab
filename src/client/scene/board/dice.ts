@@ -4,6 +4,7 @@ import { padHeight } from "../district/pads.ts";
 import type { Director, ShownTurn } from "./director.ts";
 import type { Gang } from "./gang.ts";
 import { buildDie, dieSize, restingDice } from "./props.ts";
+import { secondThrowMs, throwBounces, throwMs } from "./timing.ts";
 
 const { clamp, smoothstep } = MathUtils;
 
@@ -13,10 +14,6 @@ const hoverHeight = 0.55;
 /** From there, they are thrown up once more. */
 const throwHeight = 2.3;
 const growSeconds = 0.16;
-/** From the air to the ground, with everything they still bounce */
-const throwMs = 640;
-/** The second one lands a little later. */
-const secondThrowMs = 90;
 /** How high the die jumps that is kicked along, and the other one that is not */
 const kickHeight = 0.62;
 const rejectionHeight = 1.5;
@@ -160,7 +157,9 @@ export class Dice {
     const { object } = die;
     const rest = 1 - progress;
     object.position.y +=
-      Math.abs(Math.sin(progress * Math.PI * 2.5)) * rest * throwHeight +
+      Math.abs(Math.sin(progress * Math.PI * throwBounces)) *
+        rest *
+        throwHeight +
       rest * rest * hoverHeight;
     this.#spin.set(rest * 11, rest * 6, rest * 8);
     object.quaternion.premultiply(this.#turn.setFromEuler(this.#spin));

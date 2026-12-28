@@ -2,11 +2,9 @@ import { type Group, MathUtils, Vector3 } from "three";
 import { district } from "../../../shared/map.ts";
 import { standingPlaceOn } from "../district-scene.ts";
 import type { Figure } from "../figures/figure.ts";
+import { trapTimes } from "./timing.ts";
 
 const { smoothstep, lerp } = MathUtils;
-
-/** From here on, the figure is somewhere else. Shares of the whole trap. */
-export const trapTurn = 0.62;
 
 /** Until the forklift has reached the pad */
 const arrival = 0.3;
@@ -71,14 +69,14 @@ export class Trap {
     to: Vector3,
   ): void {
     const isInMarket = district[pads.from]?.area === "MARKET";
-    if (progress >= trapTurn) {
-      const share = (progress - trapTurn) / (1 - trapTurn);
+    if (progress >= trapTimes.turn) {
+      const share = (progress - trapTimes.turn) / (1 - trapTimes.turn);
       if (isInMarket) return this.#drop(figure, to, share);
       this.#openHole(pads.to, 1 - smoothstep(share, 0.5, 0.9));
       this.#spitOut(figure, to, share);
       return;
     }
-    const share = progress / trapTurn;
+    const share = progress / trapTimes.turn;
     if (isInMarket) return this.#drive(figure, from, share);
     this.#openHole(pads.from, smoothstep(share, 0, 0.25));
     this.#swallow(figure, from, share);
@@ -112,7 +110,7 @@ export class Trap {
   /** The forklift is not careful with its load. */
   #drop(figure: Figure, to: Vector3, share: number): void {
     this.rest();
-    const fall = Math.min(1, share / 0.55);
+    const fall = Math.min(1, share / trapTimes.dropped);
     figure.position.copy(to);
     figure.position.y += dropHeight * (1 - fall * fall);
     figure.heading = 0.1;
@@ -132,7 +130,7 @@ export class Trap {
   #spitOut(figure: Figure, to: Vector3, share: number): void {
     figure.position.copy(to);
     // Up from below the pad, and then down onto it.
-    const flight = Math.min(1, share / 0.8);
+    const flight = Math.min(1, share / trapTimes.spatOut);
     const height = 9.2 * flight * (1 - flight) - holeDepth * (1 - flight) ** 3;
     figure.position.y += flight < 1 ? height : 0;
     figure.heading = 0.1;
