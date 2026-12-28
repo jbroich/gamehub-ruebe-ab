@@ -33,8 +33,11 @@ export const palletSumoDemo: Demo = {
     /** When the star jumped, and with that when the other one shoves. */
     let jumpedAt: number | undefined;
 
-    /** Shifts from one foot to the other, as everybody does who waits. */
-    const wait = (step: number): Input => {
+    /**
+     * Shifts from one foot to the other, as everybody does who waits. Only the
+     * other one: every key of the star has to mean something.
+     */
+    const fidget = (step: number): Input => {
       const beat = step % 24;
       return { ...idle, z: beat < 3 ? 1 : beat >= 12 && beat < 15 ? -1 : 0 };
     };
@@ -51,25 +54,21 @@ export const palletSumoDemo: Demo = {
       if (hasFallen(rival)) {
         // Back to the middle, where most of the planks are.
         const isAway = Math.abs(me.x) > 0.4;
-        return [isAway ? { ...idle, x: -Math.sign(me.x) } : wait(step), idle];
+        return [isAway ? { ...idle, x: -Math.sign(me.x) } : idle, idle];
       }
       if (!hasReturned) {
-        return step < attackFrom
-          ? [wait(step), wait(step + 9)]
-          : [attack, idle];
+        return step < attackFrom ? [idle, fidget(step)] : [attack, idle];
       }
-      if (step < revengeFrom || rival.y > 0) return [wait(step), idle];
+      if (step < revengeFrom) return [idle, rival.y > 0 ? idle : fidget(step)];
       const revenge = { ...idle, x: -Math.sign(x) };
       if (jumpedAt === undefined) {
         const isDue = distance < revengeRange;
         if (isDue) jumpedAt = step;
         return [{ ...idle, jump: isDue }, isDue ? idle : revenge];
       }
-      if (step < finishFrom) {
-        const shove = step - jumpedAt === emptyShove;
-        return [wait(step), shove ? { ...revenge, shove } : idle];
-      }
-      return [attack, idle];
+      if (step >= finishFrom) return [attack, idle];
+      const shove = step - jumpedAt === emptyShove;
+      return [idle, shove ? { ...revenge, shove } : idle];
     }
 
     return {
