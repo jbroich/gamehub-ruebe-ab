@@ -106,11 +106,11 @@ const sounds: MinigameSounds = {
 - `hasSteps: false` is for pawns that move without walking, a function decides it for every position.
 - `findPan` says where a pawn is to be heard, if the camera moves along or the picture is wider than sixteen meters.
 
-**A design** is code that puts a sound together in a `Studio`, out of `tone`, `noise` and `strike` with something from `materials`: wood, barrel, sheet, iron, glass, coin, bell, crackedBell, bone, body. `filter`, `dirt`, `flutter` and `fader` change whatever goes `into` them. `players.ts` blows a horn and squeezes an accordion. Choose a `level` instead of a volume: every recording is measured and brought to the same loudness, never clips and never clicks. No audio files, no speech, and nothing that sounds like an existing game.
+**A design** is code that puts a sound together in a `Studio`, out of `tone`, `noise` and `strike` with something from `materials`: wood, barrel, sheet, iron, glass, coin, bell, crackedBell, bone, body. `filter`, `dirt`, `flutter` and `fader` change whatever goes `into` them. `players.ts` blows a horn and squeezes an accordion. What several games need already exists in `src/client/sound/effects`: belts, crates, barrels and fridges in `goods.ts`, splashes in `water.ts`, a ticking clock in `house.ts`. Choose a `level` instead of a volume: every recording is measured and brought to the same loudness, never clips and never clicks. No audio files, no speech, and nothing that sounds like an existing game.
 
 **You cannot hear it, but you can measure it:** `node e2e/sound/render-sounds.ts <folder> doorbell` writes a WAV file and a picture with the waveform and the frequencies, and lists the numbers. `e2e/sound.spec.ts` checks the same for all sounds, also for yours. Laptops play next to nothing below 200 hertz, so a deep sound also needs something above that.
 
-`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when. `market-bell/sounds.ts` is a short example, `shredder/sounds.ts` one with loops, music and crates.
+`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when, and `listen-to-game.ts` next to it shows a game one moment after the other. `market-bell/sounds.ts` is a short example, `shredder/sounds.ts` one with loops, music and crates.
 
 ## Try It
 
