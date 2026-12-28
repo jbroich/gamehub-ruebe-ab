@@ -29,7 +29,7 @@ describe("what a page claims to have seen", () => {
   test("gains little for a page that holds its inputs back", () => {
     const { eyesight, now } = watch(3);
     // For twelve steps, nothing comes. Then it claims to have seen the first one.
-    expect(eyesight.judge(now - 2, now + 12)).toBe(now + 12 - 3 - 4);
+    expect(eyesight.judge(now - 2, now + 12)).toBe(now + 12 - 3 - 6);
   });
 
   test("ends where nobody else would want to wait any longer", () => {

@@ -1,7 +1,10 @@
 /** Longer delays are only made up for in part, or the others would wait forever. */
 export const longestLag = 15;
-/** One message may take so many steps longer than most of them. */
-const tolerance = 4;
+/**
+ * One message may take so many steps longer than most of them. Less would cost
+ * honest players a round whenever their connection hiccups.
+ */
+const tolerance = 6;
 /**
  * How much more than the round trip an honest page may be behind. It shows the
  * others two steps late, so that there always is a next one to move towards, and
@@ -27,7 +30,8 @@ const fewestLags = 10;
  *   the pings of a server on their own, so no page can slow them down.
  *
  * What remains: a page that pretends from the beginning to need the largest
- * buffer gains the steps it does not need.
+ * buffer gains the steps it does not need, and one that holds back its messages
+ * at the right moment gains the tolerance.
  */
 export class Eyesight {
   readonly #lags: number[] = [];

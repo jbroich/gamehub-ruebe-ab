@@ -1,3 +1,4 @@
+import type { KeyInput } from "../src/client/keyboard.ts";
 import { RoomMirror } from "../src/client/mirror.ts";
 import { Room, type Controls } from "../src/server/room.ts";
 import { parseClientMessage, type Snapshot } from "../src/shared/messages.ts";
@@ -111,11 +112,12 @@ interface WorldOptions {
   starts: { x: number; z: number }[];
   /** A plane, or the rules of a game, separately for the server and each page. */
   arena: Arena | { server: MovePawns; page: (player: number) => MovePawns };
-  conditions: Conditions;
+  /** The same for everybody, or one for each player. */
+  conditions: Conditions | readonly Conditions[];
   seed?: number;
   /** How fast the clocks of the pages run compared to the server. */
   clockSpeeds?: number[];
-  readInput?: (player: number, now: number) => Input;
+  readInput?: (player: number, now: number) => KeyInput;
 }
 
 const frameMs = 1000 / 60;
@@ -126,7 +128,8 @@ const serverIntervalMs = 10;
 export class World {
   readonly room: Room;
   readonly pages: Page[];
-  readInput: (player: number, now: number) => Input;
+  /** What happened when is told in the time of the test. */
+  readInput: (player: number, now: number) => KeyInput;
   onFrame: (player: number) => void = () => {};
   onCorrection: (player: number, meters: number) => void = () => {};
   now = 0;
@@ -154,9 +157,11 @@ export class World {
         page.toPage.advance(this.now);
         if (this.now < page.nextFrameAt) return;
         page.nextFrameAt += frameMs;
-        page.mirror.advance(this.#clockOf(player), () =>
-          this.readInput(player, this.now),
-        );
+        page.mirror.advance(this.#clockOf(player), () => {
+          const { pressedAt, ...input } = this.readInput(player, this.now);
+          if (pressedAt === undefined) return input;
+          return { ...input, pressedAt: this.#clockOf(player, pressedAt) };
+        });
         this.onFrame(player);
       });
     }
@@ -186,7 +191,9 @@ export class World {
   }
 
   #openPage(player: number): Page {
-    const { conditions } = this.#options;
+    const { conditions: all } = this.#options;
+    const conditions = "delayMs" in all ? all : all[player];
+    if (!conditions) throw new Error(`Player ${player} has no connection`);
     const controls = this.room.open(String(player));
     const mirror = new RoomMirror({
       own: player,
@@ -217,8 +224,8 @@ export class World {
   }
 
   /** No device shows the same time as the server. */
-  #clockOf(player: number): number {
+  #clockOf(player: number, time = this.now): number {
     const speed = this.#options.clockSpeeds?.[player] ?? 1;
-    return 5000 * (player + 1) + this.now * speed;
+    return 5000 * (player + 1) + time * speed;
   }
 }
