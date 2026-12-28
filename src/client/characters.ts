@@ -36,6 +36,11 @@ export function characterNameOf(character: number): CharacterName {
   return member.id;
 }
 
+/** The names of all of them, by the same position. */
+export const characterNames: readonly CharacterName[] = gang.map(
+  ({ id }) => id,
+);
+
 export function colorOf(character: number): string {
   return colors[characterNameOf(character)];
 }

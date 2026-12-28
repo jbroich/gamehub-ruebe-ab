@@ -1,4 +1,5 @@
 import type { Minigame } from "./minigame.ts";
+import { blackIce } from "./black-ice.ts";
 import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
 import { crateCraze } from "./crate-craze.ts";
@@ -38,4 +39,5 @@ export const minigames: readonly Minigame[] = [
   riggedScales,
   peeler,
   potatoCannon,
+  blackIce,
 ];
