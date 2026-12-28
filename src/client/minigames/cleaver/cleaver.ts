@@ -17,6 +17,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { KeyHelp, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatCleaver } from "./flat-picture.ts";
+import { createCleaverSounds } from "./sounds.ts";
 
 const leaderKeys: readonly KeyHelp[] = [
   { keys: "WASD oder Pfeile", meaning: "Das Beil über das Brett fahren" },
@@ -68,6 +69,7 @@ export const cleaver: Minigame = {
         return { build: buildCleaverScenery(board), fieldOfView };
       },
       flatPicture: createFlatCleaver(board),
+      sounds: createCleaverSounds(board),
     };
   },
 };
