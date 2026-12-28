@@ -1,418 +1,252 @@
-import { describe, expect, test } from "vitest";
-import type { BotStrength } from "../src/server/minigames/minigame.ts";
+import { describe, expect, test, vi } from "vitest";
 import { onionTears as game } from "../src/server/minigames/onion-tears.ts";
-import { findCryingChance } from "../src/server/minigames/onion-tears-bot.ts";
+import type { Autopilot } from "../src/server/room.ts";
 import {
-  countTissues,
+  countTears,
   createOnionTearsRules,
-  findStage,
+  type Ending,
+  findMargin,
+  judgeSlice,
   onionTears,
   type OnionTearsDetails,
+  type Pair,
 } from "../src/shared/minigames/onion-tears.ts";
-import { idle, stepsPerSecond, type Input } from "../src/shared/movement.ts";
+import { idle, type Input } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
+import { comparePair, playDuel, range } from "./duel.ts";
 
-const range = (count: number) => Array.from({ length: count }, (_, i) => i);
+/** Hundreds of duels take a while on a busy computer. */
+vi.setConfig({ testTimeout: 30_000 });
+
 const shut: Input = { ...idle, jump: true };
-const grip: Input = { ...idle, z: 1 };
+const never = Infinity;
 
-type Steer = (nextCut: number, step: number) => Input;
-const stare: Steer = () => idle;
-/** Presses so many steps before or after the knife comes down. */
-const pressAt =
-  (offset: number): Steer =>
-  (nextCut, step) =>
-    step === nextCut + offset ? grip : idle;
-
-function startRound(seed = 1) {
-  const rules = createOnionTearsRules({
-    figureCount: 2,
-    random: createRandom(seed),
-  });
+/** A round in which both close their eyes so many steps before every knife. */
+function startRound(seed = 1, practiceCount: number = 0) {
+  const start = { figureCount: 2, random: createRandom(seed) };
+  const rules = createOnionTearsRules(start, practiceCount);
   let step = 0;
-  const pass = (first: Steer = stare, second: Steer = stare) => {
-    step++;
-    const nextCut = rules.details.cuts.at(-1) ?? 0;
-    const inputs = [first(nextCut, step), second(nextCut, step)];
-    rules.step(rules.pawns, inputs, step);
-  };
-  return {
-    rules,
-    pass,
-    get step() {
-      return step;
-    },
-    /** So many slices, counted from now, or fewer if somebody is done before. */
-    cut(count: number, first?: Steer, second?: Steer) {
-      const { cuts, log } = rules.details;
-      const isOver = () => rules.details.log.length > log.length;
-      while (!isOver() && rules.details.cuts.length < cuts.length + count) {
-        pass(first, second);
-      }
-    },
-    /** Until somebody cannot take it anymore. */
-    finish(first?: Steer, second?: Steer) {
-      const { length } = rules.details.log;
-      while (rules.details.log.length === length) pass(first, second);
-      return rules.details.log.at(-1);
-    },
-    burnOf: (position: number) => rules.privateDetailsFor(position).burn,
-  };
-}
-
-test("only two can stare at each other", () => {
-  const random = createRandom(1);
-  expect(() => createOnionTearsRules({ figureCount: 3, random })).toThrow();
-});
-
-describe("the knife", () => {
-  test("gets faster, but never exactly in time", () => {
-    const gaps = range(30).flatMap((seed) => {
-      const round = startRound(seed);
-      // Whoever is always in time lasts the longest.
-      round.finish(pressAt(0), pressAt(0));
-      const { cuts } = round.rules.details.log[0] ?? { cuts: [] };
-      return [cuts.slice(1).map((cut, index) => cut - (cuts[index] ?? 0))];
-    });
-    const averageOf = (index: number) => {
-      const own = gaps.flatMap((all) => all[index] ?? []);
-      return own.reduce((sum, gap) => sum + gap, 0) / own.length;
-    };
-    expect(averageOf(0)).toBeGreaterThan(averageOf(3) + 4);
-    expect(new Set(gaps.map(([first]) => first)).size).toBeGreaterThan(3);
-    for (const gap of gaps.flat()) {
-      expect(gap).toBeGreaterThanOrEqual(onionTears.fastestCutSteps);
-    }
-  });
-
-  test("everybody knows when it falls long enough before", () => {
-    const round = startRound();
-    let known = round.rules.details.cuts;
-    for (let count = 0; count < 200 && !round.rules.isOver; count++) {
-      round.pass();
-      const { cuts, log } = round.rules.details;
-      if (log.length > 0) break;
-      if (cuts.length > known.length) {
-        // Enough to see it, to lift a finger and to be in time.
-        expect((cuts.at(-1) ?? 0) - round.step).toBeGreaterThanOrEqual(12);
-      }
-      known = cuts;
-    }
-  });
-
-  test("whoever is in time feels less, whoever is not feels more", () => {
-    const burnWith = (steer: Steer) => {
-      const burns = range(40).map((seed) => {
-        const round = startRound(seed);
-        round.cut(2, steer);
-        return round.burnOf(0);
-      });
-      return burns.reduce((sum, burn) => sum + burn, 0) / burns.length;
-    };
-    const { toleranceSteps, cleanFactor, missedFactor } = onionTears;
-    const nothing = burnWith(stare);
-    expect(burnWith(pressAt(0)) / nothing).toBeCloseTo(cleanFactor, 1);
-    expect(burnWith(pressAt(toleranceSteps))).toBe(burnWith(pressAt(0)));
-    expect(burnWith(pressAt(-toleranceSteps))).toBe(burnWith(pressAt(0)));
-    const missed = burnWith(pressAt(-toleranceSteps - 1));
-    expect(missed / nothing).toBeCloseTo(missedFactor, 1);
-  });
-
-  test("holding the key down is no way to be in time", () => {
-    const round = startRound();
-    round.cut(1, () => grip);
-    expect(round.rules.privateDetailsFor(0).grip).toBe("MISSED");
-    // Without a new press, nothing counts for the next slice either.
-    round.cut(1, () => grip);
-    expect(round.rules.privateDetailsFor(0).grip).toBe("NONE");
-  });
-});
-
-describe("an onion", () => {
-  test("whoever closes the eyes first loses a tissue", () => {
-    const round = startRound();
-    round.cut(2);
-    const result = round.finish(() => shut);
-    expect(result?.endings).toEqual(["CLOSED", "HELD"]);
-    expect(countTissues(round.rules.details.log)).toEqual([1, 2]);
-    expect(round.rules.isOver).toBe(false);
-  });
-
-  test("whoever waits for the tears loses both", () => {
-    const round = startRound();
-    // One of them is in time with everything, the other one with nothing.
-    const result = round.finish(pressAt(0), pressAt(-8));
-    expect(result?.endings).toEqual(["HELD", "CRIED"]);
-    expect(countTissues(round.rules.details.log)).toEqual([2, 0]);
-    for (let count = 0; count < onionTears.finaleSteps; count++) round.pass();
-    expect(round.rules.isOver).toBe(true);
-    expect(round.rules.rank()).toEqual([[0], [1]]);
-  });
-
-  test("if it is too much for both, only the worse one cries", () => {
-    const endings = range(80).map(
-      (seed) => startRound(seed).finish()?.endings.join() ?? "",
-    );
-    expect(new Set(endings)).toEqual(new Set(["CRIED,HELD", "HELD,CRIED"]));
-  });
-
-  test("two who give up at the same moment both pay", () => {
-    const round = startRound();
-    round.cut(2);
-    const from = round.step;
-    const late: Steer = (_, step) => (step >= from + 3 ? shut : idle);
-    expect(round.finish(() => shut, late)?.endings).toEqual([
-      "CLOSED",
-      "CLOSED",
-    ]);
-    // A bit later, the other one has won already.
-    const second = startRound();
-    second.cut(2);
-    const start = second.step;
-    const later: Steer = (_, step) => (step >= start + 5 ? shut : idle);
-    expect(second.finish(() => shut, later)?.endings).toEqual([
-      "CLOSED",
-      "HELD",
-    ]);
-  });
-
-  test("nobody gives up before the first slice", () => {
-    const round = startRound();
-    while (round.step < 1 + onionTears.firstCutSteps) round.pass(() => shut);
-    expect(round.rules.details.log).toEqual([]);
-  });
-
-  test("the next one begins with eyes that are still red", () => {
-    const round = startRound();
-    round.cut(3);
-    const before = round.burnOf(1);
-    round.finish(() => shut);
-    expect(round.burnOf(1)).toBeCloseTo(before * onionTears.leftover, 1);
-    // The knife starts over, too.
-    expect(round.rules.details.cuts).toEqual([
-      round.step + onionTears.showSteps + onionTears.firstCutSteps,
-    ]);
-  });
-});
-
-describe("a face", () => {
-  test("gets worse from slice to slice", () => {
-    expect([0, 0.3, 0.55, 0.78, 1].map(findStage)).toEqual([0, 1, 2, 3, 3]);
-  });
-
-  test("does not tell exactly how bad it is", () => {
-    /** What somebody may feel who looks like this. */
-    const burns = new Map<number, number[]>();
-    for (const seed of range(200)) {
-      const round = startRound(seed);
-      while (round.rules.details.log.length === 0) {
-        round.cut(1);
-        if (round.rules.details.log.length > 0) break;
-        const [face] = round.rules.details.faces;
-        burns.set(face, [...(burns.get(face) ?? []), round.burnOf(0)]);
-      }
-    }
-    // Somebody who looks worse may well feel better.
-    for (const stage of [0, 1, 2]) {
-      const [own = [], worse = []] = [burns.get(stage), burns.get(stage + 1)];
-      expect(own.length).toBeGreaterThan(20);
-      expect(worse.length).toBeGreaterThan(20);
-      expect(Math.max(...own) - Math.min(...worse)).toBeGreaterThan(0.08);
-    }
-  });
-
-  test("stays calm if somebody is good at this, however bad it is", () => {
-    const worst = range(60).map((seed) => {
-      const round = startRound(seed);
-      while (round.rules.details.log.length === 0 && round.burnOf(0) < 0.8) {
-        round.pass(pressAt(0), pressAt(0));
-        const [face] = round.rules.details.faces;
-        if (round.rules.details.log.length === 0) expect(face).toBe(0);
-      }
-      return round.burnOf(0);
-    });
-    expect(Math.max(...worst)).toBeGreaterThan(0.8);
-  });
-});
-
-describe("nobody finds out", () => {
-  test("whether a calm face is a lie", () => {
-    // The same onion, and both times a calm face. Only one of them is honest.
-    const secrets = new Set<string>();
-    for (const seed of range(300)) {
-      const honest = startRound(seed);
-      honest.cut(2);
-      const liar = startRound(seed);
-      liar.cut(2, pressAt(0));
-      if (honest.rules.details.faces[0] !== 0) continue;
-      const hear = ({ rules }: typeof honest) =>
-        JSON.stringify([
-          rules.details,
-          rules.pawns,
-          rules.privateDetailsFor(1),
-        ]);
-      expect(hear(liar)).toBe(hear(honest));
-      secrets.add(`${liar.burnOf(0)} instead of ${honest.burnOf(0)}`);
-    }
-    expect(secrets.size).toBeGreaterThan(20);
-  });
-
-  test("how bad it is for the other one", () => {
-    const round = startRound();
-    round.cut(3);
-    const { details } = round.rules;
-    const text = JSON.stringify(details);
-    expect(text).not.toContain(String(round.burnOf(0)));
-    expect(Object.keys(details)).toEqual(["opensAt", "cuts", "faces", "log"]);
-  });
-
-  test("that somebody has just closed their eyes, until it counts", () => {
-    const [open, closing] = [startRound(), startRound()];
-    open.cut(2);
-    closing.cut(2);
-    open.pass();
-    closing.pass(() => shut);
-    expect(closing.rules.details).toEqual(open.rules.details);
-  });
-});
-
-describe("a bot", () => {
-  function play(seed: number, line: readonly BotStrength[]) {
-    const { rules, createBot } = game.create({
-      figureCount: 2,
-      random: createRandom(seed),
-    });
-    const bots = line.map((strength, position) =>
-      createBot({
-        position,
-        strength,
-        random: createRandom(1000 * seed + position + 77),
-      }),
-    );
-    let step = 0;
-    while (!rules.isOver) {
+  /**
+   * @param margins In steps before the knife.
+   * @param delays How long after they saw something, their inputs arrive.
+   */
+  function cut(margins: Pair<number>, delays: Pair<number> = [0, 0]) {
+    const { length } = rules.details.log;
+    while (rules.details.log.length === length) {
       step++;
-      const inputs = bots.map((steer) => steer(rules.pawns, step));
+      const { cutAt } = rules.details.cut;
+      const inputs = margins.map((margin, position): Input => {
+        const seenStep = step - (delays[position] ?? 0);
+        const isDown = seenStep >= cutAt - margin && seenStep < cutAt + 30;
+        return { ...(isDown ? shut : idle), seenStep };
+      });
       rules.step(rules.pawns, inputs, step);
     }
-    const { log } = rules.details as OnionTearsDetails;
-    return { seconds: step / stepsPerSecond, ranking: rules.rank(), log };
+    return rules.details.log.at(-1);
+  }
+  return { rules, cut };
+}
+
+describe("a slice", () => {
+  const judge = (first: number, second: number) =>
+    judgeSlice({ cutAt: 100, closedAt: [first, second] });
+
+  test.each<[number, number, Pair<Ending>]>([
+    // Whoever is the first one is the coward.
+    [80, 95, ["COWARD", "BRAVE"]],
+    [99, 92, ["BRAVE", "COWARD"]],
+    // Too late or never is worse than any coward.
+    [80, 110, ["BRAVE", "LATE"]],
+    [-1, 60, ["LATE", "BRAVE"]],
+    [-1, 104, ["LATE", "LATE"]],
+    // As close as nobody could tell.
+    [95, 95.5, ["BRAVE", "BRAVE"]],
+    // The knife is quick, so a moment too late still counts.
+    [101.5, 97, ["BRAVE", "COWARD"]],
+  ])("closed at %d and %d ends with %o", (first, second, endings) => {
+    expect(judge(first, second)).toEqual(endings);
+  });
+
+  test("says how long before the knife somebody closed their eyes", () => {
+    const slice = { cutAt: 100, closedAt: [91, 103] as const };
+    expect(findMargin(slice, 0)).toBe(9);
+    expect(findMargin(slice, 1)).toBeUndefined();
+    expect(findMargin({ cutAt: 100, closedAt: [101, 5] }, 0)).toBe(0);
+  });
+
+  test("goes to whoever saw the knife closer, however slow the connection", () => {
+    const round = startRound();
+    expect(round.cut([4, 8], [14, 0])?.endings).toEqual(["BRAVE", "COWARD"]);
+    const other = startRound();
+    expect(other.cut([4, 4], [0, 12])?.endings).toEqual(["BRAVE", "BRAVE"]);
+  });
+
+  test("does not wait forever for somebody who sees nothing anymore", () => {
+    const { rules } = startRound();
+    const { cutAt } = rules.details.cut;
+    const lost: Input = { ...idle, seenStep: 3 };
+    let step = 0;
+    while (rules.details.log.length === 0) {
+      rules.step(rules.pawns, [shut, lost], ++step);
+    }
+    const { tolerance, longestDelay } = onionTears;
+    expect(step).toBeLessThanOrEqual(cutAt + tolerance + longestDelay + 1);
+  });
+
+  test("a key that is still down from before does not count", () => {
+    const { rules, cut } = startRound();
+    cut([5, 5]);
+    let step = rules.details.log[0]?.step ?? 0;
+    while (rules.details.log.length === 1) {
+      rules.step(rules.pawns, [shut, idle], ++step);
+    }
+    // It was pressed before this slice was there, and never again.
+    expect(rules.details.log[1]?.endings).toEqual(["LATE", "LATE"]);
+  });
+});
+
+describe("a duel", () => {
+  test("ends with the second tear, and the last ones may fall", () => {
+    const { rules, cut } = startRound();
+    cut([20, 5]);
+    expect(countTears(rules.details.log)).toEqual([1, 0]);
+    cut([5, 20]);
+    expect(countTears(rules.details.log)).toEqual([1, 1]);
+    cut([-9, 20]);
+    const { step = 0 } = rules.details.log.at(-1) ?? {};
+    expect(countTears(rules.details.log)).toEqual([2, 1]);
+    for (let after = 1; after < onionTears.finaleSteps; after++) {
+      rules.step(rules.pawns, [idle, idle], step + after);
+      expect(rules.isOver).toBe(false);
+    }
+    rules.step(rules.pawns, [idle, idle], step + onionTears.finaleSteps);
+    expect(rules.isOver).toBe(true);
+    expect(rules.rank()).toEqual([[1], [0]]);
+  });
+
+  test("begins with slices that do not count", () => {
+    const { rules, cut } = startRound(1, onionTears.practiceCount);
+    for (const _ of range(onionTears.practiceCount)) {
+      expect(cut([-9, 20])).toMatchObject({
+        isPractice: true,
+        endings: ["LATE", "BRAVE"],
+      });
+    }
+    expect(countTears(rules.details.log)).toEqual([0, 0]);
+    expect(cut([-9, 20])?.isPractice).toBe(false);
+    expect(countTears(rules.details.log)).toEqual([1, 0]);
+  });
+
+  test("comes to an end even if both are always equal", () => {
+    const { rules, cut } = startRound();
+    for (const _ of range(onionTears.mostSlices)) cut([6, 6]);
+    expect(rules.rank()).toEqual([[0, 1]]);
+  });
+
+  test("every knife is announced, and hardly two of them alike", () => {
+    const paces = new Set<number>();
+    for (const seed of range(40)) {
+      const { rules, cut } = startRound(seed, 2);
+      for (const number of range(5)) {
+        const { opensAt, ringAt, cutAt } = rules.details.cut;
+        expect(ringAt - opensAt).toBeGreaterThanOrEqual(9);
+        const pace = cutAt - ringAt;
+        expect(pace).toBeGreaterThanOrEqual(onionTears.ring.shortest);
+        // Whoever sees it for the first time has the most time.
+        if (number < 2) expect(pace).toBe(onionTears.practiceRing);
+        else paces.add(pace);
+        cut([6, 6]);
+      }
+    }
+    expect(paces.size).toBeGreaterThan(12);
+  });
+});
+
+/** Does the same for every slice, whatever happens. */
+const follow =
+  (press: (details: OnionTearsDetails, step: number) => boolean) =>
+  (readDetails: () => OnionTearsDetails): Autopilot =>
+  (_, step) => {
+    const details = readDetails();
+    const isOpen = step >= details.cut.opensAt;
+    return isOpen && press(details, step) ? shut : idle;
+  };
+
+describe("bots", () => {
+  /** How often a trick beats an average bot. */
+  function playTrick(trick: ReturnType<typeof follow>, count = 120): number {
+    const wins = range(count).filter((seed) => {
+      const { rules, createBot } = game.create({
+        figureCount: 2,
+        random: createRandom(seed),
+      });
+      const own = trick(() => rules.details as OnionTearsDetails);
+      const random = createRandom(seed + 5000);
+      const bot = createBot({ position: 1, strength: "AVERAGE", random });
+      for (let step = 1; !rules.isOver; step++) {
+        const inputs = [own(rules.pawns, step), bot(rules.pawns, step)];
+        rules.step(rules.pawns, inputs, step);
+      }
+      return rules.rank()[0]?.join() === "0";
+    });
+    return wins.length / count;
   }
 
-  test("does the same whatever the other one hides behind a calm face", () => {
-    let comparedCount = 0;
-    for (const seed of range(200)) {
-      /** What it does as long as both rivals look the same. */
-      const watch = (rival: Steer) => {
-        const { rules, createBot } = game.create({
-          figureCount: 2,
-          random: createRandom(seed),
-        });
-        const steer = createBot({
-          position: 1,
-          strength: "STRONG",
-          random: createRandom(seed + 9000),
-        });
-        const seen: string[] = [];
-        const inputs: Input[] = [];
-        for (let step = 1; step <= 75; step++) {
-          const details = rules.details as OnionTearsDetails;
-          seen.push(JSON.stringify(details));
-          const input = steer(rules.pawns, step);
-          inputs.push(input);
-          const nextCut = details.cuts.at(-1) ?? 0;
-          rules.step(rules.pawns, [rival(nextCut, step), input], step);
-        }
-        return { seen, inputs };
-      };
-      const [honest, liar] = [watch(stare), watch(pressAt(0))];
-      const difference = honest.seen.findIndex(
-        (text, index) => text !== liar.seen[index],
-      );
-      const end = difference < 0 ? honest.seen.length : difference;
-      expect(liar.inputs.slice(0, end)).toEqual(honest.inputs.slice(0, end));
-      if (end > 40) comparedCount++;
-    }
-    expect(comparedCount).toBeGreaterThan(80);
-  });
-
-  test("knows how likely the next slice is one too many", () => {
-    expect(findCryingChance(0.3, 2, "NONE")).toBe(0);
-    expect(findCryingChance(0.99, 5, "NONE")).toBe(1);
-    const risky = findCryingChance(0.8, 3, "NONE");
-    expect(risky).toBeGreaterThan(0.1);
-    expect(risky).toBeLessThan(0.9);
-    expect(findCryingChance(0.8, 3, "CLEAN")).toBeLessThan(risky);
-    expect(findCryingChance(0.8, 3, "MISSED")).toBeGreaterThan(risky);
-  });
-
-  test("stares for about ten seconds, and neither side is better", () => {
-    const count = 300;
-    const wins = [0, 0];
-    let [seconds, cried, closed, ties] = [0, 0, 0, 0];
-    for (const seed of range(count)) {
-      const round = play(seed, ["AVERAGE", "AVERAGE"]);
-      seconds += round.seconds;
-      const [best = []] = round.ranking;
-      if (best.length === 2) ties++;
-      else wins[best[0] ?? 0]!++;
-      for (const { endings } of round.log) {
-        if (endings.includes("CRIED")) cried++;
-        else closed++;
-      }
-      expect(round.seconds).toBeLessThan(20);
-    }
-    expect(seconds / count).toBeGreaterThan(8);
-    expect(seconds / count).toBeLessThan(12.5);
-    // Both ways to lose really happen.
-    expect(cried / (cried + closed)).toBeGreaterThan(0.25);
-    expect(cried / (cried + closed)).toBeLessThan(0.75);
-    expect(ties / count).toBeLessThan(0.05);
-    for (const own of wins) expect(own / count).toBeGreaterThan(0.4);
-  });
-
-  test("beats whoever only ever does the same", () => {
-    const tricks: Record<string, Steer> = {
-      nothing: stare,
-      "always shut": () => shut,
-      "always pressed": () => grip,
-      mashing: (_, step) => (step % 6 < 2 ? grip : idle),
+  test("beat whoever only ever does the same", () => {
+    const tricks = {
+      never: follow(() => false),
+      "at once": follow(() => true),
+      mashing: follow((_, step) => step % 6 < 3),
+      "with the ring": follow(({ cut }, step) => step >= cut.ringAt),
+      "after a while": follow(({ cut }, step) => step >= cut.opensAt + 36),
     };
     for (const [name, trick] of Object.entries(tricks)) {
-      const wins = range(150).filter((seed) => {
-        const { rules, createBot } = game.create({
-          figureCount: 2,
-          random: createRandom(seed),
-        });
-        const steer = createBot({
-          position: 1,
-          strength: "AVERAGE",
-          random: createRandom(seed + 700),
-        });
-        for (let step = 1; !rules.isOver; step++) {
-          const { cuts } = rules.details as OnionTearsDetails;
-          const input = trick(cuts.at(-1) ?? 0, step);
-          rules.step(rules.pawns, [input, steer(rules.pawns, step)], step);
-        }
-        return rules.rank()[0]?.[0] === 0;
-      }).length;
-      expect(wins / 150, name).toBeLessThan(0.3);
+      expect(playTrick(trick), name).toBeLessThan(0.3);
     }
+  });
+
+  test("lose about every other duel against somebody with a little practice", () => {
+    /** Somebody who aims at a quarter of a second, and is never quite right. */
+    const player = (readDetails: () => OnionTearsDetails): Autopilot => {
+      const random = createRandom(77);
+      let slice = -1;
+      let closesAt = never;
+      return (_, step) => {
+        const { cut, log } = readDetails();
+        if (slice !== log.length) {
+          slice = log.length;
+          closesAt = cut.cutAt - 7 + 9 * (random() + random() - 1);
+        }
+        return step >= closesAt && step < closesAt + 4 ? shut : idle;
+      };
+    };
+    const share = playTrick(player, 300);
+    expect(share).toBeGreaterThan(0.35);
+    expect(share).toBeLessThan(0.65);
+  });
+
+  test("are fair on both sides, and quick enough for a duel", () => {
+    const even = comparePair(game, 300, ["AVERAGE", "AVERAGE"]);
+    expect(even.winShare).toBeGreaterThan(0.4);
+    expect(even.winShare).toBeLessThan(0.6);
+    expect(even.averageSeconds).toBeLessThan(16);
+    expect(even.longestSeconds).toBeLessThan(30);
   });
 
   test("a stronger one wins more often", () => {
-    const winsOf = (strength: BotStrength, rival: BotStrength) =>
-      range(200).filter((seed) => {
-        const isFirst = seed % 2 === 0;
-        const line = isFirst ? [strength, rival] : [rival, strength];
-        const { ranking } = play(seed, line);
-        return ranking.length === 2 && ranking[0]?.[0] === (isFirst ? 0 : 1);
-      }).length;
-    expect(winsOf("STRONG", "WEAK")).toBeGreaterThan(
-      2 * winsOf("WEAK", "STRONG"),
-    );
-    expect(winsOf("AVERAGE", "WEAK")).toBeGreaterThan(
-      winsOf("WEAK", "AVERAGE"),
-    );
+    const { winShare } = comparePair(game, 150, ["STRONG", "WEAK"]);
+    expect(winShare).toBeGreaterThan(0.7);
+    const { winShare: weaker } = comparePair(game, 150, ["WEAK", "AVERAGE"]);
+    expect(weaker).toBeGreaterThan(0.12);
+  });
+
+  test("sometimes dare too much, or nobody would ever cry", () => {
+    const endings = range(80).flatMap((seed) => {
+      const { details } = playDuel(game, seed, ["AVERAGE", "AVERAGE"]);
+      return (details as OnionTearsDetails).log.flatMap((one) => one.endings);
+    });
+    const late = endings.filter((ending) => ending === "LATE").length;
+    expect(late / endings.length).toBeGreaterThan(0.03);
+    expect(late / endings.length).toBeLessThan(0.2);
   });
 });

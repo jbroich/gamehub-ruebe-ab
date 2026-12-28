@@ -1,6 +1,5 @@
 import { createOnionTearsRules } from "../../shared/minigames/onion-tears.ts";
 import type { Minigame } from "./minigame.ts";
-import { observeFrom } from "./observation.ts";
 import { createOnionTearsBot } from "./onion-tears-bot.ts";
 
 export const onionTears: Minigame = {
@@ -11,8 +10,7 @@ export const onionTears: Minigame = {
     const rules = createOnionTearsRules(start);
     return {
       rules,
-      createBot: (options) =>
-        createOnionTearsBot(observeFrom(rules, options.position), options),
+      createBot: (options) => createOnionTearsBot(() => rules.details, options),
     };
   },
 };

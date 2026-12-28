@@ -2,27 +2,40 @@ import { describe, expect, test } from "vitest";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import { onionTears as look } from "../src/client/minigames/onion-tears/onion-tears.ts";
 import { OnionWatch } from "../src/client/minigames/onion-tears/onion-watch.ts";
-import { describeOnion } from "../src/client/minigames/onion-tears/words.ts";
+import {
+  describeSlice,
+  writeMargin,
+} from "../src/client/minigames/onion-tears/words.ts";
 import {
   createOnionTearsPawns,
-  type Ending,
   onionTears,
-  type OnionResult,
   type OnionTearsDetails,
+  type Slice,
 } from "../src/shared/minigames/onion-tears.ts";
+import { idle, stepsPerSecond } from "../src/shared/movement.ts";
 
-/** The second one has given up, so there will be another onion. */
-const result: OnionResult = {
-  step: 100,
-  endings: ["HELD", "CLOSED"],
-  cuts: [28, 52, 75, 97],
-  faces: [0, 3],
+const slice: Slice = {
+  opensAt: 1,
+  ringAt: 20,
+  cutAt: 60,
+  step: 66,
+  closedAt: [50.4, 56.4],
+  endings: ["COWARD", "BRAVE"],
+  isPractice: false,
 };
+const next = { opensAt: 102, ringAt: 115, cutAt: 145 };
 const details: OnionTearsDetails = {
-  opensAt: 100 + onionTears.showSteps,
-  cuts: [100 + onionTears.showSteps + onionTears.firstCutSteps],
-  faces: [1, 1],
-  log: [result],
+  practiceCount: 0,
+  cut: next,
+  closedAt: [-1, -1],
+  log: [slice],
+};
+/** The same slice, before anybody knows how it ends. */
+const running: OnionTearsDetails = {
+  practiceCount: 2,
+  cut: slice,
+  closedAt: [-1, -1],
+  log: [],
 };
 
 function momentAt(seenStep: number, more: Partial<Moment> = {}): Moment {
@@ -38,90 +51,137 @@ function momentAt(seenStep: number, more: Partial<Moment> = {}): Moment {
 }
 
 describe("what a page shows", () => {
-  const watch = new OnionWatch(details, { burn: 0.4, grip: "NONE" });
-
-  test("nobody cries before the knife was there", () => {
-    // The page already has the news, but does not show them yet.
-    expect(watch.findOnion(momentAt(99)).result).toBeUndefined();
-    expect(watch.findLook(1, momentAt(99))).toBe(3);
-    expect(watch.readTissues(momentAt(99))).toEqual([2, 2]);
-    expect(watch.findLook(1, momentAt(100))).toBe("SHUT");
-    expect(watch.findLook(0, momentAt(100))).toBe(0);
-    expect(watch.readTissues(momentAt(100))).toEqual([2, 1]);
+  test("the ring closes exactly when the knife is down", () => {
+    const watch = new OnionWatch(running);
+    expect(watch.findRing(momentAt(19))).toBeUndefined();
+    expect(watch.findRing(momentAt(40))).toBeCloseTo(0.5);
+    expect(watch.findRing(momentAt(60))).toBe(1);
+    // Everybody compares what they see, so the own step does not matter.
+    expect(watch.findRing(momentAt(40, { step: 58 }))).toBeCloseTo(0.5);
+    watch.details = details;
+    expect(watch.findRing(momentAt(80))).toBeUndefined();
   });
 
-  test("the slices stay on the table until the next onion comes", () => {
-    const { showSteps } = onionTears;
-    expect(watch.countSlices(momentAt(99))).toBe(4);
-    expect(watch.countSlices(momentAt(100 + showSteps - 1))).toBe(4);
-    expect(watch.countSlices(momentAt(100 + showSteps))).toBe(0);
-    expect(watch.findLook(0, momentAt(100 + showSteps))).toBe(1);
+  test("eyes are shut when the other one sees it, and the own ones at once", () => {
+    const watch = new OnionWatch(running);
+    watch.join(0);
+    expect(watch.isShut(0, momentAt(30))).toBe(false);
+    watch.note([{ ...idle, jump: true }, idle], 36);
+    expect(watch.isShut(0, momentAt(31))).toBe(true);
+    expect(watch.isShut(1, momentAt(31))).toBe(false);
+    watch.details = { ...running, closedAt: [31, 40] };
+    expect(watch.isShut(1, momentAt(39))).toBe(false);
+    expect(watch.isShut(1, momentAt(40))).toBe(true);
+    // The next slice begins with open eyes, even if the key is still down.
+    watch.details = details;
+    watch.note([{ ...idle, jump: true }, idle], 110);
+    expect(watch.isShut(0, momentAt(105))).toBe(false);
   });
 
-  test("the knife falls in the own step, like every key", () => {
-    const next = details.cuts[0] ?? 0;
-    const moment = momentAt(next - 15, { step: next - 8 });
-    expect(watch.findStepsToCut(moment)).toBe(8);
-    expect(watch.findStepsToCut(momentAt(110))).toBeUndefined();
-    const over = momentAt(next - 15, { phase: "RANKING" });
-    expect(watch.findStepsToCut(over)).toBeUndefined();
+  test("nothing of the end before everybody sees it", () => {
+    const watch = new OnionWatch(details);
+    expect(watch.readTears(momentAt(65))).toEqual([0, 0]);
+    expect(watch.findEnding(0, momentAt(65))).toBeUndefined();
+    expect(watch.findLook(0, momentAt(65))).toBe("SHUT");
+    expect(watch.readTears(momentAt(66))).toEqual([1, 0]);
+    expect(watch.findEnding(0, momentAt(66))).toBe("COWARD");
+    // Then they look again, and one of them looks worse than before.
+    expect(watch.findLook(0, momentAt(95))).toBe(2);
+    expect(watch.findLook(1, momentAt(95))).toBe(0);
   });
 
-  test("after the tears, nobody clears the table", () => {
-    const crying: OnionResult = { ...result, endings: ["CRIED", "HELD"] };
-    const other = new OnionWatch({ ...details, log: [crying] });
-    for (const step of [105, 500]) {
-      expect(other.findLook(0, momentAt(step))).toBe("WEEPING");
-      expect(other.findLook(1, momentAt(step))).toBe(3);
-      expect(other.countSlices(momentAt(step))).toBe(4);
-    }
-  });
-
-  test("the own eyes do not tell that it is over before the picture does", () => {
-    const running: OnionTearsDetails = { ...details, log: [] };
-    const own = new OnionWatch(running, { burn: 0.95, grip: "NONE" });
-    // The next onion begins with less, and the page already knows that.
-    own.update(details, { burn: 0.42, grip: "NONE" });
-    expect(own.readOwnBurn(0, momentAt(99))).toBe(0.95);
-    expect(own.readOwnBurn(0, momentAt(101))).toBe(0.95);
-    expect(own.readOwnBurn(0, momentAt(100 + onionTears.showSteps))).toBe(0.42);
-    // Whoever cries has reached the end, although nobody has sent that.
-    const crying: OnionResult = { ...result, endings: ["CRIED", "HELD"] };
-    own.update({ ...details, log: [crying] }, { burn: 0.42, grip: "NONE" });
-    expect(own.readOwnBurn(0, momentAt(101))).toBe(1);
+  test("whoever is too late cries, and whoever has lost does not stop", () => {
+    const late: Slice = {
+      ...slice,
+      closedAt: [50, -1],
+      endings: ["BRAVE", "LATE"],
+    };
+    const watch = new OnionWatch({ ...details, log: [late] });
+    expect(watch.findLook(1, momentAt(70))).toBe("WEEPING");
+    expect(watch.findLook(1, momentAt(110))).toBe(2);
+    const last = { ...late, opensAt: 102, ringAt: 115, cutAt: 145, step: 150 };
+    watch.details = { ...details, log: [late, last] };
+    expect(watch.isDecided).toBe(true);
+    expect(watch.findLook(1, momentAt(400))).toBe("WEEPING");
+    expect(watch.listCuts(momentAt(400))).toEqual([60, 145]);
   });
 });
 
 describe("words", () => {
   const names = ["Mia", "Jonas"];
-  const endings: Ending[] = ["HELD", "CLOSED", "CRIED"];
 
-  test("fit how an onion ended", () => {
-    const describe = (first: Ending, second: Ending) =>
-      describeOnion({ ...result, endings: [first, second] }, names);
-    expect(describe("HELD", "CRIED")).toBe("Jonas heult Rotz und Wasser.");
-    expect(describe("CLOSED", "HELD")).toBe("Mia kneift die Augen zu.");
-    const lines = endings.flatMap((first) =>
-      endings
-        .filter((second) => first !== "HELD" || second !== "HELD")
-        .map((second) => describe(first, second)),
-    );
-    expect(lines.every((line) => line.length < 45)).toBe(true);
-    expect(new Set(lines).size).toBeGreaterThan(5);
+  test("both moments can be compared", () => {
+    expect([writeMargin(slice, 0), writeMargin(slice, 1)]).toEqual([
+      "0,32 s vorher",
+      "0,12 s vorher",
+    ]);
+    expect(writeMargin({ ...slice, closedAt: [-1, 60] }, 0)).toBe("zu spät");
   });
 
-  test("tell what everybody can see, and never the exact number", () => {
-    const round = look.start(details, 2, { burn: 0.42, grip: "CLEAN" });
-    expect(round.describePawn(1, momentAt(99))).toBe("gleich läuft’s");
-    expect(round.describePawn(1, momentAt(101))).toBe("macht zu");
-    expect(round.tellNews?.(momentAt(99), names)).toBe("");
-    expect(round.tellNews?.(momentAt(101), names)).toBe(
-      "Jonas kneift die Augen zu.",
+  test("say who it was, and why", () => {
+    expect(describeSlice(slice, names)).toBe("Mia hat zuerst gekniffen.");
+    const describe = (first: Slice["endings"][0], second: typeof first) =>
+      describeSlice({ ...slice, endings: [first, second] }, names);
+    expect(describe("BRAVE", "LATE")).toBe(
+      "Jonas kriegt die Zwiebel ins Auge.",
     );
-    const ranking = momentAt(200, { phase: "RANKING" });
-    expect(round.describePawn(0, ranking)).toBe("noch 2 Tücher");
-    for (const position of [0, 1]) {
-      expect(round.describePawn(position, momentAt(200))).not.toMatch(/\d/);
+    expect(describe("LATE", "LATE")).toBe("Beide voll erwischt.");
+    expect(describe("BRAVE", "BRAVE")).toBe("Genau gleich mutig.");
+  });
+
+  test("the first slices are for practice, and that is announced", () => {
+    const round = look.start(running, 2);
+    const tell = (step: number) => round.tellNews?.(momentAt(step), names);
+    expect(tell(5)).toMatch(/^Zum Üben/);
+    expect(round.readMeter(momentAt(5))).toEqual({
+      value: "1/2",
+      caption: "Übung",
+    });
+    const practice = { ...slice, isPractice: true };
+    const log = [practice, practice];
+    round.update({ ...details, practiceCount: 2, log });
+    expect(tell(105)).toBe("Ab jetzt gibt es Tränen");
+    expect(round.readMeter(momentAt(105))).toEqual({
+      value: "1",
+      caption: "Scheibe",
+    });
+    expect(round.readScore?.(0, momentAt(105))?.value).toBe(0);
+  });
+});
+
+test("everybody hears once how both got through a slice", () => {
+  const round = look.start(running, 2);
+  const told = [];
+  for (let step = 1; step < 130; step++) {
+    if (step === 64) round.update(details);
+    const [now, before] = [momentAt(step), momentAt(step - 1)];
+    for (const one of round.findHappenings?.(now, before) ?? []) {
+      told.push([step, one.position, one.kind, one.text]);
     }
+  }
+  expect(told).toEqual([[66, 0, "LOSE", "Feigling!"]]);
+  expect(round.readScore?.(0, momentAt(70))).toEqual({
+    value: 1,
+    goal: onionTears.mostTears,
+    isLowBest: true,
   });
+});
+
+test.each([0, 1, -1])("the demo shows all three endings (%i)", (own) => {
+  const round = look.demo?.start(2, own);
+  if (!round) throw new Error("There is no demo");
+  const { rules, star, length } = round;
+  for (let step = 1; step <= length; step++) {
+    rules.step(rules.pawns, round.steer(rules.pawns, step), step);
+  }
+  const { log } = rules.details as OnionTearsDetails;
+  const [mine, other] = star === 0 ? ([0, 1] as const) : ([1, 0] as const);
+  expect(log.map(({ endings }) => [endings[mine], endings[other]])).toEqual([
+    ["COWARD", "BRAVE"],
+    ["BRAVE", "COWARD"],
+    ["BRAVE", "LATE"],
+  ]);
+  expect(rules.rank()[0]).toEqual([star]);
+  const { step: last = Infinity } = log.at(-1) ?? {};
+  expect(length - last).toBeGreaterThan(1.4 * stepsPerSecond);
 });

@@ -36,18 +36,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The first one was too late, and has lost with that. */
 const details: OnionTearsDetails = {
-  opensAt: 142,
-  cuts: [169],
-  faces: [1, 1],
-  log: [
-    {
-      step: 100,
-      endings: ["CLOSED", "HELD"],
-      cuts: [28, 52, 75, 97],
-      faces: [3, 1],
-    },
-  ],
+  practiceCount: 0,
+  cut: { opensAt: 142, ringAt: 155, cutAt: 185 },
+  closedAt: [-1, -1],
+  log: [30, 98].map((cutAt) => ({
+    opensAt: cutAt - 28,
+    ringAt: cutAt - 20,
+    cutAt,
+    step: cutAt + 3,
+    closedAt: [-1, cutAt - 6],
+    endings: ["LATE", "BRAVE"],
+    isPractice: false,
+  })),
 };
 
 function createFigure(name: FigureName): Figure {
@@ -56,9 +58,12 @@ function createFigure(name: FigureName): Figure {
   return new Figure({ ...original, size });
 }
 
-function openScene(cast: FigureName[] = ["KNARZ", "SPLITTER"]) {
+function openScene(
+  cast: FigureName[] = ["KNARZ", "SPLITTER"],
+  shown: OnionTearsDetails = details,
+) {
   const camera = new MinigameCamera(fieldOfView);
-  const scenery = buildOnionTearsScenery(new OnionWatch(details))({
+  const scenery = buildOnionTearsScenery(new OnionWatch(shown))({
     baker: new Baker(),
     materials: new InkMaterials(),
     camera,
@@ -150,12 +155,22 @@ test("only one film lies on a face", () => {
 });
 
 describe("both", () => {
-  test("stare until the end, and then only one of them rubs their eyes", () => {
-    const { show } = openScene();
-    const actionsAt = (step: number) => show(step).map(({ action }) => action);
-    expect(actionsAt(99)).toEqual(["STARE", "STARE"]);
-    expect(actionsAt(101)).toEqual(["WEEP", "CHEER"]);
-    expect(actionsAt(150)).toEqual(["STARE", "STARE"]);
+  test("stare until the knife is down, and then only one of them cries", () => {
+    const first = {
+      ...details,
+      cut: { opensAt: 70, ringAt: 78, cutAt: 98 },
+      log: details.log.slice(0, 1),
+    };
+    const running = openScene(undefined, first);
+    const actionsAt = (step: number, { show } = running) =>
+      show(step).map(({ action }) => action);
+    expect(actionsAt(20)).toEqual(["STARE", "STARE"]);
+    expect(actionsAt(34)).toEqual(["WEEP", "STARE"]);
+    expect(actionsAt(90)).toEqual(["STARE", "STARE"]);
+    // The second tear is the last one.
+    const over = openScene();
+    expect(actionsAt(102, over)).toEqual(["WEEP", "CHEER"]);
+    expect(actionsAt(400, over)).toEqual(["WEEP", "CHEER"]);
   });
 
   test("stand next to the explanation and to the ranking", () => {

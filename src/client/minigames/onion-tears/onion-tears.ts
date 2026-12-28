@@ -1,62 +1,62 @@
 import {
   createOnionTearsPawns,
+  onionTears as rules,
   type OnionTearsDetails,
-  type OnionTearsPrivateDetails,
 } from "../../../shared/minigames/onion-tears.ts";
 import type { Minigame } from "../minigame.ts";
+import { demo } from "./demo.ts";
 import { createFlatOnionTears } from "./flat-picture.ts";
+import { createOnionHappenings } from "./happenings.ts";
 import { createOnionTearsOverlay } from "./OnionTearsOverlay.tsx";
 import { OnionWatch } from "./onion-watch.ts";
 import { createOnionTearsSounds } from "./sounds.ts";
-import { describeOnion, lookWords, tissueWords } from "./words.ts";
+import { announceSlice, describeFace, describeSlice } from "./words.ts";
 
 export const onionTears: Minigame = {
   title: "Zwiebeltränen",
   motto: "Halt die Augen offen, so lange du dich traust",
+  goal: "Augen zu vor dem Messer, aber später als der andere",
   explanation:
-    "Jede Scheibe brennt mehr. Wer zuerst zumacht, verliert ein Taschentuch. Wer heult, verliert zwei, und mehr hat keiner. Wie schlimm es beim anderen ist, siehst du nur am Gesicht. Vielleicht.",
-  keys: [
-    {
-      keys: "S oder ↓",
-      meaning:
-        "Zusammenreißen, genau wenn das Messer fällt. Brennt weniger, und keiner merkt was",
-    },
-    { keys: "Leertaste", meaning: "Augen zu, bevor es zu spät ist" },
-  ],
+    "Wer zuerst zumacht oder zu spät ist, kriegt eine Träne. Bei zwei Tränen ist Schluss.",
+  demo,
+  keys: [{ keys: "Leertaste", meaning: "Augen zu" }],
   verdicts: { winner: "Knochentrocken", others: "Nah am Wasser gebaut" },
 
   // Nobody leaves the table before it is over.
   describeExit: () => "",
 
-  start(details, _, privateDetails) {
-    const watch = new OnionWatch(
-      details as OnionTearsDetails,
-      privateDetails as OnionTearsPrivateDetails | undefined,
-    );
+  start(details) {
+    const watch = new OnionWatch(details as OnionTearsDetails);
     return {
-      move: (pawns) => [...pawns],
+      move(pawns, inputs, step) {
+        watch.note(inputs, step);
+        return [...pawns];
+      },
       waitingPawns: createOnionTearsPawns(),
-      update(news, privateNews) {
-        watch.update(
-          news as OnionTearsDetails,
-          privateNews as OnionTearsPrivateDetails | undefined,
-        );
+      join: (own) => watch.join(own),
+      update(news) {
+        watch.details = news as OnionTearsDetails;
       },
-      readMeter: (moment) => ({
-        value: String(watch.countSlices(moment)),
-        caption: watch.countSlices(moment) === 1 ? "Scheibe" : "Scheiben",
+      readMeter(moment) {
+        const { number } = watch.findSlice(moment);
+        const { practiceCount } = watch.details;
+        return number < practiceCount
+          ? { value: `${number + 1}/${practiceCount}`, caption: "Übung" }
+          : { value: String(number + 1 - practiceCount), caption: "Scheibe" };
+      },
+      readScore: (position, moment) => ({
+        value: watch.readTears(moment)[position === 0 ? 0 : 1],
+        goal: rules.mostTears,
+        isLowBest: true,
       }),
-      describePawn(position, moment) {
-        const side = position === 0 ? 0 : 1;
-        if (moment.phase === "EXPLAINING") return "atmet noch durch";
-        if (moment.phase === "RANKING") {
-          return tissueWords[watch.readTissues(moment)[side]] ?? "";
-        }
-        return lookWords[watch.findLook(side, moment)];
-      },
+      findHappenings: createOnionHappenings(watch),
+      describePawn: (position, moment) =>
+        describeFace(watch, position === 0 ? 0 : 1, moment),
       tellNews(moment, names) {
-        const { result } = watch.findOnion(moment);
-        return result ? describeOnion(result, names) : "";
+        if (moment.phase !== "PLAYING") return "";
+        const { number, result } = watch.findSlice(moment);
+        if (result) return describeSlice(result, names);
+        return announceSlice(number, watch.details.practiceCount);
       },
       Overlay: createOnionTearsOverlay(watch),
       async loadScenery() {
