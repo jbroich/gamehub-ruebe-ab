@@ -3,6 +3,7 @@ import {
   type Chains,
   crateChain as rules,
   type GoodsKind,
+  type Hands,
 } from "../../../shared/minigames/crate-chain.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import {
@@ -50,10 +51,23 @@ const introShot: Shot = {
 
 /** So long, each of these is to be seen before somebody waits again. */
 const throwSeconds = 0.5;
+/**
+ * Where everybody looks, as angles: a bit to the camera, so that their faces are
+ * to be seen, but with the whole body behind a throw.
+ */
+const headings = { waiting: -0.72, holding: 0.72, throwing: 1.15 };
+/** After a throw, they look after it, and only then turn to what comes next. */
+const lookAfter = { from: 0.26, until: 0.46 };
+/** How long it takes to turn around with something in the hands. */
+const turnSeconds = 0.16;
+/** So many steps, something takes from the hands to its way. */
+const releaseSteps = 5;
 const loseSeconds = 0.6;
 const missSeconds = 0.4;
 /** How long before something arrives, somebody raises the hands. */
 const readySteps = 24;
+/** Whoever has just thrown something needs their hands by then. */
+const hurriedSteps = 9;
 /** So many lie on each slide. */
 const waitingCount = 3;
 /** After that, nobody trips over a fish anymore. */
@@ -105,6 +119,8 @@ function createScenery(
   let beat = 0;
   /** What is in somebody's hands, by the position of whoever holds it. */
   const held = new Map<number, { joint: Bone; goods: ShownGoods }>();
+  /** Where something was when it left the hands of somebody. */
+  const releases = new Map<string, Vector3>();
   const seenLosses = new Set<string>();
   /** In which step the last exact catch of somebody was. */
   const seenCatches = new Map<number, number>();
@@ -121,6 +137,10 @@ function createScenery(
     if (isLost && kind !== "FISH" && age > fallSteps) return hidePiece(joint);
     const lift = isLost ? goodsReach[kind] * 0.7 : 0;
     joint.position.set(place.x, place.y + lift, place.z);
+    const release = releases.get(`${team} ${id}`);
+    if (release && holder === undefined && !isLost && age < releaseSteps) {
+      joint.position.lerpVectors(release, joint.position, age / releaseSteps);
+    }
     if (goods.isGolden && holder === undefined) {
       halos.show(joint.position, beat, camera.camera.quaternion);
     }
@@ -181,7 +201,7 @@ function createScenery(
   function carry(
     figure: Figure,
     joint: Bone,
-    { kind, age, place, isGolden }: ShownGoods,
+    { team, id, kind, age, place, isGolden }: ShownGoods,
   ): void {
     const { heading } = figure;
     findHeldPlace(figure, hand);
@@ -200,6 +220,31 @@ function createScenery(
       joint.rotation.set(0, heading + wriggle, 0.25 + wriggle);
     } else joint.rotation.set(0, heading, 0);
     if (isGolden) halos.show(joint.position, beat, camera.camera.quaternion);
+    const name = `${team} ${id}`;
+    releases.set(
+      name,
+      (releases.get(name) ?? new Vector3()).copy(joint.position),
+    );
+  }
+
+  /** From whoever throws something to whoever gets it, without a jump. */
+  function findHeading({ holds, latest }: Hands, step: number): number {
+    const { waiting, holding, throwing } = headings;
+    if (holds) {
+      const since = (step - holds.since) / stepsPerSecond;
+      const share = MathUtils.smoothstep(since, 0, turnSeconds);
+      return MathUtils.lerp(waiting, holding, share);
+    }
+    if (latest?.what !== "THROW") return waiting;
+    const seconds = (step - latest.step) / stepsPerSecond;
+    const windUp = MathUtils.smoothstep(seconds, 0, 0.1);
+    const share = MathUtils.smoothstep(
+      seconds,
+      lookAfter.from,
+      lookAfter.until,
+    );
+    const aim = MathUtils.lerp(holding, throwing, windUp);
+    return MathUtils.lerp(aim, waiting, share);
   }
 
   return {
@@ -232,20 +277,32 @@ function createScenery(
       const { hands, step } = findHands(chains, position, own, moment);
       const { holds, latest } = hands;
       const seconds = latest ? (step - latest.step) / stepsPerSecond : Infinity;
-      if (latest?.what === "THROW" && seconds < throwSeconds) {
-        return { action: "THROW", seconds };
+      const heading = findHeading(hands, step);
+      const arrival = findArrival(chains, position, own, moment);
+      // The next one may already be there before the arms are down again.
+      const isNext = arrival !== undefined && arrival.remaining < hurriedSteps;
+      const isTurned = seconds >= lookAfter.until;
+      if (
+        latest?.what === "THROW" &&
+        seconds < throwSeconds &&
+        !(isNext && isTurned)
+      ) {
+        return { action: "THROW", seconds, heading };
       }
       if (latest?.what === "LOSE" && seconds < loseSeconds) {
-        return { action: "SHOCK", seconds };
+        return { action: "SHOCK", seconds, heading };
       }
       // Whoever grabs at nothing does so with their whole weight.
       if (latest?.what === "MISS" && seconds < missSeconds) {
-        return { action: "SHOVE", seconds };
+        return { action: "SHOVE", seconds, heading };
       }
-      if (holds) return { action: step >= holds.since ? "CARRY" : "READY" };
-      const arrival = findArrival(chains, position, own, moment);
+      if (holds) {
+        return { action: step >= holds.since ? "CARRY" : "READY", heading };
+      }
       const isReady = arrival !== undefined && arrival.remaining < readySteps;
-      return isReady ? { action: "READY" } : undefined;
+      return isReady
+        ? { action: "READY", heading }
+        : { action: "STAND", heading };
     },
 
     advance(moment, seconds, isCalm) {
