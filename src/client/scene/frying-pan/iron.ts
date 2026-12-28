@@ -231,8 +231,8 @@ export class Heat {
 }
 
 const spotRadii = [0.5, 0.7, 0.86] as const;
-/** Boots reach further than the middle that counts. */
-const boots = 0.36;
+/** Whoever has one boot on it is safe, so the picture hardly shows more. */
+const boots = 0.2;
 
 /** Cool iron, a bright line around it, and a print for everybody who fits. */
 function buildSpot(piece: Thing, room: number): void {

@@ -1,11 +1,12 @@
 // Bratfett: everybody slides around in a giant pan that somebody tilts. Again and
 // again it heats up until it glows, except for a few cool spots, and there is not
-// room for everybody. Whoever stands somewhere else jumps up screaming and gets a
-// blister. The fewest blisters win.
+// room for everybody. Whoever stands somewhere else jumps up screaming and gets
+// darker. After the third time they are done. The last one in the pan wins.
 
 import {
   bodyRadius,
   createPawn,
+  hasFallen,
   movePawns,
   round,
   stepsPerSecond,
@@ -15,27 +16,34 @@ import {
 } from "../movement.ts";
 import { createRandom, drawInteger, type Random } from "../random.ts";
 import { findDistance, keepInCircle, middle, type Place } from "./circle.ts";
+import { findGrowth } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const fryingPan = {
-  waveCount: 10,
-  /** From this one on, every blister counts double. */
-  firstDouble: 7,
+  /** After so many, whoever was not careful enough is well done. */
+  mostBlisters: 3,
+  /** Usually it is over long before the last one. */
+  waveCount: 11,
   /** Before the first cool spots show up, everybody may look around. */
   firstStep: 1 * stepsPerSecond,
   /** So long before it glows, the cool spots can be seen, at first and at last. */
-  firstWarningSteps: 2.7 * stepsPerSecond,
-  lastWarningSteps: 1.7 * stepsPerSecond,
+  firstWarningSteps: 2.8 * stepsPerSecond,
+  lastWarningSteps: 1.6 * stepsPerSecond,
   /** Longer than a jump. */
   glowSteps: 1 * stepsPerSecond,
   /** Then it cools down for a moment. */
-  restSteps: 0.7 * stepsPerSecond,
+  restSteps: 0.6 * stepsPerSecond,
   /** Nobody can stay where they are, and nobody has to cross the whole pan. */
   shortestWay: 2.3,
   longestWay: 6,
   /** How high somebody jumps with burning feet, in meters per second. */
   screamSpeed: 7,
+  /** And how high while it still glows. */
+  hopSpeed: 4,
+  /** Whoever shoves somebody slides back themselves, and gives up their place. */
+  recoilSpeed: 8,
+  recoilSteps: 11,
   /** How fast everybody slides where the pan tilts to, at first and at last. */
   firstSlide: 0.45,
   lastSlide: 1.15,
@@ -105,22 +113,18 @@ export function isGlowing(step: number): boolean {
   return wave !== undefined && step >= wave.glowsAt && step < wave.coolsAt;
 }
 
-/** How many blisters it costs to stand in the wrong place. */
-export function findPain(step: number): number {
-  return (findWave(step)?.number ?? 0) >= fryingPan.firstDouble ? 2 : 1;
-}
-
 export function findPanRadius(figureCount: number): number {
-  return round(3.5 + 0.32 * figureCount);
+  return round(4.8 * findGrowth(figureCount).radius);
 }
 
 /**
- * For how many the spots of a wave have room. In the beginning for everybody, if
- * they spread well. Then for fewer and fewer.
+ * For how many the spots of a wave have room: at first for everybody who is left,
+ * then for fewer. The more are left, the more are too many, so that nobody who is
+ * out has to wait for long.
  */
-export function findRooms(figureCount: number, waveNumber: number): number[] {
-  const missing = waveNumber < 2 ? 0 : waveNumber < 6 ? 1 : 2;
-  const total = Math.max(1, figureCount - missing);
+export function findRooms(left: number, waveNumber: number): number[] {
+  const surplus = left > 4 || (left > 3 && waveNumber > 3) ? 2 : 1;
+  const total = Math.max(1, left - (waveNumber === 0 ? 0 : surplus));
   if (total <= 2) return [total];
   if (total === 3) return waveNumber % 2 ? [3] : [2, 1];
   if (total === 4) return waveNumber % 2 ? [3, 1] : [2, 2];
@@ -176,32 +180,72 @@ export class Pan {
           }
         : pawn,
     );
-    const isHot = isGlowing(step) && !this.details.isOver;
+    const moved = movePawns(slid, inputs, this.#arena).map((pawn, position) =>
+      this.#keep(pawn, pawns[position] as Pawn),
+    );
+    const { glowsAt } = findWave(step) ?? { glowsAt: 0 };
+    if (!isGlowing(step) || this.details.isOver) return moved;
     const spots = this.spotsAt(step);
-    return movePawns(slid, inputs, this.#arena).map((moved, position) => {
-      const { blisters = 0, burntAt } = pawns[position] as Pawn;
-      const pawn = {
-        ...keepInCircle(moved, this.radius - bodyRadius),
-        blisters,
-        ...(burntAt !== undefined && { burntAt }),
-      };
-      const isBurnt = isHot && pawn.y === 0 && !isCool(pawn, spots);
-      return isBurnt ? scream(pawn, blisters, step) : pawn;
+    const isBurnt = (pawn: Pawn) => pawn.y === 0 && !isCool(pawn, spots);
+    // If all of the last ones would go at the same time, nobody would have won.
+    const isLast = moved.every(
+      (pawn) => hasFallen(pawn) || (isBurnt(pawn) && isBlack(pawn)),
+    );
+    return moved.map((pawn) => {
+      if (!isBurnt(pawn)) return pawn;
+      const { burntAt = -1 } = pawn;
+      // Once per wave is enough. After that, they only hop.
+      if (burntAt >= glowsAt) return { ...pawn, velocityY: fryingPan.hopSpeed };
+      return burn(pawn, step, isLast);
     });
   };
+
+  /** Moving forgets whatever only matters in the pan. */
+  #keep(moved: Pawn, before: Pawn): Pawn {
+    const { blisters = 0, burntAt } = before;
+    const pawn = slideBack(moved, before);
+    return {
+      ...keepInCircle(pawn, this.radius - bodyRadius),
+      blisters,
+      ...(burntAt !== undefined && { burntAt }),
+    };
+  }
 }
 
 export function isCool(place: Place, spots: readonly Spot[]): boolean {
   return spots.some((spot) => findDistance(spot, place) <= spot.radius);
 }
 
-function scream(pawn: Pawn, blisters: number, step: number): Pawn {
+/** In hot fat, whoever pushes somebody away slides just as well. */
+function slideBack(pawn: Pawn, before: Pawn): Pawn {
+  const hasHit =
+    pawn.stopSteps !== undefined &&
+    before.stopSteps === undefined &&
+    pawn.shovedBy === undefined;
+  if (!hasHit) return pawn;
+  const { recoilSpeed, recoilSteps } = fryingPan;
   return {
     ...pawn,
-    velocityY: fryingPan.screamSpeed,
-    blisters: blisters + findPain(step),
-    burntAt: step,
+    velocityX: round(-pawn.facingX * recoilSpeed),
+    velocityZ: round(-pawn.facingZ * recoilSpeed),
+    staggerSteps: recoilSteps,
   };
+}
+
+/** Once more, and they are out. */
+function isBlack({ blisters = 0 }: Pawn): boolean {
+  return blisters >= fryingPan.mostBlisters - 1;
+}
+
+/** @param isSpared Whether it only hurts, but does not count. */
+function burn(pawn: Pawn, step: number, isSpared: boolean): Pawn {
+  const { blisters: before = 0 } = pawn;
+  const blisters = isSpared ? before : before + 1;
+  const { mostBlisters, screamSpeed } = fryingPan;
+  const burnt = { ...pawn, blisters, burntAt: step };
+  if (blisters < mostBlisters) return { ...burnt, velocityY: screamSpeed };
+  // Below the floor, nobody is in anybody's way.
+  return { ...burnt, y: -0.01, velocityX: 0, velocityY: 0, velocityZ: 0 };
 }
 
 /** In a circle around the middle, everybody looking at each other. */
@@ -222,14 +266,13 @@ export function createFryingPanPawns(figureCount: number): Pawn[] {
 /** Not too close to the last ones, and not too far away for anybody. */
 function drawSpots(
   random: Random,
-  figureCount: number,
-  waveNumber: number,
+  radius: number,
+  rooms: readonly number[],
   before: readonly Spot[],
 ): Spot[] {
   const { shortestWay, longestWay } = fryingPan;
-  const radius = findPanRadius(figureCount);
   const spots: Spot[] = [];
-  for (const room of findRooms(figureCount, waveNumber)) {
+  for (const room of rooms) {
     const own = spotRadii[room] ?? 0.5;
     const most = radius - bodyRadius - own - 0.1;
     const isFair = (place: Place, tolerance: number) =>
@@ -267,10 +310,13 @@ export function createFryingPanRules({
   const pan = new Pan({ figureCount, spots: [], tilts: [] });
   const waiting = createFryingPanPawns(figureCount);
   let latest: readonly Pawn[] = waiting;
+  const isIn = (position: number) => !hasFallen(latest[position] as Pawn);
 
   function heatUp({ number }: Wave): void {
     const { spots, tilts } = pan.details;
-    const next = drawSpots(random, figureCount, number, spots.at(-1) ?? []);
+    const left = latest.filter((pawn) => !hasFallen(pawn)).length;
+    const rooms = findRooms(left, number);
+    const next = drawSpots(random, pan.radius, rooms, spots.at(-1) ?? []);
     const angle = 2 * Math.PI * random();
     const tilt = { x: round(Math.sin(angle)), z: round(Math.cos(angle)) };
     pan.details = {
@@ -291,19 +337,26 @@ export function createFryingPanRules({
       const isNew = wave && pan.details.spots.length <= wave.number;
       if (isNew && !pan.details.isOver) heatUp(wave);
       latest = pan.move(pawns, inputs, step);
-      if (step >= lastStep) pan.details = { ...pan.details, isOver: true };
+      const left = [...latest.keys()].filter(isIn).length;
+      if (left <= 1 || step >= lastStep) {
+        pan.details = { ...pan.details, isOver: true };
+      }
       return [...latest];
     },
     get isOver() {
       return pan.details.isOver === true;
     },
+    /** Whoever is still in, those with the best skin first, then the others. */
     rank() {
-      const countOf = (position: number) => latest[position]?.blisters ?? 0;
+      const rate = (position: number) => {
+        const { blisters = 0, burntAt = 0 } = latest[position] as Pawn;
+        return isIn(position) ? lastStep + 9 - blisters : burntAt;
+      };
       const positions = [...latest.keys()];
-      return [...new Set(positions.map(countOf))]
-        .toSorted((one, other) => one - other)
-        .map((count) =>
-          positions.filter((position) => countOf(position) === count),
+      return [...new Set(positions.map(rate))]
+        .toSorted((one, other) => other - one)
+        .map((rating) =>
+          positions.filter((position) => rate(position) === rating),
         );
     },
   };

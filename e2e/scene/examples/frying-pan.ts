@@ -12,7 +12,7 @@ const taste = [0, 1, 0, 0, 1, 1];
 
 export const fryingPan: Example = {
   // It glows, and Knarz is one too many for the spot on the right.
-  referenceStep: 126,
+  referenceStep: 246,
   seed: 2,
   figureCount: 4,
   own: 1,

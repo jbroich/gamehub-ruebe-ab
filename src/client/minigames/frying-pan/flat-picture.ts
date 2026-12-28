@@ -83,9 +83,9 @@ export function createFlatFryingPan(pan: Pan): FlatPicture {
         paper.toY(tip.z),
       );
       for (const spot of pan.spotsAt(step)) {
-        fillRound(canvas, spot, spot.radius + 0.4, ink);
-        fillRound(canvas, spot, spot.radius + 0.32, cold);
-        fillRound(canvas, spot, spot.radius + 0.2, "#33485a");
+        fillRound(canvas, spot, spot.radius + 0.28, ink);
+        fillRound(canvas, spot, spot.radius + 0.2, cold);
+        fillRound(canvas, spot, spot.radius + 0.08, "#33485a");
         writeFlat(canvas, String(spot.room), {
           x: paper.toX(spot.x),
           y: paper.toY(spot.z) + 14,

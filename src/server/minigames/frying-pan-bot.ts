@@ -6,6 +6,7 @@ import {
   type Spot,
 } from "../../shared/minigames/frying-pan.ts";
 import {
+  hasFallen,
   idle,
   type Input,
   type Pawn,
@@ -34,21 +35,21 @@ const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
     reaction: 19,
     attention: 22,
-    aggression: 0.03,
+    aggression: 0.01,
     tolerance: 0.37,
     agility: 0.15,
   },
   AVERAGE: {
     reaction: 13,
     attention: 15,
-    aggression: 0.05,
+    aggression: 0.02,
     tolerance: 0.28,
     agility: 0.35,
   },
   STRONG: {
     reaction: 10,
     attention: 11,
-    aggression: 0.07,
+    aggression: 0.03,
     tolerance: 0.23,
     agility: 0.5,
   },
@@ -78,7 +79,10 @@ export function createFryingPanBot(
     const rate = (spot: Spot) => {
       const way = findDistance(spot, me);
       const faster = pawns.filter(
-        (pawn, index) => index !== position && findDistance(spot, pawn) < way,
+        (pawn, index) =>
+          index !== position &&
+          !hasFallen(pawn) &&
+          findDistance(spot, pawn) < way,
       ).length;
       const crowd = Math.max(0, faster - spot.room + 1);
       return way / walkSpeed + 0.9 * crowd + 0.3 * random();
@@ -92,7 +96,7 @@ export function createFryingPanBot(
   return (pawns, step) => {
     const me = pawns[position];
     const wave = findWave(step);
-    if (!me || !wave || pan.details.isOver) return idle;
+    if (!me || hasFallen(me) || !wave || pan.details.isOver) return idle;
     if (wave.number !== knownWave) {
       knownWave = wave.number;
       noticesAt = step + weakness.reaction * (0.6 + 0.8 * random());
@@ -116,6 +120,7 @@ export function createFryingPanBot(
       (pawn, index) =>
         index !== position &&
         goal !== undefined &&
+        !hasFallen(pawn) &&
         findDistance(pawn, goal) < goal.radius + 0.4,
     ).length;
     const isCrowded = others >= goal.room;

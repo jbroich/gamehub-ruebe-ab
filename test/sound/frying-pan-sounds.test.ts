@@ -48,3 +48,17 @@ test("everybody screams once for every blister, and each in their own way", () =
   expect(burn(glowsAt + 2, glowsAt + 1).played).toEqual([]);
   expect(burn(glowsAt + 26, glowsAt + 26).played).toHaveLength(4);
 });
+
+test("the bell rings once for whoever is well done", () => {
+  const show = open();
+  const burntAt = wave.glowsAt;
+  const done = pawns.map((pawn, at) =>
+    at === 1 ? { ...pawn, blisters: 3, burntAt, y: -5 } : pawn,
+  );
+  show({ step: burntAt });
+  const heard: string[] = [];
+  for (let step = burntAt + 1; step < burntAt + 60; step++) {
+    heard.push(...show({ step, pawns: done }).names);
+  }
+  expect(heard.filter((name) => name.includes("dish"))).toHaveLength(1);
+});

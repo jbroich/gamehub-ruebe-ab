@@ -1,5 +1,5 @@
 import { waves } from "../../../shared/minigames/frying-pan.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
+import { hasFallen, stepsPerSecond } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
 import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
@@ -137,6 +137,24 @@ const screams: SoundDesign = {
   },
 };
 
+/** Somebody has hit the bell on the pass: table four, once well done. */
+const dishIsReady: SoundDesign = {
+  name: "Bratfett dish is ready",
+  seconds: 1.3,
+  level: "EVENT",
+  isImportant: true,
+  build(studio) {
+    studio.strike(materials.bell, { pitch: 1760, force: 1, ringing: 0.7 });
+    studio.strike(materials.bell, { at: 0.17, pitch: 1760, force: 0.8 });
+    // And a plate, because it did not land softly.
+    studio.strike(materials.glass, { at: 0.02, pitch: 480, force: 0.6 });
+    studio.strike(materials.sheet, { at: 0.03, pitch: 260, force: 0.5 });
+  },
+};
+
+/** So long after the last blister, somebody lands on the plate. */
+const servedAfter = 1.05 * stepsPerSecond;
+
 /** In meters, from the middle to the edge of the picture. */
 const halfWidth = 8;
 /** No two of them scream alike. */
@@ -144,7 +162,7 @@ const pitches = [1, 0.8, 1.18, 0.9, 1.3, 0.72] as const;
 
 export function createFryingPanSounds(): MinigameSounds {
   return {
-    designs: [fatSizzles, gasIgnites, panGlows, screams],
+    designs: [fatSizzles, gasIgnites, panGlows, screams, dishIsReady],
 
     play(speaker, { now, before, own }) {
       const { phase, step, pawns } = now;
@@ -161,8 +179,13 @@ export function createFryingPanSounds(): MinigameSounds {
         if (hasPassed(from, before.step, step)) speaker.play(gasIgnites);
         if (hasPassed(glowsAt, before.step, step)) speaker.play(panGlows);
       }
-      for (const [position, { burntAt, x }] of pawns.entries()) {
+      for (const [position, pawn] of pawns.entries()) {
+        const { burntAt, x } = pawn;
         if (burntAt === undefined) continue;
+        const servedAt = burntAt + servedAfter;
+        if (hasFallen(pawn) && hasPassed(servedAt, before.step, step)) {
+          speaker.play(dishIsReady, { pan: panOf(x, halfWidth) });
+        }
         if (burntAt === before.pawns[position]?.burntAt) continue;
         // Whoever opens the page later does not hear all of them once more.
         if (step - burntAt >= stepsPerSecond) continue;

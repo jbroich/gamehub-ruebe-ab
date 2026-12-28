@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { findDistance, middle } from "../src/shared/minigames/circle.ts";
 import {
   createFryingPanRules,
-  findPain,
   findRooms,
   findWave,
   fryingPan,
@@ -15,6 +14,7 @@ import {
 } from "../src/shared/minigames/frying-pan.ts";
 import {
   bodyRadius,
+  hasFallen,
   idle,
   type Input,
   type Pawn,
@@ -66,8 +66,7 @@ describe("the waves", () => {
       // Enough to notice it and to run across half of the pan.
       expect(warning).toBeGreaterThan(1.5 * stepsPerSecond);
     });
-    expect(lastStep / stepsPerSecond).toBeGreaterThan(30);
-    expect(lastStep / stepsPerSecond).toBeLessThan(42);
+    expect(lastStep / stepsPerSecond).toBeLessThan(43);
   });
 
   test("glow for longer than anybody can jump", () => {
@@ -83,18 +82,17 @@ describe("the waves", () => {
     }
     expect(fryingPan.glowSteps).toBeGreaterThan(airSteps + 5);
   });
-
-  test("hurt twice as much in the end", () => {
-    expect(findPain(firstWave.glowsAt)).toBe(1);
-    expect(findPain(waves.at(-1)?.glowsAt ?? 0)).toBe(2);
-  });
 });
 
 describe.each([2, 3, 4, 5, 6])("with %i figures", (figureCount) => {
   test("the cool spots are fair: not too close, not too far, not on the rim", () => {
     for (const seed of range(6)) {
       const game = startGame(figureCount, seed + 1);
-      game.pass(lastStep);
+      while (!game.rules.isOver) {
+        // Nobody burns up there, so there are spots until the end.
+        for (const at of range(figureCount)) game.place(at, { y: 9 });
+        game.pass(1);
+      }
       const { spots } = game.details();
       expect(spots).toHaveLength(fryingPan.waveCount);
       spots.forEach((wave, number) => {
@@ -115,12 +113,15 @@ describe.each([2, 3, 4, 5, 6])("with %i figures", (figureCount) => {
     }
   });
 
-  test("there is room for everybody at first, and for fewer later", () => {
+  test("there is room for everybody at first, and always for somebody", () => {
     const countRoom = (wave: number) =>
       findRooms(figureCount, wave).reduce((sum, room) => sum + room, 0);
     expect(countRoom(0)).toBe(figureCount);
-    expect(countRoom(3)).toBe(Math.max(1, figureCount - 1));
-    expect(countRoom(9)).toBe(Math.max(1, figureCount - 2));
+    for (const wave of range(fryingPan.waveCount).slice(1)) {
+      expect(countRoom(wave)).toBeGreaterThan(0);
+      expect(countRoom(wave)).toBeLessThan(figureCount);
+      expect(countRoom(wave)).toBeGreaterThanOrEqual(figureCount - 2);
+    }
   });
 
   test("it is over in time, with a place for everybody", () => {
@@ -163,51 +164,99 @@ describe("a cool spot", () => {
   });
 });
 
+/** Somewhere next to every cool spot. */
+function findHotPlace(game: ReturnType<typeof startGame>) {
+  const spots = game.pan.spotsAt(game.now() + 1);
+  const places = [-3, -1.5, 0, 1.5, 3].flatMap((x) =>
+    [-3, -1.5, 0, 1.5, 3].map((z) => ({ x, z })),
+  );
+  const place = places.find((one) =>
+    spots.every((spot) => findDistance(spot, one) > spot.radius + 0.6),
+  );
+  if (!place) throw new Error("The whole pan is cool");
+  return place;
+}
+
+/** Lets nobody but the first ones burn in this wave, however long that takes. */
+function burnIn(
+  game: ReturnType<typeof startGame>,
+  number: number,
+  positions: readonly number[],
+) {
+  const { from, glowsAt, coolsAt } = waves[number] ?? firstWave;
+  while (game.now() < glowsAt - 1) game.pass(1);
+  expect(game.now()).toBeGreaterThan(from);
+  const { x, z } = findHotPlace(game);
+  for (const at of range(game.rules.pawns.length)) {
+    if (hasFallen(game.pawnOf(at))) continue;
+    game.place(at, { x, z, y: positions.includes(at) ? 0 : 20 + 3 * at });
+  }
+  while (game.now() < coolsAt && !game.rules.isOver) game.pass(1);
+}
+
 describe("whoever stands on glowing iron", () => {
-  test("jumps up and gets a blister, again and again", () => {
+  test("jumps up, and burns once in every wave at most", () => {
     const game = startGame();
     game.pass(firstWave.glowsAt - 1);
-    const spots = game.pan.spotsAt(game.now());
-    const [spot] = spots;
+    const [spot] = game.pan.spotsAt(game.now());
     if (!spot) throw new Error("There is no cool spot");
     game.place(0, { x: spot.x, z: spot.z, y: 0 });
-    const isAway = (x: number, z: number) =>
-      spots.every((one) => findDistance(one, { x, z }) > 1.4);
-    const hot = [
-      [0, 0],
-      [2, 2],
-      [-2, 2],
-      [2, -2],
-      [-2, -2],
-    ].find(([x = 0, z = 0]) => isAway(x, z)) ?? [0, 0];
-    game.place(1, { x: hot[0], z: hot[1], y: 0 });
-    for (const at of [2, 3]) game.place(at, { x: at, z: -3, y: 6 });
+    game.place(1, { ...findHotPlace(game), y: 0 });
+    for (const at of [2, 3]) game.place(at, { x: at, z: -3, y: 20 });
     game.pass(1);
     expect(isGlowing(game.now())).toBe(true);
     expect(game.pawnOf(0).blisters).toBe(0);
     expect(game.pawnOf(1).blisters).toBe(1);
     expect(game.pawnOf(1).burntAt).toBe(game.now());
-    game.pass(5);
-    expect(game.pawnOf(1).y).toBeGreaterThan(0.5);
-    game.pass(fryingPan.glowSteps);
-    expect(game.pawnOf(1).blisters).toBeGreaterThan(1);
-    expect(game.pawnOf(1).blisters).toBeLessThan(4);
+    const { burntAt } = game.pawnOf(1);
+    let highest = 0;
+    for (let step = 1; step < fryingPan.glowSteps; step++) {
+      game.pass(1);
+      highest = Math.max(highest, game.pawnOf(1).y);
+    }
+    expect(highest).toBeGreaterThan(0.5);
+    // It still hops, but nobody has to fear for more than one of their lives.
+    expect(game.pawnOf(1)).toMatchObject({ blisters: 1, burntAt });
   });
 
-  test("saves a blister with a jump at the right moment", () => {
-    const burn = (jumps: boolean) => {
-      const game = startGame(2, 3);
-      game.pass(firstWave.glowsAt - 1);
-      const { x = 0, z = 0 } = game.pan.spotsAt(game.now())[0] ?? {};
-      // On the other side of the pan, where it is hot for sure.
-      const away = Math.hypot(x, z) || 1;
-      game.place(0, { x: (-x / away) * 2.6, z: (-z / away) * 2.6, y: 0 });
-      game.pass(fryingPan.glowSteps, [{ jump: jumps }]);
-      return game.pawnOf(0).blisters ?? 0;
-    };
-    expect(burn(true)).toBeLessThan(burn(false));
-    expect(burn(true)).toBeGreaterThan(0);
+  test("is done after the third time, and then the last one has won", () => {
+    const game = startGame(3);
+    const { mostBlisters } = fryingPan;
+    for (const wave of range(mostBlisters)) {
+      expect(hasFallen(game.pawnOf(0))).toBe(false);
+      burnIn(game, wave, [0]);
+      expect(game.pawnOf(0).blisters).toBe(wave + 1);
+    }
+    expect(hasFallen(game.pawnOf(0))).toBe(true);
+    expect(game.rules.isOver).toBe(false);
+    for (const wave of range(mostBlisters)) {
+      burnIn(game, mostBlisters + wave, [1]);
+    }
+    expect(game.rules.isOver).toBe(true);
+    expect(game.rules.rank()).toEqual([[2], [1], [0]]);
   });
+
+  test("is spared if there would be nobody left", () => {
+    const game = startGame(2);
+    for (const wave of range(fryingPan.mostBlisters + 1)) {
+      burnIn(game, wave, [0, 1]);
+    }
+    expect(game.rules.isOver).toBe(false);
+    for (const at of [0, 1]) {
+      expect(hasFallen(game.pawnOf(at))).toBe(false);
+      expect(game.pawnOf(at).blisters).toBe(fryingPan.mostBlisters - 1);
+    }
+  });
+});
+
+test("in hot fat, whoever shoves slides back just as well", () => {
+  const game = startGame(2);
+  game.place(0, { x: -0.6, z: 0, facingX: 1, facingZ: 0 });
+  game.place(1, { x: 0.6, z: 0 });
+  game.pass(1, [{ shove: true }]);
+  game.pass(20);
+  expect(game.pawnOf(0).x).toBeLessThan(-1.3);
+  expect(game.pawnOf(1).x).toBeGreaterThan(1.6);
 });
 
 test("the pan tilts, so nobody can just stand there", () => {
