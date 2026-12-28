@@ -1,7 +1,8 @@
 import {
+  benchPlaces,
   type Canal,
-  type Hazard,
   smugglerBoat,
+  type Stroke,
 } from "../../../shared/minigames/smuggler-boat.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import {
@@ -13,6 +14,7 @@ import {
   type FlatPicture,
   type Projection,
 } from "../frame/flat-picture.ts";
+import { findRing, poseOar } from "./oars.ts";
 
 const pixelsPerMeter = 62;
 const depthScale = 0.78;
@@ -49,19 +51,16 @@ export function createFlatSmugglerBoat(canal: Canal): FlatPicture {
         toY,
       };
       drawWater(paper, sheet, left);
-      for (const boat of boats) if (boat) drawTrail(paper, sheet, boat);
-      drawGate(paper, sheet, canal.readLock(pawns));
+      drawGate(paper, sheet, canal.readGate(pawns));
       boats.forEach((boat, number) => {
         if (!boat) return;
-        const { oars, pulls } = canal.readBoat(pawns, number);
+        const { strokes } = canal.readBoat(pawns, number);
+        const isOwn = team === number || team < 0;
+        const ownStroke = strokes[crews[number]?.indexOf(own) ?? 0];
+        if (isOwn) drawRing(paper, sheet, boat, step, ownStroke);
         drawBoat(paper, sheet, boat, paints[number] ?? flatBone);
-        drawOars(paper, sheet, boat, oars, pulls);
+        drawOars(paper, sheet, boat, strokes, step);
       });
-      for (const hazard of canal.hazardsAt(step)) {
-        if (hazard.x > left - 5 && hazard.x < left + visibleWay + 5) {
-          drawHazard(paper, sheet, hazard);
-        }
-      }
       for (const position of pawns.keys()) {
         drawFlatPawn(paper, sheet, moment, position, 0);
       }
@@ -91,23 +90,29 @@ function drawWater(
   drawLine(paper, toX(length), back, toX(length), front);
 }
 
-/** Where the water comes along behind a boat. */
-function drawTrail(
+/** Closes around the boat, and when it is there, it is time to pull. */
+function drawRing(
   paper: CanvasRenderingContext2D,
   { toX }: Projection,
-  { x, z, velocityX }: Pawn,
+  { x, z }: Pawn,
+  step: number,
+  stroke: Stroke | undefined,
 ): void {
-  if (velocityX < 1) return;
-  const { to, halfWidth } = smugglerBoat.wake;
-  paper.strokeStyle = "#6fa9b8";
-  paper.lineWidth = 5;
-  for (let behind = 2.4; behind < to; behind += 1.5) {
-    const tip = [toX(x - behind), toY(z)] as const;
-    for (const side of [-1, 1]) {
-      const end = toY(z + side * halfWidth);
-      drawLine(paper, ...tip, toX(x - behind - 0.7), end);
-    }
-  }
+  const draw = (scale: number, color: string, lineWidth: number) => {
+    paper.strokeStyle = color;
+    paper.lineWidth = lineWidth;
+    paper.beginPath();
+    const [long, wide] = [2.3 * scale, 1.28 * scale * depthScale];
+    const place = [toX(x), toY(z)] as const;
+    const size = [long * pixelsPerMeter, wide * pixelsPerMeter] as const;
+    paper.ellipse(...place, ...size, 0, 0, 2 * Math.PI);
+    paper.stroke();
+  };
+  const isNew = stroke !== undefined && step - stroke.step < 9;
+  const answers = { GOOD: "#8fe04a", FAIR: "#f0a02c", POOR: "#e4482e" };
+  draw(1, isNew ? answers[stroke.quality] : flatBone, isNew ? 14 : 5);
+  const left = findRing(step, stroke);
+  if (left !== undefined) draw(1 + 0.95 * left, flatAcid, 11);
 }
 
 /** Both leaves turn away from the boats while it opens. */
@@ -116,14 +121,14 @@ function drawGate(
   { toX }: Projection,
   share: number,
 ): void {
-  const { halfDepth, lock } = smugglerBoat;
+  const { halfDepth, gate } = smugglerBoat;
   const angle = (share * Math.PI) / 2;
   paper.strokeStyle = share < 1 ? "#cf9450" : "#8a6238";
   paper.lineWidth = 14;
   for (const side of [-1, 1]) {
-    const x = lock.x + halfDepth * Math.sin(angle);
+    const x = gate.x + halfDepth * Math.sin(angle);
     const z = side * halfDepth * (1 - Math.cos(angle));
-    drawLine(paper, toX(lock.x), toY(side * halfDepth), toX(x), toY(z));
+    drawLine(paper, toX(gate.x), toY(side * halfDepth), toX(x), toY(z));
   }
 }
 
@@ -167,17 +172,18 @@ function drawOars(
   paper: CanvasRenderingContext2D,
   sheet: Projection,
   boat: Pawn,
-  oars: readonly [number, number],
-  pulls: readonly [boolean, boolean],
+  strokes: readonly (Stroke | undefined)[],
+  step: number,
 ): void {
   drawTurned(paper, sheet, boat, () => {
-    oars.forEach((oar, index) => {
-      const side = index === 0 ? -1 : 1;
-      const from = (index === 0 ? 0.42 : -0.43) * pixelsPerMeter;
+    strokes.forEach((stroke, bench) => {
+      const { oar, depth } = poseOar(stroke, step);
+      const side = bench % 2 === 0 ? 1 : -1;
+      const from = ((benchPlaces[bench] ?? 0) - 0.13) * pixelsPerMeter;
       const edge = side * 0.6 * pixelsPerMeter;
       const reach = 1.5 * pixelsPerMeter;
-      paper.lineWidth = pulls[index] ? 14 : 8;
-      paper.strokeStyle = pulls[index] ? flatBone : "#c48a4a";
+      paper.lineWidth = depth > 0 ? 14 : 8;
+      paper.strokeStyle = depth > 0 ? flatBone : "#c48a4a";
       drawLine(
         paper,
         from,
@@ -187,33 +193,4 @@ function drawOars(
       );
     });
   });
-}
-
-function drawHazard(
-  paper: CanvasRenderingContext2D,
-  { toX }: Projection,
-  { kind, x, z, halfWidth, halfDepth }: Hazard,
-): void {
-  paper.lineWidth = 5;
-  paper.strokeStyle = flatInk;
-  if (kind === "BUOY") {
-    paper.beginPath();
-    paper.arc(toX(x), toY(z), halfWidth * pixelsPerMeter, 0, 2 * Math.PI);
-    paper.fillStyle = "#c9402a";
-    paper.fill();
-    paper.stroke();
-    return;
-  }
-  const [left, right] = [toX(x - halfWidth), toX(x + halfWidth)];
-  const [back, front] = [toY(z - halfDepth), toY(z + halfDepth)];
-  paper.beginPath();
-  paper.moveTo(left, (back + front) / 2);
-  paper.lineTo(left + pixelsPerMeter, back);
-  paper.lineTo(right, back);
-  paper.lineTo(right, front);
-  paper.lineTo(left + pixelsPerMeter, front);
-  paper.closePath();
-  paper.fillStyle = "#7a2f26";
-  paper.fill();
-  paper.stroke();
 }

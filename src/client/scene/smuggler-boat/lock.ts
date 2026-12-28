@@ -16,7 +16,7 @@ import {
   createPanel,
 } from "../shapes/geometries.ts";
 
-const { halfDepth, lock, wake } = smugglerBoat;
+const { halfDepth, gate } = smugglerBoat;
 const pierDepth = 0.7;
 const leafLength = halfDepth - pierDepth / 2;
 /** Not quite along the wall, so that everybody still sees it. */
@@ -26,7 +26,7 @@ const widestAngle = 1.45;
 export function buildPiers(canal: Object3D): void {
   for (const side of [-1, 1]) {
     const z = side * (halfDepth + 0.15);
-    const pier = addThing(canal, [lock.x, 0, z]);
+    const pier = addThing(canal, [gate.x, 0, z]);
     const height = side < 0 ? 2.1 : 1.15;
     const stone = createBox(1.5, height, pierDepth, 0.05);
     addPart(pier, stone, cel("#7d8f8a"), [0, height / 2, 0]);
@@ -45,13 +45,13 @@ export class Lock {
       pieces.add((leaf) => buildLeaf(leaf, side)),
     );
     this.#leaves.forEach((leaf, index) => {
-      leaf.position.set(lock.x, 0, (index === 0 ? -1 : 1) * leafLength);
+      leaf.position.set(gate.x, 0, (index === 0 ? -1 : 1) * leafLength);
     });
     const lightAt = (color: string, x: number) => {
       const light = pieces.add((piece) => {
         addPart(piece, createBall(0.2, 16, 12), flat(color));
       });
-      light.position.set(lock.x + x, 2.5, -halfDepth - 0.15);
+      light.position.set(gate.x + x, 2.5, -halfDepth - 0.15);
       return light;
     };
     this.#lights = [lightAt("#ff4a2a", -0.3), lightAt("#7fd13b", 0.3)];
@@ -98,9 +98,10 @@ function buildLeaf(leaf: Group, side: number): void {
 }
 
 const waveDistance = 1.5;
-const waveCount = Math.floor(wake.to / waveDistance);
+const waveCount = 6;
+const waveHalfWidth = 1.5;
 
-/** The water that comes along behind a boat, exactly where it helps. */
+/** The water that comes along behind a boat. The faster, the more of it. */
 export class Trail {
   readonly #waves: readonly Bone[];
 
@@ -129,7 +130,7 @@ export class Trail {
 /** An arrow of foam that points to where the water goes. */
 function buildWave(wave: Group): void {
   const foam = flat("#6fa9b8", { isPulledForward: true });
-  const reach = wake.halfWidth * 0.94;
+  const reach = waveHalfWidth;
   for (const side of [-1, 1]) {
     const points = [
       [0.42, 0],

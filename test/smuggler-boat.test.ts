@@ -1,375 +1,296 @@
 import { describe, expect, test, vi } from "vitest";
+import { smugglerBoat as look } from "../src/client/minigames/smuggler-boat/smuggler-boat.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 import {
+  beats,
   bowLength,
   Canal,
   createBoats,
   createSmugglerBoatRules,
+  findBeat,
   findBench,
+  rateStroke,
   smugglerBoat,
-  type Hazard,
   type SmugglerBoatDetails,
 } from "../src/shared/minigames/smuggler-boat.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
-import { placeOn, speedsOf } from "../src/shared/vehicle.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
 const pairs: SmugglerBoatDetails = {
-  seed: 1,
   crews: [
     [0, 1],
     [2, 3],
   ],
 };
 const threes: SmugglerBoatDetails = {
-  seed: 1,
   crews: [
     [0, 1, 2],
     [3, 4, 5],
   ],
 };
 const pull: Input = { ...idle, jump: true };
+const beatAt = (index: number) => beats[index] ?? 0;
 
-/** Both boats on a canal without anything in it, unless a test says so. */
 class Trip {
   readonly canal: Canal;
   pawns: readonly Pawn[];
-  #step = 0;
+  step = 0;
 
-  constructor(details = pairs, hazards: readonly Hazard[] = []) {
+  constructor(details = pairs) {
     this.canal = new Canal(details);
-    this.canal.hazardsAt = () => [...hazards];
-    // The second boat waits far away.
-    this.pawns = createBoats(details).map((pawn, position) =>
-      details.crews[1]?.includes(position)
-        ? { ...pawn, z: 4 }
-        : { ...pawn, z: 0 },
-    );
+    this.pawns = createBoats(details);
   }
 
-  /** @param steer What somebody does, by position. All others do nothing. */
-  run(
-    steps: number,
-    steer: (step: number) => Partial<Record<number, Input>> = () => ({}),
+  /** @param isPulling Whether somebody holds the key in this step. */
+  runTo(
+    step: number,
+    isPulling: (position: number, step: number) => boolean = () => false,
   ): this {
-    for (; steps > 0; steps--) {
-      this.#step++;
-      const inputs = steer(this.#step);
+    while (this.step < step) {
+      this.step++;
       this.pawns = this.canal.move(
         this.pawns,
-        this.pawns.map((_, position) => inputs[position] ?? idle),
-        this.#step,
+        this.pawns.map((_, position) =>
+          isPulling(position, this.step) ? pull : idle,
+        ),
+        this.step,
       );
     }
     return this;
   }
 
-  get boat(): Pawn {
-    return this.pawns[0] as Pawn;
+  wayOf(team: number): number {
+    return this.canal.leadOf(this.pawns, team)?.x ?? 0;
   }
 
-  get state() {
-    return this.canal.readBoat(this.pawns, 0);
+  read(team = 0) {
+    return this.canal.readBoat(this.pawns, team);
   }
 }
 
-/** One stroke after the other, with some steps in between. */
-const inRhythm = (delay = 0) => {
-  const isPulling = (step: number) => ((step % 31) + 31) % 31 < 17;
-  return (step: number) => ({
-    0: { ...idle, jump: isPulling(step) },
-    1: { ...idle, jump: isPulling(step - delay) },
-  });
-};
+/** Whether a key is down that is pressed so late after every beat. */
+const isInTime = (step: number, late = 0) =>
+  beats.some((beat) => step >= beat + late && step < beat + late + 4);
 
-describe("rowing", () => {
-  test("goes straight and fast if both pull at the same time", () => {
-    const { boat } = new Trip().run(240, inRhythm());
-    expect(boat.z).toBeCloseTo(0);
-    expect(boat.x).toBeGreaterThan(38);
+describe("the beat", () => {
+  test("gets faster, and is the same for everybody", () => {
+    const pauses = beats.slice(1).map((beat, index) => beat - beatAt(index));
+    expect(pauses[0]).toBe(smugglerBoat.beat.slowest);
+    expect(pauses.at(-1)).toBe(smugglerBoat.beat.fastest);
+    expect(pauses).toEqual(pauses.toSorted((one, other) => other - one));
   });
 
-  test("is slower and never straight without a common rhythm", () => {
-    let widest = 0;
-    const trip = new Trip();
-    for (let step = 0; step < 240; step++) {
-      trip.run(1, inRhythm(15));
-      widest = Math.max(widest, Math.abs(trip.boat.facingZ));
-    }
-    expect(widest).toBeGreaterThan(0.05);
-    const together = new Trip().run(240, inRhythm()).boat.x;
-    expect(trip.boat.x).toBeLessThan(together * 0.8);
+  test("a stroke belongs to the closest one", () => {
+    expect(findBeat(1)).toBe(0);
+    expect(findBeat(beatAt(3) - 9)).toBe(3);
+    expect(findBeat(beatAt(3) + 9)).toBe(3);
+    expect(findBeat(beatAt(4) - 1)).toBe(4);
   });
 
-  test("turns the boat to the other side if only one pulls", () => {
-    const left = new Trip().run(14, () => ({ 0: pull })).boat;
-    const right = new Trip().run(14, () => ({ 1: pull })).boat;
-    // The left one sits further away from the camera.
-    expect(left.facingZ).toBeGreaterThan(0.12);
-    expect(right.facingZ).toBeCloseTo(-left.facingZ);
-  });
-
-  test("brakes whoever leaves the oar in the water", () => {
-    const both = () => ({ 0: pull, 1: pull });
-    const fast = new Trip().run(120, inRhythm());
-    const { pawns } = fast;
-    const drifting = speedsOf(fast.run(40).boat).ahead;
-    fast.pawns = pawns;
-    const braking = speedsOf(fast.run(40, both).boat).ahead;
-    expect(braking).toBeLessThan(drifting * 0.6);
-  });
-
-  test("is worth nothing if somebody only hits the water", () => {
-    const hectic = (step: number) => {
-      const input = { ...idle, jump: step % 4 < 2 };
-      return { 0: input, 1: input };
-    };
-    const { boat } = new Trip().run(240, hectic);
-    expect(boat.x).toBeLessThan(24);
-  });
-
-  test("everybody stays on their bench", () => {
-    const { pawns } = new Trip().run(90, inRhythm(9));
-    const [first, second] = pawns as [Pawn, Pawn];
-    const { x, z } = placeOn(first, -0.3);
-    expect(Math.hypot(second.x - x, second.z - z)).toBeLessThan(0.01);
+  test("the closer, the better, and late is forgiven a bit more", () => {
+    const rate = (late: number) => rateStroke(beatAt(5) + late);
+    expect([-4, 0, 5].map(rate)).toEqual(["GOOD", "GOOD", "GOOD"]);
+    expect([-5, 6, 10].map(rate)).toEqual(["FAIR", "FAIR", "FAIR"]);
+    expect([-12, 13].map(rate)).toEqual(["POOR", "POOR"]);
   });
 });
 
-describe("with three", () => {
-  test("the last one steers, but only while the boat moves", () => {
-    const turned = (helm: number) =>
-      new Trip(threes)
-        .run(60, inRhythm())
-        .run(25, (step) => ({ ...inRhythm()(step), 2: { ...idle, z: helm } }))
-        .boat.facingZ;
-    expect(turned(1)).toBeGreaterThan(0.25);
-    expect(turned(-1)).toBeLessThan(-0.25);
-    const { boat } = new Trip(threes).run(60, () => ({ 2: { ...idle, z: 1 } }));
-    expect(boat.facingZ).toBeCloseTo(0);
+describe("a boat", () => {
+  /** How far the first boat gets in ten seconds. */
+  const wayWith = (
+    isPulling?: (position: number, step: number) => boolean,
+    details = pairs,
+  ) => new Trip(details).runTo(300, isPulling).wayOf(0);
+
+  test("is fast together, slow alone, and never stands still", () => {
+    const nobody = wayWith();
+    const alone = wayWith((position, step) => position === 0 && isInTime(step));
+    const together = wayWith((_, step) => isInTime(step));
+    expect(nobody).toBeGreaterThan(8);
+    expect(alone).toBeGreaterThan(nobody + 3);
+    expect(together).toBeGreaterThan(alone * 1.4);
   });
 
-  test("a boat is heavier", () => {
-    const light = new Trip().run(120, inRhythm()).boat.x;
-    const heavy = new Trip(threes).run(120, inRhythm()).boat.x;
-    expect(heavy).toBeLessThan(light);
-  });
-});
-
-describe("what lies in the way", () => {
-  const { barge, buoy } = smugglerBoat;
-  const bargeAt = (x: number, z: number): Hazard => ({
-    id: 0,
-    kind: "BARGE",
-    x,
-    z,
-    halfWidth: barge.halfWidth,
-    halfDepth: barge.halfDepth,
-    height: 1,
-  });
-  const buoyAt = (x: number, z: number): Hazard => ({
-    ...bargeAt(x, z),
-    kind: "BUOY",
-    halfWidth: buoy.half,
-    halfDepth: buoy.half,
+  test("is just as fast with three in it", () => {
+    const isPulling = (_: number, step: number) => isInTime(step);
+    expect(wayWith(isPulling, threes)).toBeCloseTo(wayWith(isPulling), 0);
   });
 
-  test("a barge stops the boat, and everybody loses their oars", () => {
-    const trip = new Trip(pairs, [bargeAt(20, 0)]);
-    let longest = 0;
-    for (let step = 0; step < 150; step++) {
-      trip.run(1, inRhythm());
-      longest = Math.max(longest, trip.state.daze);
-      const bow = trip.boat.x + bowLength;
-      const isBeside = Math.abs(trip.boat.z) > barge.halfDepth;
-      if (!isBeside) expect(bow).toBeLessThan(20 - barge.halfWidth + 0.2);
-    }
-    expect(longest).toBe(smugglerBoat.crashSteps);
+  test("hammering or holding the key is worse than listening", () => {
+    const inTime = wayWith((_, step) => isInTime(step));
+    const hammering = wayWith((_, step) => step % 4 < 2);
+    const holding = wayWith(() => true);
+    expect(hammering).toBeLessThan(inTime * 0.65);
+    expect(holding).toBeLessThan(hammering);
+    // But even whoever has understood nothing gets somewhere.
+    expect(hammering).toBeGreaterThan(wayWith() + 2);
   });
 
-  test.each([-3.7, -1, 0, 2, 3.7])(
-    "nobody ever gets stuck in front of a barge (%d)",
-    (z) => {
-      const trip = new Trip(pairs, [bargeAt(16, z)]);
-      trip.pawns = trip.pawns.map((pawn, position) =>
-        position < 2 ? { ...pawn, z: z * 0.9 } : pawn,
-      );
-      trip.run(420, inRhythm());
-      expect(trip.boat.x).toBeGreaterThan(24);
-    },
-  );
-
-  test("nobody hits the same barge again and again", () => {
-    const trip = new Trip(pairs, [bargeAt(16, 2)]);
-    trip.pawns = trip.pawns.map((pawn, position) =>
-      position < 2 ? { ...pawn, z: 2 } : pawn,
-    );
-    let crashes = 0;
-    for (let step = 0; step < 300; step++) {
-      const before = trip.state.daze;
-      trip.run(1, inRhythm());
-      if (trip.state.daze > before) crashes++;
-    }
-    // Whoever aims right at the middle of it may touch it once more.
-    expect(crashes).toBeGreaterThan(0);
-    expect(crashes).toBeLessThan(3);
+  test("only leaps if everybody pulled well at the same beat", () => {
+    const lateBy = (late: number) =>
+      new Trip()
+        .runTo(beatAt(1) + 15, (position, step) =>
+          isInTime(step, position === 1 ? late : 0),
+        )
+        .read().togetherAt;
+    expect(lateBy(3)).toBe(1);
+    expect(lateBy(8)).toBe(-1);
   });
 
-  test("a buoy costs speed and then gives way", () => {
-    const free = new Trip().run(150, inRhythm()).boat.x;
-    const trip = new Trip(pairs, [buoyAt(12, 0.2)]).run(150, inRhythm());
-    expect(trip.boat.x).toBeGreaterThan(14);
-    expect(trip.boat.x).toBeLessThan(free - 3);
-  });
-
-  test("two boats push each other aside", () => {
-    const trip = new Trip();
-    trip.pawns = trip.pawns.map((pawn, position) =>
-      position < 2 ? pawn : { ...pawn, z: 0.8 },
-    );
-    trip.run(10);
-    const [first, , second] = trip.pawns as [Pawn, Pawn, Pawn];
-    expect(second.z - first.z).toBeGreaterThan(1.35);
-    expect(trip.state.daze).toBe(0);
+  test("everybody sits where they belong", () => {
+    expect(findBench(threes, 4)).toEqual({ team: 1, bench: 1 });
+    expect(() => findBench(threes, 6)).toThrow();
   });
 });
 
-describe("the canal", () => {
-  test("looks the same for everybody, and barges come closer", () => {
-    const [one, other] = [new Canal(pairs), new Canal(pairs)];
-    expect(one.hazardsAt(90)).toEqual(other.hazardsAt(90));
-    const before = one.hazardsAt(0).find(({ kind }) => kind === "BARGE");
-    const after = one.hazardsAt(60).find(({ id }) => id === before?.id);
-    expect(after?.x).toBeCloseTo(
-      (before?.x ?? 0) - 2 * smugglerBoat.barge.speed,
-    );
-  });
-
-  test("always leaves a way that is wide enough", () => {
-    for (let seed = 0; seed < 80; seed++) {
-      const canal = new Canal({ ...pairs, seed });
-      for (const hazard of canal.hazardsAt(0)) {
-        const { halfDepth } = smugglerBoat;
-        const above = hazard.z - hazard.halfDepth + halfDepth;
-        const below = halfDepth - hazard.z - hazard.halfDepth;
-        expect(Math.max(above, below)).toBeGreaterThan(2.5);
-        expect(hazard.x).toBeGreaterThan(12);
-      }
-    }
-  });
-});
-
-describe("the wake", () => {
-  /** How far a boat gets on its own, this far behind the other one. */
-  const driftBehind = (distance: number, beside: number) => {
-    const trip = new Trip();
-    const start = 20 - distance;
-    trip.pawns = trip.pawns.map((pawn, position) =>
-      position < 2
-        ? { ...pawn, x: start, z: 0 }
-        : { ...pawn, x: 20, z: beside },
-    );
-    return trip.run(30).boat.x - start;
-  };
-
-  test("takes along whoever is right behind, and nobody else", () => {
-    expect(driftBehind(8, 0)).toBeGreaterThan(1);
-    expect(driftBehind(8, 3)).toBeCloseTo(0);
-    expect(driftBehind(16, 0)).toBeCloseTo(0);
-    // Whoever is ahead gets nothing.
-    expect(driftBehind(-8, 0)).toBeCloseTo(0);
-  });
-});
-
-describe("the lock", () => {
-  const { lock } = smugglerBoat;
-  /** Both boats in front of the gate, that far away. */
-  const openAt = (first: number, second: number) => {
+describe("the gate", () => {
+  const { gate } = smugglerBoat;
+  const leanAgainst = () => {
     const trip = new Trip();
     trip.pawns = trip.pawns.map((pawn, position) => ({
       ...pawn,
-      x: lock.x - bowLength - (position < 2 ? first : second),
+      x: position < 2 ? gate.x - bowLength - 1 : 0,
     }));
     return trip;
   };
-  const together = () => ({ 0: pull, 1: pull });
-
-  test("stays closed until somebody pushes", () => {
-    const trip = openAt(6, 9).run(200);
-    expect(trip.canal.readLock(trip.pawns)).toBe(0);
-  });
-
-  test("holds up whoever is there first, and then never closes again", () => {
-    const trip = openAt(1, 40);
-    trip.run(lock.openSteps - 5, together);
-    expect(trip.boat.x + bowLength).toBeLessThan(lock.x + 0.2);
-    // It only costs time, nobody loses an oar.
-    expect(trip.boat.staggerSteps).toBe(0);
-    trip.run(150, (step) => (step % 31 < 17 ? together() : {}));
-    expect(trip.canal.readLock(trip.pawns)).toBe(1);
-    expect(trip.boat.x).toBeGreaterThan(lock.x + 3);
-  });
-
-  test("no barge is ever in the gate while boats still need it", () => {
-    for (let seed = 0; seed < 100; seed++) {
-      const canal = new Canal({ ...pairs, seed });
-      for (const { kind, x, halfWidth } of canal.hazardsAt(0)) {
-        if (kind === "BARGE") expect(x + halfWidth).toBeLessThan(lock.x);
-        else expect(Math.abs(x - lock.x)).toBeGreaterThan(4);
-      }
+  const stepsUntilOpen = (isPulling?: (_: number, step: number) => boolean) => {
+    const trip = leanAgainst();
+    while (trip.canal.readGate(trip.pawns) < 1) {
+      trip.runTo(trip.step + 1, isPulling);
+      expect(trip.wayOf(0) + bowLength).toBeLessThan(gate.x);
     }
+    return trip.step;
+  };
+
+  test("holds up whoever is there first, less if they pull", () => {
+    const waiting = stepsUntilOpen();
+    const pulling = stepsUntilOpen((_, step) => isInTime(step));
+    expect(waiting).toBeLessThan(160);
+    expect(pulling).toBeLessThan(waiting - 15);
+  });
+
+  test("never closes again", () => {
+    const trip = leanAgainst().runTo(400);
+    expect(trip.canal.readGate(trip.pawns)).toBe(1);
+    expect(trip.wayOf(0)).toBeGreaterThan(gate.x);
   });
 });
 
 describe("the race", () => {
-  const play = (steer: (step: number) => Partial<Record<number, Input>>) => {
-    const rules = createSmugglerBoatRules({
-      figureCount: 4,
-      random: () => 0,
-    });
+  test("the first boat at the lanterns wins with its whole crew", () => {
+    const rules = createSmugglerBoatRules({ figureCount: 6, random: () => 0 });
     let { pawns } = rules;
-    let step = 0;
-    while (!rules.isOver) {
-      step++;
-      const inputs = steer(step);
-      pawns = rules.step(
-        pawns,
-        pawns.map((_, position) => inputs[position] ?? idle),
-        step,
+    for (let step = 1; !rules.isOver; step++) {
+      const inputs = pawns.map((_, position) =>
+        isInTime(step, position < 3 ? 9 : 0) ? pull : idle,
       );
+      pawns = rules.step(pawns, inputs, step);
     }
-    return { rules, step };
-  };
-
-  test("whoever arrives first wins with the whole crew", () => {
-    const { rules, step } = play(inRhythm());
     expect(rules.rank()).toEqual([
-      [0, 1],
-      [2, 3],
+      [3, 4, 5],
+      [0, 1, 2],
     ]);
-    expect(step).toBeLessThan(smugglerBoat.longest);
   });
 
-  test("ends at some point even if nobody rows", () => {
-    const { rules, step } = play(() => ({}));
-    expect(step).toBe(smugglerBoat.longest);
+  test("it ends even if nobody ever touches a key", () => {
+    const rules = createSmugglerBoatRules({ figureCount: 4, random: () => 0 });
+    let { pawns } = rules;
+    for (let step = 1; !rules.isOver; step++)
+      pawns = rules.step(pawns, [], step);
     expect(rules.rank().flat().toSorted()).toEqual([0, 1, 2, 3]);
   });
+});
 
-  test("everybody gets every bench, sooner or later", () => {
-    const rowers = new Set<number>();
-    for (let seed = 0; seed < 30; seed++) {
-      const { details } = createSmugglerBoatRules({
-        figureCount: 6,
-        random: createRandom(seed),
-      });
-      for (const [left = -1] of (details as SmugglerBoatDetails).crews) {
-        rowers.add(left);
+describe("what a page says about it", () => {
+  const round = look.start(pairs, 4);
+  const momentOf = (pawns: readonly Pawn[], step: number): Moment => ({
+    phase: "PLAYING",
+    startsIn: 0,
+    step,
+    seenStep: step,
+    pawns,
+    winners: [],
+  });
+  /** Everything that is told while a boat is rowed like this. */
+  const listen = (own: number, lates: readonly number[]) => {
+    round.join?.(own);
+    const trip = new Trip();
+    const texts: (string | undefined)[] = [];
+    while (trip.step < beatAt(0) + 20) {
+      const before = momentOf(trip.pawns, trip.step);
+      trip.runTo(trip.step + 1, (position, step) =>
+        isInTime(step, lates[position] ?? 0),
+      );
+      const now = momentOf(trip.pawns, trip.step);
+      for (const { text } of round.findHappenings?.(now, before) ?? []) {
+        texts.push(text);
       }
     }
-    expect(rowers.size).toBe(6);
-    expect(findBench(threes, 5)).toEqual({ team: 1, bench: "STERN" });
-    expect(() => findBench(threes, 6)).toThrow();
+    return texts;
+  };
+
+  test("everybody reads once what their own stroke was like", () => {
+    expect(listen(1, [0, 8, 0, 0])).toEqual(["Zu spät"]);
+    expect(listen(1, [0, -7, 0, 0])).toEqual(["Zu früh"]);
+    expect(listen(1, [8, 0, 0, 0])).toEqual(["Genau!"]);
+    expect(listen(0, [0, 0, 8, 8])).toEqual(["Zusammen!"]);
   });
+
+  test("the score is the way of the whole boat", () => {
+    const trip = new Trip().runTo(300, (position, step) =>
+      position < 2 ? isInTime(step) : false,
+    );
+    const scoreOf = (position: number) =>
+      round.readScore?.(position, momentOf(trip.pawns, 300))?.value ?? 0;
+    expect(scoreOf(0)).toBe(scoreOf(1));
+    expect(scoreOf(0)).toBeGreaterThan(scoreOf(2));
+  });
+});
+
+test.each([4, 6])("the example shows a mistake and a leap (%i)", (count) => {
+  for (const own of [-1, 0, count - 1]) {
+    const demo = look.demo?.start(count, own);
+    if (!demo) throw new Error("There should be one");
+    const { rules, steer, length, star, captions } = demo;
+    const details = rules.details as SmugglerBoatDetails;
+    const canal = new Canal(details);
+    const { team, bench } = findBench(details, star);
+    let { pawns } = rules;
+    const seen = new Set<string>();
+    let leaps = 0;
+    let last = -1;
+    for (let step = 1; step <= length; step++) {
+      pawns = rules.step(pawns, steer(pawns, step), step);
+      const { strokes, togetherAt } = canal.readBoat(pawns, team);
+      const quality = strokes[bench]?.quality;
+      if (quality) seen.add(quality);
+      if (togetherAt > last) leaps++;
+      last = togetherAt;
+    }
+    expect([...seen].toSorted()).toEqual(["GOOD", "POOR"]);
+    expect(leaps).toBeGreaterThan(3);
+    expect(canal.leadOf(pawns, team)?.x).toBeGreaterThan(
+      (canal.leadOf(pawns, 1 - team)?.x ?? 0) + 3,
+    );
+    for (const { text, from } of captions) {
+      expect(text.length).toBeLessThanOrEqual(45);
+      expect(from).toBeLessThan(length);
+    }
+  }
+});
+
+test("everybody gets every bench, sooner or later", () => {
+  const leads = new Set<number>();
+  for (let seed = 0; seed < 30; seed++) {
+    const { details } = createSmugglerBoatRules({
+      figureCount: 6,
+      random: createRandom(seed),
+    });
+    for (const [lead = -1] of (details as SmugglerBoatDetails).crews) {
+      leads.add(lead);
+    }
+  }
+  expect(leads.size).toBe(6);
 });
