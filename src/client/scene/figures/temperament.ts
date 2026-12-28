@@ -1,5 +1,6 @@
 import type { Brawl } from "./brawls/brawl.ts";
 import type { ClipPlan } from "./clip.ts";
+import type { Finale } from "./finales/finale.ts";
 import type { GaitPlan } from "./gait.ts";
 import type { Riding } from "./rides/riding.ts";
 import type { Handling } from "./handling/handling.ts";
@@ -58,4 +59,5 @@ export interface Temperament {
    * the handle is close at 0 and as far away as it gets at 1.
    */
   readonly saw: ClipPlan;
+  readonly finale: Finale;
 }

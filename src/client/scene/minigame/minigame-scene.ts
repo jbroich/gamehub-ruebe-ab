@@ -1,6 +1,7 @@
 import { Group, type Object3D, Vector3 } from "three";
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import { characterNameOf, colorOf } from "../../characters.ts";
+import type { FinaleMoment } from "../../minigames/finale/finale-moment.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import {
   createFigure,
@@ -14,6 +15,8 @@ import {
   followPawn,
   type Performance,
 } from "../figures/follow-pawn.ts";
+import { FinaleStage } from "../finale/finale-stage.ts";
+import { SlowMotion } from "../finale/slow-motion.ts";
 import { Baker } from "../ink/baker.ts";
 import { InkMaterials } from "../ink/ink-materials.ts";
 import {
@@ -134,6 +137,11 @@ export interface MinigameSceneOptions {
   readonly feedback?: SceneFeedback;
   /** Is called whenever somebody puts a foot down, so that it can be heard. */
   readonly onStep?: (position: number) => void;
+  /**
+   * How the end goes on, once the game is decided. Without it, the scene stays
+   * where the game was, which is all that single pictures need.
+   */
+  readonly readFinale?: () => FinaleMoment | undefined;
 }
 
 /** So much air is between a head and the label above it. */
@@ -170,6 +178,9 @@ export class MinigameScene implements StageScene {
   readonly #answers: Answers;
   readonly #teamSigns: TeamSigns | undefined;
   readonly #blows: Blows;
+  readonly #finale: FinaleStage | undefined;
+  readonly #slowMotion = new SlowMotion();
+  #isOnStage = false;
   readonly #tagHeights: readonly number[];
   /** Since when somebody is out, by position. */
   readonly #secondsOut: (number | undefined)[];
@@ -236,6 +247,17 @@ export class MinigameScene implements StageScene {
       });
       this.#everything.add(this.#teamSigns.object);
     }
+    if (options.readFinale) {
+      // Now, because nobody wants to wait for it once somebody has won.
+      this.#finale = new FinaleStage({
+        baker,
+        materials,
+        cast,
+        figures: this.figures,
+        ...(teams && { teams }),
+      });
+      this.#everything.add(this.#finale.object);
+    }
     this.#everything.add(
       this.#answers.object,
       ...this.#scenery.objects,
@@ -261,12 +283,39 @@ export class MinigameScene implements StageScene {
 
   resize(width: number, height: number): void {
     this.camera.setAspect(width / height);
+    this.#finale?.camera.setAspect(width / height);
     this.#renderer.resize(width, height, this.camera.lineHeightAt(height));
   }
 
   advance(seconds: number): boolean {
-    const { own, readMoment } = this.#options;
-    const moment = this.#footing.follow(readMoment());
+    const { readMoment, readFinale } = this.#options;
+    const finale = readFinale?.();
+    if (finale && this.#finale?.isOpenAt(finale)) {
+      this.#enterStage(this.#finale);
+      this.#finale.advance(finale, seconds, this.isCalm);
+      this.#placeStageTags(this.#finale);
+      return true;
+    }
+    if (!finale) this.#advanceGame(readMoment(), seconds);
+    else {
+      const slowed = this.#slowMotion.follow(readMoment(), seconds);
+      this.#advanceGame(slowed.moment, slowed.elapsed);
+    }
+    return true;
+  }
+
+  /** Whoever was in the game goes on, everything else is out of sight. */
+  #enterStage(stage: FinaleStage): void {
+    if (this.#isOnStage) return;
+    this.#isOnStage = true;
+    for (const object of this.#everything.children) object.visible = false;
+    for (const { object } of this.figures) object.visible = true;
+    stage.object.visible = true;
+  }
+
+  #advanceGame(shown: Moment, seconds: number): void {
+    const { own } = this.#options;
+    const moment = this.#footing.follow(shown);
     this.#blows.follow(moment.pawns, seconds);
     for (const position of this.figures.keys()) {
       this.#moveFigure(position, moment, seconds);
@@ -292,7 +341,6 @@ export class MinigameScene implements StageScene {
       this.isCalm,
     );
     this.#placeTags(moment);
-    return true;
   }
 
   #moveFigure(position: number, moment: Moment, seconds: number): void {
@@ -353,6 +401,22 @@ export class MinigameScene implements StageScene {
     );
   }
 
+  /** Everybody is to be seen there, also whoever was out for long. */
+  #placeStageTags(stage: FinaleStage): void {
+    const { placeTag } = this.#options;
+    if (!placeTag) return;
+    for (const [position, height] of this.#tagHeights.entries()) {
+      const figure = this.figures[position];
+      if (!figure) continue;
+      this.#tagPosition.copy(figure.position);
+      this.#tagPosition.y += height;
+      const isAhead = stage.camera.project(this.#tagPosition, this.#place);
+      // The coins start there, so the place matters even without a name.
+      if (isAhead) placeTag(position, this.#place);
+      if (!isAhead || stage.isOnTop(position)) placeTag(position);
+    }
+  }
+
   #placeTags(moment: Moment): void {
     const { placeTag } = this.#options;
     if (!placeTag) return;
@@ -370,8 +434,12 @@ export class MinigameScene implements StageScene {
   }
 
   render(): FrameStatistics {
-    this.#renderer.frame(this.#scenery.framing);
-    return this.#renderer.render(this.camera.camera);
+    const { framing, camera } =
+      this.#isOnStage && this.#finale
+        ? this.#finale
+        : { framing: this.#scenery.framing, camera: this.camera };
+    this.#renderer.frame(framing);
+    return this.#renderer.render(camera.camera);
   }
 
   dispose(): void {

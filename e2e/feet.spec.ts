@@ -10,6 +10,7 @@ import type { Action } from "../src/client/scene/figures/animation.ts";
 import { softwareRendering } from "./scene/browser.ts";
 import { examples } from "./scene/examples/list.ts";
 import type { Stay } from "./scene/feet.ts";
+import type { FinaleRequest } from "./scene/finale.ts";
 
 /** These tests need neither the server nor the hub, only Vite. */
 const test = base.extend<
@@ -86,6 +87,56 @@ for (const game of Object.keys(examples)) {
         !ignored.includes(stay.action) &&
         stay.samples >= fewestSamples &&
         stay.floating / stay.samples > largestShare,
+    );
+    expect(floating).toEqual([]);
+  });
+}
+
+const gang = [0, 1, 2, 3, 4, 5];
+/** In meters. Soles bend, so nobody lies on the ground like a ruler. */
+const largestGap = 0.05;
+
+for (const [name, request] of Object.entries<Omit<FinaleRequest, "total">>({
+  // Everybody is on top once, and once on every other place.
+  ...Object.fromEntries(
+    gang.map((winner) => [
+      `for winner ${winner}`,
+      {
+        characters: gang,
+        groups: gang.map((_, rank) => [(winner + rank) % gang.length]),
+      },
+    ]),
+  ),
+  "with a team on top": {
+    characters: gang,
+    groups: [
+      [0, 1, 2, 3],
+      [4, 5],
+    ],
+  },
+  "without a winner": { characters: gang, groups: [gang] },
+  "in calm pictures": {
+    characters: gang,
+    groups: gang.map((position) => [position]),
+    isCalm: true,
+  },
+})) {
+  test(`nobody hangs in the air on the last stage ${name}`, async ({
+    page,
+    address,
+  }) => {
+    await page.goto(`${address}finale.html`);
+    await page.waitForFunction(() => "finale" in window);
+    const gaps = await page.evaluate(
+      (wanted) => window.finale.measureFeet(wanted),
+      { ...request, total: 6.8 },
+    );
+    expect(gaps.length).toBeGreaterThan(100);
+    const faults = gaps.filter(({ gap }) => Math.abs(gap) > largestGap);
+    // Now and then, a tomato or a splinter flies by right below a sole.
+    const floating = faults.filter(
+      ({ name }) =>
+        faults.filter((other) => other.name === name).length >= fewestSamples,
     );
     expect(floating).toEqual([]);
   });

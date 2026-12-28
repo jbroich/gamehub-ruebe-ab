@@ -509,10 +509,10 @@ test("the chain neither breaks nor sinks into the belly", () => {
   });
 });
 
-test("kernels only pop when Kolben is hit or furious", () => {
+test("kernels only pop when Kolben is hit, furious or has won", () => {
   const popping = new Set<Action>();
   watchEverything(figureDesigns.KOLBEN, (figure, action) => {
     if (figure.rig.jointOf("burst").scale.x > 0) popping.add(action);
   });
-  expect([...popping]).toEqual(["STAGGER", "SHOVE", "SULK"]);
+  expect([...popping]).toEqual(["STAGGER", "SHOVE", "SULK", "TRIUMPH"]);
 });

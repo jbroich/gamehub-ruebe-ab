@@ -1,6 +1,7 @@
 import { kolbenBrawl } from "../brawls/kolben.ts";
 import { kolbenRiding } from "../rides/kolben.ts";
 import { kolbenHandling } from "../handling/kolben.ts";
+import { kolbenFinale } from "../finales/kolben.ts";
 import { kolbenHaul } from "../hauls/kolben.ts";
 import { kolbenTugging } from "../tugging/kolben.ts";
 import type { LimbPose } from "../pose.ts";
@@ -905,4 +906,5 @@ export const kolbenTemperament: Temperament = {
   haul: kolbenHaul,
   reach: kolbenReach,
   saw: kolbenSaw,
+  finale: kolbenFinale,
 };

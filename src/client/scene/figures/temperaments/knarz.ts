@@ -1,6 +1,7 @@
 import { knarzBrawl } from "../brawls/knarz.ts";
 import { knarzRiding } from "../rides/knarz.ts";
 import { knarzHandling } from "../handling/knarz.ts";
+import { knarzFinale } from "../finales/knarz.ts";
 import { knarzHaul } from "../hauls/knarz.ts";
 import { knarzTugging } from "../tugging/knarz.ts";
 import type { LimbPose } from "../pose.ts";
@@ -725,4 +726,5 @@ export const knarzTemperament: Temperament = {
   haul: knarzHaul,
   reach: knarzReach,
   saw: knarzSaw,
+  finale: knarzFinale,
 };

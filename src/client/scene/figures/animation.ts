@@ -1,5 +1,6 @@
 import { MathUtils } from "three";
 import type { Brawl } from "./brawls/brawl.ts";
+import type { Finale } from "./finales/finale.ts";
 import { Clip, type ClipPlan } from "./clip.ts";
 import type { FigureDesign } from "./design.ts";
 import { Gait } from "./gait.ts";
@@ -52,6 +53,8 @@ export const actions = [
   "BALANCE",
   "HEAVE",
   "ACCUSE",
+  "TRIUMPH",
+  "PELTED",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -124,7 +127,7 @@ export class Animation {
     | "accuse",
     Clip
   > &
-    Record<keyof Brawl | keyof Riding | keyof Tugging, Clip>;
+    Record<keyof Brawl | keyof Riding | keyof Tugging | keyof Finale, Clip>;
   /** Legs that go on walking while the arms do something else. */
   readonly #walking = createPose();
 
@@ -169,6 +172,8 @@ export class Animation {
       tug: createClip(temperament.tugging.tug),
       heave: createClip(heaveClip),
       accuse: createClip(accuseClip),
+      triumph: createClip(temperament.finale.triumph),
+      pelted: createClip(temperament.finale.pelted),
     };
   }
 
@@ -288,6 +293,12 @@ export class Animation {
       case "ACCUSE":
         this.#repeat(target, this.#clips.accuse, moment);
         break;
+      case "TRIUMPH":
+        this.#finish(target, this.#clips.triumph, moment);
+        break;
+      case "PELTED":
+        this.#finish(target, this.#clips.pelted, moment);
+        break;
     }
     this.#land(target, moment.secondsSinceLanding);
   }
@@ -344,6 +355,12 @@ export class Animation {
   /** In calm times, a movement that never ends stops after one round. */
   #repeat(target: Pose, clip: Clip, { seconds, isCalm }: Moment): void {
     clip.sample(target, isCalm ? Math.min(seconds, clip.seconds) : seconds);
+    if (!isCalm) this.#breathe(target, seconds);
+  }
+
+  /** Plays something once. In calm times, only its last pose is to be seen. */
+  #finish(target: Pose, clip: Clip, { seconds, isCalm }: Moment): void {
+    clip.sample(target, isCalm ? clip.seconds : seconds);
     if (!isCalm) this.#breathe(target, seconds);
   }
 
