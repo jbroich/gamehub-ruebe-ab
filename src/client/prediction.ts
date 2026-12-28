@@ -79,7 +79,8 @@ export class Prediction {
     for (const known of this.#inputs.keys()) {
       if (known <= step) this.#inputs.delete(known);
     }
-    this.#before = this.#after = pawns;
+    this.#before = this.#findStepBefore(step) ?? pawns;
+    this.#after = pawns;
     this.#step = step;
     while (this.#step < newest) {
       const next = this.#step + 1;
@@ -100,6 +101,17 @@ export class Prediction {
     }
     const actual = this.#after[this.#own];
     return wasAhead && predicted && actual ? distanceOf(predicted, actual) : 0;
+  }
+
+  /**
+   * Where everybody was right before a step of the server. If the page is hardly
+   * ahead, that step is on the screen right now. Without the one before, all
+   * pawns would seem to stand still, and get a push with every correction.
+   */
+  #findStepBefore(step: number): readonly Pawn[] | undefined {
+    if (this.#step === step) return this.#before;
+    if (this.#step === step - 1) return this.#after;
+    return undefined;
   }
 
   /** Lets the pawn glide to where it really is. */
