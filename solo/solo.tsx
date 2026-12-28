@@ -8,13 +8,25 @@ import type { Screen } from "../src/client/connection.ts";
 import { ConnectionContext } from "../src/client/connectionContext.ts";
 import "../src/client/style.css";
 import "../src/client/hud.css";
+import { usualFigureCounts } from "./figure-counts.ts";
 import { LocalServer } from "./local-server.ts";
+import { Practice } from "./practice.tsx";
 import "./solo.css";
-
-const figureCounts = [4, 6];
 
 /** The whole game in one page, for a single person against bots. */
 function Solo() {
+  // `npm run build:solo -- --mode practice` starts with the minigames.
+  const [isPracticing, setPracticing] = useState(
+    import.meta.env.MODE === "practice",
+  );
+  return isPracticing ? (
+    <Practice leave={() => setPracticing(false)} />
+  ) : (
+    <WholeGame practice={() => setPracticing(true)} />
+  );
+}
+
+function WholeGame({ practice }: { practice: () => void }) {
   const [figureCount, setFigureCount] = useState(4);
   const [game, setGame] = useState(0);
   const [running, setRunning] = useState<{
@@ -58,7 +70,7 @@ function Solo() {
       {isWaiting && (
         <p className="solo-choice">
           Solo gegen Bots:{" "}
-          {figureCounts.map((count) => (
+          {usualFigureCounts.map((count) => (
             <button
               key={count}
               type="button"
@@ -68,6 +80,9 @@ function Solo() {
               {count} Figuren
             </button>
           ))}
+          <button type="button" onClick={practice}>
+            Einzelne Minispiele
+          </button>
         </p>
       )}
     </div>

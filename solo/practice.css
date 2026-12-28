@@ -1,0 +1,55 @@
+.practice {
+  width: min(64rem, 100%);
+}
+.practice-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.practice-counts button[aria-pressed="false"],
+.practice-counts .practice-leave {
+  background: var(--bone);
+}
+.practice-leave {
+  margin-left: auto;
+}
+.practice ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 12px;
+}
+.practice li button {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 14px 18px 16px;
+  background: none;
+  border: 3px solid var(--acid);
+  color: var(--bone);
+  text-align: left;
+}
+.practice li button:hover {
+  background: var(--acid);
+  color: var(--ink);
+}
+.practice li span,
+.practice li small {
+  font:
+    400 17px/1.35 "Outfit Variable",
+    system-ui,
+    sans-serif;
+}
+.practice li small {
+  font-size: 15px;
+  color: var(--acid);
+}
+.practice li button:hover small {
+  color: inherit;
+}
+.solo-choice .practice-skip {
+  background: var(--acid);
+}

@@ -45,7 +45,7 @@ In the game, F2 shows the frame rate and the resolution. A slow computer gets a 
 
 ## Solo Version
 
-`npm run build:solo` builds the whole game into `dist-solo`: rules, bots and scenes in one page, without a hub, a server or other people. Any web server can serve the folder. It is meant for trying things out, the hub gets the image.
+`npm run build:solo` builds the whole game into `dist-solo`: rules, bots and scenes in one page, without a hub, a server or other people. Any web server can serve the folder. It is meant for trying things out, the hub gets the image. It can also play every minigame on its own. `npm run build:solo -- --mode practice` starts right there, for showing new ones to the owner before they reach `main`.
 
 ## Check Against the Game Contract
 
