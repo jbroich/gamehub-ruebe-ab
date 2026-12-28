@@ -28,7 +28,7 @@ const teamNames = ["Team Hell", "Team Dunkel"] as const;
 
 export const pipeBurst: Minigame = {
   title: "Rohrbruch",
-  motto: "Dreht das Rohr so, dass das Wasser in euren Tank läuft",
+  motto: "Dreht das Rohr über euren Tank",
   goal: "Rammt das Rohr über euren Tank. Der erste volle gewinnt.",
   demo,
   explanation: "Mit Anlauf rummst es mehr als mit Drücken.",
@@ -40,7 +40,8 @@ export const pipeBurst: Minigame = {
 
   start(details, figureCount) {
     const plan: WaterPlan = { details: details as PipeBurstDetails };
-    const findHappenings = watchStruggles();
+    let own = -1;
+    const findHappenings = watchStruggles((position) => position === own);
     const waterOf = (position: number, step: number) =>
       countWater(plan.details, sideOf(position, figureCount), step);
     return {
@@ -50,6 +51,9 @@ export const pipeBurst: Minigame = {
       // moment as the pipe.
       guessInput: ({ ride }) => unpackKeys(ride?.marks[0] ?? 4),
       waitingPawns: createPlumbers(figureCount),
+      join: (position) => {
+        own = position;
+      },
       update: (news) => {
         plan.details = news as PipeBurstDetails;
       },
@@ -64,14 +68,14 @@ export const pipeBurst: Minigame = {
         goal: rules.fullTank,
       }),
       findHappenings,
-      findTarget: (own, { pawns, step }) => {
-        const pawn = pawns[own];
+      findTarget: (position, { pawns, step }) => {
+        const pawn = pawns[position];
         const isFree = findTurn(plan.details, step).state === "FREE";
         if (!pawn || !isFree || readStruggle(pawn).isPushing) return undefined;
         const { x, z } = placeAtPipe(
           readSwing(pawns),
           0.85,
-          sideOf(own, figureCount),
+          sideOf(position, figureCount),
           findCellar(figureCount),
         );
         return [x, 0, z];
@@ -113,8 +117,11 @@ function createTeams(figureCount: number): Team[] {
 /** Whoever is hit twice within so many steps only hears about it once. */
 const shortestPause = 9;
 
-/** Tells every ram that threw somebody back, and every shower. */
-function watchStruggles() {
+/**
+ * Tells every ram that threw somebody back, and every shower. With six figures,
+ * that happens all the time, so only the own ones come with a word.
+ */
+function watchStruggles(isOwn: (position: number) => boolean) {
   const toldAt = new Map<number, number>();
   return ({ pawns, step, phase }: Moment, before: Moment): Happening[] => {
     if (phase !== "PLAYING") return [];
@@ -126,6 +133,7 @@ function watchStruggles() {
       if (!isWashed && !isKnocked) return [];
       if (step - (toldAt.get(position) ?? -Infinity) < shortestPause) return [];
       toldAt.set(position, step);
+      if (!isOwn(position)) return [{ kind: "HIT", position }];
       const text = isWashed ? "Platsch!" : "Rums!";
       return [{ kind: "HIT", position, text }];
     });
