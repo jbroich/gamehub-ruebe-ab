@@ -12,6 +12,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatLastOrder } from "./flat-picture.ts";
+import { createLastOrderSounds } from "./sounds.ts";
 
 /** So long, everybody hears about the bell. */
 const newsSteps = 3 * stepsPerSecond;
@@ -54,6 +55,7 @@ export const lastOrder: Minigame = {
         return { build: buildLastOrderScenery(read), fieldOfView };
       },
       flatPicture: createFlatLastOrder(read),
+      sounds: createLastOrderSounds(read),
     };
   },
 };
