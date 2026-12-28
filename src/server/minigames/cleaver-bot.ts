@@ -139,7 +139,7 @@ interface RunnerWeaknesses {
 const runnerWeaknesses: Record<BotStrength, RunnerWeaknesses> = {
   WEAK: { reaction: 11, attention: 0.45, caution: 0.15, agility: 0.2 },
   AVERAGE: { reaction: 10, attention: 0.7, caution: 0.3, agility: 0.45 },
-  STRONG: { reaction: 6, attention: 0.76, caution: 0.4, agility: 0.7 },
+  STRONG: { reaction: 5, attention: 0.9, caution: 0.4, agility: 0.7 },
 };
 
 function createRunnerBot(

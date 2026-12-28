@@ -45,9 +45,9 @@ export const cleaver = {
   fallSteps: 3,
   /** It stays there for a moment, and then it goes up again. */
   downSteps: 10,
-  riseSteps: 20,
+  riseSteps: 14,
   /** Two of them would never let anybody through, so they take longer. */
-  slowRiseSteps: 34,
+  slowRiseSteps: 26,
   /** Boards have to be sanded sometimes. The oldest notch disappears first. */
   mostNotches: 9,
   /** Around the blade, everybody trips who has both feet on the wood. */
@@ -60,8 +60,8 @@ export const cleaver = {
 export const lastStep = cleaver.seconds * stepsPerSecond;
 /** With so many flags at home, the runners win. Found with simulated games. */
 export const goals: Readonly<Record<number, number>> = {
-  4: 11,
-  6: 7,
+  4: 12,
+  6: 8,
 };
 
 /** How large the board is, and where on it everybody is safe. */
