@@ -15,6 +15,7 @@ import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatFloodlight } from "./flat-picture.ts";
+import { createFloodlightSounds } from "./sounds.ts";
 
 export const floodlight: Minigame = {
   title: "Flutlicht",
@@ -79,6 +80,7 @@ export const floodlight: Minigame = {
         };
       },
       flatPicture: createFlatFloodlight(() => known),
+      sounds: createFloodlightSounds(() => known),
     };
   },
 };
