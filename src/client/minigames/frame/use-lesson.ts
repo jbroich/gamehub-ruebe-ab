@@ -10,6 +10,7 @@ import {
 import { designsOf, MinigameListener } from "../../sound/minigame-sounds.ts";
 import { pageSound } from "../../sound/page-sound.ts";
 import { softenSpeaker } from "../../sound/speaker.ts";
+import type { FinaleShow } from "../finale/finale-show.ts";
 import type { Minigame } from "../minigame.ts";
 import { castDemo } from "./cast.ts";
 import { DemoPlay } from "./demo-play.ts";
@@ -97,6 +98,8 @@ export function useLesson(
 /** Builds the scenes of the examples and of the game. */
 export function useTheater(options: {
   play: Play;
+  /** Ends the game on a stage of its own, which its scene already contains. */
+  finale: FinaleShow;
   lesson: Lesson | undefined;
   characters: readonly number[];
   placeTag: PlaceTag;
@@ -108,7 +111,8 @@ export function useTheater(options: {
   /** Has to be called as soon as its first picture is there. */
   employ: (theater: Theater) => void;
 } {
-  const { play, lesson, characters, placeTag, listener, onTrouble } = options;
+  const { play, finale, lesson, characters } = options;
+  const { placeTag, listener, onTrouble } = options;
 
   const planScene = useCallback(
     async (one: Play): Promise<MinigameSceneOptions> => {
@@ -122,13 +126,15 @@ export function useTheater(options: {
           : castDemo(characters, play.own, one.own),
         own: one.own,
         readMoment: () => one.moment,
+        // No example goes on until somebody has won.
+        ...(isGame && { readFinale: () => finale.moment }),
         placeTag,
         feedback: one.feedback,
         teams: one.round.teams,
         onStep: (position) => ear?.step(position),
       };
     },
-    [play, characters, placeTag, listener],
+    [play, finale, characters, placeTag, listener],
   );
 
   const loadScene = useCallback(async () => {

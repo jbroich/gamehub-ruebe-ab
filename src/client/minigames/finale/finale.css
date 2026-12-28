@@ -1,0 +1,400 @@
+/* The end of every game, above the scene. All sizes follow the window as in
+   minigame.css. */
+.finale {
+  inset: 0;
+  pointer-events: none;
+}
+.finale > * {
+  position: absolute;
+}
+.finale button {
+  pointer-events: auto;
+}
+/* On the stage, nothing of the game is left. That includes whatever a single
+   game shows above its scene. */
+.minigame:has(> .finale.open)
+  > :not(.finale, .picture, .for-ears, .notice, .frame-rate),
+.minigame:has(> .finale.open) .picture > :not(.stage, .name-tags) {
+  visibility: hidden;
+}
+.minigame:has(> .finale.open) .name-tags em {
+  display: none;
+}
+
+/* Over. */
+.finale-stop {
+  top: 50%;
+  left: 50%;
+  padding: 0 0.22em 0.05em;
+  background: var(--red);
+  border: 0.045em solid var(--ink);
+  box-shadow: 0.05em 0.06em 0 var(--ink);
+  color: var(--bone);
+  font: 900 14em/1.02 var(--headline);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(-5deg);
+  animation: finale-stop 0.32s;
+}
+@keyframes finale-stop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(9deg) scale(3.2);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-7deg) scale(0.9);
+  }
+  70% {
+    transform: translate(-50%, -50%) rotate(-4deg) scale(1.04);
+  }
+}
+
+.finale-title {
+  top: 1.4em;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  animation: finale-title 0.26s;
+}
+.finale-title h2 {
+  position: relative;
+  padding: 0 0.32em 0.07em;
+  background: var(--acid);
+  border: 0.06em solid var(--ink);
+  box-shadow: 0.05em 0.07em 0 var(--ink);
+  color: var(--ink);
+  font: 900 min(5.6em, calc(118em / var(--length))) / 1.05 var(--headline);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: rotate(-1.5deg);
+}
+.finale-title p {
+  position: relative;
+  margin-top: -0.12em;
+  padding: 0.12em 0.8em 0.22em;
+  background: var(--ink);
+  color: var(--bone);
+  font: 400 2em/1.1 var(--headline);
+  transform: rotate(0.6deg);
+  clip-path: polygon(0 6%, 99% 0, 100% 94%, 1% 100%);
+}
+.finale-title b {
+  font-weight: 900;
+  color: var(--acid);
+}
+@keyframes finale-title {
+  from {
+    opacity: 0;
+    transform: scale(1.7) rotate(3deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+}
+
+/* The ranking as it has always been, but the stage is more important now. */
+.finale > .minigame-panel {
+  top: 9.6em;
+  left: 1.5em;
+  width: 24em;
+  gap: 0.6em;
+  padding: 0.9em 1.2em 1em 1.1em;
+  font-size: 0.82em;
+  animation: finale-ranking 0.22s ease-out;
+}
+@keyframes finale-ranking {
+  from {
+    transform: translateX(-110%);
+  }
+}
+
+.payout-cards.player-cards li {
+  position: relative;
+  flex-basis: 17em;
+  gap: 0.6em;
+  padding-right: 0.6em;
+}
+.payout-cards li > div {
+  flex: 1 1 0;
+}
+.payout-cards.player-cards li p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Next to each other, there is only room for the name above everything else. */
+.payout-cards.narrow li {
+  height: 4.8em;
+  display: grid;
+  grid-template: auto auto / 3.7em 1fr auto;
+  align-content: center;
+  gap: 0 0.4em;
+}
+.payout-cards.narrow .portrait {
+  grid-row: 1 / 3;
+  width: 3.7em;
+  height: 4.8em;
+}
+.payout-cards.narrow li > div {
+  display: contents;
+}
+.payout-cards.narrow li b {
+  grid-column: 2 / 4;
+  align-self: end;
+}
+.payout-cards.narrow li p {
+  align-self: center;
+  font-size: 1em;
+}
+.payout-cards.narrow .payout {
+  grid-area: 2 / 3;
+}
+.payout-cards.narrow .payout small {
+  display: none;
+}
+/* Who came in where, on the corner of their picture. */
+.payout-cards .placement {
+  position: absolute;
+  bottom: 0.1em;
+  left: 0.15em;
+  padding: 0 0.3em 0.08em;
+  background: var(--ink);
+  color: var(--bone);
+  font: 900 1.35em/1.15 var(--headline);
+}
+.payout-cards .first {
+  background: var(--acid);
+  color: var(--ink);
+}
+.payout-cards .own {
+  box-shadow: inset 0 -0.35em 0 var(--red);
+}
+.payout {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  font: 900 1em/1 var(--headline);
+  font-variant-numeric: tabular-nums;
+}
+.payout span {
+  font-size: 2.5em;
+}
+.payout .loss {
+  color: var(--red);
+}
+.payout small {
+  font: 400 1em/1 var(--headline);
+  white-space: nowrap;
+}
+.payout-cards.narrow .payout span {
+  font-size: 2.1em;
+}
+.payout-cards .paid .payout span {
+  animation: finale-paid 0.3s;
+}
+@keyframes finale-paid {
+  30% {
+    transform: scale(1.35) rotate(-4deg);
+  }
+}
+.finale-coins {
+  inset: 0;
+  overflow: hidden;
+}
+.finale-coins i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.7em;
+  height: 1.7em;
+  background: radial-gradient(
+    circle,
+    #d9a514 0 38%,
+    var(--ink) 39% 45%,
+    var(--acid) 46%
+  );
+  border: 0.16em solid var(--ink);
+  border-radius: 50%;
+  transform: translate(-200%, -200%);
+}
+
+.finale-next {
+  top: 1.4em;
+  right: 1.5em;
+}
+.finale-next button {
+  min-height: 0;
+  padding: 0.25em 0.7em 0.35em;
+  font-size: 1.3em;
+}
+.finale-next kbd {
+  display: inline-block;
+  margin-right: 0.3em;
+  padding: 0.15em 0.5em;
+  background: var(--ink);
+  color: var(--acid);
+  font:
+    700 0.65em/1.2 "Outfit Variable",
+    system-ui,
+    sans-serif;
+  vertical-align: 0.15em;
+}
+.finale-next p {
+  padding: 0.25em 0.8em 0.35em;
+  background: var(--ink);
+  color: var(--bone);
+  font: 400 1.2em/1.1 var(--headline);
+}
+
+/* Without a graphics card: the same podium, cut out of paper. */
+.flat-stage {
+  --meter: 5.6em;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse 17em 2.6em at 50% calc(100% - 8.4em),
+      #7d7a45 99%,
+      transparent
+    ),
+    linear-gradient(#2c4650, #2c4650) bottom / 100% 11em no-repeat,
+    radial-gradient(circle 11.5em at 50% 46%, #a08f45 99%, transparent),
+    linear-gradient(#191332 0 12%, #48213a 12% 20%, #4a2730 20%);
+}
+.flat-stage > .crate,
+.flat-stage > .actor {
+  position: absolute;
+  left: calc(50% + var(--x) * var(--meter));
+  bottom: calc(8.4em + var(--y) * var(--meter));
+}
+.flat-stage .crate {
+  background: repeating-linear-gradient(#c98440 0 1.1em, #7a4722 1.1em 1.3em);
+  border: 0.22em solid var(--ink);
+  transform: translateX(-50%);
+}
+.flat-stage .actor {
+  width: 6.3em;
+  height: 6.9em;
+  margin-left: -3.15em;
+  transform-origin: bottom;
+}
+.flat-stage .portrait {
+  width: 100%;
+  height: 100%;
+  background: var(--figure);
+  border: 0.22em solid var(--ink);
+  object-fit: cover;
+}
+.flat-stage .winner {
+  scale: 1.2;
+  animation: finale-winner 0.5s infinite alternate ease-in-out;
+}
+@keyframes finale-winner {
+  from {
+    transform: rotate(-7deg) scaleY(0.94);
+  }
+  to {
+    transform: rotate(7deg) scaleY(1.05);
+  }
+}
+.flat-stage .splat {
+  position: absolute;
+  top: 34%;
+  left: 12%;
+  width: 3.4em;
+  height: 3.6em;
+  background: #d3281c;
+  clip-path: polygon(
+    48% 0,
+    58% 20%,
+    82% 8%,
+    76% 32%,
+    100% 40%,
+    80% 54%,
+    92% 78%,
+    66% 70%,
+    60% 100%,
+    46% 74%,
+    30% 92%,
+    28% 66%,
+    4% 70%,
+    20% 48%,
+    0 30%,
+    26% 28%,
+    20% 6%,
+    42% 20%
+  );
+  animation: finale-splat 0.14s;
+}
+.flat-stage .splat[data-kind="EGG"] {
+  background: radial-gradient(circle, #f5b51c 0 26%, #f3ead4 27%);
+}
+.flat-stage .splat[data-number="1"] {
+  top: 8%;
+  left: 48%;
+}
+.flat-stage .splat[data-number="2"] {
+  top: 58%;
+  left: 44%;
+}
+@keyframes finale-splat {
+  from {
+    scale: 2;
+  }
+}
+.flat-stage .flake {
+  position: absolute;
+  top: -1em;
+  left: calc(4% + var(--flake) * 5.3%);
+  width: 1em;
+  height: 0.6em;
+  background: #8fb544;
+  border: 0.1em solid var(--ink);
+  border-radius: 60% 20%;
+  z-index: 60;
+  animation: finale-flake 3.1s calc(mod(var(--flake) * 0.73s, 3.1s) * -1)
+    infinite linear;
+}
+@keyframes finale-flake {
+  to {
+    transform: translate(1.5em, 110dvh) rotate(620deg);
+  }
+}
+
+/* On a phone, everything is below each other. */
+@media (max-aspect-ratio: 1) {
+  .finale-stop {
+    font-size: 6.5em;
+  }
+  .finale-title {
+    top: 4.6em;
+  }
+  .finale-title h2 {
+    font-size: min(4.6em, calc(58em / var(--length)));
+  }
+  .finale > .minigame-panel {
+    top: 15em;
+    right: auto;
+    width: 24em;
+  }
+  .flat-stage {
+    --meter: 3.6em;
+  }
+  .flat-stage .actor {
+    width: 3.9em;
+    height: 4.3em;
+    margin-left: -1.95em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .finale *,
+  .finale {
+    animation: none;
+    transition: none;
+  }
+  .flat-stage .flake {
+    display: none;
+  }
+}

@@ -34,7 +34,8 @@ export interface Change {
 
 /**
  * What a minigame sounds like. Counting down, the start signal, steps, jumps,
- * shoves, being out and the result come from the frame, for every game.
+ * shoves and being out come from the frame, for every game. What is to be heard
+ * once a game is decided is in `finale-sounds.ts`.
  */
 export interface MinigameSounds {
   /** Everything `play` needs. Is recorded while the game is explained. */
@@ -223,18 +224,6 @@ export class MinigameListener {
       speaker.play(isOwn ? frame.ownExit : frame.out, {
         pan: isOwn ? 0 : this.#findPan(last),
       });
-    }
-    if (now.phase === "RANKING" && before.phase !== "RANKING") {
-      const { winners, pawns } = now;
-      const isDraw = winners.length === pawns.length;
-      const hasWon = winners.includes(this.#own);
-      speaker.play(
-        this.#own < 0 || isDraw
-          ? frame.finish
-          : hasWon
-            ? frame.victory
-            : frame.defeat,
-      );
     }
   }
 

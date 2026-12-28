@@ -122,15 +122,6 @@ describe("what every minigame gets for free", () => {
     expect(show({ pawns: start.pawns })).toEqual([]);
   });
 
-  test("the result depends on who listens", () => {
-    const over = { phase: "RANKING", winners: [1] } as const;
-    expect(listen({ own: 1 }).show(over)).toEqual(["you won"]);
-    expect(listen({ own: 0 }).show(over)).toEqual(["you lost"]);
-    expect(listen({ own: -1 }).show(over)).toEqual(["minigame is over"]);
-    const draw = { phase: "RANKING", winners: [0, 1] } as const;
-    expect(listen({ own: 0 }).show(draw)).toEqual(["minigame is over"]);
-  });
-
   test("everybody sounds from where they are, the own figure is louder", () => {
     const { speaker, listener } = listen({ own: 0, hasScene: true });
     listener.step(0);
@@ -150,7 +141,7 @@ test("after a break, nobody hears what they missed", () => {
 test("a page that opens in the middle does not start with old news", () => {
   const speaker = new FakeSpeaker();
   const listener = new MinigameListener({ speaker, own: 0, characters: [0] });
-  listener.hear({ ...start, phase: "RANKING", winners: [0] }, 0);
+  listener.hear({ ...start, pawns: change(0, { y: -0.1 }) }, 0);
   expect(speaker.played).toEqual([]);
 });
 

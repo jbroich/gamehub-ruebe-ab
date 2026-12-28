@@ -73,6 +73,17 @@ Nobody may have to guess whether something has worked. A round only says what is
 - Shoves that meet somebody are answered in every game, without doing anything for it.
 - `Outlived` is the score for games in which the last one wins, `answer-looks.ts` has all shapes.
 
+## The End: nothing to do
+
+Every game ends in the same way, and none of them has to know about it. Once the rules have decided, the picture goes on in slow motion below a large "Schluss!", a shutter comes down, and behind it is the stage of the winner: `src/client/scene/finale`. It is part of the scene of the game and uses its figures, so whoever is black with soot stays that way. `src/client/minigames/finale` has everything that is written above it, and `plan.ts` says when what happens, for the picture, the texts and the sounds alike.
+
+- The scenery never sees the phase `RANKING` on the page, only the last moments as `PLAYING`. Single pictures and tests still get it.
+- `verdicts.winner` stands below the name of the winner in large letters, so it has to make sense there, for a team as well.
+- The last text of `describePawn` stays on the cards: say how somebody did, not what they are doing.
+- The server sends `prizes` with the ranking. One coin that flies is worth exactly one.
+
+`e2e/scene/finale.html` shows the stage without a game, and `e2e/feet.spec.ts` measures there whether everybody stands on something.
+
 ## Example: `src/client/minigames/<game>/demo.ts`
 
 While a game is explained, the page shows it on an old television, again and again: the real scene, with rules of its own. Next to it are only `title`, `goal` and `explanation`, in games with teams also the task of the own side. Nobody reads more than that, so whatever matters has to be **seen**.

@@ -308,6 +308,35 @@ test("if the graphics card gives up, the game goes on in the flat picture", asyn
   await expect.poll(() => countOpenContexts(page)).toBe(0);
 });
 
+/** Neither a text that is cut off nor one that makes the page scroll. */
+async function expectNothingOutside(page: Page, when: string): Promise<void> {
+  const outside = await page.evaluate(() => {
+    const texts = document.querySelectorAll<HTMLElement>(
+      ".minigame h1, .minigame h2, .minigame dd, .minigame b, .minigame li",
+    );
+    return [...texts]
+      .filter((text) => {
+        const { left, top, right, bottom } = text.getBoundingClientRect();
+        const isCut = text.scrollWidth > text.clientWidth + 1;
+        return (
+          left < 0 ||
+          top < 0 ||
+          right > innerWidth ||
+          bottom > innerHeight ||
+          (isCut && text.matches(".player-cards p, .placements b"))
+        );
+      })
+      .map(({ innerText }) => innerText);
+  });
+  expect(outside, when).toEqual([]);
+  const { scrollWidth, scrollHeight } = await page.evaluate(() => {
+    const { scrollWidth, scrollHeight } = document.documentElement;
+    return { scrollWidth, scrollHeight };
+  });
+  expect(scrollWidth).toBeLessThanOrEqual(1280);
+  expect(scrollHeight).toBeLessThanOrEqual(720);
+}
+
 for (const { game, figureCount } of [
   { game: "shredder", figureCount: 2 },
   { game: "shredder", figureCount: 6 },
@@ -342,33 +371,20 @@ for (const { game, figureCount } of [
           { intervals: [0], timeout: 150_000 },
         )
         .toBe(1);
-      const outside = await page.evaluate(() => {
-        const texts = document.querySelectorAll<HTMLElement>(
-          ".minigame h1, .minigame h2, .minigame dd, .minigame b, .minigame li",
-        );
-        return [...texts]
-          .filter((text) => {
-            const { left, top, right, bottom } = text.getBoundingClientRect();
-            const isCut = text.scrollWidth > text.clientWidth + 1;
-            return (
-              left < 0 ||
-              top < 0 ||
-              right > innerWidth ||
-              bottom > innerHeight ||
-              (isCut && text.matches(".player-cards p, .placements b"))
-            );
-          })
-          .map(({ innerText }) => innerText);
-      });
-      expect(outside, phase).toEqual([]);
-      const { scrollWidth, scrollHeight } = await page.evaluate(() => {
-        const { scrollWidth, scrollHeight } = document.documentElement;
-        return { scrollWidth, scrollHeight };
-      });
-      expect(scrollWidth).toBeLessThanOrEqual(1280);
-      expect(scrollHeight).toBeLessThanOrEqual(720);
+      await expectNothingOutside(page, phase);
     }
-    await expect(page.locator(".placements .winner")).toHaveCount(1);
+    // The ranking comes last, once everybody has seen who won.
+    const ranking = page.locator(".placements .winner");
+    await expect
+      .poll(
+        async () => {
+          await pass();
+          return ranking.count();
+        },
+        { intervals: [0], timeout: 60_000 },
+      )
+      .toBe(1);
+    await expectNothingOutside(page, "the stage of the winner");
   });
 }
 

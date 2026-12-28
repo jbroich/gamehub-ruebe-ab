@@ -8,7 +8,10 @@ import {
   feedbackDesigns,
   FeedbackListener,
 } from "../../sound/feedback-sounds.ts";
+import { FinaleListener, finaleDesigns } from "../../sound/finale-sounds.ts";
 import { pageSound } from "../../sound/page-sound.ts";
+import { characterNameOf } from "../../characters.ts";
+import type { FinaleShow } from "../finale/finale-show.ts";
 import type { Play } from "./play.ts";
 import { useMoment } from "./use-play.ts";
 
@@ -19,6 +22,7 @@ import { useMoment } from "./use-play.ts";
  */
 export function useMinigameSound(
   play: Play,
+  show: FinaleShow,
   characters: readonly number[],
   hasScene: boolean,
 ): MinigameListener {
@@ -40,20 +44,36 @@ export function useMinigameSound(
         findPan: (position) => listener.panOf(position),
       }),
   );
+  const [finaleListener] = useState(
+    () =>
+      new FinaleListener({
+        speaker: pageSound.mixer,
+        own: play.own,
+        cast: characters.map(characterNameOf),
+      }),
+  );
   useEffect(() => {
     listener.hasScene = hasScene;
   }, [listener, hasScene]);
   useEffect(
-    () => pageSound.mixer.prepare([...designsOf(sounds), ...feedbackDesigns]),
+    () =>
+      pageSound.mixer.prepare([
+        ...designsOf(sounds),
+        ...feedbackDesigns,
+        ...finaleDesigns,
+      ]),
     [sounds],
   );
   useEffect(
     () =>
       play.subscribe(() => {
+        if (show.moment) finaleListener.hear(show.moment);
+        // Whatever still runs in the game is out of sight, and so out of hearing.
+        if (show.hasReached("stageAt")) return;
         listener.hear(play.moment, performance.now());
         feedbackListener.hear(play.feedback);
       }),
-    [play, listener, feedbackListener],
+    [play, show, listener, feedbackListener, finaleListener],
   );
   // The page notices the start signal a bit earlier than the server says so.
   const isPlaying = useMoment(play, ({ phase }) => phase === "PLAYING");

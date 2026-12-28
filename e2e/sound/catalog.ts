@@ -2,6 +2,7 @@ import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { SoundDesign } from "../../src/client/sound/design.ts";
 import * as answers from "../../src/client/sound/effects/answers.ts";
 import * as board from "../../src/client/sound/effects/board.ts";
+import * as finale from "../../src/client/sound/effects/finale.ts";
 import * as frame from "../../src/client/sound/effects/frame.ts";
 import * as house from "../../src/client/sound/effects/house.ts";
 import * as moves from "../../src/client/sound/effects/moves.ts";
@@ -32,6 +33,7 @@ const entries: readonly CatalogEntry[] = [
   ...group("steps", Object.values(steps)),
   ...group("moves", Object.values(moves)),
   ...group("frame", Object.values(frame)),
+  ...group("finale", Object.values(finale)),
   ...group("answers", Object.values(answers)),
   ...minigames.flatMap((game) => group(game.id, designsOf(game))),
 ];

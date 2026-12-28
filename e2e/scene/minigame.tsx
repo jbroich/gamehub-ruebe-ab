@@ -126,7 +126,10 @@ class LocalGame {
     if (!contest) return;
     contest.advance(now + this.#lead);
     // Nobody presses a key in most of the tests and pictures.
-    if (now + this.#lead > this.#readyAt) contest.setReady?.(you);
+    const isExplaining = contest.view.phase === "EXPLAINING";
+    if (isExplaining && now + this.#lead > this.#readyAt) {
+      contest.setReady?.(you);
+    }
     if (contest.ranking) return this.open(now);
     const { room } = contest;
     const privateDetails = contest.privateDetailsFor?.(you);

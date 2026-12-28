@@ -5,4 +5,6 @@ export interface Contender {
   readonly name: string;
   /** Who of the gang it is, by the position in `gang`. Only looks depend on it. */
   readonly character: number;
+  /** What they had before this game, if that matters on this page. */
+  readonly cash?: number;
 }

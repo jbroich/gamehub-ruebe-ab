@@ -29,6 +29,7 @@ export function ContestScreen({
     figure,
     name: nameOf(players, figure),
     character: characterOf(players, figure),
+    cash: board.figures[figure]?.cash,
   }));
   return (
     <MinigameScreen

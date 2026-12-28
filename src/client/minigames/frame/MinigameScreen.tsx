@@ -5,6 +5,8 @@ import { SceneStage } from "../../scene/SceneStage.tsx";
 import { choose } from "../../sound/effects/house.ts";
 import { pageSound } from "../../sound/page-sound.ts";
 import type { Contender } from "../contender.ts";
+import { Finale } from "../finale/Finale.tsx";
+import { FinaleShow } from "../finale/finale-show.ts";
 import type { Minigame } from "../minigame.ts";
 import { Countdown, Exits, RoundNews } from "./Announcements.tsx";
 import { castDemo } from "./cast.ts";
@@ -16,7 +18,7 @@ import "./lesson.css";
 import "./minigame.css";
 import { NameTags, useNameTags } from "./NameTags.tsx";
 import { Places } from "./places.ts";
-import { Explanation, Ranking } from "./Panels.tsx";
+import { Explanation } from "./Panels.tsx";
 import type { Play } from "./play.ts";
 import { PlayerCards } from "./PlayerCards.tsx";
 import { ReadyCheck } from "./ReadyCheck.tsx";
@@ -70,12 +72,23 @@ export function MinigameScreen({
     pageSound.mixer.play(choose);
     connection.send({ type: "READY" });
   }, [connection]);
-  const listener = useMinigameSound(play, characters, picture === "SCENE");
+  const [finale] = useState(() => new FinaleShow());
+  useEffect(
+    () => finale.follow(contest, receivedAt),
+    [finale, contest, receivedAt],
+  );
+  const listener = useMinigameSound(
+    play,
+    finale,
+    characters,
+    picture === "SCENE",
+  );
   const { lesson, staging } = useLesson(minigame, contest, play, characters);
   const { show, card, shutter } = staging;
   const useFlatPicture = useCallback(() => setPicture("FLAT"), []);
   const { loadScene, employ } = useTheater({
     play,
+    finale,
     lesson,
     characters,
     placeTag,
@@ -182,14 +195,6 @@ export function MinigameScreen({
           {readyCheck}
         </Explanation>
       )}
-      {phase === "RANKING" && (
-        <Ranking
-          ranking={contest.ranking ?? []}
-          contenders={contenders}
-          teams={play.round.teams}
-          verdicts={minigame.verdicts}
-        />
-      )}
       <Countdown play={play} />
       <Exits
         play={play}
@@ -210,6 +215,19 @@ export function MinigameScreen({
       )}
       {!show && (
         <ScoreFlights play={play} places={places} contenders={contenders} />
+      )}
+      {phase === "RANKING" && (
+        <Finale
+          play={play}
+          show={finale}
+          minigame={minigame}
+          contest={contest}
+          contenders={contenders}
+          places={places}
+          you={you}
+          isFlat={picture !== "SCENE"}
+          confirm={confirm}
+        />
       )}
       <ShutterDoor shutter={shutter} title={minigame.title} />
     </main>
