@@ -54,14 +54,18 @@ function findSeed(figureCount: number, star: number): number {
     seed++;
     const { rules, steer, length } = perform(figureCount, star, seed);
     let { pawns } = rules;
+    /** Where it waits until the shutter is up again. */
+    const start = findBay(pawns[star] as Pawn);
     for (let step = 1; step <= length; step++) {
       pawns = rules.step(pawns, steer(pawns, step), step);
     }
-    const points = rules.details.solution?.points ?? [];
+    const { points = [], place = 0 } = rules.details.solution ?? {};
     const best = points.filter((earned) => earned === points[star]);
     const isGood =
       points[star] === stocktaking.points[0] &&
       best.length === 1 &&
+      // It has to run, or nobody learns anything.
+      start !== findBayOf(place) &&
       points[findVictim(figureCount, star)] === 0;
     if (isGood || seed > 60) knownSeeds.set(key, seed);
   }
