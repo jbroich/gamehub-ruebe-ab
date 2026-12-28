@@ -1,4 +1,5 @@
 import { createShortCircuitRules } from "../../shared/minigames/short-circuit.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createShortCircuitBot } from "./short-circuit-bot.ts";
 
@@ -10,7 +11,8 @@ export const shortCircuit: Minigame = {
     const rules = createShortCircuitRules(start);
     return {
       rules,
-      createBot: (options) => createShortCircuitBot(rules, options),
+      createBot: (options) =>
+        shoveLikePeople(createShortCircuitBot(rules, options), options),
     };
   },
 };

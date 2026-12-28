@@ -1,5 +1,6 @@
 import { createLoadingRampRules } from "../../shared/minigames/loading-ramp.ts";
 import { createLoadingRampBot } from "./loading-ramp-bot.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 
 export const loadingRamp: Minigame = {
@@ -10,7 +11,8 @@ export const loadingRamp: Minigame = {
     const rules = createLoadingRampRules(start);
     return {
       rules,
-      createBot: (options) => createLoadingRampBot(rules.ramp, options),
+      createBot: (options) =>
+        shoveLikePeople(createLoadingRampBot(rules.ramp, options), options),
     };
   },
 };

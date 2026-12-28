@@ -1,4 +1,5 @@
 import { createShredderRules } from "../../shared/minigames/shredder.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createShredderBot } from "./shredder-bot.ts";
 
@@ -10,7 +11,8 @@ export const shredder: Minigame = {
     const rules = createShredderRules(start);
     return {
       rules,
-      createBot: (options) => createShredderBot(rules.belt, options),
+      createBot: (options) =>
+        shoveLikePeople(createShredderBot(rules.belt, options), options),
     };
   },
 };

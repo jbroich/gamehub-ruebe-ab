@@ -1,4 +1,5 @@
 import { createPickleJarRules } from "../../shared/minigames/pickle-jar.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createPickleJarBot } from "./pickle-jar-bot.ts";
 
@@ -10,7 +11,8 @@ export const pickleJar: Minigame = {
     const rules = createPickleJarRules(start);
     return {
       rules,
-      createBot: (options) => createPickleJarBot(rules.jar, options),
+      createBot: (options) =>
+        shoveLikePeople(createPickleJarBot(rules.jar, options), options),
     };
   },
 };

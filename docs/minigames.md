@@ -44,6 +44,8 @@ The `id`, the `kind` (`EVERYONE`, `EVEN_TEAMS`, `UNEVEN_TEAMS` or `DUEL`), the `
 
 `playWithBots` in `test/play-with-bots.ts` plays a whole round, which is all it takes to find out how long a game lasts and who wins how often.
 
+If a bot shoves, wrap it in `shoveLikePeople` from `bot-shove.ts`. The bot only says when it would like to. The wrapper lets it react after a third of a second, hesitate, miss, and leave whoever was just shoved alone for a while.
+
 A bot must not know more than a player in its place. In games with secrets, give it `observeFrom(rules, position)` instead of the rules, and prove in a test that it does the same whatever the others hide.
 
 ## Texts: `src/client/minigames/<game>/<game>.ts`
