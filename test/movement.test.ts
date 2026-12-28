@@ -283,6 +283,41 @@ describe("the borders", () => {
     expect(second?.y).toBeLessThan(0);
   });
 
+  test("no shove sends anybody through a thin fence", () => {
+    const fence = { x: 0, z: 0, halfWidth: 0.05, halfDepth: 3, height: 3 };
+    const arena: Arena = {
+      halfWidth: 3,
+      halfDepth: 3,
+      edge: "WALL",
+      obstacles: [fence],
+    };
+    const readInput = createWanderers(7, { shoveShare: 0.6 });
+    const sides = [-1, -1, -1, 1, 1, 1];
+    let pawns = sides.map((side, index) =>
+      createPawn(side * 1.2, 1.5 * ((index % 3) - 1)),
+    );
+    for (let step = 0; step < 60 * stepsPerSecond; step++) {
+      const inputs = pawns.map((_, player) => ({
+        ...readInput(player, step * 33),
+        // Everybody wants to the other side.
+        x: -(sides[player] ?? 0),
+      }));
+      pawns = movePawns(pawns, inputs, arena);
+      expect(pawns.map(({ x }) => Math.sign(x))).toEqual(sides);
+      for (const { x } of pawns) expect(Math.abs(x)).toBeGreaterThan(0.545);
+    }
+  });
+
+  test("whoever is cornered by two others can push their way out", () => {
+    const arena: Arena = { ...narrow, edge: "WALL" };
+    const cornered = createPawn(-2.5, -1.5);
+    const guards = [createPawn(-1.5, -1.5), createPawn(-2.5, -0.5)];
+    const states = run([cornered, ...guards], [{ ...right, z: 1 }], 45, arena);
+    const [escaped] = lastOf(states);
+    expect(escaped?.x).toBeGreaterThan(-1.2);
+    expect(escaped?.z).toBeGreaterThan(-0.2);
+  });
+
   test("nobody holds their ground better because they come first", () => {
     const random = createRandom(5);
     const stepsInTheMiddle = [0, 0, 0, 0, 0, 0];
