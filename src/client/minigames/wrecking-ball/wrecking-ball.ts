@@ -11,6 +11,7 @@ import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { leanAside } from "./dodge.ts";
 import { createFlatWreckingBall } from "./flat-picture.ts";
+import { createWreckingBallSounds } from "./sounds.ts";
 
 /** For so many steps, something is news. */
 const newsSteps = 1.2 * stepsPerSecond;
@@ -61,6 +62,7 @@ export const wreckingBall: Minigame = {
         return { build: buildWreckingBallScenery(ball), fieldOfView };
       },
       flatPicture: createFlatWreckingBall(ball),
+      sounds: createWreckingBallSounds(ball),
     };
   },
 };
