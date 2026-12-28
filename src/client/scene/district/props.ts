@@ -125,7 +125,15 @@ export function addCrate(
 }
 
 /** A streetlamp, whose arm points to the middle of the district. */
-export function addLamp(district: Object3D, x: number, z: number): void {
+/**
+ * A lamp that does not shine yet.
+ * @returns on which side of the post its light is.
+ */
+export function addLampPost(
+  district: Object3D,
+  x: number,
+  z: number,
+): { lamp: Thing; side: number } {
   const lamp = addThing(district, [x, 0, z]);
   const side = Math.sign(-x);
   const iron = cel("#2f2a38");
@@ -137,6 +145,11 @@ export function addLamp(district: Object3D, x: number, z: number): void {
     4.39,
     0,
   ]);
+  return { lamp, side };
+}
+
+export function addLamp(district: Object3D, x: number, z: number): void {
+  const { lamp, side } = addLampPost(district, x, z);
   const cone: FlatPoint[] = [
     [-0.22, 0],
     [0.22, 0],

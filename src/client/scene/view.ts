@@ -316,9 +316,12 @@ export class View {
     };
   }
 
-  /** Lowers the horizon, because from above it would leave the picture. */
+  /**
+   * Keeps the evening above the roofs, because from above it would leave the
+   * picture, and from below only the night above it would be left.
+   */
   get skyDrop(): number {
-    return 52 * this.#overview;
+    return 45 * this.#overview - 135 * this.#upwards;
   }
 
   /**

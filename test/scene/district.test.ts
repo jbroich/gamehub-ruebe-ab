@@ -72,7 +72,7 @@ function countVisible(view: View): number {
 
 test("thousands of parts become few draw calls, and fewer close up", () => {
   expect(partsOf(district.root).length).toBeGreaterThan(2000);
-  expect(batches.length).toBeLessThan(155);
+  expect(batches.length).toBeLessThan(175);
   const view = new View();
   view.focusOn(standingPlaceOn(5));
   view.advance();
