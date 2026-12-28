@@ -21,54 +21,68 @@ const heightScale = 0.7;
 const margin = 0.5;
 const top = 1.8;
 
-const width = 2 * (forklift.halfWidth + margin) * pixelsPerMeter;
-const height = toY(forklift.halfDepth + margin);
+type Sheet = Projection & { readonly width: number; readonly height: number };
 
-function toY(z: number, above = 0): number {
-  const ground = (z + forklift.halfDepth) * depthScale + top;
-  return (ground - above * heightScale) * pixelsPerMeter;
+function createSheet({ halfWidth, halfDepth }: CrateYard): Sheet {
+  const toY = (z: number, above = 0) => {
+    const ground = (z + halfDepth) * depthScale + top;
+    return (ground - above * heightScale) * pixelsPerMeter;
+  };
+  return {
+    pixelsPerMeter,
+    toX: (x) => (x + halfWidth + margin) * pixelsPerMeter,
+    toY,
+    width: 2 * (halfWidth + margin) * pixelsPerMeter,
+    height: toY(halfDepth + margin),
+  };
 }
-
-const sheet: Projection = {
-  pixelsPerMeter,
-  toX: (x) => (x + forklift.halfWidth + margin) * pixelsPerMeter,
-  toY,
-};
 /** Light and dark, like everything about these two teams. */
 const paints = [flatAcid, "#27506a"] as const;
 
 /** Staplerfahrer seen from above. */
 export function createFlatForklift(yard: CrateYard): FlatPicture {
+  const sheet = createSheet(yard);
   return {
-    width,
-    height,
+    width: sheet.width,
+    height: sheet.height,
     draw(paper, moment) {
       const { pawns } = moment;
       const { crews } = yard.details;
-      const { crates, forks } = yard.readState(pawns);
-      drawGround(paper);
+      const { crates, forks, hands } = yard.readState(pawns);
+      drawGround(paper, sheet, yard);
+      const carriers = crews.map(([, , carrier = -1]) => pawns[carrier]);
       const things = [
         ...crates.map((crate) => ({
-          order: crate.z + crate.level,
-          draw: () =>
-            drawCrate(paper, crate, crate.level * forklift.crate.height),
+          order: crate.z,
+          draw: () => drawCrate(paper, sheet, crate, 0),
         })),
         ...crews.flatMap(([driver = -1], team) => {
           const car = pawns[driver];
           const fork = forks[team];
           if (!car || !fork) return [];
           const place = placeOn(car, forklift.fork.ahead);
+          const color = paints[team] ?? flatBone;
           return [
+            { order: car.z, draw: () => drawCar(paper, sheet, car, color) },
             {
-              order: car.z,
-              draw: () => drawCar(paper, car, paints[team] ?? flatBone),
-            },
-            {
-              order: place.z + (fork.height > 0.8 ? 1 : 0),
-              draw: () => drawFork(paper, place, fork),
+              order: place.z + 1,
+              draw: () => {
+                if (fork.load === undefined) return;
+                drawCrate(paper, sheet, place, fork.height);
+              },
             },
           ];
         }),
+        ...carriers.flatMap((carrier, team) =>
+          carrier && hands[team] !== undefined
+            ? [
+                {
+                  order: carrier.z + 1,
+                  draw: () => drawCrate(paper, sheet, carrier, 1.3),
+                },
+              ]
+            : [],
+        ),
         ...pawns.map((pawn, position) => ({
           order: pawn.z + 0.1,
           draw: () => drawFlatPawn(paper, sheet, moment, position, 0),
@@ -79,33 +93,44 @@ export function createFlatForklift(yard: CrateYard): FlatPicture {
   };
 }
 
-function drawGround(paper: CanvasRenderingContext2D): void {
+function drawGround(
+  paper: CanvasRenderingContext2D,
+  { toX, toY, width, height }: Sheet,
+  { halfWidth, halfDepth, zoneX, slots }: CrateYard,
+): void {
   paper.fillStyle = "#4b6f72";
   paper.fillRect(0, 0, width, height);
-  const { halfWidth, halfDepth, zoneX } = forklift;
   const [back, front] = [toY(-halfDepth), toY(halfDepth)];
   const zoneWidth = (halfWidth - zoneX) * pixelsPerMeter;
   paper.fillStyle = "#8fa69c";
-  paper.fillRect(sheet.toX(-halfWidth), back, zoneWidth, front - back);
+  paper.fillRect(toX(-halfWidth), back, zoneWidth, front - back);
   paper.fillStyle = "#2d4a58";
-  paper.fillRect(sheet.toX(zoneX), back, zoneWidth, front - back);
+  paper.fillRect(toX(zoneX), back, zoneWidth, front - back);
+  paper.lineWidth = 4;
+  paper.strokeStyle = "#7f9a96";
+  for (const { x, z } of slots.flat()) {
+    const size = pixelsPerMeter;
+    const corner = [toX(x - 0.5), toY(z - 0.5)] as const;
+    paper.strokeRect(...corner, size, size * depthScale);
+  }
   paper.lineWidth = 8;
   paper.strokeStyle = flatBone;
   for (const x of [-zoneX, zoneX]) {
-    drawLine(paper, sheet.toX(x), back, sheet.toX(x), front);
+    drawLine(paper, toX(x), back, toX(x), front);
   }
   paper.strokeStyle = flatInk;
   const across = 2 * halfWidth * pixelsPerMeter;
-  paper.strokeRect(sheet.toX(-halfWidth), back, across, front - back);
+  paper.strokeRect(toX(-halfWidth), back, across, front - back);
 }
 
 function drawCrate(
   paper: CanvasRenderingContext2D,
+  { toX, toY }: Sheet,
   { x, z }: Pick<Crate, "x" | "z">,
   bottom: number,
 ): void {
   const { half, height: tall } = forklift.crate;
-  const left = sheet.toX(x - half);
+  const left = toX(x - half);
   const size = 2 * half * pixelsPerMeter;
   const back = toY(z - half, bottom + tall);
   const front = toY(z + half, bottom + tall);
@@ -122,11 +147,12 @@ function drawCrate(
 
 function drawCar(
   paper: CanvasRenderingContext2D,
+  { toX, toY }: Sheet,
   car: Pawn,
   color: string,
 ): void {
   paper.save();
-  paper.translate(sheet.toX(car.x), toY(car.z));
+  paper.translate(toX(car.x), toY(car.z));
   paper.scale(1, depthScale);
   paper.rotate(Math.atan2(car.facingZ, car.facingX));
   paper.lineWidth = 5;
@@ -141,12 +167,4 @@ function drawCar(
     drawLine(paper, long / 2, across, long / 2 + pixelsPerMeter, across);
   }
   paper.restore();
-}
-
-function drawFork(
-  paper: CanvasRenderingContext2D,
-  place: { x: number; z: number },
-  fork: { height: number; load: number | undefined },
-): void {
-  if (fork.load !== undefined) return drawCrate(paper, place, fork.height);
 }

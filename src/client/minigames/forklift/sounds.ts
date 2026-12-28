@@ -1,7 +1,6 @@
 import {
   type CrateYard,
   findRole,
-  forklift,
 } from "../../../shared/minigames/forklift.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import { speedsOf } from "../../../shared/vehicle.ts";
@@ -133,7 +132,7 @@ export function createForkliftSounds(yard: CrateYard): MinigameSounds {
     designs: [motor, forkMoves, reverses, crateLifted, crateLands, crateCounts],
     music: trackMusic,
     // Only whoever is on foot walks.
-    hasSteps: (position) => findRole(yard.details, position).role === "GUARD",
+    hasSteps: (position) => findRole(yard.details, position).role === "CARRIER",
 
     play(speaker, { now, before, own }) {
       if (now.phase !== "PLAYING") return;
@@ -149,7 +148,7 @@ export function createForkliftSounds(yard: CrateYard): MinigameSounds {
         const isOwn = ownTeam === undefined || ownTeam === team;
         const place = {
           volume: isOwn ? 1 : 0.6,
-          pan: panOf(pawn.x, forklift.halfWidth),
+          pan: panOf(pawn.x, yard.halfWidth),
         };
         const voice = { ...place, voice: team };
         const { ahead } = speedsOf(pawn);
@@ -167,6 +166,15 @@ export function createForkliftSounds(yard: CrateYard): MinigameSounds {
         if (fork.load === lastFork.load) return;
         // Whoever sees it lying there again also hears it.
         speaker.play(fork.load === undefined ? crateLands : crateLifted, place);
+      });
+      crews.forEach(([, , carrier = -1], team) => {
+        const pawn = now.pawns[carrier];
+        const [load, lastLoad] = [state?.hands[team], last?.hands[team]];
+        if (!pawn || load === lastLoad) return;
+        const volume = own < 0 || carrier === own ? 0.9 : 0.5;
+        const pan = panOf(pawn.x, yard.halfWidth);
+        const design = load === undefined ? crateLands : crateLifted;
+        speaker.play(design, { volume, pan, pitch: 1.15 });
       });
 
       const [counts, lastCounts] = [now, before].map(({ pawns }) =>
