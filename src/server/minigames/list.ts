@@ -8,6 +8,7 @@ import { ratRace } from "./rat-race.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
+import { wobblyStack } from "./wobbly-stack.ts";
 
 /** A new minigame needs one more line here, and nothing else on the server. */
 export const minigames: readonly Minigame[] = [
@@ -20,4 +21,5 @@ export const minigames: readonly Minigame[] = [
   feint,
   ratRace,
   crateCraze,
+  wobblyStack,
 ];

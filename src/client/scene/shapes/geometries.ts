@@ -42,6 +42,16 @@ export function createBlock(
   return new BoxGeometry(width, height, depth);
 }
 
+/** A box that can bend along its width. */
+export function createPlank(
+  width: number,
+  height: number,
+  depth: number,
+  segments: number,
+): BufferGeometry {
+  return new BoxGeometry(width, height, depth, segments);
+}
+
 export function createBall(
   radius: number,
   columns: number,

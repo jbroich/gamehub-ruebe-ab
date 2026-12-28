@@ -8,6 +8,7 @@ import { ratRace } from "./rat-race.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
+import { wobblyStack } from "./wobbly-stack.ts";
 
 /**
  * By the same names as on the server. A new minigame needs one more line here
@@ -23,4 +24,5 @@ export const examples: Readonly<Record<string, Example>> = {
   feint,
   "rat-race": ratRace,
   "crate-craze": crateCraze,
+  "wobbly-stack": wobblyStack,
 };
