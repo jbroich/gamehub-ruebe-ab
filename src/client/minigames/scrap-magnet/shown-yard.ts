@@ -95,6 +95,9 @@ export function findGoal(
   return closest && [closest.x, 0.4, closest.z];
 }
 
+/** Of a warning above somebody with empty hands. */
+const signHeight = 2.2;
+
 /** Tells everything once, no matter how late the news of it arrive. */
 export function createReporter(yard: Scrapyard, readOwn: () => number) {
   let wasPulled = false;
@@ -119,8 +122,12 @@ export function createReporter(yard: Scrapyard, readOwn: () => number) {
       }
     }
     const isPulled = isPulledAt(yard, own, moment);
-    if (isPulled && !wasPulled) {
-      happenings.push({ kind: "WARN", position: own, text: "Weg da!" });
+    const me = moment.pawns[own];
+    if (me && isPulled && !wasPulled) {
+      // Above the tower on the head, or it covers the one who has to run.
+      const count = yard.stateAt(moment.step).loads[own]?.length ?? 0;
+      const at = [me.x, signHeight + count * 0.36, me.z] as const;
+      happenings.push({ kind: "WARN", position: own, at, text: "Weg da!" });
     }
     wasPulled = isPulled;
     return happenings;
