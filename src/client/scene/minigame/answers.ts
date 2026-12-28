@@ -29,6 +29,11 @@ const mostAtOnce = 7;
 const towardsCamera = 1.1;
 /** Further away than this, everything grows, so that it stays as large. */
 const usualDistance = 15;
+/**
+ * Closer than this, signs shrink. In a duel, they would cover the whole figure. A
+ * star is not a sign: it belongs to the two who touch, and grows with them.
+ */
+const closeDistance = 12;
 const ownSize = 1.25;
 /** How strongly the picture shakes if something happens to the own figure. */
 const shakes: Partial<Record<AnswerKind, number>> = { HIT: 0.1, LOSE: 0.05 };
@@ -147,14 +152,15 @@ export class Answers {
     }
     const { scale, rise, turn } = poseAnswer(kind, share);
     const { joint, place, size } = answer;
-    const growth = this.#face(joint, place, camera, turn);
+    const distance = this.#face(joint, place, camera, turn);
+    const growth = findGrowth(kind, distance);
     joint.position.y += rise;
     joint.scale.setScalar(Math.max(0.001, scale * size * growth));
   }
 
   /**
    * Turns something towards the camera and puts it in front of whatever is
-   * there. Returns how much larger it has to be, because it is far away.
+   * there. Returns how far away that is.
    */
   #face(joint: Bone, place: Vector3, camera: Camera, turn: number): number {
     const toCamera = this.#toCamera.copy(camera.position).sub(place);
@@ -164,7 +170,7 @@ export class Answers {
       .addScaledVector(toCamera.divideScalar(distance), towardsCamera);
     this.#turn.setFromAxisAngle(zAxis, turn);
     joint.quaternion.copy(camera.quaternion).multiply(this.#turn);
-    return Math.max(1, distance / usualDistance);
+    return distance;
   }
 
   #point(
@@ -190,6 +196,12 @@ export class Answers {
     arrow.quaternion.copy(camera.quaternion);
     arrow.scale.setScalar(this.#growth * size);
   }
+}
+
+/** How large an answer has to be so that it looks alike in every game. */
+export function findGrowth(kind: AnswerKind, distance: number): number {
+  if (distance > usualDistance) return distance / usualDistance;
+  return kind === "HIT" ? 1 : Math.min(1, distance / closeDistance);
 }
 
 const zAxis = new Vector3(0, 0, 1);

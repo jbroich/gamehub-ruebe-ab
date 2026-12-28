@@ -16,7 +16,10 @@ export interface AnswerLook {
   /** In meters, about a head larger than a head. */
   readonly layers: readonly AnswerLayer[];
   readonly seconds: number;
-  /** What somebody carries is in front of them, everything else hits the head. */
+  /**
+   * What somebody takes is in their hands. Whatever is larger than that belongs
+   * above the face, because everybody wants to see the face they make.
+   */
   readonly height: number;
 }
 
@@ -100,12 +103,12 @@ export const answerLooks: Readonly<Record<AnswerKind, AnswerLook>> = {
   /** Ticked off, so nobody asks whether it counted. */
   BRING: {
     layers: [
-      { corners: cutStar(12, 0.62, 0.47, 0.9), color: acid },
-      { corners: cutStar(12, 0.48, 0.38, 0.9), color: bone },
-      { corners: resize(check, 1.15), color: ink },
+      { corners: cutStar(12, 0.46, 0.35, 0.9), color: acid },
+      { corners: cutStar(12, 0.36, 0.28, 0.9), color: bone },
+      { corners: resize(check, 0.85), color: ink },
     ],
     seconds: 0.62,
-    height: 1.35,
+    height: 1.85,
   },
   /** Small and quickly gone, so that nobody misses the face behind it. */
   HIT: {
@@ -120,21 +123,21 @@ export const answerLooks: Readonly<Record<AnswerKind, AnswerLook>> = {
   /** Crossed out, and then it falls down. */
   LOSE: {
     layers: [
-      { corners: cutStar(8, 0.5, 0.4, 0.86), color: sky },
-      { corners: resize(cross, 1.1), color: ink },
+      { corners: cutStar(8, 0.33, 0.27, 0.86), color: sky },
+      { corners: resize(cross, 0.75), color: ink },
     ],
     seconds: 0.62,
-    height: 1.25,
+    height: 1.85,
   },
   WARN: {
     layers: [
-      { corners: sign, color: acid },
-      { corners: resize(sign, 0.78), color: red },
-      { corners: stroke, color: bone },
-      { corners: point, color: bone },
+      { corners: resize(sign, 0.8), color: acid },
+      { corners: resize(sign, 0.62), color: red },
+      { corners: resize(stroke, 0.8), color: bone },
+      { corners: resize(point, 0.8), color: bone },
     ],
     seconds: 0.85,
-    height: 1.5,
+    height: 1.85,
   },
 };
 
