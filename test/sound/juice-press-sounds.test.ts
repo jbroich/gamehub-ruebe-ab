@@ -4,7 +4,6 @@ import {
   countPlates,
   createJuicePressRules,
   juicePress,
-  type JuicePressDetails,
   readPress,
 } from "../../src/shared/minigames/juice-press.ts";
 import { idle, type Input, type Pawn } from "../../src/shared/movement.ts";
@@ -19,11 +18,7 @@ function openHall() {
   });
   let pawns: readonly Pawn[] = rules.pawns;
   let step = 0;
-  const show = listenToGame(
-    createJuicePressSounds(() => rules.details),
-    pawns,
-    1,
-  );
+  const show = listenToGame(createJuicePressSounds(), pawns, 1);
   const heard: { name: string; step: number }[] = [];
   const hall = {
     rules,
@@ -44,9 +39,12 @@ function openHall() {
       heard.push(...moment.names.map((name) => ({ name, step })));
       return moment;
     },
+    /** As soon as the machine is ready. */
     drop() {
-      while (hall.phase() !== "UP") hall.pass();
-      hall.pass({ jump: true });
+      while (hall.phase() !== "FALLING") {
+        hall.pass();
+        hall.pass({ jump: true });
+      }
       while (hall.phase() !== "DOWN") hall.pass();
     },
   };
@@ -71,40 +69,24 @@ test("the pump only runs while a plate moves", () => {
   expect(pass().loops).toEqual(["Saftpresse hydraulics"]);
 });
 
-test("whoever is hit splashes when it is seen, and pops up again", () => {
-  const rules = openHall().rules;
-  const details: JuicePressDetails = {
-    ...(rules.details as JuicePressDetails),
-    squashedAt: [null, 50, null, 50],
-  };
-  const show = listenToGame(
-    createJuicePressSounds(() => details),
-    rules.pawns,
-    1,
-  );
-  const heard: { name: string; seenStep: number }[] = [];
-  for (let seenStep = 45; seenStep < 120; seenStep++) {
-    const { names } = show({ step: seenStep + 6, seenStep });
-    heard.push(...names.map((name) => ({ name, seenStep })));
-  }
-  const upAt = 50 + juicePress.flatSteps;
-  expect(heard).toEqual([
-    { name: "Saftpresse juice", seenStep: 50 },
-    { name: "Saftpresse juice", seenStep: 50 },
-    { name: "Saftpresse pop", seenStep: upAt },
-    { name: "Saftpresse pop", seenStep: upAt },
-  ]);
+test("whoever is hit splashes, and pops up again", () => {
+  const hall = openHall();
+  hall.drop();
+  for (let count = 0; count < 60; count++) hall.pass();
+  const [splashes, pops] = [hall.stepsOf("juice"), hall.stepsOf("pop")];
+  expect(splashes.length).toBeGreaterThan(0);
+  expect(pops).toHaveLength(splashes.length);
+  expect((pops[0] ?? 0) - (splashes[0] ?? 0)).toBe(juicePress.flatSteps);
+  // Together with the steel, not after it.
+  const [crashed = 0] = hall.stepsOf("crash");
+  expect(Math.abs((splashes[0] ?? 0) - crashed)).toBeLessThan(5);
 });
 
 test("the alarm counts the last three plates", () => {
   const { rules } = openHall();
   const [operator, ...runners] = rules.pawns as [Pawn, ...Pawn[]];
   const { gauges = [] } = operator.ride ?? {};
-  const show = listenToGame(
-    createJuicePressSounds(() => rules.details as JuicePressDetails),
-    rules.pawns,
-    1,
-  );
+  const show = listenToGame(createJuicePressSounds(), rules.pawns, 1);
   const alarms: number[] = [];
   for (let plate = 0; plate <= countPlates(4); plate++) {
     const ride = { gauges, marks: [0, 5, plate, 0] };

@@ -4,22 +4,22 @@ import {
   juicePress as juicePressLook,
   tellNews,
 } from "../src/client/minigames/juice-press/juice-press.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 import {
   countHoles,
-  countPlates,
   countPresses,
-  createJuicePressMove,
   createJuicePressPawns,
   createJuicePressRules,
   drawPlate,
   findGoal,
-  findHalfWidth,
   findHoles,
   findPressX,
   findWayToHole,
   juicePress,
   type JuicePressDetails,
   type Plate,
+  isLow,
+  readFlatSteps,
   readPress,
   type Spot,
 } from "../src/shared/minigames/juice-press.ts";
@@ -28,9 +28,10 @@ import {
   idle,
   type Input,
   type Pawn,
+  stepsPerSecond,
+  walkSpeed,
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
-import { badConnection, type Conditions, World } from "./network.ts";
 
 const range = (count: number) =>
   Array.from({ length: count }, (_, index) => index);
@@ -69,8 +70,10 @@ function openHall({ figureCount = 4, seed = 1 } = {}) {
     },
     /** Drops the plate and waits until it is down. */
     drop(press = 0) {
-      while (hall.press(press).phase !== "UP") hall.pass();
-      hall.pass(1, (position) => ({ jump: position === press }));
+      while (hall.press(press).phase !== "FALLING") {
+        hall.pass();
+        hall.pass(1, (position) => ({ jump: position === press }));
+      }
       while (hall.press(press).phase !== "DOWN") hall.pass();
     },
   };
@@ -91,25 +94,20 @@ function findDanger(holes: readonly Spot[], x = 0): Spot {
 describe.each([4, 6])("with %i figures", (figureCount) => {
   const pressCount = countPresses(figureCount);
 
-  test("holes are inside, apart from each other, and large enough", () => {
+  test("holes are apart from each other, and a crowd fits into one", () => {
     const random = createRandom(5);
-    const { reach, halfDepth, holeRadius, safeRadius } = juicePress;
-    const halfWidth = findHalfWidth(figureCount);
+    const { holeRadius, snugRadius } = juicePress;
     for (const count of range(300)) {
       const plate = drawPlate(random, 1 + (count % 3), figureCount);
       expect(plate.length).toBeGreaterThan(0);
       plate.forEach((hole, index) => {
-        const { x, z } = hole;
-        // Everybody can stand in the middle, wherever the plate is moved to.
-        const free = safeRadius - 0.001;
-        expect(Math.abs(x) + reach.x).toBeLessThanOrEqual(halfWidth - free);
-        expect(Math.abs(z) + reach.z).toBeLessThanOrEqual(halfDepth - free);
         const others = plate.filter((_, at) => at !== index);
         expect(findWayToHole(hole, others)).toBeGreaterThan(2 * holeRadius);
       });
     }
-    // Two fit into a hole, if they want to.
-    expect(2 * safeRadius).toBeGreaterThan(2 * bodyRadius);
+    // Three stand next to each other in there, shoulder to shoulder.
+    expect(snugRadius).toBeGreaterThan((2 * bodyRadius) / Math.sqrt(3));
+    expect(snugRadius + bodyRadius).toBeLessThan(holeRadius);
   });
 
   test("the runners win once all plates are gone", () => {
@@ -155,34 +153,42 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
 describe("a plate", () => {
   test("can be moved, but not once it falls", () => {
     const hall = openHall();
-    hall.pass(20, (position) => (position === 0 ? { x: 1, z: -1 } : {}));
+    hall.pass(40, (position) => (position === 0 ? { x: 1, z: -1 } : {}));
     const { x, z } = hall.press();
-    expect(x).toBeGreaterThan(0.8);
+    expect(x).toBeCloseTo(juicePress.reach.x);
     expect(z).toBeCloseTo(-juicePress.reach.z);
     hall.pass(1, () => ({ x: -1, jump: true }));
-    hall.pass(juicePress.fallSteps + juicePress.downSteps - 1, () => ({
-      x: -1,
-    }));
-    expect(hall.press().phase).toBe("DOWN");
-    expect(hall.press().x).toBe(x);
-    // The next one can be steered while it is still on its way up.
-    hall.pass(8, () => ({ x: -1 }));
+    expect(hall.press().phase).toBe("FALLING");
+    const { fallSteps, downSteps, riseSteps } = juicePress;
+    // Not even on its way up, because somebody stands in its holes.
+    hall.pass(fallSteps + downSteps + riseSteps - 1, () => ({ x: -1 }));
     expect(hall.press().phase).toBe("RISING");
+    expect(hall.press().x).toBeCloseTo(x);
+    hall.pass(8, () => ({ x: -1 }));
+    expect(hall.press().phase).toBe("UP");
     expect(hall.press().x).toBeLessThan(x);
   });
 
-  test("needs a new press of the key, and the machine to be ready", () => {
+  test("needs a new press of the key, and time to be seen", () => {
     const hall = openHall();
     hall.pass(300, () => ({ jump: true }));
-    expect(hall.press()).toMatchObject({ plate: 1, phase: "UP" });
+    expect(hall.press()).toMatchObject({ plate: 0, phase: "UP" });
+    hall.pass(1);
+    hall.pass(1, () => ({ jump: true }));
+    expect(hall.press().phase).toBe("FALLING");
   });
 
-  test("is only known once it hangs there", () => {
+  test("is only replaced where nobody can touch it", () => {
     const hall = openHall();
-    expect(hall.details().plates[0]).toHaveLength(1);
     hall.drop();
-    expect(hall.details().plates[0]).toHaveLength(1);
-    hall.pass(juicePress.downSteps);
+    const { phase } = hall.press();
+    expect(phase).toBe("DOWN");
+    const before = hall.holes();
+    while (hall.press().phase !== "UP") {
+      expect(hall.details().plates[0]).toHaveLength(1);
+      expect(hall.holes()).toEqual(before);
+      hall.pass();
+    }
     expect(hall.details().plates[0]).toHaveLength(2);
     expect(hall.press().plate).toBe(1);
   });
@@ -196,51 +202,47 @@ describe("a plate", () => {
 });
 
 describe("a runner", () => {
-  test("is safe in a hole and juice everywhere else", () => {
+  test("lives in the light, and is juice everywhere else", () => {
     const hall = openHall();
     const [hole] = hall.holes();
     if (!hole) throw new Error("There has to be a hole");
-    hall.put(1, { x: hole.x + juicePress.safeRadius - 0.05, z: hole.z });
+    hall.put(1, { x: hole.x + juicePress.lightRadius, z: hole.z });
     hall.put(2, findDanger(hall.holes()));
     hall.put(3, { x: hole.x - 0.5, z: hole.z });
     hall.drop();
-    const { squashedAt, juice, news } = hall.details();
-    expect(squashedAt).toEqual([null, null, hall.now(), null]);
-    expect(juice).toBe(1);
-    expect(news).toEqual([{ step: hall.now(), position: 2 }]);
+    const flat = hall.pawns().map((pawn) => readFlatSteps(pawn) > 0);
+    expect(flat).toEqual([false, false, true, false]);
+    expect(hall.details().juice).toBe(1);
   });
 
-  test("cannot walk through the plate around a hole", () => {
+  test("stays in the hole until the plate is above all heads", () => {
     const hall = openHall();
     const [hole] = hall.holes();
     if (!hole) throw new Error("There has to be a hole");
     hall.put(1, hole);
     hall.drop();
-    hall.pass(juicePress.downSteps - 1, () => ({ x: 1 }));
-    const way = findWayToHole(hall.pawns()[1] as Pawn, [hole]);
-    expect(way).toBeLessThanOrEqual(juicePress.safeRadius);
-    expect(way).toBeGreaterThan(juicePress.safeRadius - 0.1);
-    hall.pass(8, () => ({ x: 1 }));
+    while (hall.press().phase !== "UP") {
+      hall.pass(1, () => ({ x: 1 }));
+      const way = findWayToHole(hall.pawns()[1] as Pawn, [hole]);
+      if (isLow(hall.press())) {
+        expect(way).toBeLessThanOrEqual(juicePress.snugRadius + 0.01);
+      }
+    }
     expect(findWayToHole(hall.pawns()[1] as Pawn, [hole])).toBeGreaterThan(1);
   });
 
-  test("gets up again, and has time to find a hole", () => {
+  test("gets up again in time to reach the next light", () => {
     const hall = openHall();
     hall.put(1, findDanger(hall.holes()));
     hall.drop();
-    const { x } = hall.pawns()[1] as Pawn;
-    hall.pass(juicePress.flatSteps - 2, () => ({ x: 1 }));
-    expect(hall.pawns()[1]?.x).toBeCloseTo(x, 1);
-    // The next plate is faster than that, but does not count yet.
-    const before = hall.details().juice;
-    hall.put(1, findDanger(hall.holes()));
-    hall.put(2, hall.holes()[0] as Spot);
-    hall.put(3, hall.holes()[1] ?? (hall.holes()[0] as Spot));
-    hall.drop();
-    const { squashedAt } = hall.details();
-    const since = hall.now() - (squashedAt[1] ?? 0);
-    expect(since).toBeLessThan(juicePress.flatSteps + juicePress.graceSteps);
-    expect(hall.details().juice).toBe(before);
+    while (readFlatSteps(hall.pawns()[1] as Pawn) > 0) {
+      expect(hall.press().phase).not.toBe("FALLING");
+      hall.pass();
+    }
+    const { readySteps, biteStep } = juicePress;
+    const left = readySteps - hall.press().phaseSteps + biteStep;
+    // At full speed, that is as far as most lights are.
+    expect((left / stepsPerSecond) * walkSpeed).toBeGreaterThan(2.5);
   });
 });
 
@@ -249,113 +251,50 @@ describe("what everybody reads", () => {
   const details: JuicePressDetails = {
     figureCount: 4,
     plates: [[plate]],
-    squashedAt: [null, null, 90, 91],
     juice: 4,
-    news: [
-      { step: 90, position: 2 },
-      { step: 91, position: 3 },
-    ],
   };
   const names = ["Mia", "Jonas", "Lena", "Tom"];
-
-  test("says who is safe, and how many plates are left", () => {
-    const pawns = createJuicePressPawns(4).map((pawn, position) =>
-      position === 1 ? { ...pawn, x: 0.3, z: 0 } : pawn,
-    );
-    const round = juicePressLook.start(details, 4);
-    const at = (seenStep: number) =>
-      ({
-        phase: "PLAYING",
-        startsIn: 0,
-        step: seenStep + 3,
-        seenStep,
-        pawns,
-        winners: [],
-      }) as const;
-    const read = (seenStep: number) =>
-      names.map((_, position) => round.describePawn(position, at(seenStep)));
-    expect(read(95)).toEqual(["zielt", "steht gut", "ist Saft", "ist Saft"]);
-    expect(read(200)[2]).toBe("sucht ein Loch");
-    expect(round.readMeter(at(95))).toEqual({
-      value: "4 von 11",
-      caption: `Saft, noch ${countPlates(4)} Platten`,
-    });
+  const round = juicePressLook.start(details, 4);
+  /** One stands in the light, one does not, and one is flat. */
+  const pawns = createJuicePressPawns(4).map((pawn, position) => {
+    if (position === 1) return { ...pawn, x: 0.3, z: 0 };
+    if (position === 2) return { ...pawn, x: 3, z: 2 };
+    const isFlat = position === 3;
+    return isFlat ? { ...pawn, ride: { gauges: [], marks: [5] } } : pawn;
   });
-
-  test("tells who is liquid now", () => {
-    expect(tellNews(details, 89, names)).toBe("");
-    expect(tellNews(details, 90, names)).toBe("Lena ist jetzt flüssig.");
-    expect(tellNews(details, 95, names)).toBe(
-      "Lena und Tom sind jetzt flüssig!",
-    );
-    expect(tellNews(details, 300, names)).toBe("");
-  });
-});
-
-test("a slow runner is judged when the plate arrives on their screen", () => {
-  const near: Conditions = { ...badConnection, delayMs: 8, jitterMs: 3 };
-  const rules = createJuicePressRules({
-    figureCount: 4,
-    random: createRandom(3),
-  });
-  const world = new World({
-    starts: rules.pawns,
-    arena: {
-      server: rules.step,
-      page: () => createJuicePressMove(4, () => rules.details.plates),
-    },
-    conditions: [near, badConnection, badConnection, badConnection].map(
-      (one) => ({ ...one, slowShare: 0 }),
-    ),
-    seed: 2,
-  });
-  const verdicts: { readonly seen: number; readonly isHit: boolean }[] = [];
-  let wasDown = false;
-  /** How far they were from a hole when they saw it arrive. */
-  let seen = 0;
-  world.onFrame = (player) => {
-    if (player !== 1) return;
-    const shown = world.shownBy(1);
-    const operator = shown[0];
-    const own = shown[1];
-    if (!operator || !own) return;
-    const isDown = readPress(operator).phase === "DOWN";
-    if (isDown && !wasDown) {
-      seen = findWayToHole(own, findHoles(shown, rules.details.plates, 0));
-    }
-    if (!isDown && wasDown) {
-      const at = rules.details.squashedAt[1] ?? -Infinity;
-      verdicts.push({ seen, isHit: world.room.step - at < 45 });
-    }
-    wasDown = isDown;
+  const now: Moment = {
+    phase: "PLAYING",
+    startsIn: 0,
+    step: 90,
+    seenStep: 87,
+    pawns,
+    winners: [],
   };
-  world.readInput = (player) => {
-    const shown = world.shownBy(player);
-    const own = shown[player];
-    if (!own) return idle;
-    if (player === 0) {
-      const { phase, phaseSteps, isKeyDown } = readPress(own);
-      const isReady = phase === "UP" && phaseSteps > 55;
-      return { ...idle, jump: isReady && !isKeyDown };
-    }
-    const holes = findHoles(shown, rules.details.plates, 0);
-    const hole = holes[player % holes.length];
-    if (!hole) return idle;
-    // The first one sometimes only gets close to a hole, all others stay safe.
-    const { plate } = readPress(shown[0] as Pawn);
-    const isClumsy = player === 1 && plate % 2 === 1;
-    const goal = hole.x + (isClumsy ? 1.5 : 0);
-    const press = (way: number) => (Math.abs(way) > 0.12 ? Math.sign(way) : 0);
-    return { ...idle, x: press(goal - own.x), z: press(hole.z - own.z) };
-  };
-  while (!rules.isOver && world.now < 45_000) world.run(33);
-  expect(verdicts.length).toBeGreaterThan(8);
-  const { safeRadius } = juicePress;
-  for (const { seen: way, isHit } of verdicts) {
-    // Everybody would call that safe, and everybody would call that a hit.
-    if (way < safeRadius - 0.2) expect(isHit).toBe(false);
-    if (way > safeRadius + 0.2) expect(isHit).toBe(true);
-  }
-  expect(verdicts.some(({ isHit }) => isHit)).toBe(true);
-  expect(verdicts.some(({ isHit }) => !isHit)).toBe(true);
+
+  test("says who is safe, and how much is missing", () => {
+    expect(names.map((_, at) => round.describePawn(at, now))).toEqual([
+      "zielt",
+      "steht im Licht",
+      "steht im Dunkeln",
+      "ist Saft",
+    ]);
+    expect(round.readMeter(now).value).toBe("4 von 14");
+    expect(round.readScore?.(0, now)).toEqual({ value: 4, goal: 14 });
+    expect(round.readScore?.(2, now)).toEqual({ value: 0, goal: 16 });
+    expect(tellNews(pawns, names)).toBe("Tom ist jetzt flüssig.");
+  });
+
+  test("sends whoever stands in the dark to the light", () => {
+    expect(round.findTarget?.(2, now)).toEqual([0, 0, 0]);
+    expect(round.findTarget?.(1, now)).toBeUndefined();
+    expect(round.findTarget?.(0, now)).toBeUndefined();
+  });
+
+  test("tells every hit and every falling plate once", () => {
+    const calm = { ...now, pawns: createJuicePressPawns(4) };
+    expect(round.findHappenings?.(now, calm)).toEqual([
+      { kind: "HIT", position: 3, text: "Platsch!" },
+    ]);
+    expect(round.findHappenings?.(now, now)).toEqual([]);
+  });
 });

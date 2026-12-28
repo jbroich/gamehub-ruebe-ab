@@ -64,8 +64,12 @@ export class HolePlate {
     this.#normals = this.#geometry.getAttribute("normal") as BufferAttribute;
   }
 
-  /** @param y The height of the lower side. */
-  show(spots: readonly Spot[], y: number): void {
+  /**
+   * @param y The height of the lower side.
+   * @param opening How far the holes are open, from 0 to 1.
+   */
+  show(spots: readonly Spot[], y: number, opening: number): void {
+    const radius = holeRadius * opening;
     this.#count = 0;
     const top = y + plateThickness;
     const [left, right] = [
@@ -83,8 +87,8 @@ export class HolePlate {
       Array.from({ length: holeSides }, (_, side) => {
         const angle = (-side / holeSides) * Math.PI * 2;
         return new Vector2(
-          x + Math.cos(angle) * holeRadius,
-          z + Math.sin(angle) * holeRadius,
+          x + Math.cos(angle) * radius,
+          z + Math.sin(angle) * radius,
         );
       }),
     );

@@ -5,6 +5,7 @@ import {
   findPressX,
   juicePress as rules,
   type JuicePressDetails,
+  readFlatSteps,
   readPress,
   type Spot,
 } from "../../../shared/minigames/juice-press.ts";
@@ -20,7 +21,7 @@ import {
 
 const width = 1040;
 const height = 620;
-const pixelsPerMeter = 61;
+const pixelsPerMeter = 56;
 const centerZ = -0.7;
 
 const paper: Projection = {
@@ -37,8 +38,8 @@ export function createFlatJuicePress(
     width,
     height,
     draw(canvas, moment) {
-      const { figureCount, plates, squashedAt } = readDetails();
-      const { pawns, seenStep } = moment;
+      const { figureCount, plates } = readDetails();
+      const { pawns } = moment;
       canvas.fillStyle = "#8a5a3a";
       canvas.fillRect(0, 0, width, height);
       const presses = Array.from(
@@ -65,7 +66,8 @@ export function createFlatJuicePress(
       for (const position of pawns.keys()) drawPawn(position);
       for (const { x, state, holes } of presses) {
         if (state.phase !== "FALLING" && state.phase !== "DOWN") continue;
-        const share = state.phase === "DOWN" ? 1 : state.phaseSteps / 12;
+        const share =
+          state.phase === "DOWN" ? 1 : state.phaseSteps / rules.fallSteps;
         canvas.fillStyle = `rgba(151, 167, 174, ${0.25 + 0.7 * share})`;
         canvas.beginPath();
         addBox(canvas, x, halfWidth);
@@ -80,11 +82,8 @@ export function createFlatJuicePress(
           canvas.stroke();
         }
       }
-      squashedAt.forEach((step, position) => {
-        const pawn = pawns[position];
-        if (step === null || !pawn) return;
-        const age = seenStep - step;
-        if (age < 0 || age > rules.flatSteps) return;
+      for (const pawn of pawns) {
+        if (readFlatSteps(pawn) === 0) continue;
         const place = {
           x: paper.toX(pawn.x),
           y: paper.toY(pawn.z) + 14,
@@ -92,7 +91,7 @@ export function createFlatJuicePress(
           color: acid,
         };
         writeFlat(canvas, "PLATSCH", place);
-      });
+      }
     },
   };
 }
@@ -125,7 +124,7 @@ function fillBox(
 
 function addHole(canvas: CanvasRenderingContext2D, { x, z }: Spot): void {
   const [atX, atY] = [paper.toX(x), paper.toY(z)];
-  const radius = rules.holeRadius * pixelsPerMeter;
+  const radius = rules.lightRadius * pixelsPerMeter;
   canvas.moveTo(atX + radius, atY);
   canvas.arc(atX, atY, radius, 0, Math.PI * 2);
 }

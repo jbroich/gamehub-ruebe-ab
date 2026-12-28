@@ -31,8 +31,9 @@ export const juicePress: Example = {
         if (position < presses) {
           const press = readPress(pawn);
           const x = Math.floor(step / 14) % 2 === 0 ? 1 : -1;
-          const isReady = press.phase === "UP" && press.phaseSteps > 34;
-          return { ...idle, x, jump: isReady && !press.isKeyDown };
+          const isReady =
+            press.phase === "UP" && press.phaseSteps > 40 && step % 2 === 0;
+          return { ...idle, x, jump: isReady };
         }
         const { plates } = readDetails();
         const press = findPressBelow(pawn.x, figureCount);

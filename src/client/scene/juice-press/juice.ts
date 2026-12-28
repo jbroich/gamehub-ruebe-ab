@@ -4,24 +4,33 @@ import {
   countPresses,
   findHalfWidth,
   findPressX,
+  findWayToHole,
   juicePress,
   readPress,
   type Spot,
 } from "../../../shared/minigames/juice-press.ts";
 import type { Pawn } from "../../../shared/movement.ts";
+import type { Moment } from "../../minigames/moment.ts";
 import type { FigureName } from "../figures/cast.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addThing, layDown } from "../ink/parts.ts";
+import {
+  addDecal,
+  addPart,
+  addThing,
+  layDown,
+  type Thing,
+} from "../ink/parts.ts";
 import { Debris, puff } from "../minigame/debris.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import {
   createBox,
   createCylinder,
   createDisc,
+  createPanel,
   createRing,
 } from "../shapes/geometries.ts";
-import { plateThickness } from "./measures.ts";
+import { findOpening, plateThickness } from "./measures.ts";
 
 /** What everybody tastes like. Nobody here has any blood. */
 const juiceColors: Readonly<Record<FigureName, string>> = {
@@ -70,9 +79,27 @@ export function buildTank(hall: Object3D, figureCount: number): void {
   addDecal(glass, pane, paint, [0, floor + height / 2, 0]);
 }
 
+/** What falls through a hole, and whether somebody already stands in it. */
+interface Light {
+  readonly pool: Bone;
+  readonly empty: Bone;
+  readonly taken: Bone;
+}
+
+function buildPool(pool: Thing): void {
+  const disc = createDisc(juicePress.lightRadius, 40);
+  layDown(addDecal(pool, disc, flat("#ffe9a0"), [0, 0.014, 0]));
+}
+
+function buildRing(ring: Thing, color: string): void {
+  const edge = createRing(juicePress.lightRadius, 0.055, 6, 40);
+  layDown(addDecal(ring, edge, flat(color), [0, 0.022, 0]));
+}
+
 /** Holes on the floor, juice in the glass, and what flies through the air. */
 export class Juice {
-  readonly #lights: readonly (readonly Bone[])[];
+  readonly #lights: readonly (readonly Light[])[];
+  readonly #dangers: readonly Bone[];
   readonly #level: Bone;
   readonly #left: readonly (readonly Bone[])[];
   readonly #splashes: readonly Debris[];
@@ -83,16 +110,21 @@ export class Juice {
   constructor(pieces: Pieces, cast: readonly FigureName[]) {
     this.#figureCount = cast.length;
     const presses = countPresses(cast.length);
-    const { holes, holeRadius } = juicePress;
+    const { holes, halfDepth } = juicePress;
+    const halfWidth = findHalfWidth(cast.length);
+    this.#dangers = Array.from({ length: presses }, () =>
+      pieces.add((danger) => {
+        const panel = createPanel(2 * halfWidth, 2 * halfDepth);
+        const paint = flat("#e8321e", { opacity: 0.5 });
+        layDown(addDecal(danger, panel, paint, [0, 0.01, 0]));
+      }),
+    );
     this.#lights = Array.from({ length: presses }, () =>
-      Array.from({ length: holes.most }, () =>
-        pieces.add((light) => {
-          const disc = createDisc(holeRadius, 40);
-          layDown(addDecal(light, disc, flat("#ffe9a0"), [0, 0.012, 0]));
-          const ring = createRing(holeRadius, 0.045, 6, 40);
-          layDown(addDecal(light, ring, flat(palette.acid), [0, 0.02, 0]));
-        }),
-      ),
+      Array.from({ length: holes.most }, () => ({
+        pool: pieces.add(buildPool),
+        empty: pieces.add((ring) => buildRing(ring, palette.acid)),
+        taken: pieces.add((ring) => buildRing(ring, "#4fae3d")),
+      })),
     );
     this.#level = pieces.add((level) => {
       const juice = createCylinder(
@@ -151,19 +183,35 @@ export class Juice {
    * @param stains How fresh the puddle of everybody is, from 1 to 0, and where.
    */
   show(
-    pawns: readonly Pawn[],
+    { pawns, step }: Moment,
     holes: readonly (readonly Spot[])[],
     juice: number,
     goal: number,
     stains: readonly (Spot & { readonly share: number })[],
     seconds: number,
   ): void {
+    const runners = pawns.slice(countPresses(this.#figureCount));
     this.#lights.forEach((lights, press) => {
+      const state = readPress(pawns[press] as Pawn);
+      const opening = findOpening(state, step);
+      const danger = this.#dangers[press];
+      if (danger) {
+        // Red wherever it hurts, from the first hiss until it is down.
+        danger.position.set(findPressX(press, this.#figureCount), 0, 0);
+        danger.scale.setScalar(state.phase === "FALLING" ? 1 : 0);
+      }
       lights.forEach((light, index) => {
         const hole = holes[press]?.[index];
-        if (!hole) return hidePiece(light);
-        light.position.set(hole.x, 0, hole.z);
-        light.scale.setScalar(1);
+        const parts = [light.pool, light.empty, light.taken];
+        if (!hole) return parts.forEach(hidePiece);
+        for (const part of parts) {
+          part.position.set(hole.x, 0, hole.z);
+          part.scale.setScalar(opening);
+        }
+        const isTaken = runners.some(
+          (pawn) => findWayToHole(pawn, [hole]) <= juicePress.safeRadius,
+        );
+        hidePiece(isTaken ? light.empty : light.taken);
       });
     });
     const share = Math.min(1, juice / goal);
