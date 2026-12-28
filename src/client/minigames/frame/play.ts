@@ -93,6 +93,12 @@ export class LivePlay implements Play {
       own,
       move: waitForStart(round.move, contest.countdownSteps),
       guessInput: round.guessInput,
+      adjust: (pawn, seenStep, step) =>
+        round.adjust?.(
+          pawn,
+          countGameSteps(seenStep, contest.countdownSteps),
+          countGameSteps(step, contest.countdownSteps),
+        ) ?? pawn,
       send: (message) => {
         if (own >= 0) send(message);
       },
@@ -137,18 +143,13 @@ export class LivePlay implements Play {
   }
 
   #findMoment(): Moment {
-    const { round, own } = this;
+    const { round } = this;
     const { visibleSteps } = this.#mirror;
     const { countdownSteps, figures, ranking } = this.#contest;
     const step = countGameSteps(visibleSteps.own, countdownSteps);
     const seenStep = countGameSteps(visibleSteps.others, countdownSteps);
     const shown = this.#mirror.show();
-    const adjusted = shown.map((pawn, position) =>
-      position === own || !round.adjust
-        ? pawn
-        : round.adjust(pawn, seenStep, step),
-    );
-    const pawns = round.arrange?.(adjusted) ?? adjusted;
+    const pawns = round.arrange?.(shown) ?? shown;
     const [best = []] = ranking ?? [];
     return {
       phase: this.#findPhase(step),

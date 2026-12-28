@@ -7,16 +7,13 @@ import {
   type Pawn,
 } from "../shared/movement.ts";
 import { differenceOf, Glide, type Motion, motionOf, moveBy } from "./glide.ts";
+import { noOffset, offsetBetween, settleOffset } from "./offset.ts";
 import { blendPawns } from "./playback.ts";
 
-/** After this time, only a third of a correction is still visible. */
-const correctionMs = 100;
-/** In meters per second. A bit faster than a shove, the most common reason. */
-const fastestCorrection = 12;
 /** Nobody gets this far by accident, so the pawn was put somewhere else. */
 const largestCorrection = 6;
-/** Below a millimeter, nothing is left to correct. */
-const smallestCorrection = 0.001;
+/** As a cosine. Everybody who walks looks where they go, except for a moment. */
+const straightAhead = 0.8;
 
 interface VisibleMotion {
   readonly place: Motion;
@@ -48,7 +45,7 @@ export class Prediction {
   #after: readonly Pawn[] = [];
   #step = 0;
   /** From where the pawn is to where it is still shown. */
-  #error = { x: 0, y: 0, z: 0 };
+  #error = noOffset;
 
   constructor(own: number, move: MovePawns, guessInput?: GuessInput) {
     this.#own = own;
@@ -91,7 +88,7 @@ export class Prediction {
       this.#run(next, input);
     }
     this.#startGlides(motions, progress);
-    this.#error = { x: 0, y: 0, z: 0 };
+    this.#error = noOffset;
     const corrected = this.show(progress);
     if (
       !this.#glides &&
@@ -99,11 +96,7 @@ export class Prediction {
       corrected &&
       distanceOf(shown, corrected) < largestCorrection
     ) {
-      this.#error = {
-        x: shown.x - corrected.x,
-        y: shown.y - corrected.y,
-        z: shown.z - corrected.z,
-      };
+      this.#error = offsetBetween(shown, corrected);
     }
     const actual = this.#after[this.#own];
     return wasAhead && predicted && actual ? distanceOf(predicted, actual) : 0;
@@ -112,14 +105,7 @@ export class Prediction {
   /** Lets the pawn glide to where it really is. */
   settle(elapsedMs: number): void {
     for (const glide of this.#glides ?? []) glide.settle(elapsedMs / 1000);
-    const { x, y, z } = this.#error;
-    const distance = Math.hypot(x, y, z);
-    const reach = (fastestCorrection * elapsedMs) / 1000;
-    const share =
-      distance < smallestCorrection
-        ? 0
-        : Math.max(1 - reach / distance, Math.exp(-elapsedMs / correctionMs));
-    this.#error = { x: x * share, y: y * share, z: z * share };
+    this.#error = settleOffset(this.#error, elapsedMs);
   }
 
   /** The own pawn, as soon as the server said where it is. */
@@ -139,6 +125,21 @@ export class Prediction {
       y: hasFallen(pawn) ? y : Math.max(0, y),
       z: pawn.z + this.#error.z,
     };
+  }
+
+  /** Everybody after the last predicted step. */
+  get pawns(): readonly Pawn[] {
+    return this.#after;
+  }
+
+  /**
+   * Where another pawn most likely is at the moment of the own one. Most of the
+   * time, the others are shown where they really were instead.
+   */
+  guess(position: number, progress: number): Pawn | undefined {
+    const before = this.#before[position];
+    const after = this.#after[position];
+    return before && after && blendPawns(before, after, progress);
   }
 
   /**
@@ -196,10 +197,14 @@ export class Prediction {
 
 /** Most likely, the others keep walking in the same direction. */
 function guessWalk(pawn: Pawn): Input {
-  const isStaggering = pawn.staggerSteps > 0;
+  const { velocityX, velocityZ, facingX, facingZ } = pawn;
+  const speed = Math.hypot(velocityX, velocityZ);
+  const ahead = velocityX * facingX + velocityZ * facingZ;
+  // Whoever slides to another side than they look was shoved and comes to rest.
+  const isWalking = pawn.staggerSteps === 0 && ahead > speed * straightAhead;
   return {
-    x: isStaggering ? 0 : pawn.velocityX / walkSpeed,
-    z: isStaggering ? 0 : pawn.velocityZ / walkSpeed,
+    x: isWalking ? velocityX / walkSpeed : 0,
+    z: isWalking ? velocityZ / walkSpeed : 0,
     jump: false,
     shove: false,
   };

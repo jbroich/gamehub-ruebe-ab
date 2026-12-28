@@ -151,7 +151,8 @@ describe("with 100 ms delay, jitter and late messages", () => {
     const frames = watchFrames(world);
     world.run(60_000);
     expect(Math.max(...frames.own)).toBeLessThan(0.45);
-    expect(Math.max(...frames.others)).toBeLessThan(0.3);
+    // Whoever flies and is corrected at the same time moves 0.37 m at most.
+    expect(Math.max(...frames.others)).toBeLessThan(0.38);
   });
 });
 
@@ -201,6 +202,54 @@ test("a shove hits whoever is visibly in reach", () => {
   // By then, the target is already out of reach.
   const [shover, target] = world.room.pawns as [Pawn, Pawn];
   expect(distanceOf(shover, target)).toBeGreaterThan(2);
+});
+
+describe("a shove looks the same for both of them", () => {
+  /** Everything each page shows, from the press of the key on. */
+  function watchShove(conditions: Conditions) {
+    const world = new World({
+      starts: [
+        { x: 0, z: 0 },
+        { x: 1.5, z: 0 },
+      ],
+      arena: court,
+      conditions,
+    });
+    world.run(settlingMs);
+    const pages: Pawn[][][] = [[], []];
+    world.onFrame = (player) => pages[player]?.push(world.shownBy(player));
+    world.readInput = (player) => ({ ...idle, shove: player === 0 });
+    world.run(2000);
+    return { world, pages };
+  }
+
+  test("whoever shoves sees the other one stagger at once", () => {
+    const { world, pages } = watchShove(steadyConnection);
+    const [frames = []] = pages;
+    const firstHit = frames.findIndex(([, other]) => other?.staggerSteps);
+    // At most one step and one frame, although the server is 100 ms away.
+    expect(firstHit).toBeLessThanOrEqual(3);
+    // From then on, the other one flies away and never comes back.
+    const places = frames.slice(firstHit).map(([, other]) => other?.x ?? 0);
+    places.forEach((x, index) => {
+      expect(x).toBeGreaterThanOrEqual((places[index - 1] ?? 0) - 0.001);
+      expect(x - (places[index - 1] ?? x)).toBeLessThan(0.4);
+    });
+    const staggers = frames.filter(
+      ([, other], index) =>
+        (other?.staggerSteps ?? 0) >
+        (frames[index - 1]?.[1]?.staggerSteps ?? 0),
+    );
+    expect(staggers).toHaveLength(1);
+    expect(world.shownBy(0)).toEqual(world.room.pawns);
+  });
+
+  test("whoever is shoved sees by whom at the same moment", () => {
+    const { pages } = watchShove(steadyConnection);
+    const hit = pages[1]?.find(([, own]) => own?.staggerSteps);
+    expect(hit?.[1]?.shovedBy).toBe(0);
+    expect(hit?.[0]?.shoveCoolDownSteps).toBeGreaterThan(0);
+  });
 });
 
 test("a clock that runs too fast or too slow is no advantage", () => {

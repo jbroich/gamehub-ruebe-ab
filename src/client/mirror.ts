@@ -10,6 +10,7 @@ import {
   type MovePawns,
   type Pawn,
 } from "../shared/movement.ts";
+import { Encounters } from "./encounters.ts";
 import type { KeyInput } from "./keyboard.ts";
 import { Delays, Pace } from "./pace.ts";
 import { Playback } from "./playback.ts";
@@ -28,6 +29,9 @@ const longestWait = 2;
 /** Longer than any input is underway. */
 const rememberedInputs = 100;
 
+/** What else moves somebody who is shown in the past. */
+export type AdjustPawn = (pawn: Pawn, seenStep: number, step: number) => Pawn;
+
 /**
  * Shows the pawns of a room in the browser and sends what the player does. Knows
  * neither the page nor its clock, both are passed in.
@@ -37,6 +41,8 @@ export class RoomMirror {
   readonly #send: (message: ClientMessage) => void;
   readonly #prediction: Prediction;
   readonly #playback = new Playback();
+  readonly #encounters = new Encounters();
+  readonly #adjust: AdjustPawn;
   readonly #pace = new Pace();
   /** How many steps lie between this page sending an input and its arrival. */
   readonly #delays = new Delays();
@@ -51,9 +57,12 @@ export class RoomMirror {
     move: MovePawns;
     /** For games with vehicles, see `Prediction`. */
     guessInput?: GuessInput;
+    /** Moves whoever is shown in the past along with what carries them. */
+    adjust?: AdjustPawn;
     send: (message: ClientMessage) => void;
   }) {
     this.#own = options.own;
+    this.#adjust = options.adjust ?? ((pawn) => pawn);
     this.#send = options.send;
     const { own, move, guessInput } = options;
     this.#prediction = new Prediction(own, move, guessInput);
@@ -72,7 +81,15 @@ export class RoomMirror {
       // At the beginning, nobody notices a jump.
       if (isFirst) this.#pace.jumpTo(this.#goalAt(now, this.#latest));
     }
-    return this.#prediction.correct(step, pawns, this.#progress);
+    let error = 0;
+    this.#encounters.smooth(
+      () => this.show(),
+      () => {
+        error = this.#prediction.correct(step, pawns, this.#progress);
+        this.#updateEncounters();
+      },
+    );
+    return error;
   }
 
   /** Has to be called for every frame. Reads the keys once for every step. */
@@ -80,24 +97,32 @@ export class RoomMirror {
     if (!this.#latest) return;
     this.#playback.advance(now);
     this.#prediction.settle(now - this.#now);
+    this.#encounters.settle(now - this.#now, this.#prediction.pawns);
     this.#now = now;
     this.#pace.advance(now, this.#goalAt(now, this.#latest));
     const due = Math.floor(this.#pace.step);
     if (due - this.#latest.step > longestPrediction) return;
     const next = Math.max(this.#prediction.step, due - longestCatchUp) + 1;
     for (let step = next; step <= due; step++) this.#run(step, readInput());
+    this.#encounters.smooth(
+      () => this.show(),
+      () => this.#updateEncounters(),
+    );
   }
 
   /** What is visible right now. The pawns are in the order of the room. */
   show(): Pawn[] {
     const everybody = this.#prediction.showAll(this.#progress);
     if (everybody) return everybody;
-    const pawns = this.#playback.show();
+    const steps = this.visibleSteps;
     const own = this.#prediction.show(this.#progress);
-    if (!own) return pawns;
-    return pawns.map((pawn, index) =>
-      index === this.#own ? own : makeWay(pawn, own),
-    );
+    return this.#playback.show().map((pawn, position) => {
+      if (position === this.#own && own) return own;
+      const past = this.#adjust(pawn, steps.others, steps.own);
+      const present = this.#prediction.guess(position, this.#progress);
+      const shown = this.#encounters.show(position, past, present);
+      return own ? makeWay(shown, own) : shown;
+    });
   }
 
   /**
@@ -118,7 +143,17 @@ export class RoomMirror {
     this.#send({ type: "INPUT", step, seenStep, x, z, jump, shove });
     this.#sent = [...this.#sent, { step, at: this.#now }];
     this.#sent = this.#sent.slice(-rememberedInputs);
-    this.#prediction.predict(step, input);
+    // The same as the server looks up, so that both agree on who was hit.
+    const seenPawns = this.#playback.show();
+    this.#prediction.predict(step, { ...input, seenPawns });
+  }
+
+  #updateEncounters(): void {
+    const { step, pawns } = this.#prediction;
+    this.#encounters.update(
+      { own: this.#own, step, pawns },
+      this.#playback.step,
+    );
   }
 
   /** How much of the last predicted step is visible. */
