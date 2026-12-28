@@ -135,6 +135,8 @@ export class Figure {
   course = 0;
   /** How long a jump lasts from the ground to the ground, in seconds. */
   airSeconds = jumpSeconds;
+  /** Is called whenever a foot comes down while it walks or runs. */
+  onStep: (() => void) | undefined;
 
   readonly #animation: Animation;
   readonly #showExpression?: (expression: Expression) => void;
@@ -309,6 +311,7 @@ export class Figure {
     const moment = this.#moment;
     const gait = this.#animation.gaitOf(moment.action);
     const hasteGoal = moment.action === "WALK" ? 0 : 1;
+    const turnsBefore = moment.turns;
     let left = seconds;
     while (left > 0) {
       const isSteady =
@@ -321,6 +324,10 @@ export class Figure {
       moment.turns += ((before + after) / 2) * slice;
       left -= slice;
     }
+    // One foot comes down with every whole turn, the other one in between.
+    const hasStepped =
+      Math.floor(moment.turns * 2) > Math.floor(turnsBefore * 2);
+    if (hasStepped && isGait(moment.action)) this.onStep?.();
     // Large numbers would lose their last digits during a long evening.
     moment.turns %= 1000;
   }

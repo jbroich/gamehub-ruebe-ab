@@ -15,6 +15,7 @@ import type { Play } from "./play.ts";
 import { PlayerCards } from "./PlayerCards.tsx";
 import { ReadyCheck } from "./ReadyCheck.tsx";
 import { useGlance, usePlay } from "./use-play.ts";
+import { useMinigameSound } from "./use-minigame-sound.ts";
 
 export interface MinigameScreenProps {
   readonly minigame: Minigame;
@@ -53,6 +54,8 @@ export function MinigameScreen({
     () => connection.send({ type: "READY" }),
     [connection],
   );
+  const listener = useMinigameSound(play, characters, picture === "SCENE");
+
   const loadScene = useCallback(async (): Promise<
     CreateScene<MinigameScene>
   > => {
@@ -67,8 +70,9 @@ export function MinigameScreen({
         own: play.own,
         readMoment: () => play.moment,
         placeTag,
+        onStep: (position) => listener.step(position),
       });
-  }, [play, characters, placeTag]);
+  }, [play, characters, placeTag, listener]);
 
   return (
     <main className="minigame" data-phase={phase}>

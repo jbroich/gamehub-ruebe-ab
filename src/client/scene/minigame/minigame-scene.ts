@@ -105,6 +105,8 @@ export interface MinigameSceneOptions {
    * place, there is nobody to label. The place is only valid during the call.
    */
   readonly placeTag?: (position: number, place?: ScreenPlace) => void;
+  /** Is called whenever somebody puts a foot down, so that it can be heard. */
+  readonly onStep?: (position: number) => void;
 }
 
 /** So much air is between a head and the label above it. */
@@ -161,6 +163,12 @@ export class MinigameScene implements StageScene {
     this.#coatings = this.figures.map(
       (figure) => new Coating(figure, materials),
     );
+    const { onStep } = options;
+    if (onStep) {
+      for (const [position, figure] of this.figures.entries()) {
+        figure.onStep = () => onStep(position);
+      }
+    }
     this.#tagHeights = cast.map(tagHeightOf);
     this.#secondsOut = cast.map(() => undefined);
     this.#marker = buildMarker(
