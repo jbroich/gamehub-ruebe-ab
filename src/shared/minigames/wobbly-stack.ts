@@ -40,7 +40,7 @@ import type { MinigameRules, MinigameStart } from "./rules.ts";
 /** Every number of the rules, times are in steps. */
 export const wobblyStack = {
   /** Whoever has not pulled by then pulls whatever they point at. */
-  turnSteps: { first: 4.5 * stepsPerSecond, lessPerPull: 12, least: 50 },
+  turnSteps: { first: 4.5 * stepsPerSecond, lessPerPull: 15, least: 50 },
   /** Until the barrel is out. */
   pullSteps: 8,
   /** Everybody holds their breath until the next one has a turn, at least. */
@@ -48,7 +48,7 @@ export const wobblyStack = {
   /** Until all barrels are back, once none can be pulled anymore. */
   refillSteps: 1.2 * stepsPerSecond,
   /** How far the stack sways at least, in radians. */
-  restlessness: { first: 0.12, perPull: 0.05, most: 0.4 },
+  restlessness: { first: 0.12, perPull: 0.05, most: 0.6 },
   /** Somebody has already helped themselves. */
   fewestMissing: 1,
   mostMissing: 2,
@@ -57,7 +57,7 @@ export const wobblyStack = {
   /** Nor does the first press make it fall. */
   largestFirstStrain: 0.95,
   /** If it still stands after that, nobody has lost. */
-  mostPulls: 20,
+  mostPulls: 12,
   /** From the fall to the ranking. */
   fallSteps: 28,
   /** From the middle of the stack to each of the two, in meters. */

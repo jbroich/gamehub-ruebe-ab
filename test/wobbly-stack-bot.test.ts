@@ -10,7 +10,7 @@ test("equal bots win equally often on both sides, after about a quarter of a min
   const pair = comparePair(wobblyStack, 100, ["AVERAGE", "AVERAGE"]);
   expect(pair.winShare).toBeGreaterThan(0.36);
   expect(pair.winShare).toBeLessThan(0.64);
-  expect(pair.drawCount).toBeLessThan(4);
+  expect(pair.drawCount).toBeLessThan(6);
   expect(pair.averageSeconds).toBeGreaterThan(12);
   expect(pair.averageSeconds).toBeLessThan(22);
   expect(pair.shortestSeconds).toBeGreaterThan(2);
