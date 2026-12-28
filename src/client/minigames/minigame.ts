@@ -116,6 +116,17 @@ export interface Team {
   readonly keys: readonly KeyHelp[];
   /** Who belongs to it, by the position of the pawns. */
   readonly positions: readonly number[];
+  /** If not everybody on this side does the same. Then `keys` stay empty. */
+  readonly jobs?: readonly Job[];
+}
+
+/** What one or more members of a team have to do. */
+export interface Job {
+  /** Where they are, such as "Am Steuer". */
+  readonly name: string;
+  readonly task: string;
+  readonly keys: readonly KeyHelp[];
+  readonly positions: readonly number[];
 }
 
 export interface Meter {

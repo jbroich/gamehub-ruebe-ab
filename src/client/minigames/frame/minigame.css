@@ -341,6 +341,16 @@
 .ready-check .starts-in {
   font-size: 1em;
 }
+.own-job {
+  display: grid;
+  gap: 0.55em;
+}
+.own-job > p b {
+  color: var(--acid);
+}
+.other-job {
+  opacity: 0.85;
+}
 .starts-in {
   display: flex;
   align-items: baseline;

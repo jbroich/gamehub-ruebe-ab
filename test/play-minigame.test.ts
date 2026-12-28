@@ -238,9 +238,13 @@ test("every minigame of the server has a scene and texts in the browser", () => 
     expect(teams, id).toHaveLength(hasTeams ? 2 : 0);
     // Whoever plays has to know the keys, from either of these two places.
     if (!hasTeams) expect(look.keys.length, id).toBeGreaterThan(0);
-    for (const { keys, task } of teams) {
-      expect(look.keys.length + keys.length, id).toBeGreaterThan(0);
+    for (const { keys, task, positions, jobs = [] } of teams) {
       expect(task, id).toBeTruthy();
+      for (const position of positions) {
+        const job = jobs.find((one) => one.positions.includes(position));
+        const known = [look.keys, keys, job?.keys ?? []].flat();
+        expect(known.length, `${id}, ${position}`).toBeGreaterThan(0);
+      }
     }
     if (!hasTeams) continue;
     // The starter relies on this order when it decides who plays with whom.

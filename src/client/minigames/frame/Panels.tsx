@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Contender } from "../contender.ts";
-import type { KeyHelp, Minigame, Team } from "../minigame.ts";
+import type { Job, KeyHelp, Minigame, Team } from "../minigame.ts";
 import { findTeamNumber, listSides } from "./teams.ts";
 
 /** What the player has to know before it starts. */
@@ -22,11 +22,15 @@ export function Explanation({
     <section className="minigame-panel">
       <h2>So läuft das</h2>
       <p>{explanation}</p>
-      {listSides(teams, own).map(({ team, number, isOwn }) => (
-        <TeamTask key={team.name} team={team} number={number} isOwn={isOwn}>
-          {isOwn && <KeyList keys={team.keys} />}
-        </TeamTask>
-      ))}
+      {listSides(teams, own)
+        // With several jobs to explain, both sides want the same.
+        .filter(({ team, isOwn }) => isOwn || isWatching || !team.jobs)
+        .map(({ team, number, isOwn }) => (
+          <TeamTask key={team.name} team={team} number={number} isOwn={isOwn}>
+            {isOwn && <KeyList keys={team.keys} />}
+            {isOwn && <Jobs jobs={team.jobs ?? []} own={own} />}
+          </TeamTask>
+        ))}
       {isWatching && <p>Du schaust diesmal nur zu.</p>}
       {!isWatching && <KeyList keys={keys} />}
       {children}
@@ -56,6 +60,30 @@ function TeamTask({
       </p>
       {children}
     </div>
+  );
+}
+
+/** The own job with its keys, and one line about what the partners do. */
+function Jobs({ jobs, own }: { jobs: readonly Job[]; own: number }) {
+  const isOwn = ({ positions }: Job) => positions.includes(own);
+  return (
+    <>
+      {jobs.filter(isOwn).map(({ name, task, keys }) => (
+        <div key={name} className="own-job">
+          <p>
+            <b>Du: {name}.</b> {task}
+          </p>
+          <KeyList keys={keys} />
+        </div>
+      ))}
+      {jobs
+        .filter((job) => !isOwn(job))
+        .map(({ name, task }) => (
+          <p key={name} className="other-job">
+            <b>{name}:</b> {task}
+          </p>
+        ))}
+    </>
   );
 }
 
