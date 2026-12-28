@@ -174,7 +174,17 @@ export function moveAcross(
   // In the air, nobody touches a plate. If that was possible, three jumps would
   // lead across, and nobody would have to remember a way.
   const walks = inputs.map((input) => ({ ...input, jump: false }));
-  return movePawns(pawns, walks, arena);
+  return movePawns(pawns, walks, arena).map((pawn, index) => {
+    const wasAcross = isAcross(pawns[index] ?? pawn, round);
+    return isOpen && !isOff && wasAcross ? keepAcross(pawn, round) : pawn;
+  });
+}
+
+/** Whoever has made it stays there, no matter who shoves them. */
+function keepAcross(pawn: Pawn, round: CircuitRound): Pawn {
+  if (isAcross(pawn, round)) return pawn;
+  const x = findGoalSide(round) * floorHalfWidth;
+  return { ...pawn, x, velocityX: 0 };
 }
 
 export function isBarrierOpen(round: CircuitRound, step: number): boolean {

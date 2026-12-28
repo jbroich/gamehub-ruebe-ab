@@ -272,6 +272,22 @@ describe("a round", () => {
     ]);
   });
 
+  test("nobody can be shoved back onto the floor once they are across", () => {
+    const shove: Input = { ...idle, shove: true };
+    for (const x of [0.05, 0.6, 1.2]) {
+      const round = start(2);
+      const { opensAt } = findSchedule(round.rules.details.round);
+      round.passTo(opensAt + 1);
+      round.place(0, { x: floorHalfWidth + x, z: 0 });
+      round.place(1, { x: floorHalfWidth + x + 1.2, z: 0 });
+      round.passTo(round.step + 40, [idle, shove]);
+      const [safe] = round.pawns;
+      expect(safe && hasFallen(safe)).toBe(false);
+      expect(safe?.x).toBeGreaterThanOrEqual(floorHalfWidth);
+      expect(round.rules.rank()).toEqual([[0, 1]]);
+    }
+  });
+
   test("whoever goes back onto the floor too early meets the current", () => {
     const round = start(3);
     const { opensAt } = findSchedule(round.rules.details.round);
