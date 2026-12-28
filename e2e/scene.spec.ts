@@ -5,12 +5,14 @@ import {
   expect,
   type LaunchOptions,
   type Page,
+  type TestInfo,
 } from "@playwright/test";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 import { softwareRendering } from "./scene/browser.ts";
+import type { Difference } from "./scene/compare-images.ts";
+import { examples } from "./scene/examples/list.ts";
 import type { LookName } from "./scene/look.ts";
-import { referenceStep } from "./scene/reference-moment.ts";
 import { watchGraphics } from "./scene/watch-graphics.ts";
 
 const folder = fileURLToPath(new URL("scene/", import.meta.url));
@@ -60,46 +62,17 @@ test.describe.configure({ retries: process.env["CI"] ? 1 : 0 });
  */
 const tolerance = { share: 0.001, worstTileShare: 0.2, average: 0.15 };
 
-for (const name of ["market", "overview"] satisfies LookName[]) {
-  test(`the ${name} looks like the approved prototype`, async ({
-    page,
-    address,
-  }, testInfo) => {
-    const file = await readFile(`${folder}${name}.webp`);
-    const reference = `data:image/webp;base64,${file.toString("base64")}`;
-    await page.goto(`${address}look.html`);
-    await page.waitForFunction(() => "checkLook" in window);
-    const { difference, picture } = await page.evaluate(
-      ([look, image]) => window.checkLook(look, image),
-      [name, reference] as const,
-    );
-    await testInfo.attach(name, {
-      body: Buffer.from(picture.split(",")[1] ?? "", "base64"),
-      contentType: "image/png",
-    });
-    testInfo.annotations.push({
-      type: "difference",
-      description: JSON.stringify(difference),
-    });
-    expect(difference.share).toBeLessThan(tolerance.share);
-    expect(difference.worstTileShare).toBeLessThan(tolerance.worstTileShare);
-    expect(difference.average).toBeLessThan(tolerance.average);
-  });
-}
+const readReference = async (name: string) => {
+  const file = await readFile(`${folder}${name}.webp`);
+  return `data:image/webp;base64,${file.toString("base64")}`;
+};
 
-test("Häcksler looks like the moment that was chosen for it", async ({
-  page,
-  address,
-}, testInfo) => {
-  const file = await readFile(`${folder}shredder.webp`);
-  const reference = `data:image/webp;base64,${file.toString("base64")}`;
-  await page.goto(`${address}shredder.html`);
-  await page.waitForFunction(() => "shredder" in window);
-  const { difference, picture } = await page.evaluate(
-    ([step, image]) => window.shredder.check(step, image),
-    [referenceStep, reference] as const,
-  );
-  await testInfo.attach("shredder", {
+/** Also keeps the picture and the numbers for whoever wants to know more. */
+async function expectSameLook(
+  { difference, picture }: { difference: Difference; picture: string },
+  testInfo: TestInfo,
+): Promise<void> {
+  await testInfo.attach("picture", {
     body: Buffer.from(picture.split(",")[1] ?? "", "base64"),
     contentType: "image/png",
   });
@@ -110,7 +83,37 @@ test("Häcksler looks like the moment that was chosen for it", async ({
   expect(difference.share).toBeLessThan(tolerance.share);
   expect(difference.worstTileShare).toBeLessThan(tolerance.worstTileShare);
   expect(difference.average).toBeLessThan(tolerance.average);
-});
+}
+
+for (const name of ["market", "overview"] satisfies LookName[]) {
+  test(`the ${name} looks like the approved prototype`, async ({
+    page,
+    address,
+  }, testInfo) => {
+    await page.goto(`${address}look.html`);
+    await page.waitForFunction(() => "checkLook" in window);
+    const result = await page.evaluate(
+      ([look, image]) => window.checkLook(look, image),
+      [name, await readReference(name)] as const,
+    );
+    await expectSameLook(result, testInfo);
+  });
+}
+
+for (const [game, { referenceStep }] of Object.entries(examples)) {
+  test(`${game} looks like the moment that was chosen for it`, async ({
+    page,
+    address,
+  }, testInfo) => {
+    await page.goto(`${address}moments.html?game=${game}`);
+    await page.waitForFunction(() => "moments" in window);
+    const result = await page.evaluate(
+      ([step, image]) => window.moments.check(step, image),
+      [referenceStep, await readReference(game)] as const,
+    );
+    await expectSameLook(result, testInfo);
+  });
+}
 
 const countOpenContexts = (page: Page) =>
   page.evaluate(() => window.graphics.countOpenContexts());

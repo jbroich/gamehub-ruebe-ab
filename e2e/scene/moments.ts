@@ -1,26 +1,20 @@
 /**
- * Plays Häcksler with fixed inputs and shows single moments of it. The same
- * moment is always the same picture, so `scene.spec.ts` notices any drift.
+ * Plays the example of a minigame and shows single moments of it. The same
+ * moment is always the same picture, so `scene.spec.ts` notices any drift. What
+ * it understands in its address:
+ *
+ *     game=shredder  which one, by its name in `examples/list.ts`
+ *     figures=6      another number of them than in the reference image
+ *     seed=3         another round than in the reference image
  */
+import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { Moment } from "../../src/client/minigames/moment.ts";
 import type { FrameStatistics } from "../../src/client/scene/ink/ink-renderer.ts";
 import { MinigameScene } from "../../src/client/scene/minigame/minigame-scene.ts";
-import {
-  buildShredderScenery,
-  fieldOfView,
-} from "../../src/client/scene/shredder/shredder-scenery.ts";
-import {
-  Belt,
-  createShredderPawns,
-} from "../../src/shared/minigames/shredder.ts";
-import {
-  hasFallen,
-  idle,
-  type Input,
-  type Pawn,
-  stepsPerSecond,
-} from "../../src/shared/movement.ts";
+import { minigames } from "../../src/server/minigames/list.ts";
+import { stepsPerSecond } from "../../src/shared/movement.ts";
 import { compareImages, type Difference } from "./compare-images.ts";
+import { examples } from "./examples/list.ts";
 
 export interface MomentRequest {
   /** Up to which step the game is played. Before the first one, it is explained. */
@@ -31,7 +25,7 @@ export interface MomentRequest {
 
 declare global {
   interface Window {
-    shredder: {
+    moments: {
       draw: (
         request: MomentRequest,
         type: string,
@@ -45,40 +39,28 @@ declare global {
 }
 
 const query = new URLSearchParams(location.search);
-const seed = Number(query.get("seed") ?? 7);
-const figureCount = Number(query.get("figures") ?? 4);
-const belt = new Belt(seed, figureCount);
+const game = query.get("game") ?? "";
+const example = examples[game];
+const minigame = minigames.find(({ id }) => id === game);
+const look = looks[game];
+if (!example || !minigame || !look) throw new Error(`There is no ${game}`);
+const seed = Number(query.get("seed") ?? example.seed);
+const figureCount = Number(query.get("figures") ?? example.figureCount);
+const everybody = Array.from({ length: figureCount }, (_, index) => index);
+
+const { rules } = minigame.create({
+  figureCount,
+  random: example.createRandom(seed),
+});
+const round = look.start(rules.details, figureCount);
+const steer = example.steer(rules);
+
 const canvas = document.createElement("canvas");
 document.body.append(canvas);
 const context = canvas.getContext("webgl2", { depth: false });
 if (!context) throw new Error("WebGL 2 is missing");
 
-/** After so many steps, somebody gives up. Only the own figure never does. */
-const energy = [300, Infinity, 190, 40, 90, 240];
-
-/** Everybody runs and jumps over what is in the way, as long as they can. */
-function inputsAt(step: number, pawns: readonly Pawn[]): Input[] {
-  return pawns.map((pawn, position) => {
-    const next = belt
-      .itemsAt(step)
-      .filter(
-        (item) =>
-          item.z - item.halfDepth > pawn.z &&
-          Math.abs(item.x - pawn.x) < item.halfWidth + 0.5,
-      )
-      .toSorted((one, other) => one.z - other.z)[0];
-    const gap = next ? next.z - next.halfDepth - pawn.z - 0.5 : Infinity;
-    const isTired = step > (energy[position] ?? 0);
-    return {
-      ...idle,
-      x: 0,
-      z: isTired ? 0 : 1,
-      jump: gap < 1.3 && !isTired,
-    };
-  });
-}
-
-let pawns: readonly Pawn[] = createShredderPawns(seed, figureCount);
+let { pawns } = rules;
 let played = 0;
 let moment: Moment = {
   phase: "EXPLAINING",
@@ -88,32 +70,34 @@ let moment: Moment = {
   winners: [],
 };
 const scene = new MinigameScene(canvas, context, {
-  characters: Array.from({ length: figureCount }, (_, index) => index),
-  own: 1,
-  fieldOfView,
-  build: buildShredderScenery(belt),
+  ...(await round.loadScenery()),
+  characters: example.characters ?? everybody,
+  own: example.own,
   readMoment: () => moment,
 });
+
+function playStep(): void {
+  played++;
+  if (!rules.isOver) pawns = rules.step(pawns, steer(pawns, played), played);
+  // Like in the frame, everybody only stands around from here on.
+  else pawns = rules.step(pawns, [], played);
+  round.update(rules.details);
+  const { isOver } = rules;
+  moment = {
+    phase: isOver ? "RANKING" : "PLAYING",
+    startsIn: 0,
+    step: played,
+    pawns,
+    winners: isOver ? (rules.rank()[0] ?? []) : [],
+  };
+}
 
 function show({ step, width, height }: MomentRequest) {
   if (canvas.width !== width || canvas.height !== height) {
     scene.resize(width, height);
   }
   while (played < step) {
-    played++;
-    pawns = belt.move(pawns, inputsAt(played, pawns), played);
-    const left = pawns.flatMap((pawn, at) => (hasFallen(pawn) ? [] : [at]));
-    if (left.length <= 1 && belt.stopsAt === Infinity) {
-      belt.stopsAt = played + 20;
-    }
-    const isOver = left.length <= 1;
-    moment = {
-      phase: isOver ? "RANKING" : "PLAYING",
-      startsIn: 0,
-      step: played,
-      pawns,
-      winners: isOver ? left : [],
-    };
+    playStep();
     scene.advance(1 / stepsPerSecond);
   }
   if (step === 0) {
@@ -125,7 +109,7 @@ function show({ step, width, height }: MomentRequest) {
   return scene.render();
 }
 
-window.shredder = {
+window.moments = {
   draw(request, type) {
     const work = show(request);
     // At quality 1, WebP is lossless and smaller than PNG.

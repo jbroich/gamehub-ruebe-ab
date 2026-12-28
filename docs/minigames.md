@@ -41,4 +41,6 @@ A function that gets a `Workshop` and returns the `Scenery`:
 
 `npx vite e2e/scene` serves the minigame at `/minigame.html?game=<id>&figures=6`, against bots and without hub, board and server. `figures`, `seed`, `skip` and `teams` are explained in `e2e/scene/minigame.tsx`.
 
-It is finished once it has tests for its rules with two to six figures, a picture that `e2e/scene.spec.ts` compares (see `render-shredder.ts`), and the approval of the owner for its look.
+**The reference picture:** describe a round that always runs the same way in `e2e/scene/examples/<game>.ts`, add one line in `list.ts` next to it, and `e2e/scene.spec.ts` compares it from then on. `node e2e/scene/render-minigame.ts <game>` renders the reference, the same command with a folder, a size and some steps shows any other moment.
+
+It is finished once it has tests for its rules with two to six figures, a reference picture, and the approval of the owner for its look.
