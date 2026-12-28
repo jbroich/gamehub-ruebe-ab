@@ -179,6 +179,8 @@ export class FakeAudioContext {
       release: new FakeParam(0, this.#now),
     });
 
+  createWaveShaper = () => Object.assign(new FakeNode(), { curve: null });
+
   createBufferSource(): FakeSource {
     const source = new FakeSource(this.#now);
     this.sources.push(source);

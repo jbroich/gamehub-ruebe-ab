@@ -194,7 +194,7 @@ test("volume and mute work with keys and mouse, and are remembered", async ({
     });
   });
   await page.keyboard.press("ArrowLeft");
-  await expect(music).toHaveValue("55");
+  await expect(music).toHaveValue("65");
   await expect(page).not.toHaveTitle("The map has moved");
   await page.keyboard.press("Escape");
   await expect(music).toBeHidden();
@@ -211,7 +211,7 @@ test("volume and mute work with keys and mouse, and are remembered", async ({
 
   await page.reload();
   await opener.click();
-  await expect(music).toHaveValue("55");
+  await expect(music).toHaveValue("65");
   await expect(effects).toHaveValue("0");
 });
 

@@ -54,11 +54,11 @@ const drone: Piece = {
   compose: () => [{ at: 0, beats: 4, instrument: organ, pitch: 60, volume: 1 }],
 };
 
-async function open() {
+async function open({ effects = 1 } = {}) {
   const context = new FakeAudioContext();
   const mixer = new Mixer({
     createContext: () => context.toContext(),
-    volumes: { music: 1, effects: 1, isMuted: false },
+    volumes: { music: 1, effects, isMuted: false },
     now: () => context.currentTime * 1000,
     record: recordSilence,
   });
@@ -161,7 +161,8 @@ test("a piece with an end stops there", async () => {
 });
 
 test("the music steps back for something important", async () => {
-  const { mixer, pass, listen } = await open();
+  // Only the music is to be heard here.
+  const { mixer, pass, listen } = await open({ effects: 0 });
   const alarm = {
     name: "alarm",
     seconds: 1,
@@ -178,8 +179,7 @@ test("the music steps back for something important", async () => {
   await pass(0.6);
   mixer.play(alarm);
   await pass(0.6);
-  // The alarms themselves can be heard as well.
-  expect(listen() - 1).toBeLessThan(0.5 * usual);
+  expect(listen()).toBeLessThan(0.5 * usual);
   await pass(3);
   expect(listen()).toBeGreaterThan(0.95 * usual);
 });

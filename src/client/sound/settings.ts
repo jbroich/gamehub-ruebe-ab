@@ -4,7 +4,7 @@ const key = "auf-die-kresse.sound";
 
 /** The music belongs behind the effects. */
 export const usualVolumes: Volumes = {
-  music: 0.6,
+  music: 0.7,
   effects: 0.8,
   isMuted: false,
 };
