@@ -27,13 +27,16 @@ const pulledSeconds = 0.1;
 /** Longer than any pull takes, for whoever only holds on to the rope. */
 const longAgo = 10;
 
-/** As close as possible, but everybody has to be in the picture. */
+/**
+ * As close as possible, but everybody has to be in the picture, and the flags on
+ * top of the dials below the order that hangs in front of them.
+ */
 export function createGameShot(figureCount: number): Shot {
-  const distance = Math.max(7.6, 1.95 * figureCount + 0.9);
+  const distance = Math.max(10.5, 1.95 * figureCount + 0.9);
   const middle = scaleX / 2;
   return {
     position: [middle, 2.3, distance],
-    target: [middle, 1.52 - 0.02 * figureCount, 0],
+    target: [middle, 1.68 - 0.02 * figureCount, 0],
   };
 }
 

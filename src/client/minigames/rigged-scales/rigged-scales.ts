@@ -21,11 +21,11 @@ import { describeError, describeTag, readRound } from "./words.ts";
 
 export const riggedScales: Minigame = {
   title: "Falsche Waage",
-  motto: "Lass genau dann los, wenn das Gewicht stimmt",
+  motto: "Lass genau an der grünen Fahne los",
   goal: "Triff das gesuchte Gewicht genauer als alle anderen.",
   demo: riggedScalesDemo,
   explanation:
-    "Halte zum Füllen und lass los, wenn genug drauf ist. Ein Stein zeigt zu viel, ein Ballon zu wenig, rechne das mit ein.",
+    "Halte zum Füllen und lass los, wenn der Zeiger an der grünen Fahne steht. Stein und Ballon fälschen die Waage und verschieben die Fahne.",
   keys: [{ keys: "Leertaste halten", meaning: "Füllen" }],
   verdicts: { winner: "Augenmaß", others: "Pi mal Daumen" },
 

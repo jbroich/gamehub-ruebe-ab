@@ -45,8 +45,8 @@ export const riggedScalesDemo: Demo = {
       // Long enough to read the bill.
       length: 290,
       captions: [
-        { from: 0, text: "Gesucht: 800 g. Der Stein zeigt 200 zu viel" },
-        { from: opensAt - 4, text: "Also halten, bis 1000 dasteht" },
+        { from: 0, text: "Gesucht: 800 g, aber ein Stein wiegt mit" },
+        { from: opensAt - 4, text: "Halten, bis der Zeiger zur Fahne kommt" },
         { from: 152, text: "Loslassen!" },
         { from: 196, text: "Am nächsten dran: ein Punkt" },
       ],

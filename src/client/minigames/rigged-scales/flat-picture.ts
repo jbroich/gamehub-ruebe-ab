@@ -1,4 +1,5 @@
 import {
+  distort,
   createScalesPawns,
   type Fault,
   findRound,
@@ -83,12 +84,11 @@ function drawDial(
   canvas.fillStyle = weight === undefined ? "#e5341c" : bone;
   canvas.fill();
   canvas.stroke();
-  if (isOver || round.fault.kind === "NONE") {
-    const goal = angleOf(round.target);
-    canvas.lineWidth = 9;
-    canvas.strokeStyle = "#2f7f3a";
-    drawHand(canvas, x, goal, dialRadius - 24, dialRadius);
-  }
+  const { target, fault } = round;
+  const goal = angleOf(isOver ? target : distort(target, fault));
+  canvas.lineWidth = 9;
+  canvas.strokeStyle = "#2f7f3a";
+  drawHand(canvas, x, goal, dialRadius - 24, dialRadius);
   const shown = isOver ? (weight ?? rules.fullDial) : readPointer(pawn, round);
   canvas.lineWidth = 7;
   canvas.strokeStyle = ink;

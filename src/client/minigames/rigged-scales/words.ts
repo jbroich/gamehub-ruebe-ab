@@ -1,6 +1,6 @@
 import {
   countHeld,
-  type Fault,
+  distort,
   findError,
   findRound,
   findWeight,
@@ -24,15 +24,16 @@ export function readRound(
   return findRound(rounds, step) ?? rounds[0];
 }
 
-/** What is wrong with the scales, and what follows from it. */
-export function describeFault(fault: Fault): string {
+/** What is wrong with the scales, and when to let go because of that. */
+export function describeFault({ fault, target }: ScalesRound): string {
+  const stop = formatGrams(distort(target, fault));
   switch (fault.kind) {
     case "NONE":
       return "Die Waage ist ehrlich. Noch.";
     case "STONE":
-      return `Der Stein zeigt ${fault.grams} g zu viel`;
+      return `Der Stein wiegt mit: erst bei ${stop} loslassen!`;
     case "BALLOON":
-      return `Der Ballon zeigt ${fault.grams} g zu wenig`;
+      return `Der Ballon zieht hoch: schon bei ${stop} loslassen!`;
   }
 }
 

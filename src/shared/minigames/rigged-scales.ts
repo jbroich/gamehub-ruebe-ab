@@ -1,8 +1,8 @@
 // Falsche Waage: everybody fills a scale of their own by holding a key, and has
 // to let go when it carries the wanted weight. Everybody reads what their scale
-// shows. But after the first round, a stone or a balloon hangs on it, and says on
-// it by how much it lies. So whoever can add up knows when to let go. Whoever is
-// closest gets the point.
+// shows. After the first round, a stone or a balloon hangs on it, and it lies by
+// what is written on that. So the flag that says when to let go is somewhere else
+// than the wanted weight. Whoever is closest gets the point.
 //
 // What counts is how long the key was down. A page counts that in its own steps,
 // so a slow connection changes nothing: everybody fills on their own screen

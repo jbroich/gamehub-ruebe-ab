@@ -293,7 +293,9 @@ describe("Falsche Waage", () => {
       false,
       false,
     ]);
-    expect(describeFault(round.fault)).toBe("Der Stein zeigt 300 g zu viel");
+    expect(describeFault(round)).toBe(
+      `Der Stein wiegt mit: erst bei ${round.target + 300} g loslassen!`,
+    );
     expect(describeError(930, 900)).toBe("30 g zu viel");
     expect(formatGrams(-200)).toBe("−200 g");
   });

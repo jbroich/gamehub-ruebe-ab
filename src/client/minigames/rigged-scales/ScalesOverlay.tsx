@@ -61,7 +61,7 @@ function Order({ play, readDetails }: Props) {
   const target = useTarget({ play, readDetails });
   const fault = useMoment(play, ({ step }) => {
     const round = readRound(readDetails(), step);
-    return round ? describeFault(round.fault) : "";
+    return round ? describeFault(round) : "";
   });
   const isRigged = useMoment(
     play,

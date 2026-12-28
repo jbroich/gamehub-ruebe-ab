@@ -1,5 +1,6 @@
 import { type Bone, MathUtils } from "three";
 import {
+  distort,
   type Fault,
   findWeight,
   isFilling,
@@ -109,10 +110,10 @@ class Scale {
     this.#pointer.position.set(x, dialY, faceZ + 0.02);
     this.#pointer.rotation.z = turnTo(this.#shown) + tremble;
     this.#goal.position.set(x, dialY, faceZ);
-    this.#goal.rotation.z = turnTo(round.target);
-    // With a fault, the mark would only be wrong until the truth is out.
-    const isHonest = round.fault.kind === "NONE" || isOver;
-    this.#goal.scale.setScalar(isHonest ? 1 : 0);
+    // Where the pointer has to stop, with whatever hangs on the scale. It goes
+    // back to the wanted weight together with the pointer.
+    const stop = distort(round.target, round.fault);
+    this.#goal.rotation.z = turnTo(stop + (round.target - stop) * truth);
 
     this.#plate.position.set(x, hangY, scaleZ);
     const swing = isBusy && !isCalm ? 0.025 * Math.sin(time * 19 + x) : 0;
