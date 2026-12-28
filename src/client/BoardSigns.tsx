@@ -5,11 +5,18 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
+import type {
+  BoardEvent,
+  BoardView,
+  Choice,
+  ItemKind,
+} from "../shared/board.ts";
 import { areaNames, type Area } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
 import { askPlayer } from "./decisions.ts";
+import { itemTexts } from "./items.ts";
+import { ItemIcon } from "./ItemIcon.tsx";
 import { nameOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { findMarks } from "./scene/board/marks.ts";
@@ -160,6 +167,14 @@ const headlineTypes: ReadonlySet<BoardEvent["type"]> = new Set([
   "MINIGAME_STARTED",
   "TRAPPED",
   "SWAPPED",
+  "ITEM_BOUGHT",
+  "THIRD_DIE_USED",
+  "TURF_LOCKED",
+  "CROWBAR_USED",
+  "CART_RIDDEN",
+  "GLUE_SPILLED",
+  "GLUE_FELT",
+  "TURF_BARRED",
 ] satisfies BoardEvent["type"][]);
 
 function Headline({
@@ -198,7 +213,43 @@ function Headline({
       return <p className="headline">Falle!</p>;
     case "SWAPPED":
       return <p className="headline">Platztausch!</p>;
+    case "ITEM_BOUGHT":
+      return <ItemHeadline item={event.item} />;
+    case "THIRD_DIE_USED":
+      return <ItemHeadline item="THIRD_DIE" />;
+    case "TURF_LOCKED":
+      return <ItemHeadline item="PADLOCK" text="Abgesperrt!" />;
+    case "TURF_BARRED":
+      return <ItemHeadline item="PADLOCK" text="Schloss dran!" />;
+    case "CROWBAR_USED":
+      return (
+        <ItemHeadline
+          item="CROWBAR"
+          text={event.hasBrokenLock ? "Schloss geknackt!" : "Brecheisen!"}
+        />
+      );
+    case "CART_RIDDEN":
+      return <ItemHeadline item="HAND_CART" />;
+    case "GLUE_SPILLED":
+      return (
+        <ItemHeadline
+          item="GLUE"
+          text={`Kleister für ${names[event.other]}!`}
+        />
+      );
+    case "GLUE_FELT":
+      return <ItemHeadline item="GLUE" text="Klebt fest!" />;
     default:
       return null;
   }
+}
+
+/** Smaller than what hurts somebody, and with a picture of the item. */
+function ItemHeadline({ item, text }: { item: ItemKind; text?: string }) {
+  return (
+    <p className="headline item">
+      <ItemIcon item={item} />
+      <span>{text ?? itemTexts[item].name}</span>
+    </p>
+  );
 }

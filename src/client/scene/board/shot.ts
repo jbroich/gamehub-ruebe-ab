@@ -21,6 +21,7 @@ export interface Situation {
 function isDraggedAlong(event: BoardEvent, figure: number): boolean {
   switch (event.type) {
     case "SWAPPED":
+    case "GLUE_SPILLED":
       return event.other === figure;
     case "DUEL_STARTED":
     case "DUEL_DRAWN":
@@ -39,8 +40,13 @@ export function chooseShot(situation: Situation): Shot {
   if (situation.isDeciding) return situation.pointedAt ?? you;
   // What is left of the turn before must not keep the camera.
   const latest = running.findLast(
-    ({ event }) => event.type === "TURN_STARTED" || isDraggedAlong(event, you),
+    ({ event }) =>
+      event.type === "TURN_STARTED" ||
+      event.type === "GLUE_SPILLED" ||
+      isDraggedAlong(event, you),
   );
-  if (latest && latest.event.type !== "TURN_STARTED") return you;
+  if (latest && isDraggedAlong(latest.event, you)) return you;
+  // Everybody wants to see who is hit, and not who throws.
+  if (latest?.event.type === "GLUE_SPILLED") return latest.event.other;
   return turn ?? you;
 }

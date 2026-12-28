@@ -22,6 +22,8 @@ import type { Room } from "./room.ts";
  */
 const shortestThoughtMs = 500;
 const longestThoughtMs = 1200;
+/** For what comes on top of every turn. The others wait long enough already. */
+const longestSideThoughtMs = 700;
 
 interface Seat {
   readonly figure: number;
@@ -32,7 +34,9 @@ interface Seat {
 
 /** How a figure did in the end. */
 export interface Standing {
+  /** Including the awards, each of them counts as a turf. */
   turfCount: number;
+  awardCount: number;
   cash: number;
   /** Among all figures. Equal ones share the better placement. */
   placement: number;
@@ -103,12 +107,19 @@ export class Match {
   get standings(): Standing[] | undefined {
     const { placements } = this.#board;
     if (!placements) return undefined;
-    const { figures, turfs } = this.#board.viewFor(0);
-    return placements.map((placement, figure) => ({
-      placement,
-      turfCount: turfs.filter(({ owner }) => owner === figure).length,
-      cash: figures[figure]?.cash ?? 0,
-    }));
+    const { figures, turfs, awards = [] } = this.#board.viewFor(0);
+    return placements.map((placement, figure) => {
+      const awardCount = awards.filter((award) =>
+        award.figures.includes(figure),
+      ).length;
+      const own = turfs.filter(({ owner }) => owner === figure);
+      return {
+        placement,
+        turfCount: own.length + awardCount,
+        awardCount,
+        cash: figures[figure]?.cash ?? 0,
+      };
+    });
   }
 
   /** Whether the figure takes part in the current contest. */
@@ -190,7 +201,9 @@ export class Match {
       return;
     }
     if (this.#thought?.decision !== decision) {
-      const range = longestThoughtMs - shortestThoughtMs;
+      const isAside = decision.kind === "ITEM" || decision.kind === "KIOSK";
+      const longest = isAside ? longestSideThoughtMs : longestThoughtMs;
+      const range = longest - shortestThoughtMs;
       const until = this.#now + shortestThoughtMs + range * this.#random();
       this.#thought = { decision, until };
     }

@@ -39,7 +39,9 @@ export interface RankedPlayer {
   figure: number;
   /** See `PlayerView.character`. */
   character: number;
+  /** Including the awards, each of them counts as a turf. */
   turfCount: number;
+  awardCount: number;
   cash: number;
   /** The same as in the lobby. Missing for bots, who do not count there. */
   placement?: number;

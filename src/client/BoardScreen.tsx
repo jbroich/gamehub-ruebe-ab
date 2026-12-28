@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
 import type { ClientMessage, PlayerView } from "../shared/messages.ts";
+import { AwardPanel } from "./AwardPanel.tsx";
 import { BoardSigns } from "./BoardSigns.tsx";
 import { DecisionPanel } from "./DecisionPanel.tsx";
 import { News } from "./News.tsx";
@@ -86,6 +87,9 @@ export function BoardScreen({
           />
         ) : (
           <Waiting board={board} players={players} />
+        )}
+        {board.phase === "AWARDS" && (
+          <AwardPanel board={board} players={players} />
         )}
       </main>
     </>

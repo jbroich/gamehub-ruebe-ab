@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
-import type { BoardView } from "../shared/board.ts";
+import { rules, type BoardView, type ItemKind } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
+import { ItemIcon } from "./ItemIcon.tsx";
+import { itemTexts } from "./items.ts";
 import { areaOf, nameOf } from "./news.ts";
 import { findNextFigure } from "./turns.ts";
 
@@ -13,15 +15,18 @@ export function Standings({
   board: BoardView;
   players: PlayerView[];
 }) {
-  const { order, turn, figures, turfs } = board;
+  const { order, turn, figures, turfs, awards = [] } = board;
   const next = findNextFigure(board);
   const turnPosition = turn ? order.indexOf(turn.figure) : 0;
   return (
     <ol className="standings" aria-label="Wer wann dran ist und was hat">
       {order.map((number, position) => {
         const player = players.find((one) => one.figure === number);
-        const { cash = 0, pad = 0 } = figures[number] ?? {};
+        const { cash = 0, pad = 0, items, isStuck } = figures[number] ?? {};
         const ownTurfs = turfs.filter(({ owner }) => owner === number);
+        const ownAwards = awards.filter((award) =>
+          award.figures.includes(number),
+        );
         const hasTurn = turn?.figure === number;
         const classNames = [
           player?.you && "own",
@@ -48,18 +53,35 @@ export function Standings({
               />
               <path className="band" d="m9 5.3 4 9.5v5" />
             </Count>
-            <Count label="Reviere" value={ownTurfs.length}>
+            <Count label="Reviere" value={ownTurfs.length + ownAwards.length}>
               <path className="pole" d="M5 2v21" />
               <path className="cloth" d="m6 3 16 4-5 4 4 5-15-1z" />
             </Count>
             <small>
               {player && describeRole(player)}
-              {areaOf(pad)}
+              {isStuck ? "klebt fest" : areaOf(pad)}
             </small>
+            <Bag items={items} />
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** Everybody sees what everybody carries, and how much still fits in. */
+function Bag({ items = [] }: { items?: readonly ItemKind[] }) {
+  const names = items.map((item) => itemTexts[item].name);
+  return (
+    <span className="bag" title={names.join(", ")}>
+      {names.length > 0 && (
+        <span className="for-ears">Tasche: {names.join(", ")}</span>
+      )}
+      {Array.from({ length: rules.mostItems }, (_, slot) => {
+        const item = items[slot];
+        return <i key={slot}>{item && <ItemIcon item={item} />}</i>;
+      })}
+    </span>
   );
 }
 

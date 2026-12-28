@@ -12,12 +12,14 @@ export const rules = {
   /** What a takeover costs on top of what the owner paid. */
   takeoverSurcharge: 4,
   toll: 2,
+  /** As long as the turf has a padlock. */
+  lockedToll: 4,
   duelStake: 3,
   /** What the kiosk charges. Turfs have to remain the main thing. */
   itemPrices: {
     THIRD_DIE: 3,
     PADLOCK: 3,
-    CROWBAR: 3,
+    CROWBAR: 2,
     HAND_CART: 6,
     GLUE: 3,
   },
@@ -58,7 +60,8 @@ export const rules = {
  * except for the crowbar, which works by itself with the next takeover.
  *
  * - `THIRD_DIE`: three dice to choose from in this turn
- * - `PADLOCK`: nobody takes over one own turf for a few rounds
+ * - `PADLOCK`: for a few rounds, nobody takes over one own turf, and whoever
+ *   walks past pays more
  * - `CROWBAR`: a takeover without the surcharge, also of a locked turf
  * - `HAND_CART`: no dice, but a ride to a turf nearby, or to the next free one
  * - `GLUE`: somebody else gets no dice in their next turn, just a single step
@@ -96,11 +99,11 @@ export interface BoardMap {
   trapTargets: readonly number[];
 }
 
-/** Two targets per area, none of them a fork or a turf. */
+/** Two targets per area, none of them a fork, a turf or a kiosk. */
 export const districtMap: BoardMap = {
   pads: district,
   startPad,
-  trapTargets: [3, 34, 15, 41, 46, 51, 58, 61, 68, 75, 87, 94],
+  trapTargets: [3, 34, 15, 41, 46, 51, 56, 58, 68, 75, 87, 94],
 };
 
 /**
@@ -174,6 +177,8 @@ export interface TurnView {
   figure: number;
   /** Missing until they are rolled. */
   dice?: Dice;
+  /** Whether nobody rolls any dice in this turn, because of a cart or glue. */
+  isWithoutDice?: true;
   /** The value of the chosen die. */
   picked?: number;
   /** How much of the chosen die is left to walk. */
@@ -284,7 +289,8 @@ export type BoardEvent =
       type: "KIOSK_USELESS";
       figure: number;
       pad: number;
-      reason: "BROKE" | "HANDS_FULL";
+      /** It is closed in the last round, as nothing could be used any more. */
+      reason: "BROKE" | "HANDS_FULL" | "CLOSED";
     }
   /** The next five use up the item. This one comes right before `ROLLED`. */
   | { type: "THIRD_DIE_USED"; figure: number }
@@ -330,7 +336,7 @@ export type BoardEvent =
  */
 export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   ROUND_STARTED: 0,
-  TURN_STARTED: 700,
+  TURN_STARTED: 500,
   // Everybody has a throw of their own, see `throws.ts`.
   ROLLED: 1350,
   PICKED: 400,
@@ -346,13 +352,13 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   SWAPPED: 1200,
   TRAPPED: 2300,
   PASSED: 400,
-  ITEM_BOUGHT: 900,
+  ITEM_BOUGHT: 800,
   KIOSK_USELESS: 500,
-  THIRD_DIE_USED: 600,
-  TURF_LOCKED: 1000,
+  THIRD_DIE_USED: 500,
+  TURF_LOCKED: 900,
   CROWBAR_USED: 700,
   CART_RIDDEN: 1500,
-  GLUE_SPILLED: 1100,
+  GLUE_SPILLED: 1000,
   GLUE_FELT: 900,
   TURF_BARRED: 700,
   // The server starts both games at once, because they begin with a long

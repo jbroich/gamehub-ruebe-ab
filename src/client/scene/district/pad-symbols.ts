@@ -233,11 +233,16 @@ function drawBag(context: CanvasRenderingContext2D): void {
   });
   context.fillStyle = palette.bone;
   context.fill();
-  context.fillStyle = palette.ink;
-  context.font = "bold 74px sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText("?", 0, 22);
+  // Nobody asks what is in there.
+  context.strokeStyle = context.fillStyle = palette.ink;
+  context.lineWidth = 13;
+  context.beginPath();
+  context.arc(0, 2, 17, Math.PI, Math.PI * 2.35);
+  context.lineTo(0, 33);
+  context.stroke();
+  context.beginPath();
+  context.arc(0, 50, 8, 0, 7);
+  context.fill();
 }
 
 function createSymbol(

@@ -6,20 +6,52 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 ## The Game
 
-**Goal:** hold the most turfs when the last round ends. Equal turfs are decided by cash, equal cash shares the placement.
+**Goal:** hold the most turfs when the last round and the two awards are over. An award counts as much as a turf. Between equal totals, whoever has more turfs without the awards is ahead, then whoever has more cash. Equal cash shares the placement.
 
 **One round**
-1. **Turns, one after another.** Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
+1. **Turns, one after another.** Before the dice, whoever has the turn may use one item. Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
 3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four. With teams, everybody of the winning side gets 8 and everybody of the losing one 2, however large they are.
 
 | Pad | Effect |
 |---|---|
 | Kohle (bolt in the mockups, becomes a bundle of cash) | +3 cash |
-| Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner paid. Whoever walks past a foreign turf pays its owner 2 |
+| Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner paid. Whoever walks past a foreign turf pays its owner 2, or 4 if it has a padlock |
 | Duell (controller) | Challenge one player to a ten-second duel for 3 cash |
 | Tausch (arrows) | Swap places with a player of your choice |
 | Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
+| Kiosk (bag) | Whoever walks past or stops there may buy one item |
+
+**Items.** The kiosk "Rettichs Restposten", run by a shady radish, stands once in each of the six areas, where cash pads were before. It shows three random items somebody can pay and does not have yet, for ten seconds. Everybody carries at most two different ones, and all cards show them. In the last round it is closed, because nothing could be used any more.
+
+| Item | Cash | Effect |
+|---|---|---|
+| Dritter Würfel | 3 | Three dice to choose from in this turn |
+| Vorhängeschloss | 3 | For three rounds, nobody takes over one own turf, and passing it costs 4 instead of 2 |
+| Brecheisen | 2 | The next takeover costs no surcharge, and a padlock does not help. Works by itself |
+| Sackkarre | 6 | Instead of the dice, a ride without toll to a turf at most eight pads away that the figure can pay, or to the next free one |
+| Kleister | 3 | One opponent gets no dice in the next turn, just a single step |
+
+**Awards.** After the last minigame, two of six are drawn and handed out one after the other, with a title, a drum roll and the names. Each counts as a turf, and everybody who did equally much gets it. What everybody did just as often is never drawn. The final ranking shows all numbers.
+
+| Award | For the most |
+|---|---|
+| Streber des Abends | Minigames won |
+| Fallobst | Traps |
+| Melkkuh | Toll paid |
+| Krawallgemüse | Duels, whoever started them |
+| Wanderpokal | Steps |
+| Stammkunde | Cash spent at the kiosk |
+
+**What bots say about it,** measured on 2026-12-28 with 1500 to 3000 sessions of each kind:
+
+| | 4 figures, 5 rounds | 4 figures, 8 rounds | 4 figures, 12 rounds | 6 figures, 8 rounds |
+|---|---|---|---|---|
+| The awards change who wins | 24 % | 20 % | 16 % | 21 % |
+| Wins by seat | 23 to 28 % | 24 to 27 % | 24 to 26 % | 15 to 18 % |
+| Items bought per figure | 1.1 | 1.7 | 2.6 | 1.7 |
+
+A figure that never buys wins 21 % of the sessions with four figures over eight rounds, one that always buys something at random 26 %, where 25 % would be fair. The kiosk takes 10 % of all cash. Before awards were worth less than bought turfs in a tie, they changed every third winner.
 
 All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
 

@@ -9,6 +9,7 @@ import { Dice } from "./dice.ts";
 import { type Cue, Director } from "./director.ts";
 import { Flags } from "./flags.ts";
 import { Gang } from "./gang.ts";
+import { Loot } from "./loot.ts";
 import { findLooks, type Look } from "./looks.ts";
 import { findMarks, findPadsInQuestion, type Mark } from "./marks.ts";
 import { buildHole } from "./props.ts";
@@ -52,6 +53,7 @@ export class BoardShow implements Show {
   readonly #flags: Flags;
   readonly #cash: Cash;
   readonly #rings: Rings;
+  readonly #loot: Loot;
   #board: BoardView;
   #marks: readonly Mark[] = [];
   /** What somebody has to decide about, no matter who it is. */
@@ -78,12 +80,13 @@ export class BoardShow implements Show {
     this.#director = new Director(board, now());
     const hole = scene.addProp(buildHole());
     this.#looks = findLooks(characters);
+    this.#dice = new Dice(scene, this.#looks);
     const trap = new Trap(scene.forklift, hole);
     this.#gang = new Gang(scene, this.#looks, trap);
-    this.#dice = new Dice(scene, this.#looks);
     this.#flags = new Flags(scene, this.#looks);
     this.#cash = new Cash(scene);
     this.#rings = new Rings(scene);
+    this.#loot = new Loot(scene, characters.length);
     this.#gang.jumpTo(this.#director.pads);
     this.#take(board);
     scene.show = this;
@@ -109,6 +112,7 @@ export class BoardShow implements Show {
         ? [...new Set(this.#marks.map(({ pad }) => pad))]
         : findPadsInQuestion(board);
     if (!board.decision) this.#pointedAt = undefined;
+    if (board.phase === "AWARDS") this.#gang.lineUp();
     if (board.phase !== "FINISHED") return;
     this.#gang.lineUp(board.figures.map(({ placement }) => placement ?? 1));
   }
@@ -187,7 +191,10 @@ export class BoardShow implements Show {
    * believes. Undefined as long as something still happens.
    */
   findStandings(): (number | undefined)[] | undefined {
-    if (!this.isAtRest) return undefined;
+    const { phase } = this.#board;
+    // In the end, everybody comes together somewhere else.
+    const isOver = phase === "AWARDS" || phase === "FINISHED";
+    if (!this.isAtRest || isOver) return undefined;
     return this.#board.figures.map((_, figure) =>
       this.#gang.findPadBelow(figure),
     );
@@ -204,6 +211,7 @@ export class BoardShow implements Show {
       this.#dice.advance(director, gang, seconds, isCalm),
       this.#flags.advance(director, seconds, isCalm),
       this.#cash.advance(director, gang, isCalm),
+      this.#loot.advance(director, gang, seconds, isCalm),
       this.#rings.show(this.#findShiningPads()),
       this.#rings.advance(seconds, isCalm),
     ];
@@ -230,10 +238,13 @@ export class BoardShow implements Show {
   #aim(): void {
     const { view } = this.#scene;
     const { you, decision } = this.#board;
+    // The pads to choose from may be far apart.
+    const isAboutFarPads =
+      decision?.kind === "PADLOCK" || decision?.kind === "HAND_CART";
     const shot = chooseShot({
       you,
       turn: this.#director.turn?.figure,
-      isMapOpen: this.#isMapOpen,
+      isMapOpen: this.#isMapOpen || isAboutFarPads,
       isDeciding: decision !== undefined,
       pointedAt: this.#pointedAt,
       running: this.#director.running,

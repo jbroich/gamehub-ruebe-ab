@@ -87,11 +87,22 @@ describe("bots among themselves", () => {
         const contests = events.filter(
           ({ type }) => type === "DUEL_STARTED" || type === "MINIGAME_STARTED",
         );
-        lengths.push((length - contests.length * standInMs) / rounds);
+        const awards = events.filter(({ type }) => type === "AWARD_GIVEN");
+        const showMs = watchMs.AWARD_ANNOUNCED + watchMs.AWARD_GIVEN;
+        const duels = events.filter(({ type }) => type === "DUEL_STARTED");
+        const turnsMs =
+          length -
+          contests.length * standInMs -
+          duels.length * watchMs.DUEL_STARTED -
+          awards.length * showMs;
+        lengths.push(turnsMs / rounds);
       }
-      // Nobody stands still: not even the slowest game takes more than eight
-      // seconds per figure and round, besides its minigames and duels.
-      expect(Math.max(...lengths)).toBeLessThan(8000 * figureCount);
+      // Nobody stands still: besides its minigames, duels and awards, a game
+      // takes less than seven and a half seconds per figure and round, and not
+      // even the slowest one of all takes a second more.
+      const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
+      expect(average).toBeLessThan(7500 * figureCount);
+      expect(Math.max(...lengths)).toBeLessThan(8500 * figureCount);
       expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
     },
   );
@@ -119,6 +130,8 @@ describe("bots among themselves", () => {
         "OWN_TURF_VISITED",
         "TURF_TOO_EXPENSIVE",
         "PASSED",
+        "ITEM_BOUGHT",
+        "KIOSK_USELESS",
         "SWAPPED",
         "TRAPPED",
         "DUEL_WON",

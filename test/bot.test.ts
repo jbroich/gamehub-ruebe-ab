@@ -6,7 +6,9 @@ import type {
   BoardView,
   Choice,
   Decision,
+  ItemKind,
 } from "../src/shared/board.ts";
+import { itemKinds } from "../src/shared/board.ts";
 import type { PadKind } from "../src/shared/map.ts";
 import { createRandom, drawFrom } from "../src/shared/random.ts";
 
@@ -89,6 +91,53 @@ const turf = (pad: number, price: number): Decision => ({
   options: [pad, "PASS"],
   fallback: "PASS",
   price,
+});
+
+describe("a bot with an item", () => {
+  const optionOf = (item: ItemKind) => itemKinds.indexOf(item);
+  const ask = (...items: ItemKind[]): Decision => ({
+    kind: "ITEM",
+    options: [...items.map(optionOf), "PASS"],
+    fallback: "PASS",
+  });
+
+  test("never spends at the kiosk what the next turf costs", () => {
+    const kiosk: Decision = {
+      kind: "KIOSK",
+      options: [...itemKinds.keys(), "PASS"],
+      fallback: "PASS",
+    };
+    expect(choose(kiosk, { cash: [5, 0, 0, 0] })).toEqual(["PASS"]);
+    expect(choose(kiosk, { cash: [30, 0, 0, 0] }).length).toBeGreaterThan(1);
+  });
+
+  test("glues whoever is ahead and about to step into a trap", () => {
+    const glue: Decision = {
+      kind: "GLUE",
+      options: [1, 2, 3, "PASS"],
+      fallback: "PASS",
+    };
+    const turfs = [{ pad: 2, owner: 2, takeoverPrice: 12 }];
+    const on = createMap(["CASH", "TRAP", "TURF", "CASH", "CASH"]);
+    expect(choose(glue, { on, turfs, pads: [3, 1, 0, 3] })).toEqual([2]);
+  });
+
+  test("takes the cart if no die leads to a turf", () => {
+    const on = createMap([...fill(8, "CASH"), "TURF", ...fill(8, "CASH")]);
+    expect(choose(ask("HAND_CART"), { on })).toEqual([optionOf("HAND_CART")]);
+    expect(choose(ask("HAND_CART"), { on, pads: [9, 0, 0, 0] })).toEqual([
+      optionOf("HAND_CART"),
+    ]);
+    expect(choose(ask("HAND_CART"), { on, cash: [7, 0, 0, 0] })).toEqual([
+      "PASS",
+    ]);
+  });
+
+  test("uses up what it has in the last round", () => {
+    expect(choose(ask("THIRD_DIE"), { round: 5 })).toEqual([
+      optionOf("THIRD_DIE"),
+    ]);
+  });
 });
 
 describe("a bot", () => {

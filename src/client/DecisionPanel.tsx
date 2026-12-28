@@ -3,6 +3,7 @@ import type { BoardView, Choice, Decision } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { Countdown } from "./Countdown.tsx";
 import { askPlayer } from "./decisions.ts";
+import { ItemIcon } from "./ItemIcon.tsx";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { useClock } from "./sound/use-sounds.ts";
 
@@ -31,7 +32,7 @@ export function DecisionPanel({
   const panel = useRef<HTMLElement>(null);
   // Not the first option, or a key that was meant for something else picks it.
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
-  const isAboutSomeone = decision.kind === "SWAP" || decision.kind === "DUEL";
+  const isAboutSomeone = ["SWAP", "DUEL", "GLUE"].includes(decision.kind);
   /** Lets the player see whom an option is about. */
   const pointAt = (choice?: Choice) => {
     if (!isAboutSomeone) return;
@@ -75,7 +76,7 @@ export function DecisionPanel({
         />
       </header>
       <ol className="options">
-        {options.map(({ choice, label, detail }, position) => (
+        {options.map(({ choice, label, detail, item }, position) => (
           <li key={position}>
             <button
               type="button"
@@ -86,6 +87,7 @@ export function DecisionPanel({
               onBlur={() => pointAt()}
             >
               <kbd>{position + 1}</kbd>
+              {item && <ItemIcon item={item} />}
               {label}
               {detail && <small>{detail}</small>}
             </button>

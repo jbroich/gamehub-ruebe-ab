@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { Board, type Ranking } from "../src/server/board.ts";
 import {
+  decisionKinds,
   districtMap,
   rules,
   watchMs,
+  type AwardKind,
   type BoardEvent,
   type BoardMap,
   type Choice,
@@ -848,9 +850,8 @@ describe("the final ranking", () => {
   });
 
   test("equal turfs and equal cash share the placement", () => {
-    expect(finish({ claims: [0, 1], last: [[1], [0], [2]] })).toEqual([
-      1, 1, 3,
-    ]);
+    // Nobody has a turf, but figure 2 gets the award for the most steps.
+    expect(finish({ claims: [], last: [[0, 1], [2]] })).toEqual([2, 2, 1]);
   });
 });
 
@@ -873,12 +874,12 @@ describe("invalid input", () => {
   });
 
   test("is refused in every situation without changing anything", () => {
-    const kinds: DecisionKind[] = ["DIE", "WAY", "TURF", "SWAP", "DUEL"];
+    const kinds: readonly DecisionKind[] = decisionKinds;
     const choices: Choice[] = [-1, 0, 1, 2, 3, 6, 7, 97, 999, 1.5, NaN, "PASS"];
     const situations = new Set<string>();
     let refused = 0;
     playRandomly({
-      seed: 1,
+      seed: 2,
       figureCount: 6,
       rounds: 12,
       onTick: (board) => {
@@ -905,7 +906,15 @@ describe("invalid input", () => {
     });
     expect(refused).toBeGreaterThan(1000);
     expect(situations).toEqual(
-      new Set([...kinds, "ROLL", "WALK", "PAD", "MINIGAME", "FINISHED"]),
+      new Set([
+        ...kinds,
+        "ROLL",
+        "WALK",
+        "PAD",
+        "MINIGAME",
+        "AWARDS",
+        "FINISHED",
+      ]),
     );
   });
 });
@@ -977,6 +986,38 @@ function createReplay(figureCount: number) {
   const pads = Array.from({ length: figureCount }, () => 0);
   const cash = Array.from({ length: figureCount }, () => 10);
   const owners = new Map<number, number>();
+  const tallies = pads.map(() => ({
+    MINIGAMES_WON: 0,
+    TRAPS: 0,
+    TOLL_PAID: 0,
+    DUELS: 0,
+    STEPS: 0,
+    KIOSK_CASH: 0,
+  }));
+
+  /** Counts on its own what the awards are about. */
+  function count(event: BoardEvent) {
+    const add = (figure: number, award: AwardKind, amount = 1) => {
+      const tally = tallies[figure];
+      if (tally) tally[award] += amount;
+    };
+    switch (event.type) {
+      case "PAID_OUT":
+        if (event.placement === 1) add(event.figure, "MINIGAMES_WON");
+        return;
+      case "TRAPPED":
+        return add(event.figure, "TRAPS");
+      case "TOLL_PAID":
+        return add(event.figure, "TOLL_PAID", event.amount);
+      case "DUEL_STARTED":
+        add(event.challenger, "DUELS");
+        return add(event.opponent, "DUELS");
+      case "STEPPED":
+        return add(event.figure, "STEPS");
+      case "ITEM_BOUGHT":
+        return add(event.figure, "KIOSK_CASH", event.price);
+    }
+  }
 
   function move(figure: number, from: number, to: number) {
     if (pads[figure] !== from) throw new Error(`${figure} is not on ${from}`);
@@ -989,6 +1030,7 @@ function createReplay(figureCount: number) {
   }
 
   function apply(event: BoardEvent) {
+    count(event);
     const isOwnTurn = !("figure" in event) || event.figure === turns.at(-1);
     if (!isOwnTurn && !["TURN_STARTED", "PAID_OUT"].includes(event.type)) {
       throw new Error(`${event.type} of ${event.figure} during another turn`);
@@ -1006,6 +1048,7 @@ function createReplay(figureCount: number) {
         return expect(turns).toHaveLength(figureCount);
       case "STEPPED":
       case "TRAPPED":
+      case "CART_RIDDEN":
         return move(event.figure, event.from, event.to);
       case "SWAPPED":
         move(event.figure, event.from, event.to);
@@ -1020,6 +1063,8 @@ function createReplay(figureCount: number) {
       case "DUEL_WON":
         pay(event.loser, -event.amount);
         return pay(event.winner, event.amount);
+      case "ITEM_BOUGHT":
+        return pay(event.figure, -event.price);
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":
         expect(owners.get(event.pad)).toBe(
@@ -1030,7 +1075,7 @@ function createReplay(figureCount: number) {
     }
   }
 
-  return { pads, cash, owners, apply };
+  return { pads, cash, owners, tallies, apply };
 }
 
 describe("whole games", () => {
@@ -1111,10 +1156,26 @@ describe("whole games", () => {
             placement - 1,
           );
         }
-        const { turfs, figures } = board.viewFor(0);
-        const score = (figure: number) =>
-          turfs.filter(({ owner }) => owner === figure).length * 10_000 +
-          (figures[figure]?.cash ?? 0);
+        const { turfs, figures, awards = [], tallies } = board.viewFor(0);
+        expect(tallies).toEqual(replay.tallies);
+        for (const { award, figures, count } of awards) {
+          const counts = replay.tallies.map((tally) => tally[award]);
+          expect(count).toBe(Math.max(...counts));
+          expect(figures).toEqual(
+            [...counts.keys()].filter((figure) => counts[figure] === count),
+          );
+        }
+        const score = (figure: number) => {
+          const ownCount = turfs.filter(({ owner }) => owner === figure).length;
+          const awardCount = awards.filter(({ figures }) =>
+            figures.includes(figure),
+          ).length;
+          return (
+            (ownCount + awardCount) * 1_000_000 +
+            ownCount * 10_000 +
+            (figures[figure]?.cash ?? 0)
+          );
+        };
         const byPlacement = placements
           .map((placement, figure) => ({ placement, score: score(figure) }))
           .sort((a, b) => b.score - a.score);
@@ -1124,6 +1185,6 @@ describe("whole games", () => {
       }
     }
     // Otherwise, the games would prove less than they seem to.
-    expect(seenTypes.size).toBe(20);
+    expect(seenTypes).toEqual(new Set(Object.keys(watchMs)));
   });
 });

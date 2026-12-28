@@ -36,6 +36,10 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   DUEL_WON: 2400,
   DUEL_DRAWN: 1600,
   PAID_OUT: 2600,
+  ITEM_BOUGHT: 1300,
+  THIRD_DIE_USED: 900,
+  TURF_LOCKED: 1300,
+  GLUE_SPILLED: 1200,
 };
 
 /** Messages do not arrive evenly, and that is no reason to hurry. */
@@ -55,16 +59,43 @@ class Picture {
   readonly pads: number[];
   /** Who owns which turf, by the number of the pad. */
   readonly owners: Map<number, number>;
+  /** The last round of every padlock, by the number of the pad. */
+  readonly locks: Map<number, number>;
+  /** Figures that are glued to their pad */
+  readonly stuck: Set<number>;
   turn: ShownTurn | undefined;
 
   constructor({ figures, turfs, turn }: BoardView) {
     this.pads = figures.map(({ pad }) => pad);
     this.owners = new Map(turfs.map(({ pad, owner }) => [pad, owner]));
+    this.locks = new Map(
+      turfs.flatMap(({ pad, lockedUntil }) =>
+        lockedUntil === undefined ? [] : [[pad, lockedUntil] as const],
+      ),
+    );
+    this.stuck = new Set(
+      [...figures.keys()].filter((figure) => figures[figure]?.isStuck),
+    );
     this.turn = turn;
   }
 
   apply(event: BoardEvent): void {
     switch (event.type) {
+      case "ROUND_STARTED":
+        for (const [pad, until] of this.locks) {
+          if (until < event.round) this.locks.delete(pad);
+        }
+        return;
+      case "TURF_LOCKED":
+        this.locks.set(event.pad, event.until);
+        return;
+      case "GLUE_SPILLED":
+        this.stuck.add(event.other);
+        return;
+      case "GLUE_FELT":
+        this.stuck.delete(event.figure);
+        this.#changeTurn({ stepsLeft: 1, isWithoutDice: true });
+        return;
       case "TURN_STARTED":
         this.turn = { figure: event.figure, stepsLeft: 0 };
         return;
@@ -81,6 +112,10 @@ class Picture {
       case "TRAPPED":
         this.pads[event.figure] = event.to;
         return;
+      case "CART_RIDDEN":
+        this.pads[event.figure] = event.to;
+        this.#changeTurn({ isWithoutDice: true });
+        return;
       case "SWAPPED":
         this.pads[event.figure] = event.to;
         this.pads[event.other] = event.from;
@@ -88,6 +123,7 @@ class Picture {
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":
         this.owners.set(event.pad, event.figure);
+        this.locks.delete(event.pad);
         return;
       case "MINIGAME_STARTED":
         this.turn = undefined;
@@ -102,13 +138,23 @@ class Picture {
   isSameAs(other: Picture): boolean {
     return (
       this.pads.every((pad, figure) => pad === other.pads[figure]) &&
-      this.owners.size === other.owners.size &&
-      [...this.owners].every(
-        ([pad, owner]) => other.owners.get(pad) === owner,
-      ) &&
+      isSameMap(this.owners, other.owners) &&
+      isSameMap(this.locks, other.locks) &&
+      this.stuck.size === other.stuck.size &&
+      [...this.stuck].every((figure) => other.stuck.has(figure)) &&
       isSameTurn(this.turn, other.turn)
     );
   }
+}
+
+function isSameMap(
+  one: ReadonlyMap<number, number>,
+  other: ReadonlyMap<number, number>,
+): boolean {
+  return (
+    one.size === other.size &&
+    [...one].every(([key, value]) => other.get(key) === value)
+  );
 }
 
 function isSameTurn(
@@ -119,6 +165,7 @@ function isSameTurn(
     one?.figure === other?.figure &&
     one?.picked === other?.picked &&
     one?.stepsLeft === other?.stepsLeft &&
+    one?.isWithoutDice === other?.isWithoutDice &&
     one?.dice?.join() === other?.dice?.join()
   );
 }
@@ -158,6 +205,16 @@ export class Director {
 
   get owners(): ReadonlyMap<number, number> {
     return this.#shown.owners;
+  }
+
+  /** Every locked turf, and the last round of its padlock. */
+  get locks(): ReadonlyMap<number, number> {
+    return this.#shown.locks;
+  }
+
+  /** Everybody who is glued to their pad. */
+  get stuck(): ReadonlySet<number> {
+    return this.#shown.stuck;
   }
 
   /** Whose turn the audience sees, which may already be over on the server. */

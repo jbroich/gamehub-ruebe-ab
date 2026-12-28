@@ -3,6 +3,7 @@ import {
   type BoardView,
   type Choice,
   type Decision,
+  type ItemKind,
 } from "../shared/board.ts";
 import { district, type PadKind } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
@@ -11,7 +12,13 @@ import { areaOf, nameOf } from "./news.ts";
 
 export interface Question {
   title: string;
-  options: { choice: Choice; label: string; detail?: string }[];
+  options: {
+    choice: Choice;
+    label: string;
+    detail?: string;
+    /** What the option looks like, if it is about an item. */
+    item?: ItemKind;
+  }[];
   /** What happens to whoever does not answer in time. */
   warning: string;
 }
@@ -50,6 +57,9 @@ export function askPlayer(
             choice,
             label: label(choice),
             ...(detail && { detail: detail(choice) }),
+            ...((kind === "KIOSK" || kind === "ITEM") && {
+              item: itemBehind(choice),
+            }),
           },
     );
 
@@ -75,12 +85,15 @@ export function askPlayer(
     case "TURF": {
       const owner = board.turfs.find(({ pad }) => pad === own?.pad)?.owner;
       const isFree = owner === undefined;
+      const hasCrowbar = !isFree && own?.items?.includes("CROWBAR");
       return {
         title: isFree
           ? "Das Revier ist frei. Krallen?"
           : `Das Revier gehört ${nameOf(players, owner)}. Abnehmen?`,
         options: describe("Lass stecken", () =>
-          isFree ? `Her damit für ${price} Kohle` : `Weg da, ${price} Kohle!`),
+          isFree
+            ? `Her damit für ${price} Kohle`
+            : `Weg da, ${price} Kohle!${hasCrowbar ? " (Brecheisen)" : ""}`),
         warning: nothing,
       };
     }
@@ -111,7 +124,7 @@ export function askPlayer(
           "Nur gucken",
           (option) => {
             const item = itemBehind(option);
-            return `${itemTexts[item].name}, ${rules.itemPrices[item]} Kohle`;
+            return `${itemTexts[item].name}, ${rules.itemPrices[item]}\u00a0Kohle`;
           },
           (option) => itemTexts[itemBehind(option)].effect,
         ),
@@ -130,20 +143,26 @@ export function askPlayer(
     case "PADLOCK":
       return {
         title: "Welches Revier sperrst du ab?",
-        options: describe("Doch nicht", areaOf, (pad) => `Feld ${pad}`),
+        options: describe("Doch nicht", areaOf, (pad) => {
+          const turf = board.turfs.find((one) => one.pad === pad);
+          return `sonst weg für ${turf?.takeoverPrice ?? 0} Kohle`;
+        }),
         warning: "Wer pennt, behält das Schloss.",
       };
-    case "HAND_CART":
+    case "HAND_CART": {
+      const hasCrowbar = own?.items?.includes("CROWBAR");
+      const saved = hasCrowbar ? rules.takeoverSurcharge : 0;
       return {
         title: "Wohin mit der Karre?",
         options: describe("Doch nicht", areaOf, (pad) => {
           const turf = board.turfs.find((one) => one.pad === pad);
           return turf
-            ? `gehört ${nameOf(players, turf.owner)}`
+            ? `gehört ${nameOf(players, turf.owner)}, ${turf.takeoverPrice - saved} Kohle`
             : `frei, ${rules.turfPrice} Kohle`;
         }),
         warning: "Wer pennt, läuft selber.",
       };
+    }
     case "GLUE":
       return {
         title: "Wem klebst du die Füße fest?",
