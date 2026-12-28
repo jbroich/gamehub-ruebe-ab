@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "../src/client/App.tsx";
 import type { Screen } from "../src/client/connection.ts";
 import { ConnectionContext } from "../src/client/connectionContext.ts";
+import { SoundControl } from "../src/client/SoundControl.tsx";
 import "../src/client/style.css";
 import "../src/client/hud.css";
 import { usualFigureCounts } from "./figure-counts.ts";
@@ -20,7 +21,10 @@ function Solo() {
     import.meta.env.MODE === "practice",
   );
   return isPracticing ? (
-    <Practice leave={() => setPracticing(false)} />
+    <>
+      <Practice leave={() => setPracticing(false)} />
+      <SoundControl />
+    </>
   ) : (
     <WholeGame practice={() => setPracticing(true)} />
   );

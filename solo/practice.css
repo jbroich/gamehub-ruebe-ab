@@ -66,3 +66,7 @@
   font-size: 20px;
   background: var(--bone);
 }
+/* Both would like the same place. */
+.practice-bar ~ .sound {
+  top: 178px;
+}
