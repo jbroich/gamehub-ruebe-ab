@@ -165,7 +165,8 @@ export class Controls {
   takeInput(step: number): (Wish & Pick<Input, "missed">) | undefined {
     const due = this.#waiting.filter((wish) => wish.step <= step);
     this.#waiting = this.#waiting.slice(due.length);
-    this.#latest = due.at(-1) ?? this.#latest;
+    const before = this.#latest;
+    this.#latest = due.at(-1) ?? before;
     const isRecent = (wish: Wish) => step - wish.step <= longestRepeat;
     if (!isRecent(this.#latest)) return undefined;
     // More than one is due if some are late. Then only the last one counts, but
@@ -174,11 +175,15 @@ export class Controls {
     // What was visible when the key went down, and not only when it was late.
     const press = recent.find((wish) => wish.jump || wish.shove);
     const missed = recent.slice(0, -1);
+    // Whoever just let go of the key does not want to shove once more.
+    const hasPressedShove = recent.some(
+      (wish, index) => wish.shove && !(recent[index - 1] ?? before).shove,
+    );
     return {
       ...this.#latest,
       seenStep: press?.seenStep ?? this.#latest.seenStep,
       jump: recent.some((wish) => wish.jump),
-      shove: recent.some((wish) => wish.shove),
+      shove: this.#latest.shove || hasPressedShove,
       ...(missed.length > 0 && { missed }),
     };
   }

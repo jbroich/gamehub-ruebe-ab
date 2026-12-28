@@ -1,13 +1,17 @@
-import { type Pawn, shoveCoolDown, stepsPerSecond } from "../movement.ts";
-import { findDistance } from "./circle.ts";
+import { type Pawn, stepsPerSecond } from "../movement.ts";
 
-/** A shove reaches less far, but a connection may be slow. */
-const farthestShove = 3;
+/** By whom this pawn was shoved in this very step, if it was. */
+export function findShover(
+  before: Pawn | undefined,
+  pawn: Pawn,
+): number | undefined {
+  const isNew = pawn.staggerSteps > (before?.staggerSteps ?? 0);
+  return isNew ? pawn.shovedBy : undefined;
+}
 
 /**
- * Remembers who shoved whom, for games in which that is worth something. The
- * rules of movement do not tell, but it is easy to see: one pawn has just used
- * its shove, and another one staggers.
+ * Remembers who shoved whom, for games in which that is worth something later,
+ * such as when somebody falls off.
  */
 export class ShoveWatch {
   readonly #creditSteps: number;
@@ -20,22 +24,9 @@ export class ShoveWatch {
 
   /** Has to be called with the pawns before and after every step. */
   watch(before: readonly Pawn[], moved: readonly Pawn[], step: number): void {
-    const shovers = [...moved.keys()].filter(
-      (at) =>
-        moved[at]?.shoveCoolDownSteps === shoveCoolDown &&
-        (before[at]?.shoveCoolDownSteps ?? 0) < shoveCoolDown,
-    );
-    if (shovers.length === 0) return;
     moved.forEach((pawn, position) => {
-      const isHit = pawn.staggerSteps > (before[position]?.staggerSteps ?? 0);
-      if (!isHit) return;
-      const wayTo = (shover: number) =>
-        findDistance(moved[shover] as Pawn, pawn);
-      const [closest] = shovers
-        .filter((shover) => shover !== position)
-        .filter((shover) => wayTo(shover) < farthestShove)
-        .toSorted((one, other) => wayTo(one) - wayTo(other));
-      if (closest !== undefined) this.#shoves[position] = { by: closest, step };
+      const by = findShover(before[position], pawn);
+      if (by !== undefined) this.#shoves[position] = { by, step };
     });
   }
 

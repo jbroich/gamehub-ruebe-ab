@@ -22,16 +22,33 @@ const lowestHeight = -20;
 const footRadius = 0.25;
 
 /** How far a shove reaches beyond the bodies. */
-const shoveReach = 0.9;
-/** Cosine of the largest angle between facing and target. */
+export const shoveReach = 0.9;
+/** Cosine of the angle around the middle of a shove in which it hits. */
 const shoveSpread = 0.5;
+/**
+ * If nobody is in front, a shove turns to somebody up to this far to the side,
+ * as a cosine. Nobody has the time to aim. Whoever stands still turns around
+ * completely, because their face only tells where they went last.
+ */
+const widestTurn = -0.5;
 /** Whoever jumps higher than this escapes the shove. */
 const shoveHeight = 0.8;
-export const shoveSpeed = 9;
+export const shoveSpeed = 10;
 /** A shoved pawn slides, so it slows down less than one that brakes. */
 const slideFriction = 18;
-const staggerDuration = 12;
+/**
+ * After a hit, both stand still for so many steps. Without that, one of them is
+ * gone before anybody has seen who hit whom.
+ */
+export const hitStopSteps = 2;
+export const staggerDuration = 12 + hitStopSteps;
+/** With so few steps of it left, somebody can be shoved again. */
+const shovableAgain = 4;
 export const shoveCoolDown = 24;
+/** Whoever presses the key a bit too early shoves as soon as possible. */
+const shovePatience = 8;
+/** For so many more steps, a shove hits whoever runs into it. */
+const shoveFollowThrough = 3;
 
 /** Each pass halves what is left of an overlap that a border caused. */
 const separationPasses = 4;
@@ -120,6 +137,16 @@ export interface PawnExtras {
   burntAt?: number;
   /** For how many more steps nothing but slices is left of it. */
   slicedSteps?: number;
+  /** Only while the key is down, because every shove needs a new press. */
+  isShoveDown?: true;
+  /** For how many more steps a press counts that came too early. */
+  shoveWaitSteps?: number;
+  /** For how many more steps a shove that has not hit anybody yet still can. */
+  shoveReachSteps?: number;
+  /** By whom, as long as it staggers from a shove. */
+  shovedBy?: number;
+  /** For how many more steps it stands still, because a shove has just hit. */
+  stopSteps?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */
@@ -204,21 +231,27 @@ export type MovePawns = (
   step: number,
 ) => Pawn[];
 
-/** Moves all pawns by one step on a plane without anything else on it. */
+/**
+ * Moves all pawns by one step on a plane without anything else on it.
+ * @param positions Who they are, if a game only moves some of its pawns or
+ * changes their order. A pawn remembers by whom it was shoved.
+ */
 export function movePawns(
   pawns: readonly Pawn[],
   inputs: readonly Input[],
   arena: Arena,
+  positions: readonly number[] = [...pawns.keys()],
 ): Pawn[] {
   const moved = pawns.map((pawn, index) =>
     walk(pawn, inputs[index] ?? idle, arena),
   );
-  shove(moved, pawns, inputs);
+  shove(moved, pawns, inputs, positions);
   separate(moved, arena);
   return moved.map(roundPawn);
 }
 
 function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
+  if (pawn.stopSteps) return { ...pawn, ...rest(pawn, input) };
   const isGrounded = pawn.y === findGround(pawn.x, pawn.z, pawn.y, arena);
   const isInControl = pawn.staggerSteps === 0 && !hasFallen(pawn);
   let { velocityX, velocityY, velocityZ, facingX, facingZ } = pawn;
@@ -268,14 +301,38 @@ function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
     velocityZ,
     facingX,
     facingZ,
-    staggerSteps: Math.max(0, pawn.staggerSteps - 1),
-    // Holding the key keeps the last step from passing, so that it must be
-    // released before the next shove.
-    shoveCoolDownSteps: Math.max(
-      input.shove ? 1 : 0,
-      pawn.shoveCoolDownSteps - 1,
-    ),
+    ...rest(pawn, input),
   };
+}
+
+/** Everything about a pawn that only counts steps. */
+function rest(pawn: Pawn, input: Input) {
+  const staggerSteps = Math.max(0, pawn.staggerSteps - 1);
+  const shoveWaitSteps = hasPressedShove(pawn, input)
+    ? shovePatience
+    : countDown(pawn.shoveWaitSteps);
+  // Holding the key keeps the last step from passing, so that it must be
+  // released before the next shove.
+  const isHeld = input.shove && !shoveWaitSteps;
+  return {
+    staggerSteps,
+    shoveCoolDownSteps: Math.max(isHeld ? 1 : 0, pawn.shoveCoolDownSteps - 1),
+    isShoveDown: input.shove ? (true as const) : undefined,
+    shoveWaitSteps,
+    shoveReachSteps: countDown(pawn.shoveReachSteps),
+    shovedBy: staggerSteps > 0 ? pawn.shovedBy : undefined,
+    stopSteps: countDown(pawn.stopSteps),
+  };
+}
+
+/** Nothing at all once it is over, so that messages stay short. */
+function countDown(steps = 0): number | undefined {
+  return steps > 1 ? steps - 1 : undefined;
+}
+
+function hasPressedShove(pawn: Pawn, { shove, missed = [] }: Input): boolean {
+  // If several inputs arrive at once, the key may have been up in between.
+  return shove && (!pawn.isShoveDown || missed.some((input) => !input.shove));
 }
 
 const origin = { x: 0, z: 0 };
@@ -303,49 +360,94 @@ export function findGround(
   return ground;
 }
 
-/** Pushes away everyone who stands in front of a pawn that shoves. */
+/** Pushes away whoever is in reach of a pawn that shoves. */
 function shove(
   moved: Pawn[],
   before: readonly Pawn[],
   inputs: readonly Input[],
+  positions: readonly number[],
 ): void {
-  const pushes = moved.map(() => ({ x: 0, z: 0, isHit: false }));
-  moved.forEach((pawn, index) => {
-    const { staggerSteps, shoveCoolDownSteps } = before[index] as Pawn;
-    const input = inputs[index];
-    if (!input?.shove || staggerSteps > 0 || shoveCoolDownSteps > 0) return;
-    if (hasFallen(pawn)) return;
-    pawn.shoveCoolDownSteps = shoveCoolDown;
-    moved.forEach((target, targetIndex) => {
-      const push = pushes[targetIndex];
-      if (target === pawn || !push || hasFallen(target)) return;
-      const seen = input.seenPawns?.[targetIndex] ?? target;
-      if (Math.abs(seen.y - pawn.y) > shoveHeight) return;
-      const { x, z, distance } = wayBetween(pawn, seen);
-      if (distance > 2 * bodyRadius + shoveReach) return;
-      if (x * pawn.facingX + z * pawn.facingZ < shoveSpread) return;
-      push.x += x;
-      push.z += z;
-      push.isHit = true;
-    });
+  const hits = moved.flatMap((pawn, by) => {
+    if (!isShoving(pawn, before[by] as Pawn)) return [];
+    const targets = findTargets(moved, before, by, inputs[by] ?? idle);
+    if (targets.length > 0) pawn.shoveReachSteps = undefined;
+    return targets.map((target) => ({ by, ...target }));
   });
   // Only now, so that two who shove each other at the same time both stagger,
   // no matter who comes first in the list.
-  pushes.forEach((push, index) => {
-    const pawn = moved[index];
-    if (!pawn || !push.isHit) return;
-    pawn.velocityX = push.x * shoveSpeed;
-    pawn.velocityZ = push.z * shoveSpeed;
+  for (const by of new Set(hits.map((hit) => hit.by))) {
+    const pawn = moved[by] as Pawn;
+    pawn.stopSteps = hitStopSteps;
+    // All of the speed goes over to the other one, except for in the air, or
+    // nobody could shove somebody on the way over a gap.
+    if (pawn.velocityY === 0) pawn.velocityX = pawn.velocityZ = 0;
+  }
+  moved.forEach((pawn, index) => {
+    const own = hits.filter(({ target }) => target === index);
+    const [closest] = own.toSorted((a, b) => a.distance - b.distance);
+    if (!closest) return;
+    const x = own.reduce((sum, hit) => sum + hit.x, 0);
+    const z = own.reduce((sum, hit) => sum + hit.z, 0);
+    // Nobody flies twice as fast because two of them had the same idea.
+    const strength = shoveSpeed / Math.max(1, Math.sqrt(x * x + z * z));
+    pawn.velocityX = x * strength;
+    pawn.velocityZ = z * strength;
     pawn.staggerSteps = staggerDuration;
+    pawn.stopSteps = hitStopSteps;
+    pawn.shovedBy = positions[closest.by];
   });
+}
+
+/** Begins a shove if the player wants one, and tells whether it can hit. */
+function isShoving(pawn: Pawn, before: Pawn): boolean {
+  const isAble =
+    before.staggerSteps === 0 && !before.stopSteps && !hasFallen(pawn);
+  if (isAble && before.shoveCoolDownSteps === 0 && pawn.shoveWaitSteps) {
+    pawn.shoveCoolDownSteps = shoveCoolDown;
+    pawn.shoveWaitSteps = undefined;
+    pawn.shoveReachSteps = shoveFollowThrough + 1;
+  }
+  if (!isAble) pawn.shoveReachSteps = undefined;
+  return pawn.shoveReachSteps !== undefined;
+}
+
+/** Whom a shove hits: everybody in front, or else the closest one around. */
+function findTargets(
+  moved: readonly Pawn[],
+  before: readonly Pawn[],
+  by: number,
+  input: Input,
+) {
+  const pawn = moved[by] as Pawn;
+  const inReach = moved.flatMap((other, target) => {
+    if (target === by || hasFallen(other)) return [];
+    const seen = input.seenPawns?.[target] ?? other;
+    const { shovedBy, staggerSteps } =
+      (input.seenPawns ?? before)[target] ?? other;
+    // Whoever flies cannot be hit once more before they almost stand again.
+    if (shovedBy !== undefined && staggerSteps > shovableAgain) return [];
+    if (Math.abs(seen.y - pawn.y) > shoveHeight) return [];
+    const way = wayBetween(pawn, seen);
+    if (way.distance > 2 * bodyRadius + shoveReach) return [];
+    const cosine = way.x * pawn.facingX + way.z * pawn.facingZ;
+    return [{ target, ...way, cosine }];
+  });
+  const ahead = inReach.filter(({ cosine }) => cosine >= shoveSpread);
+  if (ahead.length > 0) return ahead;
+  const isStanding = input.x === 0 && input.z === 0;
+  const [closest] = inReach
+    .filter(({ cosine }) => isStanding || cosine >= widestTurn)
+    .toSorted((a, b) => a.distance - b.distance);
+  if (!closest) return [];
+  return inReach.filter(
+    ({ x, z }) => x * closest.x + z * closest.z >= shoveSpread,
+  );
 }
 
 /** Keeps bodies out of each other and of obstacles, and inside of the walls. */
 function separate(pawns: Pawn[], arena: Arena): void {
   for (let pass = 0; pass < separationPasses; pass++) {
-    pawns.forEach((pawn, index) => {
-      for (const other of pawns.slice(index + 1)) keepApart(pawn, other);
-    });
+    keepApart(pawns, pass);
     if (arena.edge === "WALL") {
       for (const pawn of pawns) keepInside(pawn, arena);
     }
@@ -355,24 +457,54 @@ function separate(pawns: Pawn[], arena: Arena): void {
   }
 }
 
-function keepApart(pawn: Pawn, other: Pawn): void {
-  if (hasFallen(pawn) || hasFallen(other)) return;
-  const { x, z, distance } = wayBetween(pawn, other);
-  const overlap = 2 * bodyRadius - distance;
-  if (overlap <= 0) return;
-  pawn.x -= (x * overlap) / 2;
-  pawn.z -= (z * overlap) / 2;
-  other.x += (x * overlap) / 2;
-  other.z += (z * overlap) / 2;
-  // Both go on with the same speed, so whoever walks pushes the other along.
-  const approach =
-    (pawn.velocityX - other.velocityX) * x +
-    (pawn.velocityZ - other.velocityZ) * z;
-  if (approach <= 0) return;
-  pawn.velocityX -= (x * approach) / 2;
-  pawn.velocityZ -= (z * approach) / 2;
-  other.velocityX += (x * approach) / 2;
-  other.velocityZ += (z * approach) / 2;
+/**
+ * Finds out for everybody first how far they have to give way, and moves them
+ * afterwards. If one pair after the other did, whoever comes first in the list
+ * would hold their ground better in a crowd.
+ */
+function keepApart(pawns: readonly Pawn[], pass: number): void {
+  const pushes = pawns.map(() => ({ x: 0, z: 0, speedX: 0, speedZ: 0 }));
+  const contacts = pawns.map(() => 0);
+  pawns.forEach((pawn, index) => {
+    pawns.forEach((other, otherIndex) => {
+      const push = pushes[index];
+      if (!push || other === pawn) return;
+      if (hasFallen(pawn) || hasFallen(other)) return;
+      const way = wayBetween(pawn, other);
+      const { distance } = way;
+      const { x, z } = distance > 0 ? way : findWayOut(index, otherIndex, pass);
+      const overlap = 2 * bodyRadius - distance;
+      if (overlap <= 0) return;
+      contacts[index] = (contacts[index] ?? 0) + 1;
+      push.x -= (x * overlap) / 2;
+      push.z -= (z * overlap) / 2;
+      // Both go on with the same speed, so whoever walks pushes the other along.
+      const approach =
+        (pawn.velocityX - other.velocityX) * x +
+        (pawn.velocityZ - other.velocityZ) * z;
+      if (approach <= 0) return;
+      push.speedX -= (x * approach) / 2;
+      push.speedZ -= (z * approach) / 2;
+    });
+  });
+  pawns.forEach((pawn, index) => {
+    const push = pushes[index];
+    const count = contacts[index] ?? 0;
+    if (!push || count === 0) return;
+    pawn.x += push.x;
+    pawn.z += push.z;
+    pawn.velocityX += push.speedX / count;
+    pawn.velocityZ += push.speedZ / count;
+  });
+}
+
+/**
+ * Two at the very same place have to agree on who goes where. If something is in
+ * the way there, the next pass tries another direction.
+ */
+function findWayOut(index: number, other: number, pass: number) {
+  const side = index < other ? 1 : -1;
+  return pass % 2 === 0 ? { x: side, z: 0 } : { x: 0, z: side };
 }
 
 function keepInside(pawn: Pawn, arena: Arena): void {
@@ -441,6 +573,8 @@ function wayBetween(from: Pawn, to: Pawn) {
  * exact state, and both sides go on from the same one.
  */
 function roundPawn(pawn: Pawn): Pawn {
+  const { isShoveDown, shoveWaitSteps, shoveReachSteps } = pawn;
+  const { shovedBy, stopSteps } = pawn;
   return {
     x: round(pawn.x),
     y: round(pawn.y),
@@ -452,6 +586,12 @@ function roundPawn(pawn: Pawn): Pawn {
     facingZ: round(pawn.facingZ),
     staggerSteps: pawn.staggerSteps,
     shoveCoolDownSteps: pawn.shoveCoolDownSteps,
+    // Whatever does not count at the moment is left out, not undefined.
+    ...(isShoveDown && { isShoveDown }),
+    ...(shoveWaitSteps && { shoveWaitSteps }),
+    ...(shoveReachSteps && { shoveReachSteps }),
+    ...(shovedBy !== undefined && { shovedBy }),
+    ...(stopSteps && { stopSteps }),
   };
 }
 

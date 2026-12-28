@@ -312,6 +312,7 @@ export function createNightWalk(
         };
       }),
       arena,
+      sneaking,
     );
     return pawns.map((pawn, position) => {
       const place = sneaking.indexOf(position);

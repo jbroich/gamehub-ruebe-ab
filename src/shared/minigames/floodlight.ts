@@ -258,6 +258,7 @@ export function createFloodlightMove(figureCount: number): MovePawns {
         ...(seenPawns && { seenPawns: seenPawns.slice(guardCount) }),
       })),
       arena,
+      [...pawns.keys()].slice(guardCount),
     ),
   ];
 }

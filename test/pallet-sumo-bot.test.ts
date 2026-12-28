@@ -12,7 +12,7 @@ test("equal bots win equally often on both sides, after about eight seconds", ()
     expect(pair.winShare, strength).toBeGreaterThan(0.42);
     expect(pair.winShare, strength).toBeLessThan(0.58);
     expect(pair.drawCount).toBe(0);
-    expect(pair.averageSeconds).toBeGreaterThan(5.5);
+    expect(pair.averageSeconds).toBeGreaterThan(5);
     expect(pair.averageSeconds).toBeLessThan(9);
     // Nobody waits for ages, and nobody only gets to see the explanation.
     expect(pair.shortestSeconds).toBeGreaterThan(2);

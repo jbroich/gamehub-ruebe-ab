@@ -331,6 +331,7 @@ export class CrateYard {
       // Everybody is shown at the same moment, so nobody has to look back.
       keys.map((input) => ({ ...input, seenPawns: undefined })),
       arena,
+      guards,
     );
     walked.forEach((pawn, index) => {
       for (const car of cars) {

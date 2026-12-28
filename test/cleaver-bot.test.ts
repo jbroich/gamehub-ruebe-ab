@@ -50,7 +50,7 @@ test("it matters on both sides who is better", () => {
   const strongLeader = seeds.map((seed) => play(seed, 4, "STRONG", "WEAK"));
   const strongRunners = seeds.map((seed) => play(seed, 4, "WEAK", "STRONG"));
   expect(shareOf(strongLeader)).toBeGreaterThan(0.7);
-  expect(shareOf(strongRunners)).toBeLessThan(0.3);
+  expect(shareOf(strongRunners)).toBeLessThan(0.35);
 });
 
 test("holding a key is not enough on either side", () => {

@@ -14,7 +14,7 @@ import {
   type Obstacle,
   type Pawn,
 } from "../src/shared/movement.ts";
-import { createWanderers } from "./network.ts";
+import { createRandom, createWanderers } from "./network.ts";
 
 const plane: Arena = { halfWidth: 50, halfDepth: 50, edge: "WALL" };
 const right: Input = { ...idle, x: 1 };
@@ -99,16 +99,124 @@ describe("shoving", () => {
     const shoved = movePawns([facingRight, createPawn(1.4, 0)], [shove], plane);
     const away = { x: 0, z: -1, jump: true, shove: true };
     const [, target] = lastOf(run(shoved, [idle, away], 5));
-    expect(target).toMatchObject({ y: 0, z: 0, shoveCoolDownSteps: 1 });
+    expect(target).toMatchObject({ y: 0, z: 0, shoveCoolDownSteps: 0 });
   });
 
+  test("shows a hit by a short stop of both", () => {
+    const running = { ...facingRight, velocityX: walkSpeed };
+    const pawns = [running, createPawn(1.4, 0)];
+    const states = [
+      movePawns(pawns, [{ ...right, shove: true }], plane),
+      ...run(movePawns(pawns, [{ ...right, shove: true }], plane), [right], 4),
+    ];
+    const places = (index: number) => states.map((state) => state[index]?.x);
+    const [, target] = states[0] ?? [];
+    expect(target).toMatchObject({ x: 1.4, shovedBy: 0 });
+    expect(places(0).slice(0, 3)).toEqual(Array(3).fill(places(0)[0]));
+    expect(places(1).slice(0, 3)).toEqual([1.4, 1.4, 1.4]);
+    expect(places(1)[3]).toBeGreaterThan(1.6);
+  });
+
+  /** In which steps somebody shoves who presses the key in these ones. */
+  function findShoves(pawn: Pawn, pressed: (step: number) => boolean) {
+    const shoves: number[] = [];
+    let pawns = [pawn];
+    for (let step = 1; step <= 100; step++) {
+      pawns = movePawns(pawns, [{ ...idle, shove: pressed(step) }], plane);
+      if (pawns[0]?.shoveCoolDownSteps === shoveCoolDown) shoves.push(step);
+    }
+    return shoves;
+  }
+
   test("needs a break and a new press", () => {
-    const isShoving = (states: Pawn[][]) =>
-      states.map(([pawn]) => pawn?.shoveCoolDownSteps === shoveCoolDown);
-    const held = run([facingRight], [shove], 3 * shoveCoolDown);
-    expect(isShoving(held).filter(Boolean)).toHaveLength(1);
-    const released = run(lastOf(held), [idle], 1);
-    expect(isShoving(run(lastOf(released), [shove], 1))).toEqual([true]);
+    const second = shoveCoolDown + 2;
+    expect(findShoves(facingRight, () => true)).toEqual([1]);
+    const isPressed = (step: number) => step === 1 || step >= second;
+    expect(findShoves(facingRight, isPressed)).toEqual([1, second]);
+  });
+
+  test("remembers a press that comes a bit too early", () => {
+    const ready = shoveCoolDown + 2;
+    for (const [early, isKept] of [
+      [1, true],
+      [7, true],
+      [9, false],
+    ] as const) {
+      const isPressed = (step: number) => step === 1 || step === ready - early;
+      const shoves = isKept ? [1, ready] : [1];
+      expect(findShoves(facingRight, isPressed)).toEqual(shoves);
+    }
+    // It does not matter whether the key is still down by then.
+    const isHeld = (step: number) => step === 1 || step >= ready - 5;
+    expect(findShoves(facingRight, isHeld)).toEqual([1, ready]);
+  });
+
+  test("remembers a press at the end of a stagger", () => {
+    const staggering = { ...facingRight, staggerSteps: 6 };
+    expect(findShoves(staggering, (step) => step === 2)).toEqual([7]);
+  });
+
+  test("notices a new press among inputs that arrive late", () => {
+    const pawn = { ...facingRight, isShoveDown: true as const };
+    const missed = [idle];
+    const [again] = movePawns([pawn], [{ ...shove, missed }], plane);
+    const [held] = movePawns([pawn], [shove], plane);
+    expect(again?.shoveCoolDownSteps).toBe(shoveCoolDown);
+    expect(held?.shoveCoolDownSteps).toBe(1);
+  });
+
+  test("turns to somebody at the side if nobody is in front", () => {
+    const beside = { x: 0.6, z: 1.2 };
+    const behind = { x: -0.9, z: -0.9 };
+    const isHit = (places: { x: number; z: number }[], input: Input) =>
+      movePawns(
+        [facingRight, ...places.map(({ x, z }) => createPawn(x, z))],
+        [input],
+        plane,
+      )
+        .slice(1)
+        .map(({ staggerSteps }) => staggerSteps > 0);
+    const running = { ...right, shove: true };
+    expect(isHit([beside], running)).toEqual([true]);
+    expect(isHit([beside, { x: 1.7, z: 0 }], running)).toEqual([false, true]);
+    // Whoever runs away does not hit somebody behind their back.
+    expect(isHit([behind], running)).toEqual([false]);
+    expect(isHit([behind], shove)).toEqual([true]);
+  });
+
+  test("hits whoever runs into it a moment later", () => {
+    const left = { ...idle, x: -1 };
+    const staggers = (x: number) => {
+      const runner = { ...createPawn(x, 0), velocityX: -walkSpeed };
+      const states = run([facingRight, runner], [shove, left], 8);
+      return states.some(([, target]) => target?.shovedBy === 0);
+    };
+    expect(staggers(2.4)).toBe(true);
+    expect(staggers(2.8)).toBe(false);
+  });
+
+  test("two at once do not send anybody much further than one", () => {
+    const target = createPawn(1.4, 0);
+    const flightWith = (...lanes: number[]) => {
+      const shovers = lanes.map((z) => ({ ...facingRight, z }));
+      const inputs = lanes.map(() => shove);
+      const shoved = movePawns([...shovers, target], inputs, plane);
+      return lastOf(run(shoved, [], 40)).at(-1)?.x ?? 0;
+    };
+    const alone = flightWith(0);
+    expect(alone).toBeGreaterThan(3.5);
+    expect(flightWith(-0.5, 0.5)).toBeLessThan(alone + 0.3);
+  });
+
+  test("nobody can be hit again while they still fly", () => {
+    const pawns = [facingRight, createPawn(1.4, 0), createPawn(1.4, 1.5)];
+    const upwards = { ...shove, z: -1 };
+    const [, first] = movePawns(pawns, [shove], plane);
+    const shoved = movePawns(pawns, [shove], plane);
+    const [, second] = movePawns(shoved, [idle, idle, upwards], plane);
+    expect(first?.shovedBy).toBe(0);
+    expect(second?.shovedBy).toBe(0);
+    expect(second?.velocityZ).toBe(0);
   });
 
   test("misses whoever jumps", () => {
@@ -173,6 +281,39 @@ describe("the borders", () => {
     const [first, second] = lastOf(run(beside, [], 1, open));
     expect(first?.y).toBe(0);
     expect(second?.y).toBeLessThan(0);
+  });
+
+  test("nobody holds their ground better because they come first", () => {
+    const random = createRandom(5);
+    const stepsInTheMiddle = [0, 0, 0, 0, 0, 0];
+    for (let round = 0; round < 100; round++) {
+      const turn = random() * 2 * Math.PI;
+      let pawns = stepsInTheMiddle.map((_, position) => {
+        const angle = turn + (position * Math.PI) / 3;
+        const distance = 2.7 + random() * 0.6;
+        return createPawn(
+          distance * Math.cos(angle),
+          distance * Math.sin(angle),
+        );
+      });
+      const distanceOf = ({ x, z }: Pawn) => Math.hypot(x, z);
+      for (let step = 0; step < 100; step++) {
+        const inputs = pawns.map((pawn) => ({
+          ...idle,
+          x: Math.round(-pawn.x / distanceOf(pawn)),
+          z: Math.round(-pawn.z / distanceOf(pawn)),
+        }));
+        pawns = movePawns(pawns, inputs, plane);
+        const distances = pawns.map(distanceOf);
+        const closest = distances.indexOf(Math.min(...distances));
+        stepsInTheMiddle[closest] = (stepsInTheMiddle[closest] ?? 0) + 1;
+      }
+    }
+    // A sixth of 10 000 steps each. One after the other, it was 9 to 23 %.
+    for (const count of stepsInTheMiddle) {
+      expect(count).toBeGreaterThan(1300);
+      expect(count).toBeLessThan(2050);
+    }
   });
 
   test("without a wall, pawns fall off and do not come back", () => {
