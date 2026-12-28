@@ -32,10 +32,13 @@ export function findMarks(
         break;
       case "WAY":
       case "TURF":
+      case "PADLOCK":
+      case "HAND_CART":
         add({ choice, option, pad: choice });
         break;
       case "SWAP":
       case "DUEL":
+      case "GLUE":
         marks.push({
           choice,
           option,

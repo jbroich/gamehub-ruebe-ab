@@ -6,6 +6,7 @@ import {
 } from "../shared/board.ts";
 import { district, type PadKind } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
+import { itemBehind, itemTexts, kioskName } from "./items.ts";
 import { areaOf, nameOf } from "./news.ts";
 
 export interface Question {
@@ -21,6 +22,7 @@ const padNames: Record<PadKind, string> = {
   DUEL: "Duell",
   SWAP: "Tausch",
   TRAP: "Falle",
+  KIOSK: "Kiosk",
 };
 
 /** Puts a decision into words, with everything the player needs to know. */
@@ -101,6 +103,57 @@ export function askPlayer(
           (figure) => `hat ${board.figures[figure]?.cash ?? 0} Kohle`,
         ),
         warning: "Wer pennt, kneift.",
+      };
+    case "KIOSK":
+      return {
+        title: `${kioskName}. Was darf es sein?`,
+        options: describe(
+          "Nur gucken",
+          (option) => {
+            const item = itemBehind(option);
+            return `${itemTexts[item].name}, ${rules.itemPrices[item]} Kohle`;
+          },
+          (option) => itemTexts[itemBehind(option)].effect,
+        ),
+        warning: "Wer pennt, geht mit leeren Händen.",
+      };
+    case "ITEM":
+      return {
+        title: "Willst du was benutzen?",
+        options: describe(
+          "Nö, würfeln",
+          (option) => itemTexts[itemBehind(option)].name,
+          (option) => itemTexts[itemBehind(option)].effect,
+        ),
+        warning: "Wer pennt, würfelt einfach.",
+      };
+    case "PADLOCK":
+      return {
+        title: "Welches Revier sperrst du ab?",
+        options: describe("Doch nicht", areaOf, (pad) => `Feld ${pad}`),
+        warning: "Wer pennt, behält das Schloss.",
+      };
+    case "HAND_CART":
+      return {
+        title: "Wohin mit der Karre?",
+        options: describe("Doch nicht", areaOf, (pad) => {
+          const turf = board.turfs.find((one) => one.pad === pad);
+          return turf
+            ? `gehört ${nameOf(players, turf.owner)}`
+            : `frei, ${rules.turfPrice} Kohle`;
+        }),
+        warning: "Wer pennt, läuft selber.",
+      };
+    case "GLUE":
+      return {
+        title: "Wem klebst du die Füße fest?",
+        options: describe(
+          "Doch nicht",
+          (figure) => nameOf(players, figure),
+          (figure) =>
+            `latscht dann auf: ${listStops([board.figures[figure]?.pad ?? 0], 1)}`,
+        ),
+        warning: "Wer pennt, behält den Kleister.",
       };
   }
 }

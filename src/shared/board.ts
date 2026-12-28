@@ -13,6 +13,23 @@ export const rules = {
   takeoverSurcharge: 4,
   toll: 2,
   duelStake: 3,
+  /** What the kiosk charges. Turfs have to remain the main thing. */
+  itemPrices: {
+    THIRD_DIE: 3,
+    PADLOCK: 3,
+    CROWBAR: 3,
+    HAND_CART: 6,
+    GLUE: 3,
+  },
+  /** How many different items lie on the counter whenever somebody comes by. */
+  itemsOnOffer: 3,
+  mostItems: 2,
+  /** The round in which it is put on counts, too. */
+  padlockRounds: 3,
+  /** How many pads away a turf may be that the hand cart reaches. */
+  handCartReach: 8,
+  /** How many of the awards are handed out in the end. Each counts as a turf. */
+  awardCount: 2,
   /**
    * For the first to the last place of a minigame, from two figures to six. The
    * winner always gets the same, as turfs do not cost more with more figures.
@@ -36,6 +53,41 @@ export const rules = {
   arrivalMs: 300,
 } as const;
 
+/**
+ * What the kiosk sells. Everything is used at the beginning of the own turn,
+ * except for the crowbar, which works by itself with the next takeover.
+ *
+ * - `THIRD_DIE`: three dice to choose from in this turn
+ * - `PADLOCK`: nobody takes over one own turf for a few rounds
+ * - `CROWBAR`: a takeover without the surcharge, also of a locked turf
+ * - `HAND_CART`: no dice, but a ride to a turf nearby, or to the next free one
+ * - `GLUE`: somebody else gets no dice in their next turn, just a single step
+ */
+export const itemKinds = [
+  "THIRD_DIE",
+  "PADLOCK",
+  "CROWBAR",
+  "HAND_CART",
+  "GLUE",
+] as const;
+
+export type ItemKind = (typeof itemKinds)[number];
+
+/** What somebody may have done most often in the end. */
+export const awardKinds = [
+  "MINIGAMES_WON",
+  "TRAPS",
+  "TOLL_PAID",
+  "DUELS",
+  "STEPS",
+  "KIOSK_CASH",
+] as const;
+
+export type AwardKind = (typeof awardKinds)[number];
+
+/** How often, or how much, a figure did what the awards are about. */
+export type Tally = Readonly<Record<AwardKind, number>>;
+
 /** The board only knows maps as data, so that more of them can follow. */
 export interface BoardMap {
   pads: readonly Pad[];
@@ -51,16 +103,36 @@ export const districtMap: BoardMap = {
   trapTargets: [3, 34, 15, 41, 46, 51, 58, 61, 68, 75, 87, 94],
 };
 
-/** The first three belong to every turn, the minigame to the whole round. */
-export type BoardPhase = "ROLL" | "WALK" | "PAD" | "MINIGAME" | "FINISHED";
+/**
+ * The first three belong to every turn, the minigame to the whole round. The
+ * awards are handed out once, after the last round.
+ */
+export type BoardPhase =
+  "ROLL" | "WALK" | "PAD" | "MINIGAME" | "AWARDS" | "FINISHED";
 
-export const decisionKinds = ["DIE", "WAY", "TURF", "SWAP", "DUEL"] as const;
+/**
+ * `KIOSK` is about what to buy, `ITEM` about what to use before the dice are
+ * rolled. The last three ask what the item is used on.
+ */
+export const decisionKinds = [
+  "DIE",
+  "WAY",
+  "TURF",
+  "SWAP",
+  "DUEL",
+  "KIOSK",
+  "ITEM",
+  "PADLOCK",
+  "HAND_CART",
+  "GLUE",
+] as const;
 
 export type DecisionKind = (typeof decisionKinds)[number];
 
 /**
  * One of the options of a decision. The number is the value of a die (`DIE`),
- * a pad (`WAY`, `TURF`) or a figure (`SWAP`, `DUEL`).
+ * a pad (`WAY`, `TURF`, `PADLOCK`, `HAND_CART`), a figure (`SWAP`, `DUEL`,
+ * `GLUE`) or the position of an item in `itemKinds` (`KIOSK`, `ITEM`).
  */
 export type Choice = number | "PASS";
 
@@ -81,12 +153,18 @@ export interface GameRequest {
   figures: readonly number[];
 }
 
-export type Dice = readonly [number, number];
+/** The third one is only there for whoever bought it. */
+export type Dice =
+  readonly [number, number] | readonly [number, number, number];
 
 /** The number of a figure is its position in the list. */
 export interface FigureView {
   pad: number;
   cash: number;
+  /** What it bought and did not use yet. Missing if it has nothing. */
+  items?: readonly ItemKind[];
+  /** Whether it is glued to its pad and gets no dice in its next turn. */
+  isStuck?: true;
   /** Only after the last round. Equal figures share the better placement. */
   placement?: number;
 }
@@ -108,6 +186,17 @@ export interface TurfView {
   pad: number;
   owner: number;
   takeoverPrice: number;
+  /** The last round in which a padlock protects it. Missing without one. */
+  lockedUntil?: number;
+}
+
+/** An award that somebody got. It counts as much as a turf. */
+export interface AwardView {
+  award: AwardKind;
+  /** Everybody who did the most. They do not have to share. */
+  figures: readonly number[];
+  /** How much each of them did. */
+  count: number;
 }
 
 /** The board as one player sees it. Nothing on it is a secret. */
@@ -124,6 +213,12 @@ export interface BoardView {
   figures: FigureView[];
   /** Only turfs that belong to someone. */
   turfs: TurfView[];
+  /** The award whose winner is about to be named. */
+  awarding?: AwardKind;
+  /** Those that were handed out so far. Missing before the last round is over. */
+  awards?: readonly AwardView[];
+  /** What everybody did, by the number of the figure. Only after the awards. */
+  tallies?: readonly Tally[];
   /** What this player has to decide right now. */
   decision?: Decision & { remainingMs: number };
   /** The game the board is waiting for. */
@@ -171,13 +266,60 @@ export type BoardEvent =
     }
   | { type: "TRAPPED"; figure: number; from: number; to: number }
   /** The figure could have done something on its pad, but did not. */
-  | { type: "PASSED"; figure: number; kind: "TURF" | "SWAP" | "DUEL" }
+  | {
+      type: "PASSED";
+      figure: number;
+      kind: "TURF" | "SWAP" | "DUEL" | "KIOSK";
+    }
+  /** On the pad of a kiosk, on the way or at the end of it. */
+  | {
+      type: "ITEM_BOUGHT";
+      figure: number;
+      pad: number;
+      item: ItemKind;
+      price: number;
+    }
+  /** Whoever stops at a kiosk and cannot buy anything still gets to hear why. */
+  | {
+      type: "KIOSK_USELESS";
+      figure: number;
+      pad: number;
+      reason: "BROKE" | "HANDS_FULL";
+    }
+  /** The next five use up the item. This one comes right before `ROLLED`. */
+  | { type: "THIRD_DIE_USED"; figure: number }
+  | { type: "TURF_LOCKED"; figure: number; pad: number; until: number }
+  /** Comes right before `TURF_TAKEN_OVER`, whose price is already reduced. */
+  | {
+      type: "CROWBAR_USED";
+      figure: number;
+      pad: number;
+      saved: number;
+      hasBrokenLock: boolean;
+    }
+  /** Instead of the dice. Then the pad has its usual effect. */
+  | { type: "CART_RIDDEN"; figure: number; from: number; to: number }
+  | { type: "GLUE_SPILLED"; figure: number; other: number }
+  /** Instead of the dice, whoever was glued takes a single step. */
+  | { type: "GLUE_FELT"; figure: number }
+  /** Whoever stops on a locked turf without a crowbar cannot take it over. */
+  | {
+      type: "TURF_BARRED";
+      figure: number;
+      owner: number;
+      pad: number;
+      until: number;
+    }
   | { type: "DUEL_STARTED"; challenger: number; opponent: number }
   /** The amount goes from the loser to the winner. */
   | { type: "DUEL_WON"; winner: number; loser: number; amount: number }
   | { type: "DUEL_DRAWN"; challenger: number; opponent: number }
   | { type: "MINIGAME_STARTED" }
   | { type: "PAID_OUT"; figure: number; placement: number; amount: number }
+  /** Up to two times after the last round. Nobody knows yet who gets it. */
+  | { type: "AWARD_ANNOUNCED"; award: AwardKind }
+  /** Follows right after that. Everybody in the list gets a turf. */
+  | ({ type: "AWARD_GIVEN" } & AwardView)
   /** The placement of every figure. */
   | { type: "FINISHED"; placements: readonly number[] };
 
@@ -203,6 +345,15 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   SWAPPED: 1200,
   TRAPPED: 2300,
   PASSED: 400,
+  ITEM_BOUGHT: 900,
+  KIOSK_USELESS: 500,
+  THIRD_DIE_USED: 600,
+  TURF_LOCKED: 1000,
+  CROWBAR_USED: 700,
+  CART_RIDDEN: 1500,
+  GLUE_SPILLED: 1100,
+  GLUE_FELT: 900,
+  TURF_BARRED: 700,
   // The server starts both games at once, because they begin with a long
   // explanation. Pages show them as soon as this is over.
   DUEL_STARTED: 1800,
@@ -210,5 +361,8 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   DUEL_WON: 1500,
   DUEL_DRAWN: 1300,
   PAID_OUT: 1800,
+  // The title, and a drum roll that ends with the name.
+  AWARD_ANNOUNCED: 2600,
+  AWARD_GIVEN: 2400,
   FINISHED: 0,
 };

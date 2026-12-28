@@ -28,6 +28,7 @@ export function paymentsIn(event: BoardEvent): readonly Payment[] {
       return [{ figure: event.figure, amount: event.amount }].filter(isWorthIt);
     case "TURF_CLAIMED":
     case "TURF_TAKEN_OVER":
+    case "ITEM_BOUGHT":
       return [{ figure: event.figure, amount: -event.price }];
     case "TOLL_PAID":
       return transfer(event.figure, event.owner, event.amount);

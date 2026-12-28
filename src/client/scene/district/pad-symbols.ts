@@ -10,6 +10,7 @@ const padColors: Record<PadKind, string> = {
   DUEL: palette.orange,
   SWAP: palette.purple,
   TRAP: "#d6301c",
+  KIOSK: "#3f9a4b",
 };
 
 type Symbol = (context: CanvasRenderingContext2D) => void;
@@ -101,6 +102,28 @@ function drawFlag(context: CanvasRenderingContext2D): void {
   context.fill();
 }
 
+/** A bag that somebody carries away from the kiosk. */
+function drawBag(context: CanvasRenderingContext2D): void {
+  strokeTwice(context, () => {
+    context.moveTo(-26, -24);
+    context.bezierCurveTo(-26, -78, 26, -78, 26, -24);
+  });
+  strokeTwice(context, () => {
+    context.moveTo(-50, -26);
+    context.lineTo(50, -26);
+    context.lineTo(42, 62);
+    context.lineTo(-42, 62);
+    context.closePath();
+  });
+  context.fillStyle = palette.bone;
+  context.fill();
+  context.fillStyle = palette.ink;
+  context.font = "bold 74px sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("?", 0, 22);
+}
+
 function createSymbol(kind: PadKind, drawSymbol: Symbol): Drawing {
   return {
     width: size,
@@ -122,4 +145,5 @@ export const padSymbols: Record<PadKind, Drawing> = {
   DUEL: createSymbol("DUEL", drawController),
   SWAP: createSymbol("SWAP", drawArrows),
   TRAP: createSymbol("TRAP", drawSpiral),
+  KIOSK: createSymbol("KIOSK", drawBag),
 };

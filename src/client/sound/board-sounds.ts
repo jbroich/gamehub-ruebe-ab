@@ -163,6 +163,47 @@ export function planSounds(
       return planTrap(event.from);
     case "PASSED":
       return [{ at: 0, design: board.shrug, figure: event.figure }];
+    case "ITEM_BOUGHT": {
+      const { figure } = event;
+      const volume = volumeFor(figure);
+      return [
+        { at: 0, design: board.cashPaid, figure, volume },
+        { at: 420, design: board.ownTurf, figure, volume },
+      ];
+    }
+    case "KIOSK_USELESS":
+      return [{ at: 0, design: board.denied, figure: event.figure }];
+    case "THIRD_DIE_USED":
+      return [{ at: 0, design: board.diePicked, figure: event.figure }];
+    case "TURF_LOCKED":
+      return [
+        { at: 0, design: board.flagFalls, volume: 0.6 },
+        { at: flagDropMs, design: board.ownTurf },
+        { at: flagDropMs + 180, design: board.flagSticks, pitch: 1.3 },
+      ];
+    case "CROWBAR_USED":
+      return [{ at: 200, design: board.flagTorn, figure: event.figure }];
+    case "CART_RIDDEN":
+      return [
+        { at: 0, design: board.swap, figure: event.figure },
+        { at: watchMs.CART_RIDDEN - 60, design: board.crash, volume: 0.6 },
+      ];
+    case "GLUE_SPILLED":
+      return [
+        { at: 0, design: board.plunge, figure: event.figure, pitch: 1.4 },
+        { at: 550, design: board.spitOut, figure: event.other },
+      ];
+    case "GLUE_FELT":
+      return [{ at: 0, design: board.letdown, figure: event.figure }];
+    case "TURF_BARRED":
+      return [{ at: 0, design: board.denied, figure: event.figure }];
+    case "AWARD_ANNOUNCED":
+      return planDrumRoll(watchMs.AWARD_ANNOUNCED);
+    case "AWARD_GIVEN":
+      return [
+        { at: 0, design: board.takeover },
+        { at: 120, design: board.pounding },
+      ];
     case "DUEL_STARTED":
       return [{ at: 0, design: board.duelStarts }];
     case "DUEL_WON":
@@ -188,6 +229,24 @@ export function planSounds(
     case "FINISHED":
       return [];
   }
+}
+
+/** Knuckles on a barrel, faster and louder until the name is known. */
+function planDrumRoll(wholeMs: number): PlannedSound[] {
+  const startMs = 700;
+  const knocks: PlannedSound[] = [{ at: 0, design: board.assembly }];
+  let pause = 150;
+  for (let at = startMs; at < wholeMs - 60; at += pause) {
+    const progress = (at - startMs) / (wholeMs - startMs);
+    knocks.push({
+      at,
+      design: board.dieHit,
+      volume: 0.35 + 0.5 * progress,
+      pitch: 0.75 + 0.2 * progress,
+    });
+    pause = Math.max(65, pause * 0.94);
+  }
+  return knocks;
 }
 
 /** The forklift only drives in the market, all other pads have a trapdoor. */
