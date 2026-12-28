@@ -3,6 +3,7 @@ import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
+import { ratRace } from "./rat-race/rat-race.ts";
 import { sewer } from "./sewer/sewer.ts";
 import { shortCircuit } from "./short-circuit/short-circuit.ts";
 import { shredder } from "./shredder/shredder.ts";
@@ -19,4 +20,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   foreman,
   "short-circuit": shortCircuit,
   feint,
+  "rat-race": ratRace,
 };

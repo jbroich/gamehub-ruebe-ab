@@ -3,6 +3,7 @@ import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { marketBell } from "./market-bell.ts";
 import { palletSumo } from "./pallet-sumo.ts";
+import { ratRace } from "./rat-race.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
@@ -16,4 +17,5 @@ export const minigames: readonly Minigame[] = [
   foreman,
   shortCircuit,
   feint,
+  ratRace,
 ];
