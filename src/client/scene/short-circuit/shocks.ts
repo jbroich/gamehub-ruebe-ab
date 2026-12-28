@@ -1,8 +1,7 @@
 import { type Bone, MathUtils } from "three";
 import { type FigureName, figureDesigns } from "../figures/cast.ts";
-import type { Figure } from "../figures/figure.ts";
+import type { Coat } from "../figures/coating.ts";
 import type { Performance } from "../figures/follow-pawn.ts";
-import type { InkMaterials } from "../ink/ink-materials.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, type Thing } from "../ink/parts.ts";
@@ -17,7 +16,6 @@ import {
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
 import { createArc } from "./bolt.ts";
-import { type Skin, Soot } from "./soot.ts";
 
 /** In seconds, one after the other. */
 const shockSeconds = 0.95;
@@ -30,13 +28,17 @@ const boltsPerVictim = 4;
 const sparksPerVictim = 16;
 const puffsPerVictim = 5;
 
+const glare: Coat = { color: "#fff7c2", strength: 5 };
+const soot: Coat = { color: "#3b3036" };
+/** Nine times per second, which is slow enough not to flicker. */
+const findBeat = (seconds: number) => Math.floor(seconds * 9);
+
 /** What belongs to one figure, in case it is hit. */
 interface Victim {
   readonly bolts: readonly Bone[];
   readonly sparks: readonly Bone[];
   readonly puffs: readonly Bone[];
   readonly remains: Bone;
-  soot?: Soot;
   /** Since it was hit, or undefined for whoever is still in. */
   seconds: number | undefined;
 }
@@ -44,14 +46,8 @@ interface Victim {
 /** A proper electric shock, from the first jerk to a pair of smoking boots. */
 export class Shocks {
   readonly #victims: readonly Victim[];
-  readonly #materials: InkMaterials;
 
-  constructor(
-    pieces: Pieces,
-    materials: InkMaterials,
-    cast: readonly FigureName[],
-  ) {
-    this.#materials = materials;
+  constructor(pieces: Pieces, cast: readonly FigureName[]) {
     const fill = (
       count: number,
       build: (piece: Thing, index: number) => void,
@@ -82,41 +78,25 @@ export class Shocks {
     return { action: seconds < shockSeconds ? "SHOCK" : "SULK" };
   }
 
-  /** Call it for everybody before those who are out are taken out. */
-  reset(position: number, figure: Figure): void {
-    const victim = this.#victims[position];
-    if (!victim || victim.seconds === undefined) return;
-    victim.seconds = undefined;
-    victim.soot?.show("CLEAN");
-    figure.object.scale.y = figure.object.scale.x;
-    for (const joint of [
-      ...victim.bolts,
-      ...victim.sparks,
-      ...victim.puffs,
-      victim.remains,
-    ]) {
-      hidePiece(joint);
-    }
+  /** Glares and turns black in turns, until only the soot is left. */
+  coatFor(position: number, isCalm: boolean): Coat | undefined {
+    const seconds = this.#victims[position]?.seconds;
+    if (seconds === undefined) return undefined;
+    const isGlaring =
+      seconds < shockSeconds && !isCalm && findBeat(seconds) % 2 === 0;
+    return isGlaring ? glare : soot;
   }
 
   takeOut({ figure, position, pawn, seconds }: Exit, isCalm: boolean): void {
     const victim = this.#victims[position];
     if (!victim) return;
     victim.seconds = seconds;
-    victim.soot ??= new Soot(figure, this.#materials);
-    const beat = isCalm ? 0 : Math.floor(seconds * 9);
+    const beat = isCalm ? 0 : findBeat(seconds);
     const isHeld = seconds < shockSeconds;
     const { between } = createRandom(1 + position * 977 + beat * 3301);
     between(0, 1);
     const place = { x: pawn.x, z: pawn.z };
 
-    const isGlaring = isHeld && !isCalm && beat % 2 === 0;
-    const skin: Skin = isGlaring
-      ? "GLARING"
-      : seconds < 0.1
-        ? "CLEAN"
-        : "BURNT";
-    victim.soot.show(skin);
     figure.object.visible = seconds < crumbledAfter;
     // Everybody has to see that face.
     figure.heading = 0;

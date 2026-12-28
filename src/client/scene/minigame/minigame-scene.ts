@@ -8,6 +8,7 @@ import {
   figureDesigns,
   type FigureName,
 } from "../figures/cast.ts";
+import { type Coat, Coating } from "../figures/coating.ts";
 import type { Figure } from "../figures/figure.ts";
 import {
   actionOf,
@@ -67,6 +68,8 @@ export interface Scenery {
   performFor?(position: number, moment: Moment): Performance | undefined;
   /** How large the marker of the own pawn is, compared to a body. */
   readonly markerSize?: number;
+  /** What somebody is covered in, such as soot. Usually, nobody is. */
+  coatFor?(position: number, moment: Moment): Coat | undefined;
   /** Moves everything except the figures. Is called for every frame. */
   advance(moment: Moment, seconds: number, isCalm: boolean): void;
   /**
@@ -127,6 +130,7 @@ export class MinigameScene implements StageScene {
   readonly #materials = new InkMaterials();
   readonly #options: MinigameSceneOptions;
   readonly #scenery: Scenery;
+  readonly #coatings: readonly Coating[];
   readonly #marker: Group;
   readonly #tagHeights: readonly number[];
   /** Since when somebody is out, by position. */
@@ -149,6 +153,9 @@ export class MinigameScene implements StageScene {
     this.#scenery = options.build(workshop);
     this.figures = cast.map((name) =>
       createFigure(name, baker, materials, minigameScale[name]),
+    );
+    this.#coatings = this.figures.map(
+      (figure) => new Coating(figure, materials),
     );
     this.#tagHeights = cast.map(tagHeightOf);
     this.#secondsOut = cast.map(() => undefined);
@@ -208,9 +215,10 @@ export class MinigameScene implements StageScene {
       figure.perform(moment.winners.includes(position) ? "CHEER" : "SULK");
     } else {
       const { turnToCamera } = this.#scenery;
-      const { action, seconds: since } =
-        this.#scenery.performFor?.(position, moment) ?? {};
+      const performance = this.#scenery.performFor?.(position, moment);
+      const { action, seconds: since, heading } = performance ?? {};
       followPawn(figure, pawn, turnToCamera, action, since);
+      if (heading !== undefined) figure.heading = heading;
     }
     if (hasFallen(pawn)) {
       const before = this.#secondsOut[position];
@@ -221,6 +229,7 @@ export class MinigameScene implements StageScene {
       this.#secondsOut[position] = undefined;
       figure.object.visible = true;
     }
+    this.#coatings[position]?.show(this.#scenery.coatFor?.(position, moment));
     figure.advance(seconds, this.isCalm);
   }
 

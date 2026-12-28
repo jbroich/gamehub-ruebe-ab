@@ -56,7 +56,7 @@ function createScenery(workshop: Workshop, floor: Floor): Scenery {
   const barriers = new Barriers(room, pieces);
   const machine = new Machine(pieces);
   const effects = new Pieces();
-  const shocks = new Shocks(effects, materials, cast);
+  const shocks = new Shocks(effects, cast);
   pieces.bake(baker, materials);
   effects.bake(baker, materials);
   let isEverythingCalm = false;
@@ -86,6 +86,13 @@ function createScenery(workshop: Workshop, floor: Floor): Scenery {
     performFor: (position, { pawns }) => {
       const pawn = pawns[position];
       return pawn && hasFallen(pawn) ? shocks.performFor(position) : undefined;
+    },
+
+    coatFor: (position, { pawns }) => {
+      const pawn = pawns[position];
+      return pawn && hasFallen(pawn)
+        ? shocks.coatFor(position, isEverythingCalm)
+        : undefined;
     },
 
     advance(moment, _, isCalm) {

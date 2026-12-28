@@ -39,6 +39,7 @@ const transitionSeconds: Record<Action, number> = {
   RIDE: 0.18,
   DRIVE: 0.25,
   ROW: 0.2,
+  LISTEN: 0.3,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */

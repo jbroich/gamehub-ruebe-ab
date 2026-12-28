@@ -59,6 +59,8 @@ export function secondsOf(pawn: Pawn, action: Action): number | undefined {
 export interface Performance {
   readonly action: Action;
   readonly seconds?: number;
+  /** Where it looks, if not where its pawn does. At 0, into the camera. */
+  readonly heading?: number;
 }
 
 /** The angle a pawn looks at, as a figure understands it. */
