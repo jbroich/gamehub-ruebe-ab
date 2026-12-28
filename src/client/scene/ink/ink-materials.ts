@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   CanvasTexture,
   Color,
   DataTexture,
@@ -11,6 +12,7 @@ import {
   MeshBasicMaterial,
   MeshToonMaterial,
   NearestFilter,
+  NormalBlending,
   ShaderChunk,
   type Skeleton,
   SkinnedMesh,
@@ -157,6 +159,8 @@ export class InkMaterials {
     mesh.receiveShadow = true;
     // Light cones and glass belong in front of everything painted on a surface.
     mesh.renderOrder = batch.paint.opacity < 1 ? 1 : batch.isDecal ? -5 : 0;
+    // Light shines on everything painted on a surface.
+    if (batch.paint.isLight) mesh.renderOrder = 2;
     this.#meshes.push(mesh);
     return mesh;
   }
@@ -173,6 +177,7 @@ export class InkMaterials {
       texture?.id,
       paint.opacity,
       paint.isPulledForward,
+      paint.isLight,
       isDecal,
       // Three.js would prepare the shader again and again if both shared one.
       isJointed,
@@ -188,7 +193,8 @@ export class InkMaterials {
       forceSinglePass: isJointed,
       transparent: isDecal,
       opacity: paint.opacity,
-      depthWrite: paint.opacity === 1,
+      depthWrite: paint.opacity === 1 && !paint.isLight,
+      blending: paint.isLight ? AdditiveBlending : NormalBlending,
       polygonOffset: paint.isPulledForward,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,

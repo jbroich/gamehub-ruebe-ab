@@ -5,6 +5,7 @@ import {
   MeshBasicMaterial,
   type PerspectiveCamera,
   PlaneGeometry,
+  Quaternion,
   Vector3,
 } from "three";
 import { type InkMaterials, writeInk } from "./ink-materials.ts";
@@ -18,12 +19,22 @@ const margin = 5;
 export class Backdrop {
   readonly mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
   readonly #offset: Vector3;
+  readonly #facing = new Quaternion();
+  readonly #turn = new Quaternion();
+  readonly #direction = new Vector3();
+  readonly #aside: number;
 
-  /** The drawing fills exactly what `camera` sees now. */
+  /**
+   * The drawing fills exactly what `camera` sees now.
+   * @param reach How much further than that the drawing goes to each side and
+   * upwards, as shares of what the camera sees. With more at the sides, the
+   * picture passes by as soon as the camera turns.
+   */
   constructor(
     camera: PerspectiveCamera,
     drawing: Drawing,
     materials: InkMaterials,
+    reach = { aside: 0, above: 0 },
   ) {
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2));
     const height = 2 * distance * slope;
@@ -36,8 +47,8 @@ export class Backdrop {
       // Outside of the drawing, its outermost pixels go on.
       uv.setXY(
         corner,
-        (uv.getX(corner) - 0.5) * margin + 0.5,
-        (uv.getY(corner) - 0.5) * margin + 0.5,
+        ((uv.getX(corner) - 0.5) * margin) / (1 + 2 * reach.aside) + 0.5,
+        ((uv.getY(corner) - 0.5) * margin + 0.5) / (1 + reach.above),
       );
     }
     // The number 0 belongs to nothing else, so everything in front of the sky
@@ -53,6 +64,8 @@ export class Backdrop {
     );
     this.mesh = new Mesh(geometry, material);
     this.mesh.quaternion.copy(camera.quaternion);
+    this.#facing.copy(camera.quaternion);
+    this.#aside = reach.aside;
     this.mesh.renderOrder = -100;
     this.mesh.frustumCulled = false;
     this.#offset = camera
@@ -62,8 +75,22 @@ export class Backdrop {
 
   /** `drop` lowers the horizon, for when the camera looks down from above. */
   follow(camera: PerspectiveCamera, drop: number): void {
-    this.mesh.position.copy(camera.position).add(this.#offset);
+    if (this.#aside > 0) this.#turnWith(camera);
+    const offset = this.#direction.copy(this.#offset);
+    offset.applyQuaternion(this.#turn);
+    this.mesh.position.copy(camera.position).add(offset);
     this.mesh.position.y -= drop;
+  }
+
+  /** Always faces the camera, which sees another part of the picture instead. */
+  #turnWith(camera: PerspectiveCamera): void {
+    const { x, z } = camera.getWorldDirection(this.#direction);
+    const angle = Math.atan2(x, -z);
+    this.#turn.setFromAxisAngle(camera.up, -angle);
+    this.mesh.quaternion.copy(this.#turn).multiply(this.#facing);
+    const slope = Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+    const seen = angle / (2 * Math.atan(slope));
+    this.mesh.material.map?.offset.setX(seen / (1 + 2 * this.#aside));
   }
 
   dispose(): void {

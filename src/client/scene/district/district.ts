@@ -1,17 +1,20 @@
 import { Group } from "three";
+import { buildBorders } from "./borders.ts";
 import { buildCanal } from "./canal.ts";
 import { buildColdStore } from "./cold-store.ts";
 import { buildDetails } from "./details.ts";
 import { buildFoodAlley } from "./food-alley.ts";
 import { buildGreenhouse } from "./greenhouse.ts";
 import { buildGround } from "./ground.ts";
+import { buildHarbor } from "./harbor.ts";
 import { buildKiosks } from "./kiosk.ts";
 import { buildMarket } from "./market.ts";
 import type { Mover } from "./life.ts";
+import { addStreetLamp, buildNightLights } from "./night-lights.ts";
 import { buildPads } from "./pads.ts";
 import { buildPort } from "./port.ts";
-import { addLamp } from "./props.ts";
 import { buildScrapyard } from "./scrapyard.ts";
+import { buildTown } from "./town.ts";
 
 export interface District {
   readonly root: Group;
@@ -37,6 +40,9 @@ const lamps = [
 export function buildDistrict(): District {
   const root = new Group();
   buildGround(root);
+  buildBorders(root);
+  buildTown(root);
+  buildHarbor(root);
   const { flames, forklift, cleaver } = buildMarket(root);
   buildCanal(root);
   const fans = buildColdStore(root);
@@ -44,7 +50,8 @@ export function buildDistrict(): District {
   buildScrapyard(root);
   buildFoodAlley(root);
   buildGreenhouse(root);
-  for (const { x, z } of lamps) addLamp(root, x, z);
+  for (const { x, z } of lamps) addStreetLamp(root, x, z);
+  buildNightLights(root);
   buildKiosks(root);
   const movers = [cleaver, ...fans, ...buildDetails(root)];
   buildPads(root);

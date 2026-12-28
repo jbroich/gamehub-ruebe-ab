@@ -124,6 +124,7 @@ export class Baker {
       paint.finish,
       this.#drawingNumberOf(paint.drawing),
       paint.isPulledForward,
+      paint.isLight,
       isDecal,
       castShadow,
       gripAt !== undefined,

@@ -1,10 +1,10 @@
-import { type Group, type Object3D, Vector3 } from "three";
+import { type Group, MathUtils, type Object3D, Vector3 } from "three";
 import { district as pads } from "../../shared/map.ts";
 import { boardScale } from "./board/looks.ts";
 import { buildDistrict } from "./district/district.ts";
 import type { Mover } from "./district/life.ts";
 import { padHeight } from "./district/pads.ts";
-import { sky } from "./district/sky.ts";
+import { sky, skyReach } from "./district/sky.ts";
 import { createFigure, type FigureName } from "./figures/cast.ts";
 import type { Figure } from "./figures/figure.ts";
 import { type HostAppearance, HostCorner } from "./host/host-corner.ts";
@@ -17,7 +17,8 @@ import { View } from "./view.ts";
 
 /** Splits the map into cells, so that a close view leaves out the rest. */
 export function districtCellOf({ x, z }: Vector3): string {
-  const column = Math.floor((x + 70) / 9);
+  // The town at the sides is only seen as a whole, or not at all.
+  const column = Math.floor((MathUtils.clamp(x, -33, 37) + 70) / 9);
   const isSouthOfCanal = z > 10;
   return `${column} ${isSouthOfCanal}`;
 }
@@ -86,7 +87,12 @@ export class DistrictScene {
 
   constructor(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.#renderer = new InkRenderer(canvas, context);
-    this.#backdrop = new Backdrop(this.view.camera, sky, this.#materials);
+    this.#backdrop = new Backdrop(
+      this.view.camera,
+      sky,
+      this.#materials,
+      skyReach,
+    );
 
     const district = buildDistrict();
     const { movers } = district;

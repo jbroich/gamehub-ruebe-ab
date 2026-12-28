@@ -46,6 +46,17 @@ const views: Record<string, DistrictRequest> = {
     turn: 0,
     seconds: 0.5,
   },
+  // As far as a player can turn the camera, to see that the town never ends
+  "map-left": { ...size, look: [-0.6, 0.24] },
+  "map-right": { ...size, look: [0.6, 0.24] },
+  "cold-left": { ...size, pads: [83, 84], focus: 0, look: [0.6, 0.24] },
+  "port-right": { ...size, pads: [44, 19], focus: 0, look: [-0.6, 0.24] },
+  "green-left": { ...size, pads: [78, 72], focus: 0, look: [0.6, 0.24] },
+  "scrap-right": { ...size, pads: [24, 46], focus: 0, look: [-0.6, 0.24] },
+  "green-right": { ...size, pads: [78, 72], focus: 0, look: [-0.6, 0.24] },
+  "scrap-above": { ...size, pads: [24, 46], focus: 0, look: [0.6, -0.3] },
+  "map-narrow": { ...size, width: 960, height: 720 },
+  "scrap-narrow": { width: 540, height: 960, pads: [48, 46], focus: 0 },
   // The same views a while later, to see what moves
   "cold-later": { ...size, pads: [86, 84, 93, 88], focus: 0, seconds: 4 },
   "map-later": { ...size, pads: [5, 41, 58, 94], seconds: 9 },
