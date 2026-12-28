@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   createGameShot,
   fieldOfView,
+  introShot,
 } from "../../src/client/scene/crosscut/crosscut-scenery.ts";
 import {
   createCrosscutPawns,
@@ -9,7 +10,15 @@ import {
   findCrew,
   findTop,
 } from "../../src/shared/minigames/crosscut.ts";
-import { expectToBeVisible, lookFrom, usualHeight } from "./look-from.ts";
+import {
+  cardsBegin,
+  expectToBeVisible,
+  lookFrom,
+  usualHeight,
+} from "./look-from.ts";
+
+/** The right edge of the panel, as a share of the picture. */
+const explanationEnds = 0.36;
 
 describe.each([4, 6])("with %i figures", (figureCount) => {
   test("Baumsäge shows everybody, all the way up to the last jump", () => {
@@ -26,6 +35,16 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
       const person = top === undefined ? 0 : usualHeight + jump;
       const x = pawns[top ?? left]?.x ?? 0;
       expect(placeOf(x, findTop(1) + person, 0).y).toBeGreaterThan(0);
+    }
+  });
+
+  test("everybody finds themselves next to the explanation", () => {
+    const placeOf = lookFrom(introShot, fieldOfView);
+    for (const { x, y, z } of createCrosscutPawns(figureCount)) {
+      expect(placeOf(x - 0.4, y, z).x).toBeGreaterThan(explanationEnds);
+      expect(placeOf(x + 0.4, y, z).x).toBeLessThan(1);
+      expect(placeOf(x, y + usualHeight, z).y).toBeGreaterThan(0.1);
+      expect(placeOf(x, y, z).y).toBeLessThan(cardsBegin);
     }
   });
 });

@@ -14,7 +14,7 @@ import {
   teamOf,
 } from "../../../shared/minigames/crosscut.ts";
 import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
-import type { Minigame, Team } from "../minigame.ts";
+import type { Meter, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatCrosscut } from "./flat-picture.ts";
 
@@ -61,10 +61,8 @@ export const crosscut: Minigame = {
       waitingPawns: createCrosscutPawns(figureCount),
       teams,
       update() {},
-      readMeter: ({ pawns }) => ({
-        value: crews.map((crew) => toPercent(readSaw(pawns, crew))).join(":"),
-        caption: "Prozent durch",
-      }),
+      readMeter: ({ pawns }) =>
+        readMeter(crews.map((crew) => toPercent(readSaw(pawns, crew)))),
       describePawn: (position, moment) =>
         describePawn(crews, position, figureCount, moment),
       tellNews: (moment) => tellNews(crews, moment),
@@ -81,6 +79,13 @@ export const crosscut: Minigame = {
 /** Never 100 before it really is, or nobody would understand the end. */
 function toPercent({ depth }: Saw): number {
   return Math.floor(depth * 100 + 0.001);
+}
+
+/** Only the leading team, because two numbers next to each other are a clock. */
+function readMeter([left = 0, right = 0]: readonly number[]): Meter {
+  const value = `${Math.max(left, right)} %`;
+  if (left === right) return { value, caption: "Gleichstand" };
+  return { value, caption: `${teamNames[left > right ? 0 : 1]} führt` };
 }
 
 function describePawn(

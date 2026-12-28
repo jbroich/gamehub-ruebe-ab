@@ -249,7 +249,7 @@ describe("what the cards say", () => {
     } as const;
     return {
       cards: pawns.map((_, position) => round.describePawn(position, moment)),
-      meter: round.readMeter(moment).value,
+      meter: round.readMeter(moment),
       news: round.tellNews?.(moment, []),
     };
   };
@@ -257,13 +257,16 @@ describe("what the cards say", () => {
   test("says whose turn it is, before anybody has pulled", () => {
     const { cards, meter } = read(4, [1, 0, 0, 0, 0, 0, 0, 0, 1, 5, 0]);
     expect(cards).toEqual(["ist dran", "lässt los", "ist dran", "lässt los"]);
-    expect(meter).toBe("0:0");
+    expect(meter).toEqual({ value: "0 %", caption: "Gleichstand" });
   });
 
   test("says who pulls, and that nothing works anymore", () => {
     const pulling = read(4, [0.2, 0.1, 0.499, 0, 0.9, 0, 1, 0, 1, 0, 0]);
     expect(pulling.cards.slice(0, 2)).toEqual(["lässt los", "zieht"]);
-    expect(pulling.meter).toBe("49:0");
+    expect(pulling.meter).toEqual({
+      value: "49 %",
+      caption: "Team Ritsch führt",
+    });
     expect(pulling.news).toBe("Team Ritsch ist im Schwung!");
     const jammed = read(4, [0.2, 0, 0.5, 0, 0, 1, 1, 30, 1, 0, 1]);
     expect(jammed.cards.slice(0, 2)).toEqual(["Säge klemmt", "Säge klemmt"]);

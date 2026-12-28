@@ -29,6 +29,15 @@ export function createGameShot(figureCount: number): Shot {
     : { position: [0, 4.3, 10.9], target: [0, 1.42, -0.2] };
 }
 
+/**
+ * The explanation covers the left third. Both pumpkins are next to it, so that
+ * everybody finds themselves and sees how the saws go back and forth.
+ */
+export const introShot: Shot = {
+  position: [-3.25, 4.9, 17],
+  target: [-3.25, 1.55, -0.2],
+};
+
 /** How long the one on top needs to get down between both halves, in seconds. */
 const dropSeconds = 0.45;
 
@@ -131,10 +140,7 @@ export function buildCrosscutScenery({
     },
 
     shotFor({ phase, winners }) {
-      if (phase === "EXPLAINING") {
-        // The explanation covers the left side, so the right team shows it.
-        return { position: [1.3, 3.2, 9.4], target: [0.9, 1.5, 0], pace: 3 };
-      }
+      if (phase === "EXPLAINING") return { ...introShot, pace: 3 };
       const isDecided = winners.length > 0 && winners.length < figureCount;
       if (phase !== "RANKING" || !isDecided) return { ...gameShot, pace: 2.6 };
       // The ranking covers the left side, so the winners stand on the right.
