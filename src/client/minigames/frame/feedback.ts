@@ -217,7 +217,11 @@ export class Feedback {
     });
     const isVisible = ({ startedAt }: Word) => now - startedAt < wordMs;
     if (fresh.length === 0 && this.#words.every(isVisible)) return;
-    this.#words = [...this.#words, ...fresh].filter(isVisible);
+    // Nobody can read two things above the same head.
+    const isReplaced = ({ position }: Word) =>
+      position !== undefined && fresh.some((one) => one.position === position);
+    const old = this.#words.filter((word) => !isReplaced(word));
+    this.#words = [...old, ...fresh].filter(isVisible);
   }
 
   #updateScores(moment: Moment, now: number, isAnnounced: boolean): void {

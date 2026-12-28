@@ -11,6 +11,10 @@ import { useMoment } from "./use-play.ts";
 
 /** Higher up, everybody reads what is new. As a share of the picture. */
 const belowNews = 0.17;
+/** Above the name, where a number or a word appears. The own one is larger. */
+const aboveName = { number: 0.05, ownNumber: 0.085, word: 0.05, ownWord: 0.08 };
+/** So far to the side, a number leaves room for a word and for the name. */
+const besidesName = { others: 0.07, own: 0.105 };
 
 /**
  * Everything that flies up: points on their way into a card, and what a
@@ -83,12 +87,11 @@ function move(
     if (element.textContent !== text) element.textContent = text;
     const goal = findCard(layer, flight.side);
     const head = places.headOf(flight.position);
-    // Above the name, so that both can be read.
+    const hasWord = feedback.words.some(
+      ({ position }) => position === flight.position,
+    );
     const start = head
-      ? {
-          x: head.x,
-          y: Math.max(belowNews, head.y - (flight.isOwn ? 0.085 : 0.05)),
-        }
+      ? findStart(head, flight.isOwn, hasWord)
       : aboveCard(goal ?? { x: 0.5, y: 0.95 });
     const pose = poseFlight(flight, now);
     if (!goal) {
@@ -100,7 +103,7 @@ function move(
     const y = start.y + (goal.y - start.y) * pose.way;
     place(element, { x, y }, pose);
   }
-  for (const { id, position, at, startedAt } of feedback.words) {
+  for (const { id, position, at, isOwn, startedAt } of feedback.words) {
     const element = findElement(layer, `[data-word="${id}"]`);
     if (!element) continue;
     const start =
@@ -110,13 +113,30 @@ function move(
       element.style.opacity = "0";
       continue;
     }
-    const y = start.y - (at ? 0 : 0.05);
+    const { word, ownWord } = aboveName;
+    const y = start.y - (at ? 0 : isOwn ? ownWord : word);
     place(
       element,
       { x: start.x, y },
       { ...poseWord(now - startedAt), turn: -3 },
     );
   }
+}
+
+/** Where a number appears, so that the name and a word can still be read. */
+function findStart(
+  head: ScreenPlace,
+  isOwn: boolean,
+  hasWord: boolean,
+): ScreenPlace {
+  const { number, ownNumber } = aboveName;
+  const aside = isOwn ? besidesName.own : besidesName.others;
+  const y = head.y - (isOwn ? ownNumber : number);
+  const hasRoom = !hasWord && y >= belowNews;
+  return {
+    x: hasRoom ? head.x : head.x + (head.x > 0.8 ? -aside : aside),
+    y: Math.max(belowNews, y),
+  };
 }
 
 function findElement(
