@@ -4,7 +4,6 @@
 import {
   createPawn,
   movePawns,
-  stepsPerSecond,
   type Arena,
   type Input,
   type Obstacle,
@@ -383,15 +382,4 @@ function drawWay(random: Random, longest: number): ReadonlySet<number> {
 
 function shock(pawn: Pawn): Pawn {
   return { ...pawn, y: -0.1, velocityX: 0, velocityY: 0, velocityZ: 0 };
-}
-
-/** The longest a round can take, for whoever has to plan with it. */
-export function findLongestGameSeconds(): number {
-  const { rounds, darkSteps, pauseSteps, firstFlashAt } = shortCircuit;
-  const steps = rounds.reduce<number>(
-    (sum, { flashSteps, walkSteps }) =>
-      sum + flashSteps + walkSteps + darkSteps + pauseSteps,
-    firstFlashAt,
-  );
-  return steps / stepsPerSecond;
 }

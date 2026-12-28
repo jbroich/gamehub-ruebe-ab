@@ -111,13 +111,13 @@ function drawShelf(
     : stock.viewAt(seenStep);
   const solution = stock.solutionAt(seenStep);
   const cell = (bayWidth * pixelsPerMeter) / placesPerBoard;
-  const size = boardSize - 14;
+  const size = Math.min(boardSize, cell) - 12;
   for (let place = 0; place < placeCount; place++) {
     const inBay = place % (boardCount * placesPerBoard);
     const board = Math.floor(inBay / placesPerBoard);
     const column = findBayOf(place) * placesPerBoard + (inBay % placesPerBoard);
     const x = left + column * cell + (cell - size) / 2;
-    const y = shelfBottom - (board + 1) * boardSize + 8;
+    const y = shelfBottom - board * boardSize - size - 5;
     const index = solution?.places.indexOf(place) ?? -1;
     const lost =
       solution?.change === "MISSING" ? solution.before[index] : undefined;

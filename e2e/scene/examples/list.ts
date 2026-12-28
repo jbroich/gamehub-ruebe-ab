@@ -1,3 +1,4 @@
+import { counterfeit } from "./counterfeit.ts";
 import type { Example } from "./example.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { feint } from "./feint.ts";
@@ -21,6 +22,7 @@ export const examples: Readonly<Record<string, Example>> = {
   "market-bell": marketBell,
   sewer,
   foreman,
+  counterfeit,
   "short-circuit": shortCircuit,
   feint,
   "rat-race": ratRace,
