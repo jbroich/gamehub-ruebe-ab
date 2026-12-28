@@ -1,10 +1,16 @@
 import { expect, test } from "vitest";
+import { cranePull } from "../src/client/minigames/crane-pull/crane-pull.ts";
 import { crosscut } from "../src/client/minigames/crosscut/crosscut.ts";
 import { floodlight } from "../src/client/minigames/floodlight/floodlight.ts";
 import { juicePress } from "../src/client/minigames/juice-press/juice-press.ts";
 import { peeler } from "../src/client/minigames/peeler/peeler.ts";
 import { riggedScales } from "../src/client/minigames/rigged-scales/rigged-scales.ts";
 import type { Demo } from "../src/client/minigames/minigame.ts";
+import {
+  type CranePullDetails,
+  findHeights,
+  teamOf as craneTeamOf,
+} from "../src/shared/minigames/crane-pull.ts";
 import {
   type CrosscutDetails,
   findCrew,
@@ -153,6 +159,33 @@ test("Schälmaschine shows a bluff, a brave one and a peeled one", () => {
       expect(first).toMatchObject({ bravest: [own], peeled: [] });
       expect(second?.peeled).toEqual([own]);
       expect(round.captions).toHaveLength(4);
+    }
+  }
+});
+
+test("Kranziehen shows a pull too early, and a hammer that gets stuck", () => {
+  for (const figureCount of [2, 4, 6]) {
+    for (let own = 0; own < figureCount; own++) {
+      const demo = cranePull.demo as Demo;
+      const stumbles: number[] = [];
+      let details: CranePullDetails | undefined;
+      playDemo(demo, figureCount, own, (pawns, step, rules) => {
+        details = rules.details as CranePullDetails;
+        pawns.forEach((pawn, position) => {
+          const { staggerSteps } = pawn;
+          const isNew = staggerSteps > 0 && !stumbles.includes(position);
+          if (isNew) stumbles.push(position);
+          if (position === own && staggerSteps > 0) {
+            expect(step).toBeLessThan(140);
+          }
+        });
+      });
+      const team = craneTeamOf(own, figureCount);
+      expect(stumbles).toContain(own);
+      // The whole other team pulls at the cross.
+      expect(stumbles).toHaveLength(1 + figureCount / 2);
+      const heights = findHeights(details?.verdicts ?? []);
+      expect(heights[team]).toBeGreaterThan((heights[1 - team] ?? 0) + 0.2);
     }
   }
 });

@@ -129,12 +129,36 @@ describe("Kranziehen", () => {
     expect(readCards(round, { seenStep: 300 })[0]).toBe("hält das Seil");
   });
 
-  test("names the leading team, and nobody takes the score for a clock", () => {
+  test("shows both teams how far their crate is", () => {
     const readAt = (seenStep: number) =>
-      round.readMeter(createMoment({ seenStep }));
-    expect(readAt(50)).toEqual({ value: "0 %", caption: "Gleichstand" });
-    expect(readAt(65)).toEqual({ value: "4 %", caption: "Frühschicht führt" });
-    expect(readAt(95)).toEqual({ value: "50 %", caption: "Spätschicht führt" });
+      [0, 3].map(
+        (position) =>
+          round.readScore?.(position, createMoment({ seenStep }))?.text,
+      );
+    expect(readAt(50)).toEqual(["0 %", "0 %"]);
+    expect(readAt(65)).toEqual(["4 %", "0 %"]);
+    expect(readAt(95)).toEqual(["4 %", "50 %"]);
+  });
+
+  test("answers every pull, and warns before the hammer gets stuck", () => {
+    const stuck: CranePullDetails = {
+      ...details,
+      beats: [
+        { from: 0, at: 80, isStuck: false },
+        { from: 80, at: 110, isStuck: true },
+      ],
+    };
+    const told: string[] = [];
+    const { findHappenings } = cranePull.start(stuck, 4);
+    for (let seenStep = 70; seenStep < 100; seenStep++) {
+      const [now, before] = [seenStep, seenStep - 1].map((one) =>
+        createMoment({ seenStep: one }),
+      ) as [Moment, Moment];
+      for (const one of findHappenings?.(now, before) ?? []) {
+        told.push(`${one.kind} ${one.position ?? ""}`);
+      }
+    }
+    expect(told.toSorted()).toEqual(["BRING 0", "BRING 1", "LOSE 3", "WARN "]);
   });
 
   test("tells who takes the lead, but not who begins with it", () => {
