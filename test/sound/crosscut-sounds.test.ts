@@ -4,9 +4,10 @@ import {
   createCrosscutRules,
   crosscut,
   findCrew,
+  readMallet,
   readSaw,
 } from "../../src/shared/minigames/crosscut.ts";
-import { idle } from "../../src/shared/movement.ts";
+import { idle, type Pawn } from "../../src/shared/movement.ts";
 import { listenToGame } from "./listen-to-game.ts";
 
 /** Plays by the real rules, and hears every step of it. */
@@ -34,6 +35,7 @@ function startShift(figureCount = 4, own = 0) {
     rules,
     names,
     saw,
+    mallet: () => readMallet(pawns[1] as Pawn),
     pass,
     /** Pulls until the blade is there. */
     pull(position: number) {
@@ -106,28 +108,19 @@ test("a blade bends before it jams, and everybody hears when it is free", () => 
   expect(countOf("blade is free")).toBe(1);
 });
 
-test("the wedge sounds different from the blade", () => {
-  const { pass, pull, countOf } = startShift(6);
-  const jump = () => {
-    pass(1);
-    for (let count = 0; count < 25; count++) pass();
-  };
-  for (let count = 0; count < 3; count++) {
-    pull(0);
-    pull(2);
-  }
-  jump();
-  expect([countOf("wedge"), countOf("boots on the blade")]).toEqual([1, 0]);
-  // To the middle, and then nobody moves it anymore.
-  for (let count = 0; count < 5; count++) pass(0);
-  for (let count = 0; count < 12; count++) pass();
-  jump();
-  expect([countOf("wedge"), countOf("boots on the blade")]).toEqual([1, 1]);
+test("a blow on the wedge sounds different once it is lit", () => {
+  const { pass, mallet, countOf } = startShift(6);
+  const counts = () => [countOf("wedge"), countOf("rammer bounces")];
+  pass(1);
+  expect(counts()).toEqual([0, 1]);
+  while (mallet().litSteps === 0) pass();
+  pass(1);
+  expect(counts()).toEqual([1, 1]);
 });
 
 test("a pumpkin creaks more and more often, and falls apart once", () => {
   const { rules, pull, pass, countOf } = startShift();
-  for (let count = 0; count < 20; count++) {
+  for (let count = 0; count < 14; count++) {
     pull(0);
     pull(1);
   }

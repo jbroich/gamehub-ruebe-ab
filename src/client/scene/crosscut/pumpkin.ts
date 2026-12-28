@@ -22,7 +22,6 @@ import {
   createCutout,
   createCylinder,
   createPanel,
-  createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
@@ -136,7 +135,6 @@ export class Pumpkin {
   readonly #legs: readonly Bone[];
   /** The one in the front first. */
   readonly #halves: readonly [Bone, Bone];
-  readonly #wedge: Bone | undefined;
   readonly #seeds: Debris;
   #secondsApart = 0;
 
@@ -160,7 +158,6 @@ export class Pumpkin {
       pieces.add((half) => buildHalf(half, color, false)),
       pieces.add((half) => buildHalf(half, color, !hasWedge)),
     ];
-    this.#wedge = hasWedge ? pieces.add(buildWedge) : undefined;
     this.#seeds = new Debris(pieces, {
       shapes: [puff(0.05, "#f7e6b8"), puff(0.08, "#f6b04c")],
       count: 18,
@@ -169,7 +166,7 @@ export class Pumpkin {
     });
   }
 
-  /** @param pinch Smoothed, or the wedge would jump. */
+  /** @param pinch Smoothed, or both halves would jump. */
   show({ depth }: Saw, pinch: number, seconds: number): void {
     const x = stationOf(this.#team);
     const bottom = findTop(depth) - height;
@@ -194,8 +191,6 @@ export class Pumpkin {
       half.position.set(x, bottom, side * 0.25 * fall);
       half.rotation.set(angle, index * Math.PI, 0, "YXZ");
     });
-    this.#wedge?.position.set(x, findTop(depth) - 0.2 + 0.16 * pinch, 0);
-    this.#wedge?.scale.setScalar(isApart ? 0 : 1);
     this.#seeds.advance(seconds);
   }
 }
@@ -206,21 +201,6 @@ function buildTable(table: Thing): void {
   const drawing = createHazardStripes(1.9, 0.12, 13);
   const edge = createPanel(1.9, 0.12);
   addPart(table, edge, cel("#ffffff", { drawing }), [0, -0.05, 0.706]);
-}
-
-function buildWedge(wedge: Thing): void {
-  const shape = createSlab(
-    [
-      [-0.13, 0.34],
-      [0.13, 0.34],
-      [0, -0.28],
-    ],
-    0.5,
-  );
-  // Lies in the cut, so that its edge points along the blade.
-  addPart(wedge, shape, cel("#b98a52"), [-0.25, 0, 0]).rotation.y = Math.PI / 2;
-  const iron = createBox(0.54, 0.07, 0.3, 0.02);
-  addPart(wedge, iron, cel(palette.iron), [0, 0.34, 0]);
 }
 
 /** Behind everything: as high as this, both pumpkins have to get. */

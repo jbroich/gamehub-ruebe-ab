@@ -5,14 +5,16 @@ import {
   createCrosscutRules,
   crosscut,
   findCrew,
+  findOrder,
   findTop,
   guessInput,
   moveAtSaw,
-  readJump,
+  readMallet,
   readSaw,
   type Saw,
 } from "../src/shared/minigames/crosscut.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 import { createRandom, type Conditions, World } from "./network.ts";
 
 const range = (count: number) =>
@@ -83,11 +85,10 @@ describe.each([4, 6])("with %i figures", (figureCount) => {
     const shift = startShift(figureCount);
     const { left, right, top = -1 } = findCrew(1, figureCount);
     while (!shift.rules.isOver) {
-      const { blade, pinch } = shift.saw(1);
-      const isUp = readJump(shift.pawns()[top] ?? ({} as Pawn)) > 0;
-      const jumps = pinch > 0.2 && !isUp && Math.abs(blade) > 0.9;
-      const turn = Math.floor(shift.now() / 19) % 2 === 0 ? left : right;
-      shift.pass(1, { [turn]: true, [top]: jumps });
+      const pawn = shift.pawns()[top];
+      const strikes = !!pawn && readMallet(pawn).litSteps > 0;
+      const turn = Math.floor(shift.now() / 24) % 2 === 0 ? left : right;
+      shift.pass(1, { [turn]: true, [top]: strikes });
       expect(shift.now()).toBeLessThanOrEqual(crosscut.duration);
     }
     const [winners] = shift.rules.rank();
@@ -139,8 +140,8 @@ describe("the saw", () => {
     const good = measure(0);
     expect(good).toBeGreaterThan(0.7);
     expect(measure(12)).toBe(0);
-    expect(measure(3)).toBeGreaterThan(0);
-    expect(measure(3)).toBeLessThan(good);
+    expect(measure(5)).toBeGreaterThan(0);
+    expect(measure(5)).toBeLessThan(good);
   });
 
   test("does not reward short pulls", () => {
@@ -168,7 +169,7 @@ describe("the saw", () => {
     shift.pass(4, { 1: true });
     expect(shift.saw().bend).toBeLessThan(bend);
     expect(shift.saw().blade).toBeGreaterThan(blade);
-    shift.pass(8, { 0: true, 1: true });
+    shift.pass(10, { 0: true, 1: true });
     const jammed = shift.saw();
     expect(jammed.jamSteps).toBeGreaterThan(0);
     expect(jammed.swing).toBe(0);
@@ -181,41 +182,57 @@ describe("the saw", () => {
 });
 
 describe("the wedge", () => {
-  /** Saws for a while, so that the cut closes. */
+  const { litSteps: whole, missSteps, leastWait, waits } = crosscut.mallet;
+  const malletOf = (shift: ReturnType<typeof startShift>) =>
+    readMallet(shift.pawns()[1] as Pawn);
+
+  /** Saws for a while, so that the cut closes, and stops when it is lit. */
   function startPinched() {
     const shift = startShift(6);
     for (let count = 0; count < 4; count++) {
       shift.pull(0);
       shift.pull(2);
     }
+    while (malletOf(shift).litSteps < whole) shift.pass(1);
     return shift;
   }
 
-  test("opens the cut if somebody lands on it while the saw turns", () => {
-    const shift = startPinched();
-    const { pinch, swing } = shift.saw();
-    expect(pinch).toBeGreaterThan(0.5);
-    shift.pass(1, { 1: true });
-    expect(shift.pawns()[1]?.y).toBeGreaterThan(findTop(shift.saw().depth));
-    shift.pass(25);
-    expect(shift.saw().pinch).toBeCloseTo(pinch - crosscut.wedge.relief, 3);
-    expect(shift.saw().swing).toBe(swing);
-    expect(readJump(shift.pawns()[1] as Pawn)).toBe(0);
-  });
-
-  test("bends the blade if the saw is in the middle", () => {
+  test("opens the cut if somebody hits it while it is lit", () => {
     const shift = startPinched();
     const { pinch } = shift.saw();
-    // To the middle, and then nobody moves it anymore.
-    shift.pass(5, { 0: true });
-    shift.pass(12);
-    expect(Math.abs(shift.saw().blade)).toBeLessThan(crosscut.wedge.turn);
-    const before = shift.saw();
+    expect(pinch).toBeGreaterThan(0.5);
     shift.pass(1, { 1: true });
-    shift.pass(16);
-    expect(shift.saw().pinch).toBeGreaterThanOrEqual(pinch);
-    expect(shift.saw().bend).toBeGreaterThan(crosscut.wedge.dent - 0.15);
-    expect(shift.saw().swing).toBeLessThan(before.swing);
+    expect(shift.saw().pinch).toBeCloseTo(pinch - crosscut.wedge.relief, 3);
+    expect(malletOf(shift)).toMatchObject({ hits: 1, litSteps: 0 });
+  });
+
+  test("opens it less far for whoever is late, and not at all after that", () => {
+    const shift = startPinched();
+    const { pinch } = shift.saw();
+    shift.pass(whole - 1);
+    expect(malletOf(shift).litSteps).toBe(1);
+    shift.pass(1, { 1: true });
+    const relief = pinch - shift.saw().pinch;
+    expect(relief).toBeGreaterThan(crosscut.wedge.lateRelief - 0.01);
+    expect(relief).toBeLessThan(crosscut.wedge.relief - 0.1);
+    const missed = startPinched();
+    missed.pass(whole);
+    expect(malletOf(missed)).toMatchObject({ litSteps: 0, hits: 0 });
+    expect(waits).toContain(malletOf(missed).waitSteps);
+  });
+
+  test("holds on to whoever hits it in the dark, and stays dark for longer", () => {
+    const shift = startShift(6);
+    shift.pass(waits[0] - 5);
+    shift.pass(1, { 1: true });
+    expect(malletOf(shift)).toMatchObject({ isStuck: true, hits: 0 });
+    const steps = Math.min(missSteps, leastWait) - 1;
+    // Neither holding on nor hammering helps.
+    for (let count = 0; count < steps; count++) {
+      shift.pass(1, { 1: count % 2 === 0 });
+      expect(malletOf(shift)).toMatchObject({ litSteps: 0, hits: 0 });
+    }
+    expect(shift.saw().pinch).toBe(0);
   });
 
   test("a closed cut takes longer", () => {
@@ -229,6 +246,71 @@ describe("the wedge", () => {
     const first = cutOnce();
     for (let count = 0; count < 4; count++) cutOnce();
     expect(cutOnce()).toBeLessThan(first * 0.8);
+  });
+});
+
+// The owner did not see when to stop pulling, nor what the third one is for.
+describe("the sign in front of everybody", () => {
+  const orderOf = (
+    shift: ReturnType<typeof startShift>,
+    position: number,
+    figureCount = 4,
+  ) => {
+    const crew = findCrew(0, figureCount);
+    return findOrder(shift.pawns(), position, crew, shift.saw());
+  };
+
+  test("says who pulls, and tells them to let go before it is too late", () => {
+    const shift = startShift();
+    expect([0, 1].map((one) => orderOf(shift, one))).toEqual(["PULL", "WAIT"]);
+    while (orderOf(shift, 0) === "PULL") shift.pass(1, { 0: true });
+    expect(orderOf(shift, 0)).toBe("LET_GO");
+    // Whoever is quick enough is done with it, although the blade still moves.
+    expect(shift.saw().blade).toBeGreaterThan(-1);
+    shift.pass(1);
+    expect(orderOf(shift, 0)).toBe("WAIT");
+    shift.pass(6);
+    expect(orderOf(shift, 1)).toBe("PULL");
+    shift.pass(3, { 0: true, 1: true });
+    expect([0, 1].map((one) => orderOf(shift, one))).toEqual([
+      "LET_GO",
+      "PULL",
+    ]);
+    shift.pass(8, { 0: true, 1: true });
+    expect([0, 1].map((one) => orderOf(shift, one))).toEqual([
+      "STUCK",
+      "STUCK",
+    ]);
+  });
+
+  test("never tells both to pull", () => {
+    const shift = startShift();
+    const random = createRandom(4);
+    let holding: Holding = {};
+    for (let count = 0; count < 600; count++) {
+      if (random() < 0.12) {
+        holding = { 0: random() < 0.5, 1: random() < 0.5 };
+      }
+      shift.pass(1, holding);
+      const orders = [0, 1].map((one) => orderOf(shift, one));
+      expect(orders.filter((order) => order === "PULL").length).toBeLessThan(2);
+      // Somebody has to do something, or everybody would wait forever.
+      if (shift.saw().speed === 0) {
+        expect(orders).not.toEqual(["WAIT", "WAIT"]);
+      }
+    }
+  });
+
+  test("tells the third one when to strike", () => {
+    const shift = startShift(6);
+    expect(orderOf(shift, 1, 6)).toBe("WAIT");
+    shift.pass(crosscut.mallet.waits[0]);
+    expect(orderOf(shift, 1, 6)).toBe("STRIKE");
+    shift.pass(1, { 1: true });
+    expect(orderOf(shift, 1, 6)).toBe("WAIT");
+    shift.pass(13);
+    shift.pass(1, { 1: true });
+    expect(orderOf(shift, 1, 6)).toBe("STUCK");
   });
 });
 
@@ -249,39 +331,67 @@ describe("what the cards say", () => {
     } as const;
     return {
       cards: pawns.map((_, position) => round.describePawn(position, moment)),
-      meter: round.readMeter(moment),
+      scores: [0, figureCount - 1].map((at) => round.readScore?.(at, moment)),
       news: round.tellNews?.(moment, []),
     };
   };
 
   test("says whose turn it is, before anybody has pulled", () => {
-    const { cards, meter } = read(4, [1, 0, 0, 0, 0, 0, 0, 0, 1, 5, 0]);
+    const { cards, scores } = read(4, [1, 0, 0, 0, 0, 0, 0, 0, 1, 5, 0]);
     expect(cards).toEqual(["ist dran", "lässt los", "ist dran", "lässt los"]);
-    expect(meter).toEqual({ value: "0 %", caption: "Gleichstand" });
+    expect(scores[0]).toEqual({ value: 0, goal: 100, text: "0 %" });
   });
 
   test("says who pulls, and that nothing works anymore", () => {
     const pulling = read(4, [0.2, 0.1, 0.499, 0, 0.9, 0, 1, 0, 1, 0, 0]);
     expect(pulling.cards.slice(0, 2)).toEqual(["lässt los", "zieht"]);
-    expect(pulling.meter).toEqual({
-      value: "49 %",
-      caption: "Team Ritsch führt",
-    });
+    expect(pulling.scores.map((score) => score?.text)).toEqual(["45 %", "0 %"]);
     expect(pulling.news).toBe("Team Ritsch ist im Schwung!");
     const jammed = read(4, [0.2, 0, 0.5, 0, 0, 1, 1, 30, 1, 0, 1]);
     expect(jammed.cards.slice(0, 2)).toEqual(["Säge klemmt", "Säge klemmt"]);
     expect(jammed.news).toBe("Team Ritsch hat die Säge verbogen!");
   });
 
-  test("tells whoever stands on top when to jump", () => {
-    const describeTop = (blade: number, pinch: number) =>
-      read(6, [blade, 0, 0.5, pinch, 0, 0, 1, 0, 1, 0, 0]).cards[1];
-    expect(describeTop(0.95, 0.6)).toBe("jetzt springen");
-    expect(describeTop(0.1, 0.6)).toBe("Schnitt klemmt");
-    expect(describeTop(0.95, 0.1)).toBe("steht oben");
-    // Only those teams that have somebody up there get told about it.
-    expect(start({ figureCount: 4 }, 4).teams?.[0]?.keys).toEqual([]);
-    expect(start({ figureCount: 6 }, 6).teams?.[0]?.keys).toHaveLength(1);
+  test("answers everything that happens to a team, once", () => {
+    const shift = startShift(6);
+    const round = start({ figureCount: 6 }, 6);
+    const told: string[] = [];
+    const pass = (holding: Holding) => {
+      const before = shift.pawns();
+      shift.pass(1, holding);
+      const moments = [shift.pawns(), before].map(
+        (pawns) => ({ pawns }) as Moment,
+      ) as [Moment, Moment];
+      for (const { kind, text, position } of round.findHappenings?.(
+        ...moments,
+      ) ?? []) {
+        if (position !== undefined && position < 3) {
+          told.push(`${kind} ${text ?? ""} ${position}`);
+        }
+      }
+    };
+    while (shift.saw().jamSteps === 0) pass({ 0: true, 2: true });
+    expect(told).toEqual(["LOSE Klemmt! 0", "LOSE Klemmt! 2"]);
+    told.length = 0;
+    pass({ 1: true });
+    while (readMallet(shift.pawns()[1] as Pawn).litSteps === 0) pass({});
+    pass({ 1: true });
+    pass({});
+    expect(told).toEqual(["LOSE Zu früh! 1", "WARN  1", "BRING Sitzt! 1"]);
+  });
+
+  test("tells the third one what to do, and only if there is one", () => {
+    expect(start({ figureCount: 4 }, 4).teams?.[0]?.jobs).toBeUndefined();
+    const { teams, findTarget } = start({ figureCount: 6 }, 6);
+    expect(teams?.[1]?.jobs?.map(({ positions }) => positions)).toEqual([
+      [3, 5],
+      [4],
+    ]);
+    const pawns = createCrosscutPawns(6);
+    const targets = range(6).map((own) =>
+      findTarget?.(own, { pawns, step: 10 } as unknown as Moment),
+    );
+    for (const target of targets) expect(target).toBeDefined();
   });
 });
 

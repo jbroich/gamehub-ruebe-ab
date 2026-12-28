@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { crosscut } from "../src/server/minigames/crosscut.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
+import {
+  findCrew,
+  findOrder,
+  readSaw,
+} from "../src/shared/minigames/crosscut.ts";
 import { idle } from "../src/shared/movement.ts";
+import { createRandom } from "./network.ts";
 import { playWithBots, type Trick } from "./play-with-bots.ts";
 
 type Hands = Readonly<Record<number, Trick>>;
@@ -69,10 +75,41 @@ describe("tricks that must not work", () => {
     expect(winShare).toBeLessThan(0.05);
   });
 
-  test("jumping on the wedge all the time, or never", () => {
+  test("hitting the wedge all the time, or never", () => {
     const bots = fill(6, "AVERAGE");
-    expect(compare(100, bots, { 1: hold }).winShare).toBeLessThan(0.42);
+    for (const trick of [hold, hammer, swingBlindly]) {
+      expect(compare(30, bots, { 1: trick }).winShare).toBeLessThan(0.05);
+    }
     const never: Trick = () => () => idle;
     expect(compare(30, bots, { 1: never }).winShare).toBeLessThan(0.05);
   });
+});
+
+test("whoever does what the sign says wins about their share", () => {
+  /** Needs a moment for it, and that moment differs. */
+  const random = createRandom(5);
+  const obey =
+    (position: number): Trick =>
+    () => {
+      let isHolding = false;
+      let changesAt = Infinity;
+      return (pawns, step) => {
+        const crew = findCrew(0, pawns.length);
+        const order = findOrder(pawns, position, crew, readSaw(pawns, crew));
+        const isWanted = order === "PULL";
+        if (isWanted === isHolding) changesAt = Infinity;
+        else if (changesAt === Infinity) {
+          const delay = isHolding ? 4 : 6;
+          changesAt = step + delay + 2.5 * (random() + random() - 1);
+        }
+        if (step >= changesAt) isHolding = isWanted;
+        return { ...idle, jump: isHolding };
+      };
+    };
+  const { winShare } = compare(80, fill(4, "AVERAGE"), {
+    0: obey(0),
+    1: obey(1),
+  });
+  expect(winShare).toBeGreaterThan(0.35);
+  expect(winShare).toBeLessThan(0.85);
 });
