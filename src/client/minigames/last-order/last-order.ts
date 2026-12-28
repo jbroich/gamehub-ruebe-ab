@@ -77,7 +77,7 @@ function describePawn(
   { phase }: Moment,
   details: LastOrderDetails,
 ): string {
-  if (phase === "EXPLAINING") return "bindet die Schürze";
+  if (phase === "EXPLAINING") return "bindet Schürze";
   const points = countPoints(details.points[position] ?? 0);
   const isDone = phase === "PLAYING" && hasServedLast(details, position);
   return isDone ? `${points}, satt` : points;

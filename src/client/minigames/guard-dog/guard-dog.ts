@@ -106,17 +106,17 @@ function describePawn(
   if (phase === "RANKING") {
     if (!winners.includes(position))
       return isDog ? "böser Hund" : "geht leer aus";
-    return isDog ? "braver Hund" : "hat fette Beute";
+    return isDog ? "braver Hund" : "fette Beute";
   }
   return isDog ? describeDog(position, pawn, yard) : describeThief(pawn);
 }
 
 function describeDog(dog: number, pawn: Pawn, yard: Yard): string {
   const { leash = [], staggerSteps } = pawn;
-  if (staggerSteps > 0) return "am Ende der Kette";
+  if (staggerSteps > 0) return "Kette zu kurz";
   if (leash.some(({ side }) => side === 0)) return "verheddert";
   if (leash.length > 0) return "verwickelt";
-  return yard.isTaut(dog, pawn) ? "Kette gespannt" : "schnüffelt";
+  return yard.isTaut(dog, pawn) ? "Kette straff" : "schnüffelt";
 }
 
 function describeThief({

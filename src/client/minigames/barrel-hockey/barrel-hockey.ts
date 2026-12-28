@@ -125,5 +125,5 @@ function describePawn(
   const barrel = readBarrel(pawns);
   if (barrel.touchedBy === position && barrel.restSteps === 0) return "am Fass";
   const homeX = (rink.teamOf(position) === 0 ? -1 : 1) * rink.halfWidth;
-  return Math.abs(pawn.x - homeX) < 2.4 ? "hält hinten dicht" : "stürmt";
+  return Math.abs(pawn.x - homeX) < 2.4 ? "hält dicht" : "stürmt";
 }

@@ -91,12 +91,12 @@ describe("what the cards say", () => {
 
   test("a dog hears what its chain is doing", () => {
     expect(describeWith(0, {})).toBe("schnüffelt");
-    expect(describeWith(0, { z: 1.8 })).toBe("Kette gespannt");
+    expect(describeWith(0, { z: 1.8 })).toBe("Kette straff");
     expect(describeWith(0, { leash: [bend], z: 1 })).toBe("verwickelt");
     expect(describeWith(0, { leash: [{ ...bend, side: 0 }] })).toBe(
       "verheddert",
     );
-    expect(describeWith(0, { staggerSteps: 9 })).toBe("am Ende der Kette");
+    expect(describeWith(0, { staggerSteps: 9 })).toBe("Kette zu kurz");
   });
 
   test("a thief counts sausages", () => {

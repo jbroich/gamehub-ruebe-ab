@@ -105,7 +105,7 @@ test("the cards say what everybody is up to", () => {
         ),
       ),
     );
-  expect(describeWith({ x: -5.5 })).toBe("hält hinten dicht");
+  expect(describeWith({ x: -5.5 })).toBe("hält dicht");
   expect(describeWith({ x: 1 })).toBe("stürmt");
   expect(describeWith({ staggerSteps: 18 })).toBe("plattgewalzt");
   expect(describeWith({ staggerSteps: 5 })).toBe("rutscht weg");
