@@ -13,6 +13,7 @@ import {
 import { idle, type Input, type Pawn } from "../../shared/movement.ts";
 import { unpackKeys } from "../../shared/vehicle.ts";
 import type { Autopilot } from "../room.ts";
+import { BotMemory } from "./bot-memory.ts";
 import type { BotOptions, BotStrength } from "./minigame.ts";
 
 type ReadDetails = () => JuicePressDetails;
@@ -43,22 +44,6 @@ const operatorWeaknesses: Record<BotStrength, OperatorWeaknesses> = {
   STRONG: { reaction: 7, care: 0.4, calm: 0.25 },
 };
 
-/** Everything as it was a while ago, because nobody sees faster than that. */
-class Memory {
-  readonly #reaction: number;
-  readonly #seen: (readonly Pawn[])[] = [];
-
-  constructor(reaction: number) {
-    this.#reaction = Math.round(reaction);
-  }
-
-  look(pawns: readonly Pawn[]): readonly Pawn[] {
-    this.#seen.push(pawns);
-    if (this.#seen.length > this.#reaction + 1) this.#seen.shift();
-    return this.#seen[0] ?? pawns;
-  }
-}
-
 function createOperator(
   readDetails: ReadDetails,
   { position, strength, random }: BotOptions,
@@ -66,7 +51,7 @@ function createOperator(
   const { reaction, care, calm } = operatorWeaknesses[strength];
   const { figureCount } = readDetails();
   const plateCount = countPlates(figureCount);
-  const memory = new Memory(reaction);
+  const memory = new BotMemory(reaction);
   let turnsAt = 0;
   let direction: Spot = { x: 1, z: 0 };
   /** For how many steps it wants to move this plate before it drops it. */
@@ -150,7 +135,7 @@ function createRunner(
   const { reaction, sloppiness } = runnerWeaknesses[strength];
   const { figureCount } = readDetails();
   const pressCount = countPresses(figureCount);
-  const memory = new Memory(reaction);
+  const memory = new BotMemory(reaction);
   let input: Input = idle;
   let looksAt = 0;
 

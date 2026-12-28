@@ -1,22 +1,17 @@
 import { describe, expect, test } from "vitest";
-import {
-  floodlight as floodlightLook,
-  tellNews,
-} from "../src/client/minigames/floodlight/floodlight.ts";
+import { floodlight as floodlightLook } from "../src/client/minigames/floodlight/floodlight.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 import {
   countGuards,
-  countLights,
-  createFloodlightMove,
   createFloodlightPawns,
   createFloodlightRules,
-  findContainers,
-  findGaps,
-  findGlare,
-  findGoal,
-  findSpots,
+  findYard,
   floodlight,
-  type FloodlightDetails,
-  readBeams,
+  guessInput,
+  isDazed,
+  isLit,
+  readBeam,
+  readThief,
   type Spot,
 } from "../src/shared/minigames/floodlight.ts";
 import {
@@ -24,8 +19,9 @@ import {
   idle,
   type Input,
   type Pawn,
+  stepsPerSecond,
+  walkSpeed,
 } from "../src/shared/movement.ts";
-import { badConnection, type Conditions, World } from "./network.ts";
 
 const range = (count: number) =>
   Array.from({ length: count }, (_, index) => index);
@@ -35,17 +31,19 @@ const stay: Steer = () => idle;
 
 function openYard(figureCount = 4) {
   const rules = createFloodlightRules({ figureCount, random: () => 0 });
+  const yard = findYard(figureCount);
   let pawns: readonly Pawn[] = rules.pawns;
   let step = 0;
-  const yard = {
+  const night = {
     rules,
-    now: () => step,
-    pawns: () => pawns,
+    yard,
     details: () => rules.details,
-    spots: () => findSpots(pawns, figureCount),
-    put(position: number, place: Spot) {
+    pawns: () => pawns,
+    thief: (position = 1) => readThief(pawns[position] as Pawn),
+    beam: () => readBeam(pawns[0] as Pawn),
+    put(position: number, { x, z }: Spot) {
       pawns = pawns.map((pawn, at) =>
-        at === position ? { ...pawn, ...place } : pawn,
+        at === position ? { ...pawn, x, z } : pawn,
       );
     },
     pass(count = 1, steer: Steer = stay) {
@@ -58,277 +56,239 @@ function openYard(figureCount = 4) {
         pawns = rules.step(pawns, inputs, step);
       }
     },
+    /** Lets somebody take a crate and bring it home. */
+    steal(position: number, pile = yard.piles[0] as Spot) {
+      night.put(position, { x: pile.x, z: pile.z + 0.6 });
+      night.pass(floodlight.liftSteps);
+      night.put(position, { x: -yard.halfWidth + 1, z: yard.safeZ + 0.3 });
+      night.pass(1);
+    },
   };
-  return yard;
+  return night;
 }
 
-/** Where no light is at the beginning. */
-const darkness: Spot = { x: 0, z: -2 };
-const [firstLoot] = floodlight.loot.places;
-const atLoot: Spot = { x: firstLoot, z: floodlight.loot.z + 0.5 };
-const atStreet: Spot = { x: -6, z: floodlight.safeZ + 0.2 };
-
 describe.each([4, 6])("with %i figures", (figureCount) => {
-  test("there is always one gap more than there are lights", () => {
-    const pawns = createFloodlightPawns(figureCount);
-    const guards = countGuards(figureCount);
-    const spots = findSpots(pawns, figureCount);
-    expect(spots).toHaveLength(countLights(figureCount));
-    const gaps = findGaps(figureCount);
-    expect(gaps).toHaveLength(spots.length + 1);
-    const dark = gaps.filter(
-      (x) => findGlare({ x, z: floodlight.containers.z }, spots) === 0,
+  const yard = findYard(figureCount);
+  const guards = range(countGuards(figureCount));
+  const thieves = range(figureCount).slice(guards.length);
+
+  test("there is always room to walk around, and more ways than lights", () => {
+    const { containers, halfWidth, piles } = yard;
+    const places = containers.toSorted((one, other) => one.x - other.x);
+    const edges = [
+      -halfWidth,
+      ...places.flatMap((one) => [
+        one.x - one.halfWidth,
+        one.x + one.halfWidth,
+      ]),
+      halfWidth,
+    ];
+    const gaps = range(edges.length / 2).map(
+      (gap) => (edges[2 * gap + 1] ?? 0) - (edges[2 * gap] ?? 0),
     );
-    expect(dark).toEqual([gaps.at(-1)]);
-    // Every thief starts in the dark, and all of them have the same way.
-    for (const thief of pawns.slice(guards)) {
-      expect(findGlare(thief, spots)).toBe(0);
-      expect(thief.z).toBe(pawns[guards]?.z);
-    }
+    for (const gap of gaps) expect(gap).toBeGreaterThan(3 * bodyRadius);
+    expect(gaps.length).toBeGreaterThan(guards.length + 1);
+    expect(piles.length).toBeGreaterThan(guards.length + 1);
   });
 
-  test("everybody fits through a gap, and a light closes it", () => {
-    const [first, second] = findContainers(figureCount);
-    if (!first || !second) throw new Error("There have to be containers");
-    const width = second.x - second.halfWidth - (first.x + first.halfWidth);
-    expect(width).toBeGreaterThan(2 * bodyRadius + 0.4);
-    const [gap = 0] = findGaps(figureCount);
-    const spots = [{ x: gap, z: floodlight.containers.z }];
-    for (const side of [-1, 1]) {
-      const edge = gap + side * (width / 2 - bodyRadius);
-      const { z } = floodlight.containers;
-      expect(findGlare({ x: edge, z }, spots)).toBeGreaterThan(0.3);
-    }
+  test("a light that stands still is no wall", () => {
+    // The way straight through the middle of a light, at full speed.
+    const { radius } = floodlight.light;
+    const steps = ((2 * radius) / walkSpeed) * stepsPerSecond;
+    // Whoever goes through the middle is caught, whoever cuts it is not.
+    expect(steps).toBeGreaterThan(floodlight.catchSteps);
+    const chord = 2 * Math.sqrt(radius ** 2 - (radius * 0.72) ** 2);
+    expect((chord / walkSpeed) * stepsPerSecond).toBeLessThan(
+      floodlight.catchSteps,
+    );
+    // And no light covers a whole pile or a whole way.
+    expect(2 * radius).toBeLessThan(yard.halfWidth);
   });
 
-  test("the thieves win as soon as they have enough", () => {
-    const yard = openYard(figureCount);
+  test("the thieves win with enough crates", () => {
+    const night = openYard(figureCount);
     const thief = figureCount - 1;
-    const goal = findGoal(figureCount);
-    for (const count of range(goal)) {
-      expect(yard.rules.isOver).toBe(false);
-      yard.put(thief, atLoot);
-      yard.pass();
-      yard.put(thief, atStreet);
-      yard.pass();
-      expect(yard.details().stolen).toBe(count + 1);
+    for (const count of range(yard.goals.stolen)) {
+      expect(night.rules.isOver).toBe(false);
+      night.steal(thief);
+      expect(night.details()).toMatchObject({ stolen: count + 1, caught: 0 });
     }
-    expect(yard.rules.isOver).toBe(true);
-    const guards = range(countGuards(figureCount));
-    const thieves = range(figureCount).slice(guards.length);
-    expect(yard.rules.rank()).toEqual([thieves, guards]);
+    expect(night.rules.isOver).toBe(true);
+    expect(night.rules.rank()).toEqual([thieves, guards]);
   });
 
-  test("otherwise, the guards win when the time is up", () => {
-    const yard = openYard(figureCount);
-    yard.pass(floodlight.duration - 1);
-    expect(yard.rules.isOver).toBe(false);
-    yard.pass();
-    expect(yard.rules.isOver).toBe(true);
-    expect(yard.rules.rank()[0]).toEqual(range(countGuards(figureCount)));
+  test("the guards win with enough thieves", () => {
+    const night = openYard(figureCount);
+    const thief = figureCount - 1;
+    const { dazedSteps, graceSteps } = floodlight;
+    while (!night.rules.isOver) {
+      night.put(thief, night.beam());
+      night.pass();
+      expect(night.details().caught).toBeLessThanOrEqual(yard.goals.caught);
+    }
+    expect(night.details().stolen).toBe(0);
+    if (night.details().caught === yard.goals.caught) {
+      expect(night.rules.rank()).toEqual([guards, thieves]);
+    }
+    expect(dazedSteps + graceSteps).toBeGreaterThan(floodlight.catchSteps);
   });
 });
 
-describe("a guard", () => {
-  test("moves one light, and all others stay where they are", () => {
-    const yard = openYard();
-    const before = yard.spots();
-    yard.pass(30, (position) => (position === 0 ? { x: 1, z: -1 } : {}));
-    const [active, ...others] = yard.spots();
-    expect(active?.x).toBeGreaterThan((before[0]?.x ?? 0) + 2);
-    expect(active?.z).toBeLessThan((before[0]?.z ?? 0) - 2);
-    expect(others).toEqual(before.slice(1));
+test("when the time is up, whoever is closer to their number wins", () => {
+  const night = openYard();
+  night.steal(1);
+  night.put(1, { x: -5, z: 2.7 });
+  while (!night.rules.isOver) night.pass();
+  expect(night.rules.rank()[0]).toEqual([1, 2, 3]);
+  const idleNight = openYard();
+  while (!idleNight.rules.isOver) idleNight.pass();
+  expect(idleNight.rules.rank()).toEqual([[0, 1, 2, 3]]);
+});
+
+describe("a light", () => {
+  test("goes where it is steered, but never onto the street", () => {
+    const night = openYard();
+    night.pass(120, () => ({ x: -1, z: 1 }));
+    const { x, z } = night.beam();
+    expect(x).toBe(-night.yard.halfWidth);
+    expect(z).toBeCloseTo(night.yard.safeZ - floodlight.light.radius, 3);
+    const street = { x, z: night.yard.safeZ + 0.01 };
+    expect(isLit(street, [{ x, z }])).toBe(false);
   });
 
-  test("needs a new press for every other light", () => {
-    const yard = openYard();
-    const active = () => readBeams(yard.pawns()[0] as Pawn).active;
-    yard.pass(10, () => ({ jump: true }));
-    expect(active()).toBe(1);
-    yard.pass(1);
-    yard.pass(1, () => ({ shove: true }));
-    expect(active()).toBe(2);
-    yard.pass(1);
-    yard.pass(1, () => ({ jump: true }));
-    expect(active()).toBe(0);
-  });
-
-  test("never lights the street, and never leaves the yard", () => {
-    const yard = openYard();
-    yard.pass(120, () => ({ x: -1, z: 1 }));
-    const [active] = yard.spots();
-    expect(active?.x).toBe(-floodlight.halfWidth);
-    expect(active?.z).toBeCloseTo(
-      floodlight.safeZ - floodlight.light.radius,
-      3,
-    );
-    expect(findGlare(atStreet, [{ x: 0, z: active?.z ?? 0 }])).toBe(0);
+  test("needs some time to turn around", () => {
+    const night = openYard();
+    night.pass(25, () => ({ x: 1 }));
+    const { x } = night.beam();
+    night.pass(5, () => ({ x: -1 }));
+    expect(night.beam().x).toBeGreaterThan(x);
+    night.pass(20, () => ({ x: -1 }));
+    expect(night.beam().x).toBeLessThan(x);
   });
 });
 
 describe("a thief", () => {
-  /** In front of the first gap, which is lit. */
-  function standInLight() {
-    const yard = openYard();
-    yard.put(1, atLoot);
-    yard.pass();
-    const [spot] = yard.spots();
-    yard.put(1, spot ?? darkness);
-    return yard;
-  }
+  const pileOf = (night: ReturnType<typeof openYard>) => {
+    const [pile] = night.yard.piles;
+    return { x: pile?.x ?? 0, z: (pile?.z ?? 0) + 0.7 };
+  };
 
-  test("is blinded after a while in the light, and loses the loot", () => {
-    const yard = standInLight();
-    expect(yard.details().thieves[1]?.hasLoot).toBe(true);
-    yard.pass(floodlight.blindSteps - 1);
-    expect(yard.details().thieves[1]?.blindedAt).toBeUndefined();
-    yard.pass();
-    const { hasLoot, blindedAt } = yard.details().thieves[1] ?? {};
-    expect({ hasLoot, blindedAt }).toEqual({
-      hasLoot: false,
-      blindedAt: yard.now(),
-    });
-    // And cannot do anything for a while.
-    const before = yard.pawns()[1];
-    yard.pass(floodlight.dazedSteps - 2, () => ({ z: 1 }));
-    expect(yard.pawns()[1]?.z).toBeCloseTo(before?.z ?? 0, 1);
-    yard.pass(10, () => ({ z: 1 }));
-    expect(yard.pawns()[1]?.z).toBeGreaterThan((before?.z ?? 0) + 0.5);
+  test("lifts a crate for a moment, and carries one at a time", () => {
+    const night = openYard();
+    night.put(1, pileOf(night));
+    night.pass(floodlight.liftSteps - 1);
+    expect(night.thief().hasLoot).toBe(false);
+    night.pass(1);
+    expect(night.thief()).toMatchObject({ hasLoot: true, liftSteps: 0 });
+    night.pass(40);
+    night.put(1, { x: -5, z: night.yard.safeZ + 0.3 });
+    night.pass(5);
+    expect(night.details().stolen).toBe(1);
+    expect(night.thief().hasLoot).toBe(false);
   });
 
-  test("recovers in the dark", () => {
-    const yard = standInLight();
-    yard.pass(floodlight.blindSteps - 2);
-    yard.put(1, darkness);
-    yard.pass(2 * floodlight.blindSteps);
-    const [spot] = yard.spots();
-    yard.put(1, spot ?? darkness);
-    yard.pass(floodlight.blindSteps - 1);
-    expect(yard.details().thieves[1]?.blindedAt).toBeUndefined();
+  test("is caught once the ring is full, and loses the crate", () => {
+    const night = openYard();
+    night.put(1, pileOf(night));
+    night.pass(floodlight.liftSteps);
+    night.put(1, night.beam());
+    night.pass(floodlight.catchSteps - 1);
+    expect(night.thief()).toMatchObject({ hasLoot: true, caughtSteps: 0 });
+    night.pass(1);
+    expect(night.thief()).toMatchObject({ hasLoot: false, caughtSteps: 1 });
+    expect(isDazed(night.thief())).toBe(true);
+    expect(night.details()).toMatchObject({ caught: 1, stolen: 0 });
   });
 
-  test("gets a chance to leave the light after that", () => {
-    const yard = standInLight();
-    const { blindSteps, dazedSteps, graceSteps } = floodlight;
-    yard.pass(blindSteps + dazedSteps + graceSteps);
-    const { blindedAt } = yard.details().thieves[1] ?? {};
-    yard.pass(blindSteps - 1);
-    expect(yard.details().thieves[1]?.blindedAt).toBe(blindedAt);
-    yard.pass(2);
-    expect(yard.details().thieves[1]?.blindedAt).toBeGreaterThan(
-      blindedAt ?? 0,
-    );
+  test("is as good as new after a moment in the dark", () => {
+    const night = openYard();
+    night.pass(1);
+    for (let round = 0; round < 4; round++) {
+      night.put(1, night.beam());
+      night.pass(floodlight.catchSteps - 1);
+      night.put(1, { x: 5, z: 1.8 });
+      night.pass(1);
+      expect(night.thief().litSteps).toBe(0);
+    }
+    expect(night.details().caught).toBe(0);
   });
 
-  test("carries one piece at a time", () => {
-    const yard = openYard();
-    yard.put(1, atLoot);
-    yard.pass(20);
-    yard.put(1, atStreet);
-    yard.pass(20);
-    expect(yard.details().stolen).toBe(1);
+  test("gets away after that, even out of the middle of a light", () => {
+    const night = openYard();
+    night.put(1, night.beam());
+    const { catchSteps, dazedSteps, graceSteps, light } = floodlight;
+    night.pass(catchSteps + dazedSteps + 1);
+    const before = night.pawns()[1] as Pawn;
+    night.pass(graceSteps - 2, () => ({ x: -1 }));
+    const way = before.x - (night.pawns()[1]?.x ?? 0);
+    expect(way).toBeGreaterThan(light.radius);
+    expect(night.details().caught).toBe(1);
   });
+});
+
+test("pages guess that everybody goes on like this", () => {
+  const night = openYard();
+  night.pass(10, (position) => (position === 0 ? { x: 1 } : { x: -1 }));
+  const [guard, thief] = night.pawns() as [Pawn, Pawn];
+  expect(guessInput(guard)).toMatchObject({ x: 1, z: 0 });
+  expect(guessInput(thief).x).toBeCloseTo(-1, 1);
 });
 
 describe("what everybody reads", () => {
-  const details: FloodlightDetails = {
-    figureCount: 4,
-    stolen: 3,
-    thieves: [
-      { hasLoot: false },
-      { hasLoot: true },
-      { hasLoot: false, blindedAt: 90 },
-      { hasLoot: false },
-    ],
-    news: [
-      { step: 60, kind: "SAFE", position: 1 },
-      { step: 90, kind: "BLINDED", position: 2, hadLoot: true },
-    ],
-  };
   const names = ["Mia", "Jonas", "Lena", "Tom"];
+  const details = { figureCount: 4, stolen: 3, caught: 5 };
+  const round = floodlightLook.start(details, 4);
+  const start = createFloodlightPawns(4);
+  /** By position: whether they have loot, are lit, are caught, are lifting. */
+  const mark = (
+    marks: Readonly<Record<number, readonly number[]>>,
+  ): Moment => ({
+    phase: "PLAYING",
+    startsIn: 0,
+    step: 96,
+    seenStep: 93,
+    winners: [],
+    pawns: start.map((pawn, at) => ({
+      ...pawn,
+      ...(marks[at] && { ride: { gauges: [], marks: marks[at] } }),
+    })),
+  });
 
-  test("says how many pieces are gone, and who is in trouble", () => {
-    const pawns = createFloodlightPawns(4);
-    const [spot] = findSpots(pawns, 4);
-    pawns[3] = { ...(pawns[3] as Pawn), ...spot };
-    const round = floodlightLook.start(details, 4);
-    const moment = {
-      phase: "PLAYING",
-      startsIn: 0,
-      step: 96,
-      seenStep: 95,
-      pawns,
-      winners: [],
-    } as const;
-    expect(names.map((_, at) => round.describePawn(at, moment))).toEqual([
+  test("says how everybody is doing", () => {
+    const now = mark({ 1: [1, 0, 0, 0], 2: [0, 0, 5, 0], 3: [0, 4, 0, 0] });
+    expect(names.map((_, at) => round.describePawn(at, now))).toEqual([
       "leuchtet",
-      "hat Trüffel",
-      "geblendet",
+      "hat eine Kiste",
+      "erwischt",
       "im Licht!",
     ]);
-    expect(round.readMeter(moment)).toEqual({
-      value: "3 von 6",
-      caption: "Kisten weg, noch 34 s",
-    });
+    const { goals } = findYard(4);
+    expect(round.readScore?.(0, now)).toEqual({ value: 5, goal: goals.caught });
+    expect(round.readScore?.(2, now)).toEqual({ value: 3, goal: goals.stolen });
   });
 
-  test("tells the news once they can be seen", () => {
-    expect(tellNews(details.news, 59, names)).toBe("");
-    expect(tellNews(details.news, 62, names)).toContain("Jonas");
-    expect(tellNews(details.news, 91, names)).toContain("Lena");
-    expect(tellNews(details.news, 300, names)).toBe("");
+  test("answers everything that happens, once", () => {
+    const calm = mark({});
+    const loaded = mark({ 1: [1, 0, 0, 0], 2: [0, 13, 0, 0], 3: [0, 6, 0, 0] });
+    expect(round.findHappenings?.(loaded, calm)).toEqual([
+      { kind: "TAKE", position: 1 },
+      { kind: "WARN", position: 2 },
+    ]);
+    const later = mark({ 1: [0, 0, 0, 0], 2: [0, 0, 1, 0], 3: [0, 7, 0, 0] });
+    expect(round.findHappenings?.(later, loaded)).toEqual([
+      { kind: "BRING", position: 1 },
+      { kind: "HIT", position: 2, text: "Erwischt!" },
+      { kind: "WARN", position: 3 },
+    ]);
+    expect(round.findHappenings?.(later, later)).toEqual([]);
   });
-});
 
-test("a slow thief is judged by the lights on their own screen", () => {
-  const good: Conditions = { ...badConnection, delayMs: 8, jitterMs: 3 };
-  const rules = createFloodlightRules({ figureCount: 4, random: () => 0 });
-  const world = new World({
-    starts: rules.pawns,
-    arena: { server: rules.step, page: () => createFloodlightMove(4) },
-    conditions: [good, badConnection, badConnection, badConnection].map(
-      (one) => ({ ...one, slowShare: 0 }),
-    ),
-    seed: 4,
+  test("points to the crates first, and then to the street", () => {
+    const { piles, safeZ } = findYard(4);
+    const [, , z = 0] = round.findTarget?.(1, mark({})) ?? [];
+    expect(piles.map((pile) => pile.z)).toContain(z);
+    const home = round.findTarget?.(1, mark({ 1: [1, 0, 0, 0] }));
+    expect(home?.[2]).toBeGreaterThan(safeZ);
+    expect(round.findTarget?.(0, mark({}))).toBeUndefined();
   });
-  let way = 1;
-  let seen = 0;
-  /** For how many steps the light has been on them, as their page shows it. */
-  world.onFrame = (player) => {
-    if (player !== 1) return;
-    const shown = world.shownBy(1);
-    const own = shown[1];
-    if (own && findGlare(own, findSpots(shown, 4)) > 0) seen += 30 / 60;
-  };
-  world.readInput = (player) => {
-    if (player === 0) {
-      // The guard drives the light back and forth over the first gap.
-      const [spot] = findSpots(world.shownBy(0), 4);
-      const [gap = 0] = findGaps(4);
-      const away = (spot?.x ?? gap) - gap;
-      if (Math.abs(away) > 1.9) way = -Math.sign(away);
-      return { ...idle, x: way };
-    }
-    const own = world.shownBy(1)[1];
-    if (player !== 1 || !own) return idle;
-    // Walks into the gap once, and then stands there.
-    const [gap = 0] = findGaps(4);
-    const x = Math.abs(own.x - gap) > 0.2 ? Math.sign(gap - own.x) : 0;
-    return { ...idle, x, z: x === 0 && own.z > 0 ? -1 : 0 };
-  };
-  const catches: number[] = [];
-  let known = 0;
-  while (world.now < 20_000) {
-    world.run(33);
-    const blindedAt = rules.details.thieves[1]?.blindedAt ?? 0;
-    if (blindedAt === known) continue;
-    known = blindedAt;
-    catches.push(seen);
-    seen = 0;
-  }
-  expect(catches.length).toBeGreaterThan(2);
-  // Never before they have really seen it long enough.
-  for (const steps of catches) {
-    expect(steps).toBeGreaterThan(floodlight.blindSteps - 3);
-  }
 });

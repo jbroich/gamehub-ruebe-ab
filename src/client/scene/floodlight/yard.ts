@@ -1,8 +1,8 @@
 import type { Object3D } from "three";
 import {
-  findContainers,
-  floodlight,
-  guardPlace,
+  findYard,
+  guardY,
+  type Yard,
 } from "../../../shared/minigames/floodlight.ts";
 import { addCrate, createHazardStripes } from "../district/props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
@@ -20,8 +20,7 @@ import { createRandom } from "../shapes/random.ts";
 import { measureStencil, writeStencil } from "../shapes/stencil.ts";
 import { addTruffleCrate, cartPlace } from "./truffles.ts";
 
-const { halfWidth, backZ, safeZ, frontZ } = floodlight;
-const wallHeight = guardPlace.y;
+const wallHeight = guardY;
 const containerColors = [
   ["#2f6f8a", "#24566c"],
   ["#a63d2a", "#7f2d20"],
@@ -32,23 +31,26 @@ const containerColors = [
 ] as const;
 
 /** The yard of somebody who sells truffles and trusts nobody. */
-export function buildYard(yard: Object3D, figureCount: number): void {
+export function buildYard(parent: Object3D, figureCount: number): void {
+  const yard = findYard(figureCount);
+  const { halfWidth, backZ } = yard;
   const ground = createPanel(60, 40);
-  layDown(addPart(yard, ground, cel("#2c3a4c"), [0, 0, 4]));
-  addStreet(yard);
-  addWall(yard);
-  addContainers(yard, figureCount);
-  addStock(yard);
-  addCart(yard);
+  layDown(addPart(parent, ground, cel("#2c3a4c"), [0, 0, 4]));
+  addStreet(parent, yard);
+  addWall(parent, yard);
+  addContainers(parent, yard);
+  addStock(parent, yard);
+  addCart(parent, yard);
   for (const side of [-1, 1]) {
-    addFence(yard, side);
-    addStandingBarrel(yard, [side * 7.7, 0, -3.6]);
-    addCrate(yard, [side * 7.8, 0, -1.6], 0.95, side * 0.2);
+    addFence(parent, side, yard);
+    const x = side * (halfWidth + 1.1);
+    addStandingBarrel(parent, [x, 0, backZ + 0.8]);
+    addCrate(parent, [x + side * 0.1, 0, backZ + 2.8], 0.95, side * 0.2);
   }
 }
 
 /** Behind this line, nobody gets caught anymore. */
-function addStreet(yard: Object3D): void {
+function addStreet(yard: Object3D, { halfWidth, safeZ, frontZ }: Yard): void {
   const street = createPanel(60, 14);
   layDown(addDecal(yard, street, flat("#54586a"), [0, 0.005, safeZ + 7]));
   const drawing = createHazardStripes(2 * halfWidth, 0.3, 44);
@@ -56,7 +58,7 @@ function addStreet(yard: Object3D): void {
   const paint = cel("#ffffff", { drawing });
   layDown(addDecal(yard, line, paint, [0, 0.009, safeZ]));
   const arrow = flat(palette.acid);
-  for (const x of [-4.4, 0, 4.4]) {
+  for (const x of [-0.68, 0, 0.68].map((share) => share * halfWidth)) {
     const sign = createCutout([
       [-0.16, 0.34],
       [0.16, 0.34],
@@ -72,7 +74,7 @@ function addStreet(yard: Object3D): void {
   }
 }
 
-function addWall(yard: Object3D): void {
+function addWall(yard: Object3D, { backZ }: Yard): void {
   const z = backZ - 0.95;
   const wall = createBox(26, wallHeight, 1, 0.03);
   addPart(yard, wall, cel("#6a4038"), [0, wallHeight / 2, z]);
@@ -128,8 +130,8 @@ function createBricks(): Drawing {
   };
 }
 
-function addContainers(yard: Object3D, figureCount: number): void {
-  findContainers(figureCount).forEach((place, index) => {
+function addContainers(yard: Object3D, { containers }: Yard): void {
+  containers.forEach((place, index) => {
     const { x, z, halfWidth: half, halfDepth, height } = place;
     const [wall, frame] = containerColors[index] ?? containerColors[0];
     const container = addThing(yard, [x, 0, z]);
@@ -149,9 +151,8 @@ function addContainers(yard: Object3D, figureCount: number): void {
 }
 
 /** What all of this is about. There is always more where that came from. */
-function addStock(yard: Object3D): void {
-  const { places, z } = floodlight.loot;
-  for (const x of places) {
+function addStock(yard: Object3D, { piles }: Yard): void {
+  for (const { x, z } of piles) {
     const pile: readonly (readonly [x: number, y: number, z: number])[] = [
       [-0.62, 0, 0.12],
       [0, 0, 0],
@@ -168,8 +169,8 @@ function addStock(yard: Object3D): void {
 }
 
 /** Where the loot goes, next to the fence and always in the picture. */
-function addCart(yard: Object3D): void {
-  const cart = addThing(yard, [cartPlace.x, 0, cartPlace.z]);
+function addCart(yard: Object3D, { halfWidth }: Yard): void {
+  const cart = addThing(yard, [halfWidth + cartPlace.away, 0, cartPlace.z]);
   const bed = createBox(1.5, 0.1, 1, 0.02);
   addPart(cart, bed, cel("#8c5a33"), [0, cartPlace.y - 0.05, 0]);
   for (const x of [-0.5, 0.5]) {
@@ -182,7 +183,11 @@ function addCart(yard: Object3D): void {
   part.rotation.z = -0.5;
 }
 
-function addFence(yard: Object3D, side: number): void {
+function addFence(
+  yard: Object3D,
+  side: number,
+  { halfWidth, backZ, safeZ }: Yard,
+): void {
   const fence = addThing(yard, [side * (halfWidth + 0.35), 0, 0]);
   const steel = cel("#7f8b95");
   const from = backZ - 0.4;

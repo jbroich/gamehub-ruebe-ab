@@ -1,9 +1,10 @@
 import {
   countGuards,
-  findContainers,
+  findBeams,
+  findYard,
   floodlight as rules,
   type FloodlightDetails,
-  readBeams,
+  readThief,
 } from "../../../shared/minigames/floodlight.ts";
 import {
   drawFlatPawn,
@@ -15,7 +16,7 @@ import {
 
 const width = 1040;
 const height = 620;
-const pixelsPerMeter = 62;
+const pixelsPerMeter = 56;
 const centerZ = -0.75;
 
 const paper: Projection = {
@@ -32,14 +33,15 @@ export function createFlatFloodlight(
     width,
     height,
     draw(canvas, moment) {
-      const { figureCount, thieves } = readDetails();
+      const { figureCount } = readDetails();
+      const yard = findYard(figureCount);
       canvas.fillStyle = "#2c3a4c";
       canvas.fillRect(0, 0, width, height);
       canvas.fillStyle = "#54586a";
-      canvas.fillRect(0, paper.toY(rules.safeZ), width, height);
+      canvas.fillRect(0, paper.toY(yard.safeZ), width, height);
       canvas.fillStyle = "#6a4038";
-      canvas.fillRect(0, 0, width, paper.toY(rules.backZ));
-      drawLights(canvas, moment.pawns, figureCount);
+      canvas.fillRect(0, 0, width, paper.toY(yard.backZ));
+      drawLights(canvas, moment.pawns);
       canvas.strokeStyle = ink;
       canvas.lineWidth = 4;
       const box = (x: number, z: number, wide: number, deep: number) => {
@@ -49,22 +51,24 @@ export function createFlatFloodlight(
         canvas.strokeRect(left, top, ...size);
       };
       canvas.fillStyle = "#2f6f8a";
-      for (const { x, z, halfWidth, halfDepth } of findContainers(
-        figureCount,
-      )) {
+      for (const { x, z, halfWidth, halfDepth } of yard.containers) {
         box(x, z, halfWidth * 2, halfDepth * 2);
       }
       canvas.fillStyle = "#d8b06a";
-      for (const x of rules.loot.places) box(x, rules.loot.z - 0.4, 1.7, 0.5);
+      for (const { x, z } of yard.piles) box(x, z - 0.4, 1.7, 0.5);
       // From above, nobody sees how high the wall is.
       const pawns = moment.pawns.map((pawn, position) =>
         position < countGuards(figureCount)
-          ? { ...pawn, y: 0, z: rules.backZ - 0.35, ride: undefined }
+          ? { ...pawn, y: 0, z: yard.backZ - 0.35, ride: undefined }
           : pawn,
       );
-      for (const [position, { x, z }] of pawns.entries()) {
+      for (const [position, pawn] of pawns.entries()) {
+        const { x, z } = pawn;
         drawFlatPawn(canvas, paper, { ...moment, pawns }, position, 0);
-        if (!thieves[position]?.hasLoot) continue;
+        if (position < countGuards(figureCount)) continue;
+        const { hasLoot, litSteps } = readThief(pawn);
+        drawDanger(canvas, x, z, litSteps / rules.catchSteps);
+        if (!hasLoot) continue;
         canvas.fillStyle = "#d8b06a";
         box(x + 0.35, z - 0.35, 0.4, 0.3);
       }
@@ -72,22 +76,40 @@ export function createFlatFloodlight(
   };
 }
 
+/** Fills up as long as somebody stands in the light. */
+function drawDanger(
+  canvas: CanvasRenderingContext2D,
+  x: number,
+  z: number,
+  share: number,
+): void {
+  if (share <= 0) return;
+  const from = -Math.PI / 2;
+  canvas.beginPath();
+  canvas.arc(
+    paper.toX(x),
+    paper.toY(z),
+    0.72 * pixelsPerMeter,
+    from,
+    from + share * Math.PI * 2,
+  );
+  canvas.strokeStyle = "#e8321e";
+  canvas.lineWidth = 9;
+  canvas.stroke();
+}
+
 function drawLights(
   canvas: CanvasRenderingContext2D,
   pawns: Parameters<FlatPicture["draw"]>[1]["pawns"],
-  figureCount: number,
 ): void {
-  for (const pawn of pawns.slice(0, countGuards(figureCount))) {
-    const { spots, active } = readBeams(pawn);
-    spots.forEach(({ x, z }, light) => {
-      const radius = rules.light.radius * pixelsPerMeter;
-      canvas.beginPath();
-      canvas.arc(paper.toX(x), paper.toY(z), radius, 0, Math.PI * 2);
-      canvas.fillStyle = "rgba(255, 233, 138, 0.8)";
-      canvas.fill();
-      canvas.strokeStyle = light === active ? acid : "#8d9bb0";
-      canvas.lineWidth = light === active ? 7 : 3;
-      canvas.stroke();
-    });
+  for (const { x, z } of findBeams(pawns)) {
+    const radius = rules.light.radius * pixelsPerMeter;
+    canvas.beginPath();
+    canvas.arc(paper.toX(x), paper.toY(z), radius, 0, Math.PI * 2);
+    canvas.fillStyle = "rgba(255, 233, 138, 0.8)";
+    canvas.fill();
+    canvas.strokeStyle = acid;
+    canvas.lineWidth = 6;
+    canvas.stroke();
   }
 }

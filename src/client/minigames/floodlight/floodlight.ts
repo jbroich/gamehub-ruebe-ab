@@ -1,27 +1,29 @@
 import {
   countGuards,
-  countLights,
   createFloodlightMove,
   createFloodlightPawns,
-  findGlare,
-  findGoal,
-  findSpots,
+  findYard,
   floodlight as rules,
   type FloodlightDetails,
-  type FloodlightNews,
+  guessInput,
+  isDazed,
   isGuard,
+  readThief,
 } from "../../../shared/minigames/floodlight.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
-import type { Minigame, Team } from "../minigame.ts";
+import type { Happening, Minigame, ScenePlace, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { floodlightDemo } from "./demo.ts";
 import { createFlatFloodlight } from "./flat-picture.ts";
 import { createFloodlightSounds } from "./sounds.ts";
 
 export const floodlight: Minigame = {
   title: "Flutlicht",
-  motto: "Einer lenkt die Scheinwerfer, die anderen schleichen zur Beute",
+  motto: "Einer lenkt den Scheinwerfer, die anderen schleichen zur Beute",
+  goal: "Diebe holen Kisten. Die Wache fängt sie im Licht.",
+  demo: floodlightDemo,
   explanation:
-    "Hinten stehen Trüffel, vorne wartet der Wagen. Wer zu lange im Licht steht, ist geblendet und los, was er trägt. Es gibt immer eine Lücke mehr als Lichter.",
+    "Wer zu lange im Licht steht, ist erwischt und die Kiste los. Wer zuerst genug hat, gewinnt.",
   keys: [],
   verdicts: { winner: "Satt", others: "Riecht nur nach Trüffel" },
 
@@ -31,56 +33,51 @@ export const floodlight: Minigame = {
   start(details, count) {
     let known = details as FloodlightDetails;
     const figureCount = known.figureCount ?? count;
-    const goal = findGoal(figureCount);
+    const { goals } = findYard(figureCount);
     const positions = Array.from({ length: figureCount }, (_, at) => at);
     const guardCount = countGuards(figureCount);
-    const own = countLights(figureCount) / guardCount;
     const teams: Team[] = [
       {
         name: "Wachdienst",
-        task: `Lasst höchstens ${goal - 1} Kisten raus.`,
-        keys: [
-          { keys: "WASD oder Pfeile", meaning: "Ein Licht lenken" },
-          {
-            keys: "Leertaste",
-            meaning: `Nächstes von ${own} Lichtern. Die anderen bleiben stehen`,
-          },
-        ],
+        task: `Erwischt ${goals.caught} Mal einen Dieb.`,
+        keys: [{ keys: "WASD oder Pfeile", meaning: "Licht lenken" }],
         positions: positions.slice(0, guardCount),
       },
       {
         name: "Trüffelbande",
-        task: `Klaut zusammen ${goal} Kisten.`,
-        keys: [
-          { keys: "WASD oder Pfeile", meaning: "Rennen, hin und zurück" },
-          { keys: "Umschalt oder J", meaning: "Schubsen, wenn es eng wird" },
-        ],
+        task: `Klaut zusammen ${goals.stolen} Kisten.`,
+        keys: [{ keys: "WASD oder Pfeile", meaning: "Rennen" }],
         positions: positions.slice(guardCount),
       },
     ];
     return {
       move: createFloodlightMove(figureCount),
+      guessInput,
       waitingPawns: createFloodlightPawns(figureCount),
       teams,
       update(news) {
         known = news as FloodlightDetails;
       },
       readMeter: ({ step }) => ({
-        value: `${known.stolen} von ${goal}`,
-        caption: `Kisten weg, noch ${secondsLeft(step)} s`,
+        value: `${secondsLeft(step)} s`,
+        caption: "bis Schichtende",
       }),
-      describePawn: (position, moment) => describePawn(known, position, moment),
-      tellNews: ({ seenStep }, names) => tellNews(known.news, seenStep, names),
+      readScore: (position) =>
+        isGuard(position, figureCount)
+          ? { value: known.caught, goal: goals.caught }
+          : { value: known.stolen, goal: goals.stolen },
+      findHappenings: (moment, before) =>
+        findHappenings(moment, before, figureCount),
+      findTarget: (own, moment) => findTarget(own, moment, figureCount),
+      describePawn: (position, moment) =>
+        describePawn(position, moment, figureCount),
       async loadScenery() {
         const { buildFloodlightScenery, fieldOfView } =
           await import("../../scene/floodlight/floodlight-scenery.ts");
-        return {
-          build: buildFloodlightScenery(() => known),
-          fieldOfView,
-        };
+        return { build: buildFloodlightScenery(() => known), fieldOfView };
       },
       flatPicture: createFlatFloodlight(() => known),
-      sounds: createFloodlightSounds(() => known),
+      sounds: createFloodlightSounds(),
     };
   },
 };
@@ -90,38 +87,62 @@ function secondsLeft(step: number): number {
 }
 
 function describePawn(
-  { figureCount, thieves }: FloodlightDetails,
   position: number,
-  { phase, pawns, seenStep, winners }: Moment,
+  { phase, pawns, winners }: Moment,
+  figureCount: number,
 ): string {
   const isWatching = isGuard(position, figureCount);
   if (phase === "RANKING") {
     if (winners.includes(position)) return isWatching ? "passt auf" : "satt";
     return isWatching ? "beurlaubt" : "leer aus";
   }
-  if (isWatching) return phase === "PLAYING" ? "leuchtet" : "putzt Lampen";
-  if (phase !== "PLAYING") return "reibt die Hände";
-  const { hasLoot, blindedAt = -Infinity } = thieves[position] ?? {};
-  const age = seenStep - blindedAt;
-  if (age >= 0 && age < rules.dazedSteps) return "geblendet";
+  if (isWatching) return phase === "PLAYING" ? "leuchtet" : "putzt die Lampe";
   const pawn = pawns[position];
-  if (pawn && findGlare(pawn, findSpots(pawns, figureCount)) > 0) {
-    return "im Licht!";
-  }
-  return hasLoot ? "hat Trüffel" : "schleicht";
+  if (phase !== "PLAYING" || !pawn) return "reibt die Hände";
+  const thief = readThief(pawn);
+  if (isDazed(thief)) return "erwischt";
+  if (thief.litSteps > 0) return "im Licht!";
+  if (thief.liftSteps > 0) return "hebt an";
+  return thief.hasLoot ? "hat eine Kiste" : "schleicht";
 }
 
-/** For so long, everybody may laugh about it. */
-const freshSteps = 1.2 * stepsPerSecond;
+/** Everything that changes for a thief, and whose light it was. */
+function findHappenings(
+  { pawns }: Moment,
+  { pawns: before }: Moment,
+  figureCount: number,
+): Happening[] {
+  return pawns.flatMap((pawn, position): Happening[] => {
+    const old = before[position];
+    if (!old || isGuard(position, figureCount)) return [];
+    const [now, was] = [readThief(pawn), readThief(old)];
+    if (now.caughtSteps > 0 && was.caughtSteps === 0) {
+      return [{ kind: "HIT", position, text: "Erwischt!" }];
+    }
+    if (now.hasLoot && !was.hasLoot) return [{ kind: "TAKE", position }];
+    if (was.hasLoot && !now.hasLoot) return [{ kind: "BRING", position }];
+    // Half of the time in the light is over.
+    const half = rules.catchSteps / 2;
+    if (now.litSteps >= half && was.litSteps < half) {
+      return [{ kind: "WARN", position }];
+    }
+    return [];
+  });
+}
 
-export function tellNews(
-  news: readonly FloodlightNews[],
-  seenStep: number,
-  names: readonly string[],
-): string {
-  const latest = news.findLast(({ step }) => step <= seenStep);
-  if (!latest || seenStep - latest.step > freshSteps) return "";
-  const name = names[latest.position] ?? "";
-  if (latest.kind === "SAFE") return `${name} hat eine Kiste im Wagen!`;
-  return latest.hadLoot ? `${name} ist blind und die Kiste los.` : "";
+/** To the closest pile, and from there to the street. */
+function findTarget(
+  own: number,
+  { pawns }: Moment,
+  figureCount: number,
+): ScenePlace | undefined {
+  const pawn = pawns[own];
+  if (!pawn) return undefined;
+  const { piles, safeZ } = findYard(figureCount);
+  if (isGuard(own, figureCount)) return undefined;
+  if (readThief(pawn).hasLoot) return [pawn.x, 0, safeZ + 0.4];
+  const [pile] = piles.toSorted(
+    (one, other) => Math.abs(one.x - pawn.x) - Math.abs(other.x - pawn.x),
+  );
+  return pile && [pile.x, 0, pile.z];
 }
