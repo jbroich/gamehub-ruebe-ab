@@ -1,4 +1,5 @@
 import { type Bone, MathUtils } from "three";
+import { knife } from "../../minigames/onion-tears/onion-watch.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, type Thing } from "../ink/parts.ts";
@@ -25,10 +26,7 @@ const mostSlices = 14;
 /** A red one, because those are the worst. */
 const peelColor = "#8c2f5c";
 const fleshColor = "#f6eef0";
-/** In steps: how long the knife falls, stays down and goes up again. */
-const fallSteps = 5;
-const restSteps = 3;
-const riseSteps = 7;
+const { fallSteps, restSteps, riseSteps } = knife;
 /** So long, a slice needs to fall over. */
 const toppleSteps = 7;
 

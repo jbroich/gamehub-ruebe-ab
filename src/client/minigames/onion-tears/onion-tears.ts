@@ -7,6 +7,7 @@ import type { Minigame } from "../minigame.ts";
 import { createFlatOnionTears } from "./flat-picture.ts";
 import { createOnionTearsOverlay } from "./OnionTearsOverlay.tsx";
 import { OnionWatch } from "./onion-watch.ts";
+import { createOnionTearsSounds } from "./sounds.ts";
 import { describeOnion, lookWords, tissueWords } from "./words.ts";
 
 export const onionTears: Minigame = {
@@ -64,6 +65,7 @@ export const onionTears: Minigame = {
         return { build: buildOnionTearsScenery(watch), fieldOfView };
       },
       flatPicture: createFlatOnionTears(watch),
+      sounds: createOnionTearsSounds(watch),
     };
   },
 };

@@ -11,6 +11,9 @@ import {
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Moment } from "../moment.ts";
 
+/** In steps: how long the knife falls, stays down and goes up again. */
+export const knife = { fallSteps: 5, restSteps: 3, riseSteps: 7 } as const;
+
 /** The onion everybody looks at. */
 export interface Onion {
   /** When the knife came down, and when it does next. */
