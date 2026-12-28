@@ -713,6 +713,53 @@ describe("the minigame", () => {
     expect(view()).toMatchObject({ round: 2, phase: "ROLL" });
   });
 
+  test.each([
+    { ranking: [[2], [0, 1, 3]], cash: [2, 2, 8, 2] },
+    { ranking: [[0, 1, 3], [2]], cash: [8, 8, 2, 8] },
+    {
+      ranking: [
+        [0, 3],
+        [1, 2],
+      ],
+      cash: [8, 2, 2, 8],
+    },
+    {
+      ranking: [
+        [1, 4],
+        [0, 2, 3, 5],
+      ],
+      cash: [2, 8, 2, 2, 8, 2],
+    },
+    {
+      ranking: [
+        [0, 2, 3, 5],
+        [1, 4],
+      ],
+      cash: [8, 2, 8, 8, 2, 8],
+    },
+    {
+      ranking: [
+        [0, 1, 2],
+        [3, 4, 5],
+      ],
+      cash: [8, 8, 8, 2, 2, 2],
+    },
+    // Nobody won, so both sides share what there is.
+    { ranking: [[0, 1, 2, 3]], cash: [5, 5, 5, 5] },
+  ])("the teams $ranking get $cash", ({ ranking, cash: payouts }) => {
+    const { board, untilGame, cash, seen, pass } = startBoard({
+      pads: fill(6),
+      dice: [payouts.map(() => 1)],
+    });
+    untilGame("MINIGAME");
+    expect(board.finishGame(ranking, true)).toBe(true);
+    pass(1);
+    expect(cash()).toEqual(payouts.map((amount) => 13 + amount));
+    // The larger team is second, and not fourth or fifth.
+    const placements = seen("PAID_OUT").map(({ placement }) => placement);
+    expect(Math.max(...placements)).toBe(ranking.length);
+  });
+
   test("only a complete ranking counts, and only when it is asked for", () => {
     const { board, untilGame, view } = startBoard({
       pads: fill(6),
@@ -734,6 +781,19 @@ describe("the minigame", () => {
     expect(board.finishGame([[0], [1], [2]])).toBe(true);
     expect(board.finishGame([[0], [1], [2]])).toBe(false);
   });
+});
+
+/** What a figure gets on average if both sides win equally often. */
+test("teams earn as much as everybody else, whatever their size", () => {
+  const { payouts, teamPayouts } = rules;
+  const { winner, loser } = teamPayouts;
+  expect(winner).toBeGreaterThan(loser);
+  const perFigure = (winner + loser) / 2;
+  for (const amounts of payouts.filter(({ length }) => length % 2 === 0)) {
+    if (amounts.length < 4) continue;
+    const sum = amounts.reduce((total: number, amount) => total + amount, 0);
+    expect(Math.abs(perFigure - sum / amounts.length)).toBeLessThan(0.5);
+  }
 });
 
 test("the payouts fit every number of figures", () => {

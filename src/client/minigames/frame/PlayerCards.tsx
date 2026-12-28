@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import { hasFallen } from "../../../shared/movement.ts";
 import type { Contender } from "../contender.ts";
 import { figureStyleOf } from "../../characters.ts";
-import type { Team } from "../minigame.ts";
 import type { Play } from "./play.ts";
 import { Portrait } from "./Portrait.tsx";
 import { useGlance, useMoment } from "./use-play.ts";
@@ -22,29 +21,35 @@ export function PlayerCards({
   contenders: readonly Contender[];
 }) {
   const { teams } = play.round;
-  const alone: Team = { name: "Wer mitspielt", positions: [] };
-  const groups = teams ?? [{ ...alone, positions: [...contenders.keys()] }];
   const isNarrow = contenders.length > mostWideCards;
+  const listCards = (positions: readonly number[]) =>
+    positions.map((position) => {
+      const contender = contenders[position];
+      if (!contender) return null;
+      return (
+        <PlayerCard
+          key={contender.figure}
+          play={play}
+          contender={contender}
+          position={position}
+        />
+      );
+    });
   return (
     <div className={isNarrow ? "player-cards narrow" : "player-cards"}>
-      {groups.map(({ name, positions }, index) => (
+      {!teams && (
+        <ul aria-label="Wer mitspielt">{listCards([...contenders.keys()])}</ul>
+      )}
+      {teams?.map(({ name, positions }, number) => (
         <Fragment key={name}>
-          {index > 0 && <b className="versus">gegen</b>}
+          {number > 0 && <b className="versus">gegen</b>}
           {/* Larger teams get more room, so that all cards are equally wide. */}
-          <ul aria-label={name} style={{ flexGrow: positions.length }}>
-            {positions.map((position) => {
-              const contender = contenders[position];
-              if (!contender) return null;
-              return (
-                <PlayerCard
-                  key={contender.figure}
-                  play={play}
-                  contender={contender}
-                  position={position}
-                />
-              );
-            })}
-          </ul>
+          <div className="team" style={{ flexGrow: positions.length }}>
+            <b className="team-name" data-team={number} aria-hidden="true">
+              {name}
+            </b>
+            <ul aria-label={name}>{listCards(positions)}</ul>
+          </div>
         </Fragment>
       ))}
     </div>

@@ -132,6 +132,11 @@ export class MinigameContest implements Contest {
     return this.#end.ranking;
   }
 
+  get hasTeams(): boolean {
+    const { kind } = this.#game;
+    return kind === "EVEN_TEAMS" || kind === "UNEVEN_TEAMS";
+  }
+
   advance(now: number): void {
     // The clock of a computer may be set back, a game never runs backwards.
     this.#now = Math.max(this.#now, now);

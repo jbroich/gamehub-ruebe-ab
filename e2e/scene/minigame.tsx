@@ -145,9 +145,10 @@ function splitIntoTeams(minigame: Minigame): Minigame {
   const teams = [
     { name: "Die einen", positions: figures.slice(0, teamSize) },
     { name: "Die anderen", positions: figures.slice(teamSize) },
-  ];
+  ].map((team) => ({ ...team, task: "Gewinnt.", keys: minigame.keys }));
   return {
     ...minigame,
+    keys: [],
     start: (...options) => ({ ...minigame.start(...options), teams }),
   };
 }

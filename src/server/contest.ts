@@ -21,6 +21,8 @@ export interface Contest {
   readonly view: ContestView;
   /** Missing until the contest is completely over. */
   readonly ranking: Ranking | undefined;
+  /** Whether the groups of the ranking are teams that played each other. */
+  readonly hasTeams?: boolean;
   /** Has to be called more often than pawns take steps. */
   advance(now: number): void;
   /** Lets a bot take over from a player, or the other way around. */

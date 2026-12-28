@@ -14,6 +14,7 @@ export interface Minigame {
   readonly motto: string;
   /** What is not obvious from the motto, in two or three short sentences. */
   readonly explanation: string;
+  /** Empty if every team has its own. */
   readonly keys: readonly KeyHelp[];
   /** What the ranking says about whoever won, and about everybody else. */
   readonly verdicts: { readonly winner: string; readonly others: string };
@@ -61,6 +62,9 @@ export interface MinigameRound {
 /** Two of these play against each other, and they may differ in size. */
 export interface Team {
   readonly name: string;
+  /** What this side has to do, in one sentence for whoever is on it. */
+  readonly task: string;
+  readonly keys: readonly KeyHelp[];
   /** Who belongs to it, by the position of the pawns. */
   readonly positions: readonly number[];
 }

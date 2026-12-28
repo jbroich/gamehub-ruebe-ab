@@ -99,7 +99,8 @@ export function MinigameScreen({
       {phase === "EXPLAINING" && (
         <Explanation
           minigame={minigame}
-          isWatching={play.own < 0}
+          teams={play.round.teams}
+          own={play.own}
           remainingMs={contest.remainingMs}
           receivedAt={receivedAt}
         />
@@ -108,6 +109,7 @@ export function MinigameScreen({
         <Ranking
           ranking={contest.ranking ?? []}
           contenders={contenders}
+          teams={play.round.teams}
           verdicts={minigame.verdicts}
         />
       )}

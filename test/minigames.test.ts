@@ -20,6 +20,7 @@ import {
   type Arena,
   type Input,
 } from "../src/shared/movement.ts";
+import { countSmallerTeam } from "../src/shared/minigames/teams.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 const plane: Arena = { halfWidth: 9, halfDepth: 9, edge: "WALL" };
@@ -458,6 +459,39 @@ describe("drawing a game", () => {
     expect(() => draw([games[0] as Minigame], [forTwo])).toThrow();
   });
 
+  test("every kind has its turn, as often as it has games", () => {
+    const pair = createStaringContest("pair", "EVEN_TEAMS", [4, 6]);
+    const boss = createStaringContest("boss", "UNEVEN_TEAMS", [4, 6]);
+    const count = 700;
+    const drawn = draw(
+      [...everyone, pair, boss, ...duels],
+      // A duel in between is no reason to repeat the game before it.
+      Array.from({ length: 2 * count }, (_, index) =>
+        index % 2 ? duel : forAll,
+      ),
+    ).filter((_, index) => index % 2 === 0);
+    drawn.forEach((id, index) => expect(id).not.toBe(drawn[index - 1]));
+    for (const id of ["a", "b", "c", "d", "pair", "boss"]) {
+      const share = drawn.filter((other) => other === id).length / count;
+      expect(share).toBeGreaterThan(0.11);
+      expect(share).toBeLessThan(0.22);
+    }
+    // Between two of the same kind, all others of it had their turn.
+    const alone = drawn.filter((id) => id.length === 1);
+    for (let from = 0; from + 4 <= alone.length; from += 4) {
+      const order = alone.slice(from, from + 4);
+      expect(order.toSorted()).toEqual(["a", "b", "c", "d"]);
+    }
+  });
+
+  test("a kind without a game for so many figures is never drawn", () => {
+    const boss = createStaringContest("boss", "UNEVEN_TEAMS", [4, 6]);
+    const forFive = { ...forAll, figures: [0, 1, 2, 3, 4] };
+    const requests = Array.from({ length: 40 }, () => forFive);
+    expect(draw([...everyone, boss], requests)).not.toContain("boss");
+    expect(draw([boss], [forAll, forAll])).toEqual(["boss", "boss"]);
+  });
+
   test("there is a game for every number of figures", () => {
     for (const figureCount of [2, 3, 4, 5, 6]) {
       const figures = Array.from({ length: figureCount }, (_, i) => i);
@@ -468,5 +502,99 @@ describe("drawing a game", () => {
   test("the list names every game only once", () => {
     const listed = minigames.map(({ id }) => id);
     expect(new Set(listed).size).toBe(listed.length);
+  });
+});
+
+describe("teams", () => {
+  /** Who has the pawns of which contest, one contest after the other. */
+  function drawTeams(kind: MinigameKind, figureCount: number, count: number) {
+    const games = ["one", "two"].map((id) => createStaringContest(id, kind));
+    const start = createContestStarter({ games });
+    const random = createRandom(3);
+    const figures = Array.from({ length: figureCount }, (_, i) => i);
+    return Array.from({ length: count }, () => {
+      const contest = start({
+        request: { kind: "MINIGAME", figures },
+        contestants: figures.map((figure) => ({
+          figure,
+          playerId: ids[figure],
+        })),
+        random,
+        now: 0,
+      });
+      expect(contest.hasTeams).toBe(kind !== "EVERYONE");
+      expect(contest.view.figures.toSorted()).toEqual(figures);
+      return contest.view.figures;
+    });
+  }
+
+  test("without them, everybody keeps their place", () => {
+    for (const figures of drawTeams("EVERYONE", 4, 5)) {
+      expect(figures).toEqual([0, 1, 2, 3]);
+    }
+  });
+
+  test.each([
+    { figureCount: 4, size: 1 },
+    { figureCount: 6, size: 2 },
+  ])("everybody gets into the smaller one ($figureCount)", (options) => {
+    const { figureCount, size } = options;
+    expect(countSmallerTeam(figureCount)).toBe(size);
+    const rounds = figureCount / size;
+    const drawn = drawTeams("UNEVEN_TEAMS", figureCount, 5 * rounds);
+    const firsts = new Set<number | undefined>();
+    for (let from = 0; from < drawn.length; from += rounds) {
+      const turn = drawn.slice(from, from + rounds);
+      const smaller = turn.flatMap((figures) => figures.slice(0, size));
+      expect(new Set(smaller).size).toBe(figureCount);
+      firsts.add(smaller[0]);
+    }
+    // Nobody knows who begins.
+    expect(firsts.size).toBeGreaterThan(1);
+  });
+
+  test("two against four, partners change", () => {
+    const drawn = drawTeams("UNEVEN_TEAMS", 6, 15);
+    const pairs = drawn.map((figures) => figures.slice(0, 2).toSorted().join());
+    expect(new Set(pairs).size).toBeGreaterThan(11);
+  });
+
+  test.each([
+    { figureCount: 4, rounds: 3 },
+    { figureCount: 6, rounds: 10 },
+  ])("in even ones, partners change ($figureCount)", (options) => {
+    const { figureCount, rounds } = options;
+    const together = new Map<string, number>();
+    for (const figures of drawTeams("EVEN_TEAMS", figureCount, rounds)) {
+      const half = figureCount / 2;
+      for (const team of [figures.slice(0, half), figures.slice(half)]) {
+        for (const one of team) {
+          for (const other of team.filter((partner) => partner > one)) {
+            const pair = `${one} ${other}`;
+            together.set(pair, (together.get(pair) ?? 0) + 1);
+          }
+        }
+      }
+    }
+    // Everybody was together with everybody, about equally often.
+    expect(together.size).toBe((figureCount * (figureCount - 1)) / 2);
+    const counts = [...together.values()];
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2);
+  });
+
+  test("a player keeps the own pawn, wherever it stands", () => {
+    const games = [createStaringContest("boss", "UNEVEN_TEAMS", [4])];
+    const { contest, pass, passSteps } = startContest({ games, seed: 2 });
+    const { figures } = contest.view;
+    expect(figures).not.toEqual([0, 1, 2, 3]);
+    pass(explanationMs + spareMs);
+    passSteps(countdownSteps);
+    const page = contest.room?.open("mia");
+    const position = figures.indexOf(0);
+    const step = (contest.room?.step ?? 0) + 1;
+    const before = contest.room?.pawns[position]?.x ?? 0;
+    page?.receive({ ...idle, x: 1, step, seenStep: step });
+    passSteps(3);
+    expect(contest.room?.pawns[position]?.x).toBeGreaterThan(before);
   });
 });

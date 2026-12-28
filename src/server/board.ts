@@ -69,7 +69,10 @@ export class Board {
   /** Only whoever has the turn ever has to decide something. */
   #open: OpenDecision | undefined;
   #game:
-    | { request: GameRequest; end: (placements: Map<number, number>) => void }
+    | {
+        request: GameRequest;
+        end: (placements: Map<number, number>, hasTeams: boolean) => void;
+      }
     | undefined;
   #placements: readonly number[] | undefined;
   #events: BoardEvent[] = [];
@@ -129,8 +132,11 @@ export class Board {
     return this.#game?.request;
   }
 
-  /** Returns whether the ranking fits the requested game. */
-  finishGame(ranking: Ranking): boolean {
+  /**
+   * Returns whether the ranking fits the requested game.
+   * @param hasTeams Whether its groups are teams, and not just equally good.
+   */
+  finishGame(ranking: Ranking, hasTeams = false): boolean {
     const game = this.#game;
     if (!game) return false;
     const ranked = ranking.flat();
@@ -142,7 +148,7 @@ export class Board {
       return false;
     }
     this.#game = undefined;
-    game.end(placementsIn(ranking));
+    game.end(placementsIn(ranking, hasTeams), hasTeams);
     return true;
   }
 
@@ -437,12 +443,10 @@ export class Board {
         kind: "MINIGAME",
         figures: this.#figures.map(({ number }) => number),
       },
-      end: (placements) => {
-        const payouts = rules.payouts.find(
-          ({ length }) => length === placements.size,
-        );
+      end: (placements, hasTeams) => {
+        const payouts = findPayouts(placements, hasTeams);
         for (const [number, placement] of placements) {
-          const amount = payouts?.[placement - 1] ?? 0;
+          const amount = payouts[placement - 1] ?? 0;
           this.#find(number).cash += amount;
           this.#events.push({
             type: "PAID_OUT",
@@ -546,12 +550,31 @@ function transferCash(from: Figure, to: Figure, amount: number): number {
   return paid;
 }
 
-/** Equal figures share the better place, the places behind it stay empty. */
-function placementsIn(ranking: Ranking): Map<number, number> {
+/**
+ * Equal figures share the better place, the places behind it stay empty. Teams
+ * are first or second, no matter how many figures they have.
+ */
+function placementsIn(
+  ranking: Ranking,
+  hasTeams: boolean,
+): Map<number, number> {
   const placements = new Map<number, number>();
-  for (const group of ranking) {
-    const placement = placements.size + 1;
+  for (const [index, group] of ranking.entries()) {
+    const placement = hasTeams ? index + 1 : placements.size + 1;
     for (const figure of group) placements.set(figure, placement);
   }
   return placements;
+}
+
+/** What the first place gets, the second one and so on. */
+function findPayouts(
+  placements: Map<number, number>,
+  hasTeams: boolean,
+): readonly number[] {
+  if (!hasTeams) {
+    return rules.payouts.find(({ length }) => length === placements.size) ?? [];
+  }
+  const { winner, loser } = rules.teamPayouts;
+  const isDraw = [...placements.values()].every((placement) => placement === 1);
+  return isDraw ? [(winner + loser) / 2] : [winner, loser];
 }

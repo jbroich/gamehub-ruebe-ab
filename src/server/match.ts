@@ -186,7 +186,7 @@ export class Match {
     game.advance(this.#now);
     if (!game.ranking) return;
     this.#contest = undefined;
-    if (!this.#board.finishGame(game.ranking)) {
+    if (!this.#board.finishGame(game.ranking, game.hasTeams)) {
       throw new Error(`The ranking of ${game.view.game} names other figures`);
     }
   }

@@ -14,7 +14,9 @@ A function that takes `{ figureCount, random }` and returns `MinigameRules`: whe
 
 **Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation, countdown and ranking, so one sentence and the keys have to be enough. Aim for ten seconds of playing.
 
-**Teams:** put them into `details`, as lists of positions. Their sizes follow from `figureCount`: two against two or three against three for `EVEN_TEAMS`, one against three or two against four for `UNEVEN_TEAMS`. `rank()` returns one group per team. The larger team must not win just because of its size, so let the bots play a few hundred rounds.
+**Teams:** the order of the pawns decides. For `UNEVEN_TEAMS`, the first `countSmallerTeam(figureCount)` positions are the smaller team: one against three, or two against four. For `EVEN_TEAMS`, the first half plays against the second one. Who gets which position is not up to the game: the starter changes it, so that everybody gets into the smaller team over a session. `rank()` returns one group per team, the winners first, or a single group for a draw.
+
+Everybody of the winning team gets 8 cash and everybody of the losing one 2, whatever their size. So it is only fair if both sides win about equally often: let the bots play a few hundred rounds, the smaller team has to win between 40 and 60 % of them. A session only ever has four or six figures, because bots fill up. A game with teams may leave out all other numbers, there are enough games for everyone.
 
 ## Server: `src/server/minigames/<game>.ts`
 
@@ -22,7 +24,9 @@ The `id`, the `kind` (`EVERYONE`, `EVEN_TEAMS`, `UNEVEN_TEAMS` or `DUEL`), the `
 
 ## Texts: `src/client/minigames/<game>/<game>.ts`
 
-A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details` and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any, which puts the cards of both sides next to each other. If a game is decided in rounds, `tellNews` says who won the last one. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details` and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).
+
+Each `Team` has a name, its positions, and its own `task` and `keys`. The explanation shows the own side with its keys and says what the other one is up to, cards and ranking name both sides. Leave `keys` of the minigame empty then, unless both sides use the same ones. Teams differ in light and dark everywhere, never in color alone.
 
 It also needs a `flatPicture`, drawn from above on a simple canvas. Computers without a graphics card get it automatically. `drawFlatPawn` draws the figures.
 

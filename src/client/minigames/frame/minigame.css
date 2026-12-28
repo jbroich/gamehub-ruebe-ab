@@ -128,6 +128,33 @@
 .player-cards.narrow li p {
   font-size: 1.1em;
 }
+.player-cards .team {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+}
+.player-cards .team-name {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 0.25em;
+}
+/* Both teams differ in light and dark everywhere, never in color alone. */
+.team-name {
+  display: inline-block;
+  padding: 0.1em 0.55em 0.18em;
+  border: 0.12em solid var(--ink);
+  background: var(--bone);
+  color: var(--ink);
+  font: 900 1.15em/1.1 var(--headline);
+  white-space: nowrap;
+  transform: rotate(-1deg);
+}
+.team-name[data-team="1"] {
+  background: var(--ink);
+  color: var(--bone);
+  border-color: var(--bone);
+}
 .versus {
   padding: 0.1em 0.5em 0.2em;
   background: var(--acid);
@@ -277,6 +304,17 @@
   text-align: center;
   clip-path: polygon(0 5%, 98% 0, 100% 94%, 2% 100%);
 }
+.team-task {
+  display: grid;
+  gap: 0.55em;
+}
+/* The own side is what matters, the other one only explains it. */
+.team-task:not(.own) {
+  opacity: 0.85;
+}
+.team-task .team-name {
+  margin-right: 0.3em;
+}
 .starts-in {
   display: flex;
   align-items: baseline;
@@ -306,6 +344,13 @@
 }
 .placements span {
   white-space: nowrap;
+}
+/* Below the name of a team is who belongs to it. */
+.placements li:has(p) {
+  flex-wrap: wrap;
+}
+.placements li p {
+  flex-basis: 100%;
 }
 .placements .winner {
   background: var(--acid);

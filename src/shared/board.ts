@@ -24,6 +24,12 @@ export const rules = {
     [10, 7, 4, 2, 1],
     [10, 7, 5, 3, 2, 1],
   ],
+  /**
+   * For everybody of the winning and of the losing team, however large they are.
+   * Both sides win about equally often, so nobody earns more on average because
+   * of the side they were put on. All together get as much as without teams.
+   */
+  teamPayouts: { winner: 8, loser: 2 },
   /** Short, because everybody else has to wait for it. */
   decisionLimitMs: 10_000,
   /** Leaves a moment to see where a walk has ended. */
