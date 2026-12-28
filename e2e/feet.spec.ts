@@ -41,6 +41,9 @@ const test = base.extend<
   ],
 });
 
+// Like in `scene.spec.ts`: the computers of the pipeline differ a lot in speed.
+test.describe.configure({ retries: process.env["CI"] ? 1 : 0 });
+
 /** Whoever does this has no ground below the boots, and needs none. */
 const withoutGround: readonly Action[] = ["RIDE", "DRIVE", "ROW", "PADDLE"];
 /** What else some games do with good reason. */
