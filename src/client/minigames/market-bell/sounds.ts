@@ -25,7 +25,14 @@ const pan: SoundDesign = {
   seconds: 0.5,
   level: "SIGNAL",
   build(studio) {
-    studio.strike(materials.crackedBell, { pitch: 392, force: 1 });
+    // The handle rattles, which also makes it last a bit longer.
+    for (const [at, force] of [
+      [0, 1],
+      [0.045, 0.7],
+      [0.085, 0.5],
+    ] as const) {
+      studio.strike(materials.crackedBell, { at, pitch: 392, force });
+    }
     studio.strike(materials.wood, { pitch: 240, force: 0.9 });
   },
 };

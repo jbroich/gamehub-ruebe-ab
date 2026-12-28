@@ -324,8 +324,10 @@ export function toGain(volume: number): number {
   return volume ** 2;
 }
 
+/** Everything is measured with room to spare, but nobody has to strain an ear. */
+const boost = 1.6;
 /** In decibels, from where on the limiter holds back. */
-const limit = -6;
+const limit = -3;
 const limiterRatio = 20;
 
 /** Keeps the sum of everything from clipping. Usually, it has nothing to do. */
@@ -340,6 +342,25 @@ export function connectLimiter(context: BaseAudioContext): AudioNode {
   // is that number, turned around.
   const makeUp = context.createGain();
   makeUp.gain.value = 10 ** ((0.6 * limit * (1 - 1 / limiterRatio)) / 20);
-  limiter.connect(makeUp).connect(context.destination);
-  return limiter;
+  // Too quick even for the limiter, such as many hits in the same moment.
+  const guard = context.createWaveShaper();
+  guard.curve = createSoftCurve();
+  limiter.connect(makeUp).connect(guard).connect(context.destination);
+  const input = context.createGain();
+  input.gain.value = boost;
+  input.connect(limiter);
+  return input;
+}
+
+/** Changes nothing until it gets really loud, and then nothing gets above 1. */
+function createSoftCurve(): Float32Array<ArrayBuffer> {
+  const steady = 0.8;
+  const rest = 1 - steady;
+  const size = 2049;
+  return Float32Array.from({ length: size }, (_, index) => {
+    const input = (2 * index) / (size - 1) - 1;
+    const above = Math.max(0, Math.abs(input) - steady);
+    const level = above > 0 ? steady + rest * Math.tanh(above / rest) : 0;
+    return above > 0 ? Math.sign(input) * level : input;
+  });
 }
