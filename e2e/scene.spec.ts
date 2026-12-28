@@ -15,6 +15,9 @@ import { watchGraphics } from "./scene/watch-graphics.ts";
 
 const folder = fileURLToPath(new URL("scene/", import.meta.url));
 
+/** Until a scene is built and drawn on a computer without a graphics card. */
+const slowScene = { timeout: 60_000 };
+
 /** These tests need neither the server nor the hub, only Vite. */
 const test = base.extend<
   object,
@@ -125,9 +128,7 @@ test("the stage frees everything when it closes and can open again", async ({
   await watchGraphics(page);
   await page.goto(`${address}stage.html`);
   for (let visit = 0; visit < 2; visit++) {
-    await expect(page.locator(".stage.live canvas")).toHaveCount(1, {
-      timeout: 20_000,
-    });
+    await expect(page.locator(".stage.live canvas")).toHaveCount(1, slowScene);
     expect(await countOpenContexts(page)).toBe(1);
     await page.getByRole("button", { name: "Close" }).click();
     await expect(page.locator("canvas")).toHaveCount(0);
@@ -152,7 +153,7 @@ test("the stage only draws while somebody can see it", async ({
     }, isHidden);
 
   await page.goto(`${address}stage.html`);
-  await expect(page.locator(".stage.live")).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator(".stage.live")).toBeAttached(slowScene);
   const before = await countDrawCalls(page);
   await expect.poll(() => countDrawCalls(page)).toBeGreaterThan(before);
 
@@ -173,7 +174,7 @@ test("only the minigame draws until the board comes back, many times", async ({
   await watchGraphics(page);
   const district = '.stage[data-layer="DISTRICT"]';
   const minigame = '.stage[data-layer="MINIGAME"]';
-  const isLive = { timeout: 20_000 };
+  const isLive = slowScene;
 
   // Whoever reloads the page in the middle of a game must not wait for the
   // district, which nobody sees yet.
@@ -266,9 +267,9 @@ test("without a graphics card, a minigame shows its flat picture", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Häcksler");
   // The game is the same as in the scene, with all six of them.
   await expect(page.locator(".player-cards li")).toHaveCount(6);
-  await expect(page.getByRole("status").getByText("Los!")).toBeAttached({
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("status").getByText("Los!")).toBeAttached(
+    slowScene,
+  );
 });
 
 test("a graphics card that is too slow for a game counts as none", async ({
@@ -278,9 +279,7 @@ test("a graphics card that is too slow for a game counts as none", async ({
   await page.setViewportSize({ width: 320, height: 180 });
   await watchGraphics(page, { isVisible: true });
   await page.goto(`${address}minigame.html`);
-  await expect(page.locator(".minigame .stage.live")).toBeAttached({
-    timeout: 20_000,
-  });
+  await expect(page.locator(".minigame .stage.live")).toBeAttached(slowScene);
   // Without a real one, a frame takes much longer than it may.
   await expect(page.locator(".flat-view")).toBeVisible({ timeout: 80_000 });
   await expect.poll(() => countOpenContexts(page)).toBe(0);
@@ -293,9 +292,7 @@ test("if the graphics card gives up, the game goes on in the flat picture", asyn
   await page.setViewportSize({ width: 320, height: 180 });
   await watchGraphics(page);
   await page.goto(`${address}minigame.html`);
-  await expect(page.locator(".minigame .stage.live")).toBeAttached({
-    timeout: 20_000,
-  });
+  await expect(page.locator(".minigame .stage.live")).toBeAttached(slowScene);
   await page.locator(".minigame .stage canvas").evaluate((canvas) => {
     const context = (canvas as HTMLCanvasElement).getContext("webgl2");
     context?.getExtension("WEBGL_lose_context")?.loseContext();
@@ -309,6 +306,7 @@ for (const figureCount of [2, 6]) {
     page,
     address,
   }) => {
+    test.setTimeout(300_000);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${address}minigame.html?figures=${figureCount}&manual`);
     const pass = () => page.evaluate(() => window.minigame.pass(400));
@@ -327,7 +325,7 @@ for (const figureCount of [2, 6]) {
             await pass();
             return page.locator(`[data-phase="${phase}"]`).count();
           },
-          { intervals: [0], timeout: 60_000 },
+          { intervals: [0], timeout: 150_000 },
         )
         .toBe(1);
       const outside = await page.evaluate(() => {
@@ -365,7 +363,7 @@ test("the frame rate only appears after pressing F2", async ({
   address,
 }) => {
   await page.goto(`${address}stage.html`);
-  await expect(page.locator(".stage.live")).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator(".stage.live")).toBeAttached(slowScene);
   await expect(page.locator(".frame-rate")).toHaveCount(0);
   await page.keyboard.press("F2");
   await expect(page.locator(".frame-rate")).toContainText(/ × \d+$/);

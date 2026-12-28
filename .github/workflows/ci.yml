@@ -42,7 +42,7 @@ jobs:
           --publish 8080:8080 --publish 8081:8081
           ghcr.io/jbroich/gamehub-mock-hub:1 check --image halt-die-kresse:fast --strict
       - run: curl --silent --output /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081 || true
-      - run: npm run test:e2e
+      - run: npx playwright test e2e/play.spec.ts
       - if: always()
         run: |
           curl --silent --output /dev/null --request POST http://localhost:8081/finish || true
@@ -50,9 +50,24 @@ jobs:
           docker logs check
           exit "$exit_code"
 
+  # Compares the scenes with the approved look. Takes minutes without a graphics
+  # card, so it does not wait for the other tests.
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/scene.spec.ts
+
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, contract]
+    needs: [check, contract, look]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
