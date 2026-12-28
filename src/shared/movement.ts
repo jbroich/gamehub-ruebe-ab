@@ -118,6 +118,8 @@ export interface PawnExtras {
   blisters?: number;
   /** and in which step the last time. */
   burntAt?: number;
+  /** For how many more steps nothing but slices is left of it. */
+  slicedSteps?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */

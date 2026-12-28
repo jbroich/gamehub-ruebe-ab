@@ -3,6 +3,7 @@ import { barrelHockey } from "./barrel-hockey/barrel-hockey.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
 import { blackMarket } from "./black-market/black-market.ts";
 import { bottleHunt } from "./bottle-hunt/bottle-hunt.ts";
+import { cleaver } from "./cleaver/cleaver.ts";
 import { counterfeit } from "./counterfeit/counterfeit.ts";
 import { cranePull } from "./crane-pull/crane-pull.ts";
 import { crateChain } from "./crate-chain/crate-chain.ts";
@@ -81,4 +82,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "barrel-hockey": barrelHockey,
   "last-order": lastOrder,
   "juice-press": juicePress,
+  cleaver,
 };
