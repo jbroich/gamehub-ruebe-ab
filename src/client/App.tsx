@@ -4,7 +4,7 @@ import type { ClientMessage, RankedPlayer } from "../shared/messages.ts";
 import { BoardScreen } from "./BoardScreen.tsx";
 import { HostContext } from "./host/HostContext.ts";
 import { HostOnBoard } from "./host/HostOnBoard.tsx";
-import { usePerformance, useRemark } from "./host/use-host.ts";
+import { findLastWords, usePerformance, useRemark } from "./host/use-host.ts";
 import type { Screen } from "./connection.ts";
 import { ContestScreen } from "./ContestScreen.tsx";
 import { FinalRanking } from "./FinalRanking.tsx";
@@ -87,11 +87,13 @@ function Game({
     performance,
     isBusy: isContestOpen,
   });
+  // The end of the evening takes no time on the board, so it is never running.
+  const isOver = phase.name === "FINISHED";
   const host = board && !isHostQuiet && (
     <HostOnBoard
-      remark={remark}
+      remark={isOver ? findLastWords(performance, screen.history) : remark}
       scene={visibleShow && scene}
-      place={phase.name === "FINISHED" ? "ENDING" : "BOARD"}
+      place={isOver ? "ENDING" : "BOARD"}
     />
   );
   return (

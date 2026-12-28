@@ -182,4 +182,6 @@ const sounds: MinigameSounds = {
 
 **Helpers for tests:** `test/duel.ts` plays duels between bots and compares both sides. `test/network.ts` lets pages play over slow connections, a different one for each player if you want. `test/crowd.ts` plays games for everybody and tells whether they are fair, whether strength counts, and whether they stay open until the end.
 
+**Kresse announces it** with a line of its own in `src/client/host/lines.ts`, at most 60 characters. A duel needs three, because duels come back within a session.
+
 It is finished once it has tests for its rules with two to six figures, a reference picture, and the approval of the owner for its look.

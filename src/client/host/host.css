@@ -90,12 +90,24 @@
 .host[data-place="BOARD"] p {
   font-size: 16px;
 }
+/* Without a scene there is no free corner, only the room below everything. */
+.notice ~ .hud .news {
+  position: static;
+}
+.notice ~ .hud .host[data-place="BOARD"] {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 6px;
+}
 .host[data-place="ENDING"] {
   position: fixed;
   z-index: 2;
   top: 26px;
   right: 76px;
-  --booth: 96px;
+  --booth: 78px;
+}
+.host[data-place="ENDING"] p {
+  font-size: 16px;
 }
 @media (min-width: 60rem) {
   .host[data-place="BOARD"] {
@@ -130,13 +142,13 @@
 
 /* Next to the television, between the rules and whoever still reads them. */
 .host[data-place="LESSON"] {
-  --booth: 7.4em;
+  --booth: 6em;
   gap: 0.8em;
-  margin-block: auto 0.4em;
+  margin-block: auto 0;
 }
 .host[data-place="LESSON"] p {
-  font-size: 1.32em;
-  margin-top: 0.3em;
+  font-size: 1.25em;
+  margin-top: 0;
 }
 
 /* She stands on the right side of the stage, with her words above her. */

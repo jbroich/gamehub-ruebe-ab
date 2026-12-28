@@ -226,6 +226,11 @@ test("volume and mute work with keys and mouse, and are remembered", async ({
   await expect(music).toBeHidden();
   await expect(opener).toBeFocused();
 
+  // Whoever has heard enough of Kresse still wants to hear the rest.
+  await opener.click();
+  await page.getByRole("button", { name: "Kresse, Klappe!" }).click();
+  await page.mouse.click(5, 5);
+
   // With the mouse, the focus stays where it was, so that keys still play.
   await opener.click();
   const effects = page.getByRole("slider", { name: "Effekte" });
@@ -239,6 +244,8 @@ test("volume and mute work with keys and mouse, and are remembered", async ({
   await opener.click();
   await expect(music).toHaveValue("65");
   await expect(effects).toHaveValue("0");
+  const silenced = page.getByRole("button", { name: "Kresse darf wieder" });
+  await expect(silenced).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a browser without any audio misses nothing but the sound", async ({

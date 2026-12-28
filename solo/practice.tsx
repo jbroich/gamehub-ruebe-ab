@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { HostContext } from "../src/client/host/HostContext.ts";
+import { Script } from "../src/client/host/script.ts";
 import { useContestNumber } from "../src/client/minigames/frame/use-play.ts";
 import { MinigameScreen } from "../src/client/minigames/frame/MinigameScreen.tsx";
 import { minigames as looks } from "../src/client/minigames/list.ts";
 import type { Minigame as Look } from "../src/client/minigames/minigame.ts";
 import { minigames } from "../src/server/minigames/list.ts";
+import { useVolumes } from "../src/client/sound/use-sounds.ts";
 import type {
   Minigame,
   MinigameKind,
@@ -117,19 +120,37 @@ function Round({
   receivedAt,
 }: PracticeView & { look: Look; server: PracticeServer }) {
   const number = useContestNumber(view);
-  return (
-    <MinigameScreen
-      key={number}
-      minigame={look}
-      contest={view}
-      receivedAt={receivedAt}
-      contenders={view.figures.map((figure) => ({
-        figure,
-        name: figure === ownFigure ? "Boss" : (gang[figure]?.name ?? ""),
-        character: figure,
-      }))}
-      you={ownFigure}
-      connection={server}
-    />
+  const { isHostQuiet } = useVolumes();
+  const names = view.figures.map((figure) =>
+    figure === ownFigure ? "Boss" : (gang[figure]?.name ?? ""),
   );
+  const script = useHostOf(names.join("\n"), number);
+  return (
+    <HostContext value={isHostQuiet ? undefined : script}>
+      <MinigameScreen
+        key={number}
+        minigame={look}
+        contest={view}
+        receivedAt={receivedAt}
+        contenders={view.figures.map((figure) => ({
+          figure,
+          name: names[figure] ?? "",
+          character: figure,
+        }))}
+        you={ownFigure}
+        connection={server}
+      />
+    </HostContext>
+  );
+}
+
+/** Without a board, Kresse only knows how many games there were before. */
+function useHostOf(names: string, number: number): Script {
+  return useMemo(() => {
+    const script = new Script({ names: names.split("\n"), rounds: 0 });
+    for (let game = 0; game <= number; game++) {
+      script.follow({ type: "MINIGAME_STARTED" });
+    }
+    return script;
+  }, [names, number]);
 }

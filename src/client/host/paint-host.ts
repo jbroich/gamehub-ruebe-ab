@@ -68,6 +68,26 @@ export function paintHost(
   paper.scale(width / drawing.width, height / drawing.height);
   drawing.draw(paper);
   paper.restore();
+
+  // The megaphone
+  fill(
+    [
+      [0.75, 0.72],
+      [0.85, 0.7],
+      [0.86, 0.82],
+      [0.76, 0.83],
+    ],
+    "#efe4c8",
+  );
+  fill(
+    [
+      [0.84, 0.7],
+      [0.97, 0.57],
+      [0.985, 0.94],
+      [0.86, 0.83],
+    ],
+    "#e5341c",
+  );
 }
 
 function paintHair(paper: CanvasRenderingContext2D): void {

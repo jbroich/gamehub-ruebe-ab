@@ -30,6 +30,15 @@ export function usePerformance(
   );
 }
 
+/** What stays next to the final ranking. */
+export function findLastWords(
+  { remarks }: Performance,
+  history: readonly BoardEvent[],
+): Remark | undefined {
+  const end = history.findLast(({ type }) => type === "FINISHED");
+  return end && remarks.get(end);
+}
+
 /**
  * What she says about the board right now. She says it in the moment in which
  * everybody sees it happen, and never twice.
@@ -54,7 +63,11 @@ export function useRemark(options: {
   });
 
   useEffect(() => {
-    if (!board) return;
+    if (!board) {
+      // The next session begins with a clock of its own.
+      blind.current = undefined;
+      return;
+    }
     const now = performance.now();
     blind.current ??= {
       director: new Director(board, now),
