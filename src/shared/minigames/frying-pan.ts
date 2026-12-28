@@ -18,6 +18,7 @@ import { createRandom, drawInteger, type Random } from "../random.ts";
 import { findDistance, keepInCircle, middle, type Place } from "./circle.ts";
 import { findGrowth } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
+import { stumble } from "./stumble.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const fryingPan = {
@@ -203,7 +204,9 @@ export class Pan {
   /** Moving forgets whatever only matters in the pan. */
   #keep(moved: Pawn, before: Pawn): Pawn {
     const { blisters = 0, burntAt } = before;
-    const pawn = slideBack(moved, before);
+    const { recoilSpeed, recoilSteps } = fryingPan;
+    // In hot fat, whoever pushes somebody away slides just as well.
+    const pawn = stumble(moved, before, -recoilSpeed, recoilSteps);
     return {
       ...keepInCircle(pawn, this.radius - bodyRadius),
       blisters,
@@ -214,22 +217,6 @@ export class Pan {
 
 export function isCool(place: Place, spots: readonly Spot[]): boolean {
   return spots.some((spot) => findDistance(spot, place) <= spot.radius);
-}
-
-/** In hot fat, whoever pushes somebody away slides just as well. */
-function slideBack(pawn: Pawn, before: Pawn): Pawn {
-  const hasHit =
-    pawn.stopSteps !== undefined &&
-    before.stopSteps === undefined &&
-    pawn.shovedBy === undefined;
-  if (!hasHit) return pawn;
-  const { recoilSpeed, recoilSteps } = fryingPan;
-  return {
-    ...pawn,
-    velocityX: round(-pawn.facingX * recoilSpeed),
-    velocityZ: round(-pawn.facingZ * recoilSpeed),
-    staggerSteps: recoilSteps,
-  };
 }
 
 /** Once more, and they are out. */
