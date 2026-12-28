@@ -10,13 +10,17 @@ import type {
 export class FakeSpeaker implements Speaker {
   readonly played: { name: string; options: PlayOptions }[] = [];
   readonly kept: { name: string; options: KeepOptions }[] = [];
+  /** Every one that was ever used. */
+  readonly designs = new Set<SoundDesign>();
 
-  play({ name }: SoundDesign, options: PlayOptions = {}): void {
-    this.played.push({ name, options });
+  play(design: SoundDesign, options: PlayOptions = {}): void {
+    this.designs.add(design);
+    this.played.push({ name: design.name, options });
   }
 
-  keep({ name }: SoundDesign, options: KeepOptions = {}): void {
-    this.kept.push({ name, options });
+  keep(design: SoundDesign, options: KeepOptions = {}): void {
+    this.designs.add(design);
+    this.kept.push({ name: design.name, options });
   }
 
   /** What was played since the last time. */

@@ -39,7 +39,7 @@ export function ReadyCheck({
   return (
     <div className="ready-check">
       {isAsked && (
-        <button type="button" onClick={confirm}>
+        <button type="button" data-sound="own" onClick={confirm}>
           <kbd>Enter</kbd> Bereit!
         </button>
       )}

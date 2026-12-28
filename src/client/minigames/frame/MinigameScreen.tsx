@@ -4,6 +4,8 @@ import type { Connection } from "../../connection.ts";
 import { SceneStage } from "../../scene/SceneStage.tsx";
 import type { MinigameScene } from "../../scene/minigame/minigame-scene.ts";
 import type { CreateScene } from "../../scene/stage.ts";
+import { choose } from "../../sound/effects/house.ts";
+import { pageSound } from "../../sound/page-sound.ts";
 import type { Contender } from "../contender.ts";
 import type { Minigame } from "../minigame.ts";
 import { Countdown, Exits, RoundNews } from "./Announcements.tsx";
@@ -50,10 +52,10 @@ export function MinigameScreen({
     contenders.map(({ character }) => character),
   );
 
-  const confirm = useCallback(
-    () => connection.send({ type: "READY" }),
-    [connection],
-  );
+  const confirm = useCallback(() => {
+    pageSound.mixer.play(choose);
+    connection.send({ type: "READY" });
+  }, [connection]);
   const listener = useMinigameSound(play, characters, picture === "SCENE");
 
   const loadScene = useCallback(async (): Promise<

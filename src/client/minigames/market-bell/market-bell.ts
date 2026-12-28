@@ -10,6 +10,7 @@ import {
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatMarketBell } from "./flat-picture.ts";
+import { createMarketBellSounds } from "./sounds.ts";
 
 export const marketBell: Minigame = {
   title: "Marktglocke",
@@ -55,6 +56,7 @@ export const marketBell: Minigame = {
         return { build: buildMarketBellScenery(() => known), fieldOfView };
       },
       flatPicture: createFlatMarketBell(readLog),
+      sounds: createMarketBellSounds(readLog),
     };
   },
 };
