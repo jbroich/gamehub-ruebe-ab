@@ -319,3 +319,33 @@ test("everybody still in gets a point whenever somebody goes out", () => {
   expect(valuesOf(readAll([-1, -20, 0, -1]))).toEqual([1, 0, 3, 1]);
   expect(readAll([-20, -20, 0, -20])[2]).toEqual({ value: 3, goal: 3 });
 });
+
+test("one blow gets one star, even if it is found in two ways", () => {
+  const { feedback, report, pass } = start();
+  const stars: Happening[] = [];
+  const watch = (ms: number, changes: Partial<Moment> = {}) => {
+    for (let left = ms; left > 0; left -= frameMs) {
+      pass(frameMs, changes);
+      stars.push(...feedback.happenings);
+    }
+  };
+  const [first, second, ...others] = everybody as [Pawn, Pawn, ...Pawn[]];
+  const shoved = { ...second, staggerSteps: 12, shovedBy: 0 };
+  watch(100);
+  watch(150, { pawns: [first, shoved, ...others] });
+  expect(stars).toMatchObject([{ kind: "HIT", position: 1 }]);
+  // The game only finds out now, because it waits for whoever sees it late.
+  report({ kind: "HIT", position: 1 });
+  watch(400);
+  expect(stars).toHaveLength(1);
+  // But that is another one, and what it has to say is never lost.
+  report({ kind: "HIT", position: 1 });
+  watch(frameMs);
+  report({ kind: "HIT", position: 1, text: "Geraten!" });
+  watch(frameMs);
+  expect(stars.map(({ text }) => text)).toEqual([
+    undefined,
+    undefined,
+    "Geraten!",
+  ]);
+});

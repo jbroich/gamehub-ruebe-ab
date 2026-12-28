@@ -10,7 +10,8 @@ import {
   type Pawn,
   stepsPerSecond,
 } from "../../../shared/movement.ts";
-import type { Happening, Minigame, ScenePlace } from "../minigame.ts";
+import { Alarm } from "../alarm.ts";
+import type { Minigame, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { formatSpeed, formatTime } from "../frame/numbers.ts";
 import { Outlived } from "../outlived.ts";
@@ -44,7 +45,11 @@ export const shredder: Minigame = {
     const belt = new Belt(seed, figureCount);
     belt.stopsAt = stopsAt ?? Infinity;
     const outlived = new Outlived();
-    const alarm = new Alarm();
+    const alarm = new Alarm({
+      isNear: ({ z }) => z < dangerZ,
+      isOver: ({ z }) => z > safeZ,
+      text: "Messer!",
+    });
     return {
       move: belt.move,
       waitingPawns: createShredderPawns(seed, figureCount),
@@ -82,22 +87,6 @@ const clearLead = 0.4;
 function findWayOut(own: number, { pawns }: Moment): ScenePlace | undefined {
   const pawn = pawns[own];
   return pawn && pawn.z < rules.startZ + 1 ? [pawn.x, 0, frontZ] : undefined;
-}
-
-/** Tells everybody once that they are about to become a side dish. */
-class Alarm {
-  readonly #warned = new Set<number>();
-
-  findWarnings({ phase, pawns }: Moment): Happening[] {
-    if (phase !== "PLAYING") return [];
-    return pawns.flatMap((pawn, position) => {
-      if (pawn.z > safeZ) this.#warned.delete(position);
-      const isInDanger = pawn.z < dangerZ && !hasFallen(pawn);
-      if (!isInDanger || this.#warned.has(position)) return [];
-      this.#warned.add(position);
-      return [{ kind: "WARN", position, text: "Messer!" }];
-    });
-  }
 }
 
 function describePawn(position: number, moment: Moment): string {

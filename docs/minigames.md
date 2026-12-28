@@ -70,7 +70,9 @@ Nobody may have to guess whether something has worked. A round only says what is
 - A score changes in steps that are worth telling, not a little in every frame. Points that come within half a second add up in a single number. If the points of a team belong to somebody, report a happening with their `position` at the same time, and they fly up there.
 - A happening is told once. Compare `moment` with `before`, or remember what was already told. Warn again only after the danger was really over.
 - Whoever has to be told something in words gets a `text` of at most ten characters.
-- Shoves that meet somebody are answered in every game, without doing anything for it.
+- Shoves that meet somebody are answered in every game, without doing anything for it. That is found out from the pawns alone, so it only works if the hit follows at once. If the rules decide later who was hit, like the umpire of Marktglocke, the game has to report the `HIT` itself. Nobody gets two stars for the same blow.
+- `Alarm` warns once and again only after the danger was over, `findFalls` tells who has just gone down.
+- `watchGame` in `test/watch-game.ts` plays whole games among bots and collects everything the frame tells a page. Compare that with the ranking: whoever wins must not have the smaller number.
 - `Outlived` is the score for games in which the last one wins, `answer-looks.ts` has all shapes.
 
 ## The End: nothing to do

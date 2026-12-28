@@ -27,6 +27,11 @@ const lostAfterMs = 9000;
 
 /** The arrow would only be in the way of whoever is already there. */
 const arrivedDistance = 1.3;
+/**
+ * The own figure is shown ahead of everything else, so the same blow may be found
+ * twice: by looking at the figure, and a bit later by its game.
+ */
+const sameBlowMs = 300;
 /** What it sounds like, on paper, if the own shove meets somebody. */
 const ownHitWords = ["Rums!", "Zack!", "Weg da!"] as const;
 
@@ -72,6 +77,10 @@ export class Feedback {
   #happenings: readonly Happening[] = [];
   #ownHits: ReadonlySet<Happening> = new Set();
   #ownHitCount = 0;
+  /** When a star appeared for somebody only because of how they moved. */
+  readonly #foundHits = new Map<number, number>();
+  /** When their game said that they were hit. */
+  readonly #toldHits = new Map<number, number>();
   #words: readonly Word[] = [];
   #nextWordId = 0;
   #target: ScenePlace | undefined;
@@ -158,23 +167,28 @@ export class Feedback {
       this.#startedAt = this.#succeededAt = now;
     }
     this.#happenings =
-      before && isPlaying ? this.#findHappenings(moment, before) : [];
+      before && isPlaying ? this.#findHappenings(moment, before, now) : [];
     this.#rememberDoers(now);
     this.#updateWords(now);
     this.#updateScores(moment, now, before !== undefined && isPlaying);
     this.#target = this.#findTarget(moment, now);
   }
 
-  #findHappenings(moment: Moment, before: Moment): Happening[] {
-    const told = (this.#round.findHappenings?.(moment, before) ?? []).map(
-      (one) => findBlame(one, moment),
-    );
-    const isTold = (position: number) =>
-      told.some((one) => one.kind === "HIT" && one.position === position);
+  #findHappenings(moment: Moment, before: Moment, now: number): Happening[] {
+    const isRecent = (time = -Infinity) => now - time < sameBlowMs;
+    const all = this.#round.findHappenings?.(moment, before) ?? [];
+    const told = all
+      .filter(({ kind, position, text }) => {
+        if (kind !== "HIT" || position === undefined) return true;
+        this.#toldHits.set(position, now);
+        return text !== undefined || !isRecent(this.#foundHits.get(position));
+      })
+      .map((one) => findBlame(one, moment));
     const ownHits = new Set<Happening>();
     const hits = findShoves(moment, before)
-      .filter(({ position }) => !isTold(position))
+      .filter(({ position }) => !isRecent(this.#toldHits.get(position)))
       .map(({ position, by }): Happening => {
+        this.#foundHits.set(position, now);
         if (by !== this.#own) return { kind: "HIT", position, by };
         const text = ownHitWords[this.#ownHitCount++ % ownHitWords.length];
         const hit = { kind: "HIT", position, by, text } as const;
