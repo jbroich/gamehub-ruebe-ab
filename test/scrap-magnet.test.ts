@@ -276,9 +276,9 @@ describe("the scrap", () => {
 
   test("is worth more if somebody dares to carry more", () => {
     for (const [count, points] of [
-      [1, 1],
-      [2, 3],
-      [3, 6],
+      [1, 3],
+      [2, 10],
+      [3, 20],
     ] as const) {
       const game = start(4);
       for (let piece = 0; piece < count; piece++) {
@@ -304,7 +304,7 @@ describe("the scrap", () => {
     game.play(1);
     game.put(1, { x: numbers.pressX - 0.2, z: 0 });
     game.play(1);
-    expect(game.state.pressed).toBe(1);
+    expect(game.state.pressed).toBe(numbers.worth[1]);
     expect(game.rules.details.deliveries).toMatchObject([{ side: 1 }]);
   });
 

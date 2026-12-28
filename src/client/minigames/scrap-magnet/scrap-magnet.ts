@@ -92,6 +92,7 @@ function createTeams(
   own: number,
 ): Team[] {
   const everybody = Array.from({ length: figureCount }, (_, index) => index);
+  const [, one, two, three] = rules.worth;
   return [
     {
       name: "Kran",
@@ -109,7 +110,7 @@ function createTeams(
         },
         {
           keys: "Bis zu 3 Teile",
-          meaning: "Bringen 1, 3 oder 6 Punkte, machen aber lahm",
+          meaning: `Bringen ${one}, ${two} oder ${three} Punkte, machen aber lahm`,
         },
       ],
       positions: everybody.filter((position) => !yard.isOperator(position)),
@@ -164,6 +165,7 @@ function tellNews(
       : `${list} hängen am Magneten.`;
   }
   const left = rules.target - countPressed(yard, seenStep);
-  if (left > 6 || left === 0) return "";
+  // What somebody can still bring with a single visit.
+  if (left > Math.max(...rules.worth) || left === 0) return "";
   return left === 1 ? "Noch ein Punkt!" : `Noch ${left} Punkte!`;
 }

@@ -49,10 +49,11 @@ export const scrapMagnet = {
   grabDistance: 0.8,
   mostCarried: 3,
   /**
-   * What the press gives for nothing up to everything at once. Otherwise, nobody
-   * would ever dare to carry more than a single piece.
+   * What the press gives for nothing up to everything at once. A single piece is
+   * worth less than a third of two. Otherwise, four runners who never carry more
+   * and stay at the edge would be too fast for any crane.
    */
-  worth: [0, 1, 3, 6],
+  worth: [0, 3, 10, 20],
   /** With nothing up to everything, somebody is this fast compared to usual. */
   pace: [1, 0.88, 0.76, 0.64],
   /**
@@ -84,7 +85,7 @@ export const scrapMagnet = {
   flight: 24,
   daze: 30,
   /** So many points win the game for the runners. */
-  target: 30,
+  target: 100,
   gameSteps: 35 * stepsPerSecond,
 } as const;
 

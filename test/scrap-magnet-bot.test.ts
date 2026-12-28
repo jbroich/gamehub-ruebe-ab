@@ -1,12 +1,19 @@
 import { expect, test, vi } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
+import { createScrapMagnetBot } from "../src/server/minigames/scrap-magnet-bot.ts";
 import { scrapMagnet } from "../src/server/minigames/scrap-magnet.ts";
 import {
+  createScrapMagnetRules,
   scrapMagnet as numbers,
   Scrapyard,
   type ScrapMagnetDetails,
 } from "../src/shared/minigames/scrap-magnet.ts";
-import { stepsPerSecond, type Pawn } from "../src/shared/movement.ts";
+import {
+  idle,
+  stepsPerSecond,
+  type Input,
+  type Pawn,
+} from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 /** Whole games take a while on a busy computer. */
@@ -81,4 +88,59 @@ test("stronger bots are better on both sides", () => {
     ),
   );
   expect(skilled).toBeGreaterThan(clumsy ?? 100);
+});
+
+/** Straight to a place, with the eight directions of the keys. */
+function runTo(me: Pawn, x: number, z: number): Input {
+  const steer = (missing: number) =>
+    Math.abs(missing) < 0.15 ? 0 : Math.sign(missing);
+  return { ...idle, x: steer(x - me.x), z: steer(z - me.z) };
+}
+
+/**
+ * Four runners who never carry more than one piece, bring it to the press along
+ * the closer edge, and never look up.
+ */
+function playItSafe(seed: number): boolean {
+  const rules = createScrapMagnetRules({
+    figureCount: 6,
+    random: createRandom(seed),
+  });
+  const { yard } = rules;
+  const operators = range(yard.operatorCount).map((position) =>
+    createScrapMagnetBot(yard, {
+      position,
+      strength: "AVERAGE",
+      random: createRandom(1000 * seed + position),
+    }),
+  );
+  let pawns: readonly Pawn[] = rules.pawns;
+  for (let step = 1; !rules.isOver; step++) {
+    const seen = pawns;
+    const { scraps, loads } = yard.stateAt(step - 1);
+    const inputs = seen.map((me, position) => {
+      const operator = operators[position];
+      if (operator) return operator(seen, step);
+      if (loads[position]?.length) {
+        const isOutside = Math.abs(me.x) > numbers.startX - 0.2;
+        const edge = me.z < 0 ? -2.7 : 2.7;
+        const end = me.x < 0 ? -numbers.pressX - 1 : numbers.pressX + 1;
+        return runTo(me, end, isOutside ? 0 : edge);
+      }
+      const [closest] = scraps.toSorted(
+        (one, other) =>
+          Math.hypot(one.x - me.x, one.z - me.z) -
+          Math.hypot(other.x - me.x, other.z - me.z),
+      );
+      return closest ? runTo(me, closest.x, closest.z) : idle;
+    });
+    pawns = rules.step(seen, inputs, step);
+  }
+  return yard.stateAt(numbers.gameSteps).pressed >= numbers.target;
+}
+
+test("carrying single pieces along the edge is no way to win", () => {
+  const count = 200;
+  const wins = range(count).filter(playItSafe).length;
+  expect(wins / count).toBeLessThan(0.55);
 });

@@ -77,7 +77,17 @@ export function buildPress(yard: Object3D, side: Side): void {
   addUnloading(yard, side);
 }
 
-/** A board beside the press with one lamp for every point. */
+/** So many lamps show how far both presses are. */
+const lampCount = 30;
+
+/** The last lamp has to wait until it is really over. */
+function countLamps(pressed: number): number {
+  if (pressed >= rules.target) return lampCount;
+  const share = pressed / rules.target;
+  return Math.min(lampCount - 1, Math.ceil(share * lampCount));
+}
+
+/** A board beside the press that is full of lamps. */
 const scale = { z: depth / 2 + 0.31, bottom: 0.78, height: 2.35 };
 
 function addScale(press: Thing): void {
@@ -87,7 +97,7 @@ function addScale(press: Thing): void {
 }
 
 function lampY(index: number): number {
-  return scale.bottom + ((index + 0.5) / rules.target) * scale.height;
+  return scale.bottom + ((index + 0.5) / lampCount) * scale.height;
 }
 
 /** Painted on the ground: whoever stands in here gets rid of everything. */
@@ -114,8 +124,8 @@ function addUnloading(yard: Object3D, side: Side): void {
   }
 }
 
-/** So many points make a cube. */
-const cubeWorth = 5;
+/** For so many lamps, a cube comes out. */
+const lampsPerCube = 5;
 
 /** The ram, the lamps, and the cubes that come out, all on one side. */
 export class Press {
@@ -134,13 +144,13 @@ export class Press {
       const lip = createBox(width - 0.22, 0.12, depth - 0.12, 0.03);
       addPart(ram, lip, cel(palette.acid), [0, -0.27, 0]);
     });
-    this.#lamps = Array.from({ length: rules.target }, () =>
+    this.#lamps = Array.from({ length: lampCount }, () =>
       pieces.add((lamp) => {
-        const shape = createPanel(0.52, (scale.height / rules.target) * 0.68);
+        const shape = createPanel(0.52, (scale.height / lampCount) * 0.68);
         addDecal(lamp, shape, flat(palette.acid));
       }),
     );
-    const cubeCount = Math.floor(rules.target / cubeWorth / 2);
+    const cubeCount = Math.floor(lampCount / lampsPerCube / 2);
     this.#cubes = Array.from({ length: cubeCount }, (_, index) =>
       pieces.add((cube) => buildCube(cube, index)),
     );
@@ -151,15 +161,16 @@ export class Press {
    * @returns whether the ram has just come down.
    */
   show(pressed: number, age: number): boolean {
+    const litCount = countLamps(pressed);
     this.#lamps.forEach((lamp, index) => {
-      if (index >= pressed) return hidePiece(lamp);
+      if (index >= litCount) return hidePiece(lamp);
       lamp.position.set(this.#side * middleX, lampY(index), scale.z + 0.05);
       lamp.scale.setScalar(1);
     });
     this.#cubes.forEach((cube, index) => {
       // Both presses take turns with them.
       const number = 2 * index + (this.#side < 0 ? 1 : 2);
-      if (number * cubeWorth > pressed) return hidePiece(cube);
+      if (number * lampsPerCube > litCount) return hidePiece(cube);
       const [column, level] = [index % 2, Math.floor(index / 2)];
       cube.position.set(
         this.#side * (middleX + 0.45 - column * 0.82),
