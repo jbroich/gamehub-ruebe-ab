@@ -50,6 +50,7 @@ const transitionSeconds: Record<Action, number> = {
   HAUL: 0.09,
   REACH: 0.2,
   SAW: 0.1,
+  TUG: 0.14,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */

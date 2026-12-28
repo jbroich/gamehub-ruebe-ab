@@ -2,6 +2,7 @@ import { knarzBrawl } from "../brawls/knarz.ts";
 import { knarzRiding } from "../rides/knarz.ts";
 import { knarzHandling } from "../handling/knarz.ts";
 import { knarzHaul } from "../hauls/knarz.ts";
+import { knarzTugging } from "../tugging/knarz.ts";
 import type { LimbPose } from "../pose.ts";
 import { knarzReach } from "../reaches/knarz.ts";
 import { knarzSaw } from "../saws/knarz.ts";
@@ -129,6 +130,7 @@ export const knarzTemperament: Temperament = {
   brawl: knarzBrawl,
   riding: knarzRiding,
   sneak: knarzSneak,
+  tugging: knarzTugging,
   breath: { depth: 0.012, seconds: 3.4 },
   landing: { depth: 0.15, seconds: 0.07, squash: 0.035 },
   // Shifts his weight, then grinds one fist into the other hand.

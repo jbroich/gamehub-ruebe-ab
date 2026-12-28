@@ -2,6 +2,7 @@ import { lockeBrawl } from "../brawls/locke.ts";
 import { lockeRiding } from "../rides/locke.ts";
 import { lockeHandling } from "../handling/locke.ts";
 import { lockeHaul } from "../hauls/locke.ts";
+import { lockeTugging } from "../tugging/locke.ts";
 import type { LimbPose } from "../pose.ts";
 import { lockeReach } from "../reaches/locke.ts";
 import { lockeSaw } from "../saws/locke.ts";
@@ -146,6 +147,7 @@ export const lockeTemperament: Temperament = {
   brawl: lockeBrawl,
   riding: lockeRiding,
   sneak: lockeSneak,
+  tugging: lockeTugging,
   breath: { depth: 0.01, seconds: 3.9 },
   landing: { depth: 0.1, seconds: 0.07, squash: 0.025 },
   // Looks at somebody over her glasses, puts them back in place, and lets the

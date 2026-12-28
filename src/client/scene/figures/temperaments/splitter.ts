@@ -2,6 +2,7 @@ import { splitterBrawl } from "../brawls/splitter.ts";
 import { splitterRiding } from "../rides/splitter.ts";
 import { splitterHandling } from "../handling/splitter.ts";
 import { splitterHaul } from "../hauls/splitter.ts";
+import { splitterTugging } from "../tugging/splitter.ts";
 import type { LimbPose } from "../pose.ts";
 import { splitterReach } from "../reaches/splitter.ts";
 import { splitterSaw } from "../saws/splitter.ts";
@@ -129,6 +130,7 @@ export const splitterTemperament: Temperament = {
   brawl: splitterBrawl,
   riding: splitterRiding,
   sneak: splitterSneak,
+  tugging: splitterTugging,
   breath: { depth: 0.012, seconds: 1.5 },
   landing: { depth: 0.26, seconds: 0.055, squash: 0 },
   // Twitches, looks over his shoulder, and twitches again.

@@ -2,6 +2,7 @@ import { baronBrawl } from "../brawls/baron.ts";
 import { baronRiding } from "../rides/baron.ts";
 import { baronHandling } from "../handling/baron.ts";
 import { baronHaul } from "../hauls/baron.ts";
+import { baronTugging } from "../tugging/baron.ts";
 import type { LimbPose } from "../pose.ts";
 import { baronReach } from "../reaches/baron.ts";
 import { baronSaw } from "../saws/baron.ts";
@@ -122,6 +123,7 @@ export const baronTemperament: Temperament = {
   brawl: baronBrawl,
   riding: baronRiding,
   sneak: baronSneak,
+  tugging: baronTugging,
   breath: { depth: 0.012, seconds: 4.6 },
   landing: { depth: 0.12, seconds: 0.08, squash: 0 },
   // Looks at his nails, then straightens the collar.

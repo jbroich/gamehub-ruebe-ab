@@ -2,6 +2,7 @@ import { kolbenBrawl } from "../brawls/kolben.ts";
 import { kolbenRiding } from "../rides/kolben.ts";
 import { kolbenHandling } from "../handling/kolben.ts";
 import { kolbenHaul } from "../hauls/kolben.ts";
+import { kolbenTugging } from "../tugging/kolben.ts";
 import type { LimbPose } from "../pose.ts";
 import { kolbenReach } from "../reaches/kolben.ts";
 import { kolbenSaw } from "../saws/kolben.ts";
@@ -150,6 +151,7 @@ export const kolbenTemperament: Temperament = {
   brawl: kolbenBrawl,
   riding: kolbenRiding,
   sneak: kolbenSneak,
+  tugging: kolbenTugging,
   breath: { depth: 0.016, seconds: 2.6 },
   landing: { depth: 0.16, seconds: 0.06, squash: 0.01 },
   // Holds his rings into the light and rubs them on the jacket. Then he makes

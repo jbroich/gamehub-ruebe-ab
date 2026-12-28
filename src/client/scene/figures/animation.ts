@@ -8,6 +8,7 @@ import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
 import { shockClip } from "./shock.ts";
 import { stareClip, weepClip } from "./tears.ts";
+import type { Tugging } from "./tugging/tugging.ts";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
@@ -41,6 +42,7 @@ export const actions = [
   "HAUL",
   "REACH",
   "SAW",
+  "TUG",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -108,7 +110,7 @@ export class Animation {
     | "saw",
     Clip
   > &
-    Record<keyof Brawl | keyof Riding, Clip>;
+    Record<keyof Brawl | keyof Riding | keyof Tugging, Clip>;
   /** Legs that go on walking while the arms do something else. */
   readonly #walking = createPose();
 
@@ -147,6 +149,7 @@ export class Animation {
       ready: createClip(temperament.handling.ready),
       carry: createClip(temperament.handling.carry),
       throwOn: createClip(temperament.handling.throwOn),
+      tug: createClip(temperament.tugging.tug),
     };
   }
 
@@ -209,6 +212,9 @@ export class Animation {
       case "ROW":
         this.#clips.row.sample(target, moment.seconds);
         return;
+      case "TUG":
+        this.#repeat(target, this.#clips.tug, moment);
+        break;
       case "DUCK":
         this.#clips.duck.sample(target, moment.seconds);
         return;

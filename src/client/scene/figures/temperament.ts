@@ -3,6 +3,7 @@ import type { ClipPlan } from "./clip.ts";
 import type { GaitPlan } from "./gait.ts";
 import type { Riding } from "./rides/riding.ts";
 import type { Handling } from "./handling/handling.ts";
+import type { Tugging } from "./tugging/tugging.ts";
 
 /** How a figure moves. Its design says how it looks. */
 export interface Temperament {
@@ -12,6 +13,7 @@ export interface Temperament {
   readonly riding: Riding;
   /** Without a sound. Whoever stops freezes in the middle of a step. */
   readonly sneak: GaitPlan;
+  readonly tugging: Tugging;
   readonly breath: { readonly depth: number; readonly seconds: number };
   /** Some cannot even stand still. */
   readonly bounce?: {
