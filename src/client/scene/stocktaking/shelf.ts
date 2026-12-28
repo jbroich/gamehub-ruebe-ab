@@ -4,7 +4,6 @@ import {
   findBayOf,
   type Good,
   goods,
-  placeCount,
   type Shelf,
   shelfHalfWidth,
   stocktaking,
@@ -32,21 +31,15 @@ import {
   shutterZ,
 } from "./measures.ts";
 
-const { bayCount, bayWidth, boardCount, placesPerBoard } = stocktaking;
+const { bayCount, bayWidth, boardCount } = stocktaking;
 const width = 2 * shelfHalfWidth;
 const height = boardCount * boardHeight;
-/** No good is there more often, not even after one was replaced. */
-const mostOfAKind = 4;
 
 /** Where the feet of something are that lies in this place. */
 export function findPlaceInShelf(place: number): Position {
-  const inBay = place % (boardCount * placesPerBoard);
-  const board = Math.floor(inBay / placesPerBoard);
-  const across = (inBay % placesPerBoard) - (placesPerBoard - 1) / 2;
   return [
-    findBayCenter(findBayOf(place)) +
-      across * (bayWidth / placesPerBoard) * 0.95,
-    shelfY + board * boardHeight + 0.035,
+    findBayCenter(findBayOf(place)),
+    shelfY + (place % boardCount) * boardHeight + 0.035,
     goodsZ,
   ];
 }
@@ -161,75 +154,60 @@ const bayNumbers = Array.from({ length: bayCount }, (_, bay) =>
 
 /** Everything that can lie in the shelf. The shelf decides where. */
 export class Stock {
-  readonly #pools: ReadonlyMap<Good, readonly Bone[]>;
+  readonly #goods: ReadonlyMap<Good, Bone>;
   /** Marks where something was different. */
-  readonly #rings: readonly Bone[];
+  readonly #ring: Bone;
 
   constructor(pieces: Pieces) {
-    this.#pools = new Map(
-      goods.map((good) => [
-        good,
-        Array.from({ length: mostOfAKind }, () => pieces.add(buildGood[good])),
-      ]),
+    this.#goods = new Map(
+      goods.map((good) => [good, pieces.add(buildGood[good])]),
     );
-    this.#rings = Array.from({ length: 2 }, () =>
-      pieces.add((piece) => {
-        const ring = createRing(0.66, 0.085, 8, 30);
-        addPart(piece, ring, flat(palette.red));
-        for (let stroke = 0; stroke < 4; stroke++) {
-          const angle = (stroke + 0.5) * (Math.PI / 2);
-          const mark = createCylinder(0.04, 0.04, 0.22, 6);
-          const part = addPart(piece, mark, flat(palette.red), [
-            Math.cos(angle) * 0.85,
-            Math.sin(angle) * 0.85,
-            0,
-          ]);
-          part.rotation.z = angle - Math.PI / 2;
-        }
-      }),
-    );
+    this.#ring = pieces.add((piece) => {
+      const ring = createRing(0.84, 0.1, 8, 34);
+      addPart(piece, ring, flat(palette.red));
+      for (let stroke = 0; stroke < 4; stroke++) {
+        const angle = (stroke + 0.5) * (Math.PI / 2);
+        const mark = createCylinder(0.05, 0.05, 0.26, 6);
+        const part = addPart(piece, mark, flat(palette.red), [
+          Math.cos(angle) * 1.07,
+          Math.sin(angle) * 1.07,
+          0,
+        ]);
+        part.rotation.z = angle - Math.PI / 2;
+      }
+    });
   }
 
   /**
-   * @param ghosts What is not there anymore, but has to be seen once more.
+   * @param ghost What is not there anymore, but has to be seen once more, and
+   * where that is.
    * @param pulse From 0 to 1, for everything that wants to be noticed.
    */
   show(
     shelf: Shelf | undefined,
-    marked: readonly number[],
-    ghosts: ReadonlyMap<number, Good>,
+    marked: number | undefined,
+    ghost: { readonly good: Good; readonly place: number } | undefined,
     pulse: number,
   ): void {
-    const used = new Map<Good, number>();
-    const put = (good: Good, place: number, scale: number, lift: number) => {
-      const count = used.get(good) ?? 0;
-      used.set(good, count + 1);
-      const joint = this.#pools.get(good)?.[count];
-      if (!joint) return;
+    for (const [good, joint] of this.#goods) {
+      const isGhost = ghost?.good === good;
+      const place = isGhost ? ghost.place : (shelf?.indexOf(good) ?? -1);
+      const isHidden = !isGhost && place === ghost?.place;
+      if (place < 0 || isHidden) {
+        hidePiece(joint);
+        continue;
+      }
       const [x, y, z] = findPlaceInShelf(place);
+      const lift = isGhost ? 0.08 : 0;
       joint.position.set(x, y + lift, z + lift);
-      joint.scale.setScalar(scale);
+      joint.scale.setScalar(goodSize * (isGhost ? 0.8 + 0.15 * pulse : 1));
       // Nobody has ever straightened anything here.
       joint.rotation.y = (((place * 7) % 5) - 2) * 0.07;
-    };
-    for (let place = 0; place < placeCount; place++) {
-      const good = shelf?.[place];
-      if (good) put(good, place, goodSize, 0);
     }
-    for (const [place, good] of ghosts)
-      put(good, place, goodSize * (0.8 + 0.15 * pulse), 0.08);
-    for (const [good, joints] of this.#pools) {
-      joints.forEach((joint, index) => {
-        if (index >= (used.get(good) ?? 0)) hidePiece(joint);
-      });
-    }
-    this.#rings.forEach((ring, index) => {
-      const place = marked[index];
-      if (place === undefined) return hidePiece(ring);
-      const [x, y] = findPlaceInShelf(place);
-      ring.position.set(x, y + 0.56, shutterZ + 0.05);
-      ring.scale.setScalar(0.92 + 0.1 * pulse);
-    });
+    if (marked === undefined) return hidePiece(this.#ring);
+    const [x, y] = findPlaceInShelf(marked);
+    this.#ring.position.set(x, y + 0.66, shutterZ + 0.05);
+    this.#ring.scale.setScalar(0.86 + 0.1 * pulse);
   }
 }
 

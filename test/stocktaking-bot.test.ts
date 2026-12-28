@@ -47,7 +47,7 @@ test("games with all numbers of figures have a clear winner", () => {
     const { seconds, ranking } = play(seed, mix(figureCount, seed));
     expect(ranking.flat().toSorted()).toEqual(range(figureCount));
     expect(seconds).toBeGreaterThan(30);
-    expect(seconds).toBeLessThan(40);
+    expect(seconds).toBeLessThan(41);
     if (ranking[0]?.length !== 1) tieCount++;
   }
   expect(tieCount).toBeLessThan(4);

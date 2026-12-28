@@ -2,6 +2,7 @@ import {
   findBay,
   findBayCenter,
   findBayOf,
+  findHalfDepth,
   findSchedule,
   type Shelf,
   type StockRound,
@@ -21,7 +22,7 @@ import type { BotOptions, BotStrength } from "./minigame.ts";
 
 /** What makes a bot human. Times are in steps. */
 interface Weaknesses {
-  /** How likely it still knows a single thing among seven after three seconds. */
+  /** How likely it still knows every single thing if there were seven. */
   memory: number;
   /** So long it compares at least and at most until it runs. */
   fastest: number;
@@ -31,9 +32,9 @@ interface Weaknesses {
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
-  WEAK: { memory: 0.6, fastest: 20, slowest: 56, aggression: 0.02 },
-  AVERAGE: { memory: 0.75, fastest: 17, slowest: 48, aggression: 0.035 },
-  STRONG: { memory: 0.88, fastest: 13, slowest: 40, aggression: 0.05 },
+  WEAK: { memory: 0.3, fastest: 26, slowest: 62, aggression: 0.01 },
+  AVERAGE: { memory: 0.45, fastest: 20, slowest: 54, aggression: 0.015 },
+  STRONG: { memory: 0.65, fastest: 15, slowest: 46, aggression: 0.02 },
 };
 
 /** Whoever has no idea looks for so long at what the others do. */
@@ -59,7 +60,8 @@ export function createStocktakingBot(
 
   function drawGoal(x: number): { x: number; z: number } {
     const draw = (reach: number) => (2 * random() - 1) * reach;
-    return { x: x + draw(spread), z: draw(stocktaking.halfDepth - bodyRadius) };
+    const depth = findHalfDepth(rules.details.places.length) - bodyRadius;
+    return { x: x + draw(spread), z: draw(depth) };
   }
 
   function compare(round: StockRound, after: Shelf): void {

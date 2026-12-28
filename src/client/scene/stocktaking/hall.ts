@@ -25,10 +25,10 @@ import { createRandom } from "../shapes/random.ts";
 import { writeStencil } from "../shapes/stencil.ts";
 import { wallZ } from "./measures.ts";
 
-const { bayCount, bayWidth, halfDepth } = stocktaking;
+const { bayCount, bayWidth } = stocktaking;
 
 /** The stolen part of the warehouse. Nothing in here moves. */
-export function buildHall(hall: Object3D): void {
+export function buildHall(hall: Object3D, halfDepth: number): void {
   const wall = createPanel(60, 20);
   addPart(hall, wall, cel("#7a4436"), [0, 8, wallZ - 0.4]);
   const random = createRandom(31);
@@ -44,7 +44,7 @@ export function buildHall(hall: Object3D): void {
   }
   const floor = createPanel(60, 40);
   layDown(addPart(hall, floor, cel("#4a4355"), [0, 0, 8]));
-  addFields(hall);
+  addFields(hall, halfDepth);
   for (const side of [-1, 1]) {
     addHangingLamp(hall, [side * 7.7, 5.7, -2.6], 0);
   }
@@ -78,7 +78,7 @@ function createFieldNumber(text: string): Drawing {
 }
 
 /** In front of every bay is the place for whoever thinks it is that one. */
-function addFields(hall: Object3D): void {
+function addFields(hall: Object3D, halfDepth: number): void {
   const depth = 2 * halfDepth;
   for (let bay = 0; bay < bayCount; bay++) {
     const x = findBayCenter(bay);
@@ -144,7 +144,7 @@ function addTrolley(hall: Object3D, position: Position): void {
 export class AnswerFields {
   readonly #lights: readonly Bone[];
 
-  constructor(pieces: Pieces) {
+  constructor(pieces: Pieces, halfDepth: number) {
     this.#lights = Array.from({ length: bayCount }, (_, bay) => {
       const light = pieces.add((piece) => {
         const border = 0.16;

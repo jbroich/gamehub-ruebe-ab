@@ -1,8 +1,8 @@
 import { Group, Vector3 } from "three";
 import {
   findBayOf,
+  findHalfDepth,
   findSchedule,
-  type Good,
 } from "../../../shared/minigames/stocktaking.ts";
 import type { Stock as KnownStock } from "../../minigames/stocktaking/stock.ts";
 import { actionOf } from "../figures/follow-pawn.ts";
@@ -19,30 +19,27 @@ import { addRack, Shutter, Stock } from "./shelf.ts";
 export const fieldOfView = 36;
 
 /** The whole shelf above the heads, and below it everybody who has to run. */
-export const gameShot: Shot = {
-  position: [0, 6.3, 11.9],
-  target: [0, 1.88, -1],
-};
-/** The explanation covers the left side, so the gang stands on the right. */
-const introShot: Shot = {
-  position: [-8.1, 2.8, 6.4],
-  target: [-3.1, 1.6, 0],
-};
-
+export function findGameShot(figureCount: number): Shot {
+  return figureCount > 4
+    ? { position: [0, 6.9, 12.2], target: [0, 1.77, -0.7] }
+    : { position: [0, 6.3, 11.9], target: [0, 1.88, -1] };
+}
 /** Inventur: a shelf, a shutter and somebody who helps themselves. */
 export function buildStocktakingScenery(known: KnownStock): BuildScenery {
   return (workshop) => createScenery(workshop, known);
 }
 
 function createScenery(workshop: Workshop, known: KnownStock): Scenery {
-  const { baker, materials, camera } = workshop;
+  const { baker, materials, camera, cast } = workshop;
+  const halfDepth = findHalfDepth(cast.length);
+  const shot = findGameShot(cast.length);
   const hall = new Group();
-  buildHall(hall);
+  buildHall(hall, halfDepth);
   addRack(hall);
   const pieces = new Pieces();
   const stock = new Stock(pieces);
   const shutter = new Shutter(pieces);
-  const fields = new AnswerFields(pieces);
+  const fields = new AnswerFields(pieces, halfDepth);
   pieces.bake(baker, materials);
   let wasOpen = false;
 
@@ -52,10 +49,9 @@ function createScenery(workshop: Workshop, known: KnownStock): Scenery {
     turnToCamera: 0.5,
 
     shotFor({ phase, winners, pawns }) {
-      if (phase === "EXPLAINING") return { ...introShot, pace: 3 };
       const [winner] = winners;
       const pawn = winner === undefined ? undefined : pawns[winner];
-      if (phase !== "RANKING" || !pawn) return { ...gameShot, pace: 2.6 };
+      if (phase !== "RANKING" || !pawn) return { ...shot, pace: 2.6 };
       // The ranking covers the left side, so the winner stands on the right.
       return {
         position: [pawn.x - 0.4, 2.6, pawn.z + 6.4],
@@ -81,36 +77,22 @@ function createScenery(workshop: Workshop, known: KnownStock): Scenery {
         : known.viewAt(seenStep);
       const solution = known.solutionAt(seenStep);
       const pulse = isCalm ? 1 : 0.5 + 0.5 * Math.sin(step * 0.42);
-      const ghosts = new Map<number, Good>();
-      const isGone = solution && solution.change !== "SWAPPED";
-      solution?.places.forEach((place, index) => {
-        const good = solution.before[index];
-        const { endsAt } = findSchedule(known.round);
-        // First what was there, then what is there now, over and over.
-        const isPast = Math.floor((seenStep - endsAt) / 11) % 2 === 0;
-        if (isGone && good && (isPast || solution.change === "MISSING")) {
-          ghosts.set(place, good);
-        }
-      });
       const isShown = openShare > 0.5;
-      const visible = shelf?.map((good, place) =>
-        ghosts.has(place) ? undefined : good,
-      );
-      stock.show(
-        visible,
-        isShown ? (solution?.places ?? []) : [],
-        ghosts,
-        pulse,
-      );
+      const place = isShown ? solution?.place : undefined;
+      // First what was there, then what is there now, over and over.
+      const { endsAt } = findSchedule(known.round);
+      const isPast = Math.floor((seenStep - endsAt) / 11) % 2 === 0;
+      const ghost =
+        solution && isShown && (isPast || solution.change === "MISSING")
+          ? { good: solution.before, place: solution.place }
+          : undefined;
+      stock.show(shelf, place, ghost, pulse);
 
       const isMoving = openShare > 0 && openShare < 1 && seconds > 0;
       shutter.show(openShare, isMoving && !isCalm ? 0.012 : 0);
       if (wasOpen && openShare === 0 && seconds > 0) camera.shake(0.05);
       wasOpen = openShare > 0;
-      const [place] = solution?.places ?? [];
-      fields.show(
-        isShown && place !== undefined ? findBayOf(place) : undefined,
-      );
+      fields.show(place === undefined ? undefined : findBayOf(place));
     },
   };
 }

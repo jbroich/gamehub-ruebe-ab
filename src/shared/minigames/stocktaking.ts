@@ -1,11 +1,10 @@
-// Inventur: a shelf full of goods, a shutter, and afterwards something is
-// different. Everybody runs to the bay in which it is, and the first ones there
-// get the most points.
+// Inventur: a few things in a shelf, a shutter, and afterwards one of them is
+// gone or something else. Everybody runs to the bay in which it was, and the
+// first ones there get the most points.
 
 import {
   createPawn,
   movePawns,
-  type Arena,
   type MovePawns,
   type Pawn,
 } from "../movement.ts";
@@ -32,7 +31,7 @@ export const goods = [
 export type Good = (typeof goods)[number];
 
 /** What can happen while nobody sees it. */
-export type Change = "MISSING" | "REPLACED" | "SWAPPED";
+export type Change = "MISSING" | "REPLACED";
 
 /** Every number of the rules. Lengths are in meters, times in steps. */
 export const stocktaking = {
@@ -41,44 +40,53 @@ export const stocktaking = {
   bayWidth: 2.7,
   /** From the bottom to the top. */
   boardCount: 2,
-  /** So many places are next to each other on every board of a bay. */
-  placesPerBoard: 2,
   halfDepth: 1.7,
+  /** With more than four, everybody still fits in front of the same bay. */
+  crowdedHalfDepth: 2.15,
   /** The first shutter opens once everybody can see it behind the "Los!". */
   firstOpeningAt: 21,
   /** Until a shutter is up or down. */
   shutterSteps: 7,
-  /** Three seconds, as promised. */
-  lookSteps: 90,
+  /** Six seconds are enough to say all of it aloud. */
+  lookSteps: 180,
   closedSteps: 12,
-  answerSteps: 96,
+  answerSteps: 90,
+  /**
+   * Whoever happens to stand in front of the right bay already counts as if they
+   * had needed that long. So nobody is the first one for being lazy.
+   */
+  thinkingSteps: 45,
   /** Everybody gets to see what it was, and who knew it. */
-  solutionSteps: 42,
+  solutionSteps: 60,
   /** Before the shelf shows something new. */
   breakSteps: 12,
-  /** For whoever was in front of the right bay first, second, and so on. */
-  points: [3, 2, 1],
+  /** For whoever was in front of the right bay first, and for all the others. */
+  points: [3, 2],
+  /**
+   * What is going to happen is said before the shutter opens, so everybody knows
+   * what to look for.
+   */
   rounds: [
-    { goodCount: 6, changes: ["MISSING"], worth: 1 },
-    { goodCount: 8, changes: ["REPLACED"], worth: 1 },
-    { goodCount: 10, changes: ["MISSING", "REPLACED"], worth: 1 },
-    { goodCount: 12, changes: ["SWAPPED", "REPLACED"], worth: 2 },
+    { goodCount: 4, change: "REPLACED", worth: 1 },
+    { goodCount: 6, change: "MISSING", worth: 1 },
+    { goodCount: 7, change: "REPLACED", worth: 2 },
   ],
 } as const satisfies {
   readonly rounds: readonly {
     readonly goodCount: number;
-    readonly changes: readonly Change[];
+    readonly change: Change;
     readonly worth: number;
   }[];
   readonly [name: string]: unknown;
 };
 
-const { bayCount, bayWidth, boardCount, placesPerBoard } = stocktaking;
+export const { bayCount } = stocktaking;
+const { bayWidth, boardCount } = stocktaking;
 export const shelfHalfWidth = (bayCount * bayWidth) / 2;
-const placesPerBay = boardCount * placesPerBoard;
-export const placeCount = bayCount * placesPerBay;
+/** One on every board of a bay, so that everything is as large as possible. */
+export const placeCount = bayCount * boardCount;
 
-/** What is on every place, bay by bay, from the bottom left to the top right. */
+/** What is on every place, bay by bay, and from the bottom to the top. */
 export type Shelf = readonly (Good | undefined)[];
 
 export interface StockRound {
@@ -113,10 +121,9 @@ export function findSchedule({ startsAt }: StockRound) {
 /** What was different, known as soon as nobody can answer anymore. */
 export interface Solution {
   readonly change: Change;
-  /** One place, or two if they were swapped. All of them are in one bay. */
-  readonly places: readonly number[];
-  /** What was there before, in the same order. */
-  readonly before: readonly Good[];
+  readonly place: number;
+  /** What was there before. */
+  readonly before: Good;
   /** What everybody got in this round. */
   readonly points: readonly number[];
 }
@@ -143,15 +150,19 @@ export interface StocktakingDetails {
   scores: readonly number[];
 }
 
-const arena: Arena = {
-  halfWidth: shelfHalfWidth,
-  halfDepth: stocktaking.halfDepth,
-  edge: "WALL",
-};
+/** How far the floor in front of the shelf reaches in both directions. */
+export function findHalfDepth(figureCount: number): number {
+  const { halfDepth, crowdedHalfDepth } = stocktaking;
+  return figureCount > 4 ? crowdedHalfDepth : halfDepth;
+}
 
 /** The floor in front of the shelf holds no surprises. */
 export const moveInAisle: MovePawns = (pawns, inputs) =>
-  movePawns(pawns, inputs, arena);
+  movePawns(pawns, inputs, {
+    halfWidth: shelfHalfWidth,
+    halfDepth: findHalfDepth(pawns.length),
+    edge: "WALL",
+  });
 
 /** In front of which bay somebody stands, from left to right. */
 export function findBay({ x }: { x: number }): number {
@@ -164,7 +175,7 @@ export function findBayCenter(bay: number): number {
 }
 
 export function findBayOf(place: number): number {
-  return Math.floor(place / placesPerBay);
+  return Math.floor(place / boardCount);
 }
 
 /** Next to each other, with the same distance to the middle on both sides. */
@@ -197,7 +208,7 @@ export function createStocktakingRules({
   function findVisibleShelf(): Pick<StocktakingDetails, "before" | "after"> {
     const { closedAt, reopensAt, leavesAt } = findSchedule(round);
     if (step >= round.startsAt && step < closedAt) {
-      return { before: secret.before };
+      return { before: secret.shelf };
     }
     const isBack = step >= reopensAt && step < leavesAt + shutterSteps;
     return isBack ? { after: secret.after } : {};
@@ -210,9 +221,13 @@ export function createStocktakingRules({
   ): void {
     pawns.forEach((pawn, index) => {
       if (findBay(pawn) !== secret.bay) arrivals.delete(index);
-      // What counts is what was on the screen, not how long the news took.
       else if (!arrivals.has(index)) {
-        arrivals.set(index, seenSteps[index] ?? step);
+        const { reopensAt } = findSchedule(round);
+        const wasThere = step === reopensAt;
+        const { thinkingSteps } = stocktaking;
+        // What counts is what was on the screen, not how long the news took.
+        const time = seenSteps[index] ?? step;
+        arrivals.set(index, wasThere ? reopensAt + thinkingSteps : time);
       }
     });
   }
@@ -232,13 +247,8 @@ export function createStocktakingRules({
       const delay = Math.min(longest, Math.max(0, time - reopensAt));
       delays[index] = (delays[index] ?? 0) + delay;
     });
-    const { change, changed, before } = secret;
-    solution = {
-      change,
-      places: changed,
-      before: changed.flatMap((place) => before[place] ?? []),
-      points: earned,
-    };
+    const { change, place, before } = secret;
+    solution = { change, place, before, points: earned };
   }
 
   const rules = {
@@ -295,84 +305,64 @@ export function createStocktakingRules({
 
 /** Everything about one round that nobody may know in advance. */
 interface Secret {
-  readonly before: Shelf;
+  /** What everybody has to remember, and what is there afterwards. */
+  readonly shelf: Shelf;
   readonly after: Shelf;
   readonly bay: number;
   readonly change: Change;
-  readonly changed: readonly number[];
+  /** Where something is different, and what was there before. */
+  readonly place: number;
+  readonly before: Good;
 }
 
 export function drawSecret(random: Random, number: number): Secret {
   const { rounds } = stocktaking;
   const plan = rounds[Math.min(number, rounds.length - 1)];
   if (!plan) throw new Error("There is no round");
-  const before = drawShelf(random, plan.goodCount);
-  const change = drawFrom<Change>(random, plan.changes);
-  const place = drawPlaceFor(random, before, change);
-  const bay = findBayOf(place);
-  const after = [...before];
-  if (change === "SWAPPED") {
-    const others = listPlaces(bay).filter(
-      (other) => before[other] && other !== place,
-    );
-    const partner = drawFrom(random, others);
-    after[place] = before[partner];
-    after[partner] = before[place];
-    return { before, after, bay, change, changed: [place, partner] };
-  }
-  after[place] =
-    change === "MISSING" ? undefined : drawGoodFor(random, before, bay);
-  return { before, after, bay, change, changed: [place] };
+  const { goodCount, change } = plan;
+  const shelf = drawShelf(random, goodCount);
+  const bays = range(bayCount).map((bay) =>
+    listPlaces(bay).filter((place) => shelf[place]),
+  );
+  // Nothing disappears from a bay in which it was alone. An empty bay would
+  // tell everybody where it was, even if they had their eyes closed.
+  const least = change === "MISSING" ? 2 : 1;
+  const suitable = bays.filter(({ length }) => length >= least);
+  const place = drawFrom(random, drawFrom(random, suitable));
+  const before = shelf[place] as Good;
+  const after = shelf.with(
+    place,
+    change === "MISSING" ? undefined : drawNewGood(random, shelf),
+  );
+  return { shelf, after, bay: findBayOf(place), change, place, before };
 }
 
-/**
- * Every bay has the same chance, unless something disappears: that rather
- * happens where a lot is, or the emptiest bay would be a good guess.
- */
-function drawPlaceFor(random: Random, shelf: Shelf, change: Change): number {
-  const bays = Array.from({ length: bayCount }, (_, bay) =>
-    listPlaces(bay).filter((place) => shelf[place]),
-  ).filter(({ length }) => change === "REPLACED" || length > 1);
-  if (change !== "MISSING") return drawFrom(random, drawFrom(random, bays));
-  const fullest = Math.max(...bays.map(({ length }) => length));
-  const full = bays.filter(({ length }) => length === fullest);
-  return drawFrom(random, drawFrom(random, random() < 0.6 ? full : bays));
-}
+const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 function listPlaces(bay: number): number[] {
-  return Array.from(
-    { length: placesPerBay },
-    (_, place) => bay * placesPerBay + place,
-  );
+  return range(boardCount).map((board) => bay * boardCount + board);
 }
 
-/**
- * Every bay has something in it and also a gap, and how much differs. Otherwise
- * whoever has not looked at all would see where something is missing.
- */
+/** Something is in every bay, and nothing is there twice. */
 function drawShelf(random: Random, goodCount: number): Shelf {
-  const shelf: (Good | undefined)[] = Array.from({ length: placeCount });
-  const bays = Array.from({ length: bayCount }, (_, bay) => bay);
-  const listEmpty = (bay: number) =>
-    listPlaces(bay).filter((place) => !shelf[place]);
-  for (let count = 0; count < goodCount; count++) {
-    const open = bays.filter((bay) => listEmpty(bay).length > 1);
-    const bay = bays[count] ?? drawFrom(random, open);
-    shelf[drawFrom(random, listEmpty(bay))] = drawGoodFor(random, shelf, bay);
+  let shelf: Shelf = range(placeCount).map(() => undefined);
+  for (const count of range(goodCount)) {
+    const free = range(bayCount)
+      .map((bay) => listPlaces(bay).filter((place) => !shelf[place]))
+      .filter(({ length }) => length > 0);
+    // One for every bay, and only then a second one for some of them.
+    const places =
+      free[count] && count < bayCount ? free[count] : drawFrom(random, free);
+    shelf = shelf.with(drawFrom(random, places), drawNewGood(random, shelf));
   }
   return shelf;
 }
 
-/** Something that is not in this bay yet, and rather something new. */
-function drawGoodFor(random: Random, shelf: Shelf, bay: number): Good {
-  const inBay = listPlaces(bay).map((place) => shelf[place]);
-  const countOf = (good: Good) =>
-    shelf.filter((other) => other === good).length;
-  const suitable = goods.filter((good) => !inBay.includes(good));
-  const fewest = Math.min(...suitable.map(countOf));
+/** Something that is not in the shelf yet. */
+function drawNewGood(random: Random, shelf: Shelf): Good {
   return drawFrom(
     random,
-    suitable.filter((good) => countOf(good) === fewest),
+    goods.filter((good) => !shelf.includes(good)),
   );
 }
 
