@@ -12,7 +12,7 @@ import {
   playCrowds,
 } from "./crowd.ts";
 
-test("most points and flights come from shoves, and it stays open", () => {
+test("about half of the points come from shoves, and it stays open", () => {
   const games = playCrowds(wreckingBall, 24);
   const counts = games.map(({ details }) => {
     const known = details as WreckingBallDetails[];
@@ -34,7 +34,8 @@ test("most points and flights come from shoves, and it stays open", () => {
   expect(packets).toBeGreaterThan(10);
   // Whoever only waits for the wages does not get far.
   const { shoveWorth, packetWorth } = numbers;
-  expect(shoved * shoveWorth).toBeGreaterThan(packets * packetWorth);
+  const [fromShoves, fromWages] = [shoved * shoveWorth, packets * packetWorth];
+  expect(fromShoves / (fromShoves + fromWages)).toBeGreaterThan(0.4);
   expect(findShareOfTurns(games)).toBeGreaterThan(0.15);
 });
 

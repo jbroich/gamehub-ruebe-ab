@@ -42,5 +42,5 @@ test.each([2, 6])("no place at the start decides who wins (%i)", (count) => {
 });
 
 test("a stronger bot wins more often", () => {
-  expectStrengthToCount(loadingRamp);
+  expectStrengthToCount(loadingRamp, 90);
 });

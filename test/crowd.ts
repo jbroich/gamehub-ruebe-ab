@@ -88,9 +88,9 @@ export function expectFairPlaces(game: Minigame, figureCount: number): void {
   }
 }
 
-export function expectStrengthToCount(game: Minigame): void {
+export function expectStrengthToCount(game: Minigame, rounds = 45): void {
   const wins = [0, 0, 0];
-  for (const seed of range(45)) {
+  for (const seed of range(rounds)) {
     // Everybody plays every figure equally often.
     const line = range(3).map((at) => strengths[(seed + at) % 3]);
     const { leaders } = playCrowd(game, seed + 1, line as BotStrength[]);

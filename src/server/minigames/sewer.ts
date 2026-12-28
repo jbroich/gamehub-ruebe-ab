@@ -1,4 +1,5 @@
 import { createSewerRules } from "../../shared/minigames/sewer.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createSewerBot } from "./sewer-bot.ts";
 
@@ -10,7 +11,8 @@ export const sewer: Minigame = {
     const rules = createSewerRules(start);
     return {
       rules,
-      createBot: (options) => createSewerBot(rules.canal, options),
+      createBot: (options) =>
+        shoveLikePeople(createSewerBot(rules.canal, options), options),
     };
   },
 };

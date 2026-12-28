@@ -1,4 +1,5 @@
 import { createNightWatchmanRules } from "../../shared/minigames/night-watchman.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createNightWatchmanBot } from "./night-watchman-bot.ts";
 
@@ -11,7 +12,10 @@ export const nightWatchman: Minigame = {
     return {
       rules,
       createBot: (options) =>
-        createNightWatchmanBot(() => rules.details, options),
+        shoveLikePeople(
+          createNightWatchmanBot(() => rules.details, options),
+          options,
+        ),
     };
   },
 };
