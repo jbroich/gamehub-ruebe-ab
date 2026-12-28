@@ -19,6 +19,7 @@ import { scrapMagnet } from "./scrap-magnet/scrap-magnet.ts";
 import { sewer } from "./sewer/sewer.ts";
 import { shortCircuit } from "./short-circuit/short-circuit.ts";
 import { shredder } from "./shredder/shredder.ts";
+import { smugglerBoat } from "./smuggler-boat/smuggler-boat.ts";
 import { stocktaking } from "./stocktaking/stocktaking.ts";
 import { wobblyStack } from "./wobbly-stack/wobbly-stack.ts";
 
@@ -49,4 +50,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "crate-chain": crateChain,
   "scrap-magnet": scrapMagnet,
   forklift,
+  "smuggler-boat": smugglerBoat,
 };
