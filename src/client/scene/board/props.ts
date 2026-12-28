@@ -1,10 +1,11 @@
-import { Euler, type Object3D, Quaternion } from "three";
+import { Euler, type Group, type Object3D, Quaternion, Vector3 } from "three";
 import { cel, flat, type Paint } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
   addGroup,
   addPart,
+  addRod,
   layDown,
   type Position,
   Thing,
@@ -12,6 +13,7 @@ import {
 import {
   createBall,
   createBox,
+  createCone,
   createCylinder,
   createDisc,
   createSlab,
@@ -110,12 +112,30 @@ export function buildDie(isShining = false): Thing {
   return die;
 }
 
-/** A torn pennant. Its origin is where the pole stands on the pad. */
-export function buildFlag(color: string): Thing {
-  const flag = new Thing();
+/** What stands on a turf that belongs to somebody, in both of its versions. */
+export interface TurfSign {
+  readonly flag: Group;
+  /** The same flag on top of a watchtower */
+  readonly tower: Group;
+}
+
+/** Their origin is where the pole stands on the pad. */
+export function buildTurfSign(color: string): TurfSign {
+  // Never both at once, so they share the number for their outline.
+  const sign = new Thing();
+  const flag = addGroup(sign);
+  addPennant(flag, color);
+  const tower = addGroup(sign);
+  addWatchtower(tower, color);
+  addPennant(addGroup(tower, [0, 0.95, 0]), color);
+  return { flag, tower };
+}
+
+/** Torn, like everything else. */
+function addPennant(parent: Object3D, color: string): void {
   const pole = createCylinder(0.04, 0.04, 1.8, 10);
-  addPart(flag, pole, cel(palette.bone), [0, 0.9, 0]);
-  addPart(flag, createBall(0.075, 12, 8), cel(palette.acid), [0, 1.82, 0]);
+  addPart(parent, pole, cel(palette.bone), [0, 0.9, 0]);
+  addPart(parent, createBall(0.075, 12, 8), cel(palette.acid), [0, 1.82, 0]);
   // Flies to the left, away from whoever stands in the middle of the pad.
   const cloth: FlatPoint[] = [
     [0, 0],
@@ -125,8 +145,41 @@ export function buildFlag(color: string): Thing {
     [-0.72, -0.2],
     [-0.95, 0.12],
   ];
-  addPart(flag, createSlab(cloth, 0.03), cel(color), [-0.03, 1.7, 0]);
-  return flag;
+  addPart(parent, createSlab(cloth, 0.03), cel(color), [-0.03, 1.7, 0]);
+}
+
+/** Nailed together from whatever was lying around, with a roof in the color. */
+function addWatchtower(tower: Object3D, color: string): void {
+  const wood = cel(palette.plank);
+  const darkWood = cel(palette.oldWood);
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const;
+  for (const [x, z] of corners) {
+    const foot = new Vector3(x * 0.36, 0, z * 0.3);
+    const floor = new Vector3(x * 0.25, 0.75, z * 0.22);
+    addRod(tower, foot, floor, 0.05, darkWood);
+    const eaves = new Vector3(x * 0.27, 1.32, z * 0.24);
+    addRod(tower, floor, eaves, 0.035, darkWood);
+  }
+  const brace = createBox(0.78, 0.09, 0.04, 0.01);
+  for (const turn of [0.72, -0.72]) {
+    addPart(tower, brace, wood, [0, 0.36, 0.3]).rotation.z = turn;
+  }
+  addPart(tower, createBox(0.72, 0.08, 0.66, 0.02), wood, [0, 0.78, 0]);
+  const railing = createBox(0.72, 0.2, 0.05, 0.01);
+  addPart(tower, railing, cel(color), [0, 0.95, 0.31]).rotation.z = 0.05;
+  addPart(tower, railing, cel(color), [0, 0.95, -0.31]);
+  const side = createBox(0.05, 0.2, 0.6, 0.01);
+  for (const x of [-0.34, 0.34]) {
+    addPart(tower, side, cel(color), [x, 0.95, 0]);
+  }
+  const roof = addPart(tower, createCone(0.62, 0.42, 4), cel(color));
+  roof.position.set(0, 1.52, 0);
+  roof.rotation.set(0.04, Math.PI / 4, -0.05);
 }
 
 /** Notes with a paper band around them */

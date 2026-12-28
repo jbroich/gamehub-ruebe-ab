@@ -33,6 +33,21 @@ const views: Record<string, DistrictRequest> = {
   overview: size,
   "market-four": { ...size, pads: [2, 5, 8, 4], focus: 1, hasFlags: true },
   "map-four": { ...size, pads: [5, 41, 58, 94], hasFlags: true },
+  // A watchtower on every other turf that has a flag
+  "map-towers": {
+    ...size,
+    pads: [5, 41, 58, 94],
+    hasFlags: true,
+    hasTowers: true,
+    seconds: 1,
+  },
+  "market-towers": {
+    ...size,
+    pads: [7, 5, 8, 4],
+    focus: 0,
+    hasFlags: true,
+    hasTowers: true,
+  },
   "port-four": { ...size, pads: [15, 17, 41, 13], focus: 1, hasFlags: true },
   "alley-four": { ...size, pads: [58, 60, 101, 56], focus: 0, hasFlags: true },
   "cold-four": { ...size, pads: [86, 84, 93, 88], focus: 0, hasFlags: true },

@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
-import { rules, type BoardView, type ItemKind } from "../shared/board.ts";
+import {
+  countTurfs,
+  rules,
+  type BoardView,
+  type ItemKind,
+} from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
@@ -23,7 +28,9 @@ export function Standings({
       {order.map((number, position) => {
         const player = players.find((one) => one.figure === number);
         const { cash = 0, pad = 0, items, isStuck } = figures[number] ?? {};
-        const ownTurfs = turfs.filter(({ owner }) => owner === number);
+        const { length: towerCount } = turfs.filter(
+          ({ owner, isExtended }) => owner === number && isExtended,
+        );
         const ownAwards = awards.filter((award) =>
           award.figures.includes(number),
         );
@@ -53,7 +60,10 @@ export function Standings({
               />
               <path className="band" d="m9 5.3 4 9.5v5" />
             </Count>
-            <Count label="Reviere" value={ownTurfs.length + ownAwards.length}>
+            <Count
+              label="Reviere"
+              value={countTurfs(turfs, number) + ownAwards.length}
+            >
               <path className="pole" d="M5 2v21" />
               <path className="cloth" d="m6 3 16 4-5 4 4 5-15-1z" />
             </Count>
@@ -61,7 +71,9 @@ export function Standings({
               {player && describeRole(player)}
               {isStuck ? "klebt fest" : areaOf(pad)}
             </small>
-            <Bag items={items} />
+            <Bag items={items}>
+              {towerCount > 0 && <Towers count={towerCount} />}
+            </Bag>
           </li>
         );
       })}
@@ -70,10 +82,18 @@ export function Standings({
 }
 
 /** Everybody sees what everybody carries, and how much still fits in. */
-function Bag({ items = [] }: { items?: readonly ItemKind[] }) {
+function Bag({
+  items = [],
+  children,
+}: {
+  items?: readonly ItemKind[] | undefined;
+  /** What else fits into the row */
+  children: ReactNode;
+}) {
   const names = items.map((item) => itemTexts[item].name);
   return (
     <span className="bag" title={names.join(", ")}>
+      {children}
       {names.length > 0 && (
         <span className="for-ears">Tasche: {names.join(", ")}</span>
       )}
@@ -81,6 +101,27 @@ function Bag({ items = [] }: { items?: readonly ItemKind[] }) {
         const item = items[slot];
         return <i key={slot}>{item && <ItemIcon item={item} />}</i>;
       })}
+    </span>
+  );
+}
+
+/** They count twice, which the number of turfs already contains. */
+function Towers({ count }: { count: number }) {
+  const isCrowded = count > 2;
+  const label = count === 1 ? "davon 1 Wachturm" : `davon ${count} Wachtürme`;
+  return (
+    <span className="towers" title={label}>
+      <span className="for-ears">{label}</span>
+      {Array.from({ length: isCrowded ? 1 : count }, (_, index) => (
+        <svg key={index} viewBox="0 0 16 24" aria-hidden="true">
+          <path
+            className="pole"
+            d="m4 13-2 10M12 13l2 10M3 20l9-6M13 20l-9-6"
+          />
+          <path className="cloth" d="M8 1 1 8h2v6h10V8h2z" />
+        </svg>
+      ))}
+      {isCrowded && <span aria-hidden="true">{count}</span>}
     </span>
   );
 }

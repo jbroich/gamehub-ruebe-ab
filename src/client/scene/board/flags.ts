@@ -9,13 +9,18 @@ import type { BoardEvent } from "../../../shared/board.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
-import { buildFlag } from "./props.ts";
-import { flagDropMs, flagRemovalMs } from "./timing.ts";
+import { buildTurfSign } from "./props.ts";
+import { flagDropMs, flagRemovalMs, towerBlowsMs } from "./timing.ts";
 
 /** At the edge of the plate, in front of the elbow of whoever stands there */
 const place = { x: -0.68, z: 0.42 };
 const dropHeight = 5;
 const wobbleMs = 900;
+/** Otherwise, nobody would find them on the whole map. */
+const sizeOnMap = 1.6;
+const growthPerSecond = 2;
+/** How long the tower shakes after a blow */
+const blowMs = 170;
 
 type Claim = Extract<BoardEvent, { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" }>;
 
@@ -26,29 +31,46 @@ interface Flag {
   /** From 0 to 1, so that they do not all fly alike. */
   readonly gust: number;
   owner: number | undefined;
+  hasTower: boolean;
 }
 
-/** Shows who owns which turf. */
+/** The patterns in the color of a figure. All of them have the same parts. */
+interface Pattern {
+  readonly flag: Group;
+  readonly tower: Group;
+}
+
+/** Shows who owns which turf, and what is built on it. */
 export class Flags {
   readonly #scene: Stage;
   /** One in every color. All others are copies of them. */
-  readonly #patterns: readonly Group[];
+  readonly #patterns: readonly Pattern[];
   /** By the number of the pad. Only turfs that ever belonged to someone. */
   readonly #flags = new Map<number, Flag>();
   #seconds = 0;
+  #size = 1;
 
   constructor(scene: Stage, looks: readonly Look[]) {
     this.#scene = scene;
     this.#patterns = looks.map(({ color }) => {
-      const pattern = scene.addProp(buildFlag(color));
-      pattern.visible = false;
+      const { flag, tower } = buildTurfSign(color);
+      const pattern = {
+        flag: scene.addProp(flag),
+        tower: scene.addProp(tower),
+      };
+      pattern.flag.visible = pattern.tower.visible = false;
       return pattern;
     });
   }
 
-  advance(director: Director, seconds: number, isCalm: boolean): boolean {
+  advance(
+    director: Director,
+    seconds: number,
+    isCalm: boolean,
+    isMapShown = false,
+  ): boolean {
     this.#seconds += seconds;
-    let hasChanged = false;
+    let hasChanged = this.#resize(isMapShown ? sizeOnMap : 1, seconds, isCalm);
     for (const [pad, owner] of director.owners) {
       const flag = this.#flagOn(pad);
       const claim = isCalm ? undefined : findClaim(director, pad);
@@ -57,18 +79,24 @@ export class Flags {
         claim?.event.type === "TURF_TAKEN_OVER" && ageMs < flagRemovalMs
           ? claim.event.previousOwner
           : undefined;
-      if (flag.owner !== (previous ?? owner)) {
+      const hasTower = director.towers.has(pad);
+      if (flag.owner !== (previous ?? owner) || flag.hasTower !== hasTower) {
         flag.owner = previous ?? owner;
-        this.#paint(flag.object, flag.owner);
+        flag.hasTower = hasTower;
+        this.#paint(flag, flag.owner);
         hasChanged = true;
       }
       if (previous === undefined) {
         const isTakenOver = claim?.event.type === "TURF_TAKEN_OVER";
         plant(flag, ageMs - (isTakenOver ? flagRemovalMs : 0));
-        flag.object.rotation.y = isCalm ? 0 : this.#windOn(flag);
+        // Nobody would trust a tower that turns with the wind.
+        flag.object.rotation.y = isCalm || hasTower ? 0 : this.#windOn(flag);
+        const building = isCalm ? undefined : findBuilding(director, pad);
+        if (building) hammer(flag, director.ageOf(building));
       } else {
         remove(flag, ageMs / flagRemovalMs);
       }
+      flag.object.scale.multiplyScalar(this.#size);
       hasChanged ||= !isCalm;
     }
     for (const [pad, { object }] of this.#flags) {
@@ -82,6 +110,13 @@ export class Flags {
     return hasChanged;
   }
 
+  #resize(goal: number, seconds: number, isCalm: boolean): boolean {
+    const before = this.#size;
+    const step = isCalm ? Infinity : growthPerSecond * seconds;
+    this.#size += MathUtils.clamp(goal - before, -step, step);
+    return this.#size !== before;
+  }
+
   /** Who owns the flag that stands on this pad. */
   ownerOn(pad: number): number | undefined {
     const flag = this.#flags.get(pad);
@@ -93,19 +128,25 @@ export class Flags {
     if (known) return known;
     const [pattern] = this.#patterns;
     if (!pattern) throw new Error("There is no flag to copy");
-    const object = this.#scene.addCopy(pattern);
+    const object = this.#scene.addCopy(pattern.flag);
     const ground = standingPlaceOn(pad);
     ground.x += place.x;
     ground.z += place.z;
     object.position.copy(ground);
-    const flag = { object, ground, gust: (pad % 7) / 7, owner: undefined };
+    const flag = {
+      object,
+      ground,
+      gust: (pad % 7) / 7,
+      owner: undefined,
+      hasTower: false,
+    };
     this.#flags.set(pad, flag);
     return flag;
   }
 
-  /** All flags have the same parts, only their colors differ. */
-  #paint(object: Group, owner: number): void {
-    const pattern = this.#patterns[owner];
+  /** With or without a tower, only the shapes and the colors differ. */
+  #paint({ object, hasTower }: Flag, owner: number): void {
+    const pattern = this.#patterns[owner]?.[hasTower ? "tower" : "flag"];
     object.children.forEach((child, index) => {
       const source = pattern?.children[index];
       if (isMesh(child) && isMesh(source)) child.geometry = source.geometry;
@@ -132,6 +173,16 @@ function plant({ object, ground }: Flag, ageMs: number): void {
   object.scale.setScalar(1);
 }
 
+/** Grows with every blow, and gives way a bit under each of them. */
+function hammer({ object }: Flag, ageMs: number): void {
+  const blows = towerBlowsMs.filter((at) => at <= ageMs);
+  const sinceBlow = ageMs - (blows.at(-1) ?? 0);
+  const height = 0.4 + 0.6 * (blows.length / towerBlowsMs.length);
+  const shaking = MathUtils.clamp(1 - sinceBlow / blowMs, 0, 1);
+  const squash = 0.22 * shaking * Math.cos((sinceBlow / blowMs) * Math.PI * 2);
+  object.scale.set(1 + squash, height * (1 - squash), 1 + squash);
+}
+
 function remove({ object, ground }: Flag, progress: number): void {
   object.position.copy(ground);
   object.position.y += progress * 4;
@@ -148,6 +199,12 @@ function findClaim(director: Director, pad: number): Cue<Claim> | undefined {
     if (isClaimOf(cue, pad)) return cue;
   }
   return undefined;
+}
+
+function findBuilding(director: Director, pad: number): Cue | undefined {
+  return director.running.find(
+    ({ event }) => event.type === "TURF_EXTENDED" && event.pad === pad,
+  );
 }
 
 function isClaimOf(cue: Cue, pad: number): cue is Cue<Claim> {

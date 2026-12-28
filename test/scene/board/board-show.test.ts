@@ -1,4 +1,4 @@
-import { Mesh } from "three";
+import { Box3, Mesh, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
@@ -270,6 +270,41 @@ describe("the flags", () => {
     expect(findFlags(stage, pad)).toHaveLength(1);
     expect(findFlags(stage, pad)).not.toEqual([first]);
   });
+
+  test.each([false, true])(
+    "stand on a watchtower as soon as there is one (calm: %s)",
+    (isCalm) => {
+      const withTower = createBoard([7, 7], {
+        turfs: [{ pad, owner: 1, takeoverPrice: 22, isExtended: true }],
+      });
+      const heightOf = ({ stage }: ReturnType<typeof open>) => {
+        const place = standingPlaceOn(pad);
+        const flag = stage.props.find(
+          ({ visible, position }) =>
+            visible && position.distanceTo(place) < 0.85,
+        );
+        if (!flag) throw new Error("There is no flag");
+        return new Box3().setFromObject(flag).getSize(new Vector3()).y;
+      };
+      const building = open(ownedBy(1));
+      building.run(100, isCalm);
+      const before = heightOf(building);
+      building.show.receive(withTower, [
+        { type: "TURF_EXTENDED", figure: 1, pad, price: 10 },
+      ]);
+      building.run(2500, isCalm);
+      const after = heightOf(building);
+      expect(after).toBeGreaterThan(before + 0.5);
+      // Whoever comes later sees the same.
+      const reloaded = open(withTower);
+      reloaded.run(100, isCalm);
+      expect(heightOf(reloaded)).toBeCloseTo(after, 2);
+      // From far above, everything is larger.
+      reloaded.show.openMap(true);
+      reloaded.run(1500, isCalm);
+      expect(heightOf(reloaded)).toBeGreaterThan(after * 1.4);
+    },
+  );
 
   test.each([false, true])(
     "are already there after a reload (calm: %s)",
