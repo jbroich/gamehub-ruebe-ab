@@ -55,6 +55,12 @@ export function secondsOf(pawn: Pawn, action: Action): number | undefined {
   }
 }
 
+/** What a figure does, and for how long already, if anybody knows. */
+export interface Performance {
+  readonly action: Action;
+  readonly seconds?: number;
+}
+
 /** The angle a pawn looks at, as a figure understands it. */
 export function headingOf({ facingX, facingZ }: Pawn): number {
   return Math.atan2(facingX, facingZ);
@@ -71,6 +77,7 @@ export function followPawn(
   /** See `Scenery.turnToCamera`. */
   turnToCamera = 0,
   action = actionOf(pawn),
+  seconds = secondsOf(pawn, action),
 ): void {
   figure.position.set(pawn.x, pawn.y, pawn.z);
   // Nothing at all for whoever looks into the camera or away from it, so that
@@ -83,5 +90,5 @@ export function followPawn(
       ? Math.atan2(pawn.velocityX, pawn.velocityZ) - figure.heading
       : 0;
   figure.airSeconds = jumpSeconds;
-  figure.perform(action, secondsOf(pawn, action));
+  figure.perform(action, seconds);
 }

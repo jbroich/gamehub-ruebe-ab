@@ -171,6 +171,8 @@ function momentsOf(name: FigureName, action: Action): number[] {
       return spread(0.3, 0.3 + (surf.loopSeconds ?? 0));
     case "DUCK":
       return spread(0.02, 0.5);
+    case "SHOCK":
+      return spread(0.05, 0.45);
   }
 }
 

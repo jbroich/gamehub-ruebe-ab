@@ -1,5 +1,6 @@
 import {
   CanvasTexture,
+  Color,
   DataTexture,
   DoubleSide,
   Group,
@@ -198,6 +199,24 @@ export class InkMaterials {
     writeInk(material, { isDecal });
     this.#materials.set(key, material);
     return material;
+  }
+
+  /**
+   * The same surface in another color, such as for somebody who is covered in
+   * soot. Everything painted on it gets darker or lighter by the same amount.
+   */
+  tint(material: Material, color: string, strength = 1): Material {
+    const key = `tint ${material.uuid} ${color} ${strength}`;
+    const known = this.#materials.get(key);
+    if (known) return known;
+    const tinted = material.clone();
+    if ("color" in tinted && tinted.color instanceof Color) {
+      tinted.color.set(color).multiplyScalar(strength);
+    }
+    // Three.js does not copy what was added to the shader.
+    writeInk(tinted, { isDecal: material.transparent });
+    this.#materials.set(key, tinted);
+    return tinted;
   }
 
   dispose(): void {

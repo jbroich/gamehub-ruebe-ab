@@ -32,6 +32,7 @@ const transitionSeconds: Record<Action, number> = {
   SULK: 0.4,
   SURF: 0.16,
   DUCK: 0.08,
+  SHOCK: 0.1,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */

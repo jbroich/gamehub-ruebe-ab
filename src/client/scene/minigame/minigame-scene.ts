@@ -9,7 +9,11 @@ import {
   type FigureName,
 } from "../figures/cast.ts";
 import type { Figure } from "../figures/figure.ts";
-import { actionOf, followPawn } from "../figures/follow-pawn.ts";
+import {
+  actionOf,
+  followPawn,
+  type Performance,
+} from "../figures/follow-pawn.ts";
 import { Baker } from "../ink/baker.ts";
 import { InkMaterials } from "../ink/ink-materials.ts";
 import {
@@ -56,6 +60,11 @@ export interface Scenery {
    * to the side. Without it, two who face each other are only profiles.
    */
   readonly turnToCamera?: number;
+  /**
+   * What somebody does whose pawn alone does not tell. Nothing for everybody who
+   * just walks, jumps and shoves. Is called for every frame.
+   */
+  performFor?(position: number, moment: Moment): Performance | undefined;
   /** Moves everything except the figures. Is called for every frame. */
   advance(moment: Moment, seconds: number, isCalm: boolean): void;
   /** How high the ground is below a pawn, in case it is not flat. */
@@ -183,7 +192,12 @@ export class MinigameScene implements StageScene {
       figure.heading = 0;
       figure.speed = 0;
       figure.perform(moment.winners.includes(position) ? "CHEER" : "SULK");
-    } else followPawn(figure, pawn, this.#scenery.turnToCamera);
+    } else {
+      const { turnToCamera } = this.#scenery;
+      const { action, seconds: since } =
+        this.#scenery.performFor?.(position, moment) ?? {};
+      followPawn(figure, pawn, turnToCamera, action, since);
+    }
     if (hasFallen(pawn)) {
       const before = this.#secondsOut[position];
       const now = before ?? (pawn.y < longGone ? Infinity : 0);

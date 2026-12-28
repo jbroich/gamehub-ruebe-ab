@@ -3,6 +3,7 @@ import { Clip, type ClipPlan } from "./clip.ts";
 import type { FigureDesign } from "./design.ts";
 import { Gait } from "./gait.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
+import { shockClip } from "./shock.ts";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
@@ -18,6 +19,7 @@ export const actions = [
   "SULK",
   "SURF",
   "DUCK",
+  "SHOCK",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -68,7 +70,8 @@ export class Animation {
     | "cheer"
     | "sulk"
     | "surf"
-    | "duck",
+    | "duck"
+    | "shock",
     Clip
   >;
   /** Legs that go on walking while the arms do something else. */
@@ -90,6 +93,7 @@ export class Animation {
       sulk: createClip(temperament.sulk),
       surf: createClip(temperament.surf),
       duck: createClip(temperament.duck),
+      shock: createClip(shockClip),
     };
   }
 
@@ -115,6 +119,9 @@ export class Animation {
         break;
       case "FALL":
         this.#clips.fall.sample(target, moment.seconds);
+        return;
+      case "SHOCK":
+        this.#clips.shock.sample(target, moment.isCalm ? 0 : moment.seconds);
         return;
       case "CHEER":
         this.#repeat(target, this.#clips.cheer, moment);

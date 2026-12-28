@@ -45,6 +45,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 | `advance` | Moves everything for the current `Moment`. Use `moment.step`, never a clock of your own |
 | `groundBelow` | How high the ground is, if there is something to stand on. The marker of the own figure lies there |
 | `takeOut` | How somebody leaves who is out. Without it, they fall |
+| `performFor` | What somebody does whose pawn alone does not tell, such as `SHOCK`. Nothing for everybody who just walks, jumps and shoves |
 | `turnToCamera` | By which angle everybody turns the face to the camera while looking to the side. 0.6 is a good value for two who face each other |
 
 - `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.
