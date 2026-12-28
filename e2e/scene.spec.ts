@@ -476,7 +476,8 @@ test("the examples and the game share a single graphics context", async ({
   await watchGraphics(page);
   await page.goto(`${address}minigame.html?manual`);
   const pass = (milliseconds: number) =>
-    page.evaluate((time) => window.minigame.pass(time, 100), milliseconds);
+    // With fewer than twelve frames per second, the stage would give up.
+    page.evaluate((time) => window.minigame.pass(time, 50), milliseconds);
   await expect
     .poll(async () => {
       await pass(1);

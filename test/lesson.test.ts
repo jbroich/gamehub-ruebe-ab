@@ -155,6 +155,7 @@ function startLesson() {
   const built: Play[] = [];
   /** What the page looked like whenever something was built. */
   const covered: boolean[] = [];
+  const builtAt: number[] = [];
   let kept: Play | undefined;
   const crew: Crew = {
     build: async (play) => {
@@ -162,12 +163,13 @@ function startLesson() {
       if (built.includes(play)) return;
       covered.push(card !== undefined || shutter === "CLOSED");
       built.push(play);
+      builtAt.push(now);
     },
     keepOnly: (play) => (kept = play),
   };
   let now = 0;
   return {
-    ...{ lesson, game, shows, built, covered, crew },
+    ...{ lesson, game, shows, built, covered, builtAt, crew },
     findKept: () => kept,
     async pass(ms: number) {
       for (const end = now + ms; now < end;) {
@@ -196,13 +198,16 @@ describe("a lesson", () => {
   });
 
   test("builds everything where nobody sees it", async () => {
-    const { lesson, game, shows, built, covered, crew, pass } = startLesson();
+    const { lesson, game, shows, crew, pass, ...work } = startLesson();
+    const { built, covered, builtAt } = work;
     lesson.employ(crew);
     await pass(2100);
     expect(lesson.staging.card).toBe("AGAIN");
     await pass(700);
     // In the first break, also the game, so that it can begin at any time.
     expect(built).toEqual([shows[1], game]);
+    // Each of them blocks the page for a moment, so not both at once.
+    expect(builtAt[1]).toBeGreaterThan(builtAt[0] ?? Infinity);
     await pass(9000);
     expect(built.length).toBe(shows.length);
     expect(covered).not.toContain(false);

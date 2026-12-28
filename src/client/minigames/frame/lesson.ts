@@ -58,6 +58,7 @@ export class Lesson {
   /** Whether what the card or the shutter covers is finished. */
   #isBuilt = false;
   #framesLeft = 0;
+  #reportFrame: (() => void) | undefined;
 
   constructor(options: { game: Play; createShow: () => DemoPlay }) {
     this.#game = options.game;
@@ -105,6 +106,8 @@ export class Lesson {
     if (shutter !== "OPEN") this.#moveShutter(shutter);
     else if (card === "AGAIN") this.#takeBreak();
     else if (show?.isOver) this.#change({ card: "AGAIN" });
+    this.#reportFrame?.();
+    this.#reportFrame = undefined;
   }
 
   #moveShutter(shutter: Shutter): void {
@@ -144,7 +147,11 @@ export class Lesson {
     const { shutter } = this.#staging;
     this.#isBuilding = true;
     const run = async (): Promise<void> => {
-      for (const play of plays) await this.#crew?.build(play);
+      for (const play of plays) {
+        // In between, the page can react to whoever has just become ready.
+        await this.#waitForFrame();
+        await this.#crew?.build(play);
+      }
       // In the meantime, everybody may have become ready.
       if (this.#staging.shutter !== shutter) return;
       finish();
@@ -152,6 +159,12 @@ export class Lesson {
       this.#isBuilt = this.#crew !== undefined;
     };
     void run();
+  }
+
+  #waitForFrame(): Promise<void> {
+    return new Promise((resolve) => {
+      this.#reportFrame = resolve;
+    });
   }
 
   #change(changes: Partial<Staging>): void {
