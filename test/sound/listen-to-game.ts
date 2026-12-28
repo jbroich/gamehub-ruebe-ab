@@ -8,7 +8,8 @@ const usualLead = 6;
 
 /**
  * Shows a game one moment after the other, without its rules.
- * @returns a function that says what was heard in this moment, loops included.
+ * @returns a function that says what was heard in this moment, loops included:
+ * by name, and with everything that says how it sounded.
  */
 export function listenToGame(
   sounds: MinigameSounds,
@@ -35,6 +36,7 @@ export function listenToGame(
     const kept = speaker.kept.splice(0);
     return {
       played,
+      kept,
       names: played.map(({ name }) => name),
       loops: kept.map(({ name }) => name),
     };
