@@ -770,6 +770,15 @@ svg.item {
 .ending .gang li {
   display: block;
 }
+/* However many play, the way out always stays in sight. */
+.ending main:has(.gang) {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.ending main:has(.gang) > .button {
+  position: sticky;
+  bottom: 0;
+}
 @media (max-width: 60rem) {
   .ending main:has(.gang) {
     padding: 14px 18px;
@@ -794,10 +803,31 @@ svg.item {
   }
 }
 @media (min-width: 60rem) {
+  .ending main:has(.gang) {
+    padding: 20px 28px;
+    gap: 12px;
+  }
+  .ending h1 {
+    font-size: 48px;
+  }
+  .ending .gang {
+    gap: 6px;
+  }
+  .ending .gang li {
+    padding: 2px 12px 5px;
+    line-height: 1.2;
+  }
+  .ending .gang span {
+    font-size: 15px;
+  }
   .ending {
     align-items: center;
     justify-items: start;
   }
+}
+.ending main > p {
+  font-size: 15px;
+  line-height: 1.3;
 }
 .tallies {
   overflow-x: auto;

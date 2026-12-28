@@ -11,32 +11,37 @@ export function FinalRanking({
   board: BoardView;
 }) {
   const { awards = [] } = board;
+  const placeOf = ({ figure, placement }: RankedPlayer) =>
+    board.figures[figure]?.placement ?? placement;
+  // Nobody has to read how a tie is decided if there is none.
+  const isClose = ranking.some(({ turfCount }, position) =>
+    ranking.slice(position + 1).some((other) => other.turfCount === turfCount),
+  );
   return (
     <Sheet title="Feierabend!">
       <ol className="gang final">
         {ranking.map((player) => {
-          const { figure, name, placement, turfCount, cash } = player;
+          const { figure, name, turfCount, cash } = player;
+          // The hub only counts people. Here, everybody sees how it really went.
+          const place = placeOf(player);
           const own = awards.filter(({ figures }) => figures.includes(figure));
           const { length: towerCount } = board.turfs.filter(
             ({ owner, isExtended }) => owner === figure && isExtended,
           );
+          const towers =
+            towerCount > 0 &&
+            ` (${towerCount} ${towerCount === 1 ? "Wachturm" : "Wachtürme"})`;
           return (
-            <li key={figure} className={player.placement === 1 ? "here" : ""}>
-              <b>{placement === undefined ? name : `${placement}. ${name}`}</b>
+            <li key={figure} className={place === 1 ? "here" : ""}>
+              <b>{place === undefined ? name : `${place}. ${name}`}</b>
               {player.you && " (du)"}
               <span>
-                {turfCount} {turfCount === 1 ? "Revier" : "Reviere"}, {cash}{" "}
-                Kohle{describeAbsence(player)}
+                {turfCount} {turfCount === 1 ? "Revier" : "Reviere"}
+                {towers}, {cash} Kohle{describeAbsence(player)}
               </span>
-              {towerCount > 0 && (
-                <span>
-                  Davon doppelt: {towerCount}{" "}
-                  {towerCount === 1 ? "Wachturm" : "Wachtürme"}
-                </span>
-              )}
               {own.length > 0 && (
                 <span>
-                  Davon geschenkt:{" "}
+                  Geschenkt:{" "}
                   {own.map(({ award }) => awardTexts[award].title).join(", ")}
                 </span>
               )}
@@ -44,7 +49,7 @@ export function FinalRanking({
           );
         })}
       </ol>
-      {awards.length > 0 && (
+      {awards.length > 0 && isClose && (
         <p>Gleichstand? Gekauft schlägt geschenkt, danach zählt die Kohle.</p>
       )}
       <Tallies ranking={ranking} board={board} />
@@ -97,7 +102,7 @@ function Tallies({
 }
 
 function describeAbsence({ bot, joined, finished }: RankedPlayer): string {
-  if (bot) return ". Bot, außer Konkurrenz";
+  if (bot) return ". Bot";
   if (!joined) return ". Nie aufgetaucht, ein Bot hat geschuftet";
   return finished ? "" : ". Nicht bis zum Schluss dabei";
 }
