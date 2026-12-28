@@ -20,15 +20,28 @@ const gameKeys = new Set([
   ...shoveKeys,
 ]);
 
+/** An input, and when it came about. */
+export interface KeyInput extends Input {
+  /**
+   * When the first new key was pressed, on the clock of the page. Steps are too
+   * coarse to say who was faster.
+   */
+  pressedAt?: number;
+}
+
 /** Which keys are down, and what that means in the game. */
 export class Keys {
   readonly #down = new Set<string>();
   /** Even a key that was released again already counts for one step. */
   readonly #pressed = new Set<string>();
+  #pressedAt: number | undefined;
 
-  press(key: string): void {
+  press(key: string, now: number): void {
     // A key that is held down repeats itself.
-    if (!this.#down.has(key)) this.#pressed.add(key);
+    if (!this.#down.has(key)) {
+      this.#pressed.add(key);
+      this.#pressedAt ??= now;
+    }
     this.#down.add(key);
   }
 
@@ -39,12 +52,15 @@ export class Keys {
   releaseAll(): void {
     this.#down.clear();
     this.#pressed.clear();
+    this.#pressedAt = undefined;
   }
 
   /** What the player wants during the next step. */
-  read(): Input {
+  read(): KeyInput {
     const active = new Set([...this.#down, ...this.#pressed]);
+    const pressedAt = this.#pressedAt;
     this.#pressed.clear();
+    this.#pressedAt = undefined;
     let x = 0;
     let z = 0;
     for (const key of active) {
@@ -56,6 +72,7 @@ export class Keys {
       z: Math.sign(z),
       jump: jumpKeys.some((key) => active.has(key)),
       shove: shoveKeys.some((key) => active.has(key)),
+      ...(pressedAt !== undefined && { pressedAt }),
     };
   }
 }
@@ -82,7 +99,7 @@ export function listenToKeys(keys: Keys, page: EventTarget): () => void {
     if (!gameKeys.has(event.code)) return;
     // Arrows and space would scroll the page.
     event.preventDefault();
-    keys.press(event.code);
+    keys.press(event.code, event.timeStamp);
   });
   listen("keyup", (event) => {
     checkShift(event);

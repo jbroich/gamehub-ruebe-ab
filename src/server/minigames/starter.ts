@@ -1,6 +1,6 @@
 import type { GameRequest } from "../../shared/board.ts";
 import { drawFrom, type Random } from "../../shared/random.ts";
-import type { StartContest } from "../contest.ts";
+import type { Contestant, StartContest } from "../contest.ts";
 import { MinigameContest } from "./frame.ts";
 import { minigames } from "./list.ts";
 import type { BotStrength, Minigame, MinigameKind } from "./minigame.ts";
@@ -18,6 +18,8 @@ export function createContestStarter({
   strengthOf?: (figure: number) => BotStrength;
 } = {}): StartContest {
   const played: Minigame[] = [];
+  /** Who took part in which game. */
+  const players = new Map<Minigame, Set<string>>();
 
   function drawGame(request: GameRequest, random: Random): Minigame {
     const suitable = findSuitable(games, request);
@@ -33,14 +35,29 @@ export function createContestStarter({
     return game;
   }
 
-  return ({ request, contestants, random, now }) =>
-    new MinigameContest({
-      game: drawGame(request, random),
+  /** Whether nobody of them needs the time to read what it is about. */
+  function remember(
+    game: Minigame,
+    contestants: readonly Contestant[],
+  ): boolean {
+    const known = players.get(game);
+    const people = contestants.flatMap(({ playerId }) => playerId ?? []);
+    players.set(game, new Set([...(known ?? []), ...people]));
+    // Two bots know it anyway, but whoever watches them does not at first.
+    return known !== undefined && people.every((person) => known.has(person));
+  }
+
+  return ({ request, contestants, random, now }) => {
+    const game = drawGame(request, random);
+    return new MinigameContest({
+      game,
       contestants,
       strengthOf,
+      isKnown: remember(game, contestants),
       random,
       now,
     });
+  };
 }
 
 function findSuitable(

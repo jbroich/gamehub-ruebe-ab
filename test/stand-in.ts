@@ -48,6 +48,7 @@ export const startStandIn: StartContest = (options) => {
         game: "stand-in",
         phase,
         remainingMs: endsAt - now,
+        countdownSteps: 0,
         figures,
         ...(phase === "RANKING" && { ranking }),
       };

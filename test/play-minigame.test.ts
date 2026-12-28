@@ -9,7 +9,6 @@ import { figureNames } from "../src/client/scene/figures/cast.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import type { ContestView } from "../src/shared/contest.ts";
 import { gang } from "../src/shared/gang.ts";
-import { countdownSteps } from "../src/shared/minigames/countdown.ts";
 import {
   packPawn,
   type ClientMessage,
@@ -40,10 +39,12 @@ const round: MinigameRound = {
   flatPicture: { width: 1, height: 1, draw() {} },
 };
 
+const countdownSteps = 90;
 const contest: ContestView = {
   game: "test",
   phase: "EXPLAINING",
   remainingMs: 1000,
+  countdownSteps,
   // Seats, and not in the order of their numbers.
   figures: [4, 2],
 };

@@ -13,6 +13,7 @@ function describeAll(pawns: Pawn[], changes: Partial<Moment> = {}): string[] {
     phase: "PLAYING",
     startsIn: 0,
     step: 100,
+    seenStep: 96,
     pawns,
     winners: [],
     ...changes,
@@ -63,7 +64,7 @@ test("the clock stops with the belt", () => {
   const round = shredder.start(details, 4);
   const moment = { phase: "PLAYING", startsIn: 0, pawns: [], winners: [] };
   const readAt = (step: number) =>
-    round.readMeter({ ...moment, phase: "PLAYING", step });
+    round.readMeter({ ...moment, phase: "PLAYING", step, seenStep: step });
   expect(readAt(30 * 72 + 1)).toEqual({
     value: "1:12",
     caption: "Band 24 km/h",

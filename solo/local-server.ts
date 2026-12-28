@@ -25,6 +25,7 @@ export class LocalServer {
   #showSnapshot: ((snapshot: Snapshot) => void) | undefined;
   #events: readonly BoardEvent[] = [];
   #shown = "";
+  #shownDetails: string | undefined;
   #updatedAt = -Infinity;
 
   constructor(figureCount: number, show: (screen: Screen) => void) {
@@ -85,15 +86,18 @@ export class LocalServer {
         room &&
         (this.#session.isInRoom(you) ? room.open(you) : new Onlooker(room));
     }
+    const details = JSON.stringify(this.#session.contestDetails);
+    const isNews = isNewRoom || details !== this.#shownDetails;
     const now = performance.now();
-    // The page has to know which game it is before it sees its pawns.
-    if (isNewRoom || now - this.#updatedAt >= updateIntervalMs) this.#update();
+    // The page has to know the game and its details before it sees its pawns.
+    if (isNews || now - this.#updatedAt >= updateIntervalMs) this.#update();
     const snapshot = this.#place?.takeSnapshot();
     if (snapshot) this.#showSnapshot?.(snapshot);
   }
 
   #update(): void {
     this.#updatedAt = performance.now();
+    this.#shownDetails = JSON.stringify(this.#session.contestDetails);
     const news = this.#session.takeEvents();
     const view = this.#session.viewFor(you);
     // The remaining time alone is no news, the page counts down on its own.

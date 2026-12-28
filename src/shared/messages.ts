@@ -118,7 +118,6 @@ export type ClientMessage =
 export interface InputMessage extends Omit<Input, "seenPawns"> {
   type: "INPUT";
   step: number;
-  /** Which step of the other pawns was visible at that time. */
   seenStep: number;
 }
 
@@ -222,7 +221,7 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
       const isValid =
         fieldCount === 7 &&
         isCount(step) &&
-        isCount(seenStep) &&
+        isMoment(seenStep) &&
         isDirection(x) &&
         isDirection(z) &&
         typeof jump === "boolean" &&
@@ -238,6 +237,13 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
 
 function isCount(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** Between two steps, there may be fractions. */
+function isMoment(value: unknown): value is number {
+  return (
+    typeof value === "number" && value >= 0 && value <= Number.MAX_SAFE_INTEGER
+  );
 }
 
 function isDirection(value: unknown): value is number {

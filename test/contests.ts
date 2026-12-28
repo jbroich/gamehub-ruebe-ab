@@ -36,6 +36,7 @@ class TestContest implements Contest {
       game: "test",
       phase: "PLAYING",
       remainingMs: 60_000,
+      countdownSteps: 0,
       figures: request.figures,
     };
   }

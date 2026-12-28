@@ -20,6 +20,7 @@ test("accepts what pages send", () => {
     { type: "DECIDE", kind: "WAY", choice: 97 },
     { type: "DECIDE", kind: "DUEL", choice: "PASS" },
     input,
+    { ...input, seenStep: 5.217 },
   ]) {
     expect(parseClientMessage(JSON.stringify(message))).toEqual(message);
   }
@@ -57,6 +58,8 @@ test.each([
   ["a negative step", { ...input, step: -1 }],
   ["a step beyond all numbers", { ...input, step: 1e300 }],
   ["a step as text", { ...input, seenStep: "5" }],
+  ["a glance into the past", { ...input, seenStep: -0.5 }],
+  ["a glance beyond all numbers", { ...input, seenStep: 1e300 }],
   ["running too fast", { ...input, x: 1.01 }],
   ["running nowhere", { ...input, z: null }],
   [

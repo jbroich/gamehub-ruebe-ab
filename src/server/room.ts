@@ -10,6 +10,7 @@ import {
   type MovePawns,
   type Pawn,
 } from "../shared/movement.ts";
+import { Eyesight } from "./eyesight.ts";
 
 /** Every second step, so 15 times per second. */
 const stepsPerSnapshot = 2;
@@ -116,10 +117,9 @@ export class Room {
     this.#step = step;
   }
 
-  /** What a page claims only counts within the limits. */
   #pawnsAt(step: number): readonly Pawn[] {
     const oldest = this.#step - this.#history.length + 1;
-    const position = Math.max(0, step - oldest);
+    const position = Math.max(0, Math.round(step) - oldest);
     return this.#history[position] ?? this.pawns;
   }
 }
@@ -130,6 +130,7 @@ type Wish = Omit<InputMessage, "type">;
 export class Controls {
   readonly room: Room;
   readonly close: () => void;
+  readonly #eyesight = new Eyesight();
   /** Inputs that were not used yet, in the order of their steps. */
   #waiting: Wish[] = [];
   /** The one that is repeated while the next one is late. */
@@ -154,7 +155,8 @@ export class Controls {
     }
     if (spare > furthestAhead) return;
     this.#newestStep = step;
-    this.#waiting.push(wish);
+    const seenStep = this.#eyesight.judge(wish.seenStep, this.room.step);
+    this.#waiting.push({ ...wish, seenStep });
   }
 
   /** Every input counts for one step, no matter how fast the page sends them. */
@@ -166,11 +168,14 @@ export class Controls {
     if (!isRecent(this.#latest)) return undefined;
     // More than one is due if some are late. Then only the last one counts, but
     // a short press must not be lost.
-    const pressed = [this.#latest, ...due.filter(isRecent)];
+    const recent = due.length > 0 ? due.filter(isRecent) : [this.#latest];
+    // What was visible when the key went down, and not only when it was late.
+    const press = recent.find((wish) => wish.jump || wish.shove);
     return {
       ...this.#latest,
-      jump: pressed.some((wish) => wish.jump),
-      shove: pressed.some((wish) => wish.shove),
+      seenStep: press?.seenStep ?? this.#latest.seenStep,
+      jump: recent.some((wish) => wish.jump),
+      shove: recent.some((wish) => wish.shove),
     };
   }
 

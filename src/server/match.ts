@@ -88,6 +88,11 @@ export class Match {
     return this.#contest?.game.room;
   }
 
+  /** What the current contest tells everybody besides its pawns. */
+  get contestDetails(): unknown {
+    return this.#contest?.game.view.details;
+  }
+
   /** Missing until the last round is over. By the number of the figure. */
   get standings(): Standing[] | undefined {
     const { placements } = this.#board;

@@ -114,6 +114,12 @@ export class Session {
     return this.#phase.name === "PLAYING" ? this.#phase.match.room : undefined;
   }
 
+  /** What the running minigame tells everybody besides its pawns. */
+  get contestDetails(): unknown {
+    if (this.#phase.name !== "PLAYING") return undefined;
+    return this.#phase.match.contestDetails;
+  }
+
   /** Whether the player has a pawn in the room. The others only watch. */
   isInRoom(playerId: string): boolean {
     if (this.#phase.name !== "PLAYING") return false;

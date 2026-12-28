@@ -66,6 +66,7 @@ let moment: Moment = {
   phase: "EXPLAINING",
   startsIn: 3,
   step: 0,
+  seenStep: 0,
   pawns,
   winners: [],
 };
@@ -87,6 +88,7 @@ function playStep(): void {
     phase: isOver ? "RANKING" : "PLAYING",
     startsIn: 0,
     step: played,
+    seenStep: played,
     pawns,
     winners: isOver ? (rules.rank()[0] ?? []) : [],
   };

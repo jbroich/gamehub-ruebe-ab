@@ -8,13 +8,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocket } from "ws";
+import { minigames } from "../src/client/minigames/list.ts";
 import { RoomMirror } from "../src/client/mirror.ts";
 import type { ClientMessage, ServerMessage } from "../src/shared/messages.ts";
 import { waitForStart } from "../src/shared/minigames/countdown.ts";
-import {
-  Belt,
-  type ShredderDetails,
-} from "../src/shared/minigames/shredder.ts";
 import { createWanderers } from "./network.ts";
 
 const port = 18_080;
@@ -161,9 +158,11 @@ async function openPage(player: number) {
     if (own < 0 || !contest || contest.phase === "EXPLAINING") {
       mirror = undefined;
     } else if (!mirror) {
-      const { seed, figureCount } = contest.details as ShredderDetails;
-      const { move } = new Belt(seed, figureCount);
-      mirror = new RoomMirror({ own, move: waitForStart(move), send });
+      const { details, figures, countdownSteps } = contest;
+      const round = minigames[contest.game]?.start(details, figures.length);
+      if (!round) throw new Error(`There is no ${contest.game}`);
+      const move = waitForStart(round.move, countdownSteps);
+      mirror = new RoomMirror({ own, move, send });
     }
   }
   socket.on("message", (data) => {

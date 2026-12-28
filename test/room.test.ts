@@ -139,6 +139,35 @@ describe("inputs", () => {
   });
 });
 
+test("the rules hear what a page saw, also if it arrives late", () => {
+  const seen: (number | undefined)[] = [];
+  const room = new Room({
+    playerIds: ["Mia", "Jonas"],
+    pawns: [createPawn(0, 0), createPawn(3, 0)],
+    move: (pawns, inputs, step) => {
+      seen.push(inputs[0]?.seenStep);
+      return move(pawns, inputs, step);
+    },
+    now: 0,
+  });
+  const mia = room.open("Mia");
+  const pass = (steps: number) =>
+    room.advance((room.step + steps + 0.5) * stepMs);
+  const send = (step: number, input: Partial<Input> = {}) =>
+    mia.receive({ ...idle, ...input, step, seenStep: step - 2.5 });
+  send(3);
+  pass(3);
+  // Three steps arrive at once, and the key went down during the first of them.
+  send(4, { shove: true });
+  send(5, { shove: true });
+  send(6);
+  pass(1);
+  expect(seen).toEqual([0, 0, 0, 1.5]);
+  pass(20);
+  // Whoever is gone sees nothing.
+  expect(seen.at(-1)).toBeUndefined();
+});
+
 describe("a player", () => {
   test("stands still without a connection", () => {
     const { room, steer, pass, pawnOf } = openRoom();

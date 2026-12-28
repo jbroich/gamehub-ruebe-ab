@@ -25,10 +25,10 @@ test("letters and arrows lead into the same directions", () => {
   const { keys, press, release } = openPage();
   press("KeyW");
   press("ArrowRight");
-  expect(keys.read()).toEqual({ ...idle, x: 1, z: -1 });
+  expect(keys.read()).toMatchObject({ ...idle, x: 1, z: -1 });
   press("KeyA");
   release("KeyW");
-  expect(keys.read()).toEqual(idle);
+  expect(keys.read()).toMatchObject(idle);
   release("ArrowRight");
   expect(keys.read()).toEqual({ ...idle, x: -1 });
 });
@@ -40,6 +40,25 @@ test("a press between two steps is not lost", () => {
   press("Space");
   expect(keys.read()).toMatchObject({ shove: true, jump: true });
   expect(keys.read()).toMatchObject({ shove: false, jump: true });
+});
+
+test("a press says when it was, and only once", () => {
+  const { keys, press, release } = openPage();
+  expect(keys.read().pressedAt).toBeUndefined();
+  const before = performance.now();
+  press("Space");
+  const after = performance.now();
+  press("KeyD");
+  const { pressedAt = NaN } = keys.read();
+  // The first one counts, even if the page only gets to read it later.
+  expect(pressedAt).toBeGreaterThanOrEqual(before);
+  expect(pressedAt).toBeLessThanOrEqual(after);
+  // Keys that are held down repeat themselves.
+  press("Space");
+  expect(keys.read().pressedAt).toBeUndefined();
+  release("Space");
+  press("Space");
+  expect(keys.read().pressedAt).toBeGreaterThan(pressedAt);
 });
 
 test("no key gets stuck when the page loses the focus", () => {

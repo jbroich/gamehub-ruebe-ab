@@ -1,16 +1,11 @@
 import type { ContestPhase, ContestView } from "../../../shared/contest.ts";
 import {
   countGameSteps,
-  countdownSteps,
   waitForStart,
 } from "../../../shared/minigames/countdown.ts";
 import type { ClientMessage, Snapshot } from "../../../shared/messages.ts";
-import {
-  hasFallen,
-  idle,
-  stepsPerSecond,
-  type Input,
-} from "../../../shared/movement.ts";
+import { hasFallen, idle, stepsPerSecond } from "../../../shared/movement.ts";
+import type { KeyInput } from "../../keyboard.ts";
 import { RoomMirror } from "../../mirror.ts";
 import type { MinigameRound } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
@@ -46,7 +41,7 @@ export class Play {
     this.#contest = contest;
     this.#mirror = new RoomMirror({
       own,
-      move: waitForStart(round.move),
+      move: waitForStart(round.move, contest.countdownSteps),
       send: (message) => {
         if (own >= 0) send(message);
       },
@@ -80,7 +75,7 @@ export class Play {
   }
 
   /** Has to be called for every frame, before anything of it is drawn. */
-  advance(now: number, readInput: () => Input): void {
+  advance(now: number, readInput: () => KeyInput): void {
     this.#mirror.advance(now, () => {
       const input = readInput();
       // Once it is over, everybody stops, so that the winner can celebrate.
@@ -102,20 +97,21 @@ export class Play {
   #findMoment(): Moment {
     const { round, own } = this;
     const { visibleSteps } = this.#mirror;
-    const step = countGameSteps(visibleSteps.own);
-    const seenStep = countGameSteps(visibleSteps.others);
+    const { countdownSteps, figures, ranking } = this.#contest;
+    const step = countGameSteps(visibleSteps.own, countdownSteps);
+    const seenStep = countGameSteps(visibleSteps.others, countdownSteps);
     const shown = this.#mirror.show();
     const pawns = shown.map((pawn, position) =>
       position === own || !round.adjust
         ? pawn
         : round.adjust(pawn, seenStep, step),
     );
-    const { figures, ranking } = this.#contest;
     const [best = []] = ranking ?? [];
     return {
       phase: this.#findPhase(step),
       startsIn: Math.max(0, countdownSteps - visibleSteps.own) / stepsPerSecond,
       step,
+      seenStep,
       // Before the countdown, no room could say where they are.
       pawns: pawns.length > 0 ? pawns : round.waitingPawns,
       winners: best.map((figure) => figures.indexOf(figure)),

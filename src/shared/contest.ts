@@ -8,6 +8,8 @@ export interface ContestView {
   phase: ContestPhase;
   /** Until the next phase begins, at the latest. */
   remainingMs: number;
+  /** For so many steps of the room, everybody waits for the start signal. */
+  countdownSteps: number;
   /** The figures that take part, in the order of the pawns of the room. */
   figures: readonly number[];
   /**

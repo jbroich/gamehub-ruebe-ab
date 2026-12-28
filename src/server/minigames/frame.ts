@@ -1,7 +1,6 @@
 import type { ContestPhase, ContestView } from "../../shared/contest.ts";
 import {
   countGameSteps,
-  countdownSteps,
   waitForStart,
 } from "../../shared/minigames/countdown.ts";
 import {
@@ -14,13 +13,48 @@ import { createRandom, drawInteger, type Random } from "../../shared/random.ts";
 import type { Ranking } from "../board.ts";
 import type { Contest, Contestant } from "../contest.ts";
 import { Room, type Autopilot } from "../room.ts";
-import type { BotStrength, Minigame, MinigameRound } from "./minigame.ts";
+import type {
+  BotStrength,
+  Minigame,
+  MinigameKind,
+  MinigameRound,
+} from "./minigame.ts";
 
-/** Time to read the explanation. Later, it ends as soon as everybody is ready. */
-export const explanationMs = 12_000;
+/** How long everything around a minigame takes. */
+export interface Durations {
+  /** Time to read the explanation. */
+  readonly explanationMs: number;
+  readonly countdownSteps: number;
+  readonly rankingSteps: number;
+}
+
+const usualDurations: Durations = {
+  explanationMs: 12_000,
+  countdownSteps: 3 * stepsPerSecond,
+  rankingSteps: 5 * stepsPerSecond,
+};
+/**
+ * Everybody else has to wait for a duel, and it interrupts a turn. The first two
+ * seconds of its explanation still belong to the board, which shows who
+ * challenges whom.
+ */
+const duelDurations: Durations = {
+  explanationMs: 6500,
+  countdownSteps: 2 * stepsPerSecond,
+  rankingSteps: 2.5 * stepsPerSecond,
+};
+/** Whoever has already played it only has to see which one it is. */
+const knownDuelMs = 3800;
+
+/** @param isKnown Whether everybody who takes part has already played it. */
+export function findDurations(kind: MinigameKind, isKnown: boolean): Durations {
+  if (kind !== "DUEL") return usualDurations;
+  if (!isKnown) return duelDurations;
+  return { ...duelDurations, explanationMs: knownDuelMs };
+}
+
 /** Every game has to end by itself before that. This is only a safety net. */
 export const longestGameSteps = 60 * stepsPerSecond;
-export const rankingSteps = 5 * stepsPerSecond;
 
 /**
  * Leads through any minigame, from the explanation to the ranking. Once there is
@@ -40,6 +74,7 @@ export class MinigameContest implements Contest {
   readonly #playerIds: readonly string[];
   /** By the position of the pawns. */
   readonly #isBot: boolean[];
+  readonly #durations: Durations;
   readonly #explainedAt: number;
   readonly #moveAfterStart: MovePawns;
   #now: number;
@@ -51,6 +86,8 @@ export class MinigameContest implements Contest {
     game: Minigame;
     contestants: readonly Contestant[];
     strengthOf: (figure: number) => BotStrength;
+    /** Whether everybody has already played it, see `findDurations`. */
+    isKnown: boolean;
     random: Random;
     now: number;
   }) {
@@ -68,7 +105,9 @@ export class MinigameContest implements Contest {
       figureCount: contestants.length,
       random: this.#random,
     });
-    this.#moveAfterStart = waitForStart(this.#round.rules.step);
+    this.#durations = findDurations(game.kind, options.isKnown);
+    const { explanationMs, countdownSteps } = this.#durations;
+    this.#moveAfterStart = waitForStart(this.#round.rules.step, countdownSteps);
     this.#now = options.now;
     this.#explainedAt = options.now + explanationMs;
   }
@@ -81,6 +120,7 @@ export class MinigameContest implements Contest {
     return {
       game: this.#game.id,
       ...this.#findPhase(),
+      countdownSteps: this.#durations.countdownSteps,
       figures: this.#figures,
       details: this.#round.rules.details,
       ...(this.#end && { ranking: this.#end.ranking }),
@@ -126,7 +166,9 @@ export class MinigameContest implements Contest {
   readonly #move: MovePawns = (pawns, inputs, step) => {
     const moved = this.#moveAfterStart(pawns, inputs, step);
     const { rules } = this.#round;
-    const isOver = rules.isOver || countGameSteps(step) >= longestGameSteps;
+    const { countdownSteps } = this.#durations;
+    const isTimeUp = step - countdownSteps >= longestGameSteps;
+    const isOver = rules.isOver || isTimeUp;
     if (isOver && !this.#end) {
       const ranking = rules
         .rank()
@@ -144,10 +186,12 @@ export class MinigameContest implements Contest {
       strength: this.#strengthOf(this.#findFigure(position)),
       random: fork(this.#random),
     });
+    const { countdownSteps } = this.#durations;
     return (pawns, step) => {
       // Pages stop their players as well, so that the winner can celebrate.
       const isRunning = step > countdownSteps && !this.#end;
-      return isRunning ? steer(pawns, countGameSteps(step)) : idle;
+      const gameStep = countGameSteps(step, countdownSteps);
+      return isRunning ? steer(pawns, gameStep) : idle;
     };
   }
 
@@ -165,6 +209,7 @@ export class MinigameContest implements Contest {
       };
     }
     const { step } = this.#room;
+    const { countdownSteps, rankingSteps } = this.#durations;
     const until = (phase: ContestPhase, lastStep: number) => ({
       phase,
       remainingMs: Math.max(0, (lastStep - step) * stepMs),

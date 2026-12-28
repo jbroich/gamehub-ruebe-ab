@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest";
-import type { Contestant } from "../src/server/contest.ts";
+import type { Contestant, StartContest } from "../src/server/contest.ts";
 import {
-  explanationMs,
+  findDurations,
   longestGameSteps,
-  rankingSteps,
 } from "../src/server/minigames/frame.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import type {
@@ -12,7 +11,6 @@ import type {
 } from "../src/server/minigames/minigame.ts";
 import { createContestStarter } from "../src/server/minigames/starter.ts";
 import type { GameRequest } from "../src/shared/board.ts";
-import { countdownSteps } from "../src/shared/minigames/countdown.ts";
 import {
   createPawn,
   hasFallen,
@@ -105,6 +103,10 @@ function startContest({
   };
 }
 
+const { explanationMs, countdownSteps, rankingSteps } = findDurations(
+  "EVERYONE",
+  false,
+);
 const countdownMs = countdownSteps * stepMs;
 /** So that rounding does not decide which step was the last one. */
 const spareMs = stepMs / 2;
@@ -117,6 +119,7 @@ describe("the frame", () => {
       game: "staring",
       phase: "EXPLAINING",
       remainingMs: explanationMs,
+      countdownSteps,
       figures: [0, 1, 2, 3],
       details: { mood: expect.any(Number) as number, isTense: true },
     });
@@ -209,6 +212,79 @@ describe("the frame", () => {
     // The only bot has the second pawn.
     expect(contest.view.figures).toEqual([3, 1]);
     expect(contest.view.ranking).toEqual([[3], [1]]);
+  });
+});
+
+describe("a duel takes less time", () => {
+  const everyone = [createStaringContest()];
+  const duels = [createStaringContest("duel", "DUEL", [2])];
+  const pair = [
+    { figure: 0, playerId: "mia" },
+    { figure: 1, playerId: "jonas" },
+  ];
+  const bots = pair.map(({ figure }) => ({ figure, playerId: undefined }));
+  const start = (starter: StartContest, contestants: Contestant[]) =>
+    starter({
+      request: { kind: "DUEL", figures: contestants.map((one) => one.figure) },
+      contestants,
+      random: createRandom(1),
+      now: 0,
+    }).view;
+
+  test("from the explanation to the ranking", () => {
+    const usual = findDurations("EVERYONE", false);
+    // Whoever knows a large minigame may still want to breathe before it.
+    expect(findDurations("EVERYONE", true)).toEqual(usual);
+    const first = findDurations("DUEL", false);
+    const known = findDurations("DUEL", true);
+    expect(first.explanationMs).toBeLessThan(usual.explanationMs);
+    expect(first.countdownSteps).toBeLessThan(usual.countdownSteps);
+    expect(first.rankingSteps).toBeLessThan(usual.rankingSteps);
+    expect(known.explanationMs).toBeLessThan(first.explanationMs);
+  });
+
+  test("and even less once both have played it", () => {
+    const first = findDurations("DUEL", false).explanationMs;
+    const known = findDurations("DUEL", true).explanationMs;
+    const starter = createContestStarter({ games: [...everyone, ...duels] });
+    expect(start(starter, pair).remainingMs).toBe(first);
+    expect(start(starter, pair).remainingMs).toBe(known);
+    const lena = { figure: 2, playerId: "lena" };
+    expect(start(starter, [pair[0] as Contestant, lena]).remainingMs).toBe(
+      first,
+    );
+    expect(start(starter, [pair[1] as Contestant, lena]).remainingMs).toBe(
+      known,
+    );
+    // Bots know everything, and by now, everybody has seen this one.
+    expect(start(starter, bots).remainingMs).toBe(known);
+  });
+
+  test("but nobody knows the first one of two bots", () => {
+    const starter = createContestStarter({ games: duels });
+    const { explanationMs } = findDurations("DUEL", false);
+    expect(start(starter, bots).remainingMs).toBe(explanationMs);
+  });
+
+  test("and every page learns how long the countdown is", () => {
+    const { countdownSteps } = findDurations("DUEL", false);
+    const { contest, passSteps, pass } = startContest({
+      games: duels,
+      kind: "DUEL",
+      figures: [0, 1],
+      bots: [0, 1],
+    });
+    expect(contest.view.countdownSteps).toBe(countdownSteps);
+    pass(contest.view.remainingMs + spareMs);
+    passSteps(countdownSteps - 1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+    passSteps(1);
+    expect(contest.view.phase).toBe("PLAYING");
+    // The first bot jumps in step 40 of the game, however long it had to wait.
+    passSteps(39);
+    expect(contest.view.phase).toBe("PLAYING");
+    passSteps(1);
+    expect(contest.view.phase).toBe("RANKING");
   });
 });
 

@@ -5,11 +5,12 @@ import {
 } from "../shared/messages.ts";
 import {
   bodyRadius,
+  round,
   stepMs,
-  type Input,
   type MovePawns,
   type Pawn,
 } from "../shared/movement.ts";
+import type { KeyInput } from "./keyboard.ts";
 import { Delays, Pace } from "./pace.ts";
 import { Playback } from "./playback.ts";
 import { Prediction } from "./prediction.ts";
@@ -22,6 +23,8 @@ const spareSteps = 1.5;
 const longestPrediction = 45;
 /** After a break, nobody needs the inputs from in between. */
 const longestCatchUp = 5;
+/** Keys are read once for every step, so no press waits longer than that. */
+const longestWait = 2;
 /** Longer than any input is underway. */
 const rememberedInputs = 100;
 
@@ -70,7 +73,7 @@ export class RoomMirror {
   }
 
   /** Has to be called for every frame. Reads the keys once for every step. */
-  advance(now: number, readInput: () => Input): void {
+  advance(now: number, readInput: () => KeyInput): void {
     if (!this.#latest) return;
     this.#playback.advance(now);
     this.#prediction.settle(now - this.#now);
@@ -102,9 +105,11 @@ export class RoomMirror {
     return { own: this.#own < 0 ? others : own, others };
   }
 
-  #run(step: number, input: Input): void {
+  #run(step: number, { pressedAt = this.#now, ...input }: KeyInput): void {
     const { x, z, jump, shove } = input;
-    const seenStep = Math.round(this.#playback.step);
+    const waited = Math.min(longestWait, (this.#now - pressedAt) / stepMs);
+    const visible = this.#playback.step - Math.max(0, waited);
+    const seenStep = round(Math.max(0, visible));
     this.#send({ type: "INPUT", step, seenStep, x, z, jump, shove });
     this.#sent = [...this.#sent, { step, at: this.#now }];
     this.#sent = this.#sent.slice(-rememberedInputs);

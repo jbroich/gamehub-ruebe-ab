@@ -65,8 +65,10 @@ export function createWebServer(options: {
   const { config, hub } = options;
   const playerIds = new Map<string, string>();
   const pages = new Set<Page>();
-  /** The room of the game that the pages already know. */
+  /** The room of the game that the pages already know, */
   let shownRoom: Room | undefined;
+  /** and what they know about it. */
+  let shownDetails: string | undefined;
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: largestMessageBytes,
@@ -96,6 +98,7 @@ export function createWebServer(options: {
       send(page.socket, { type: "VIEW", view, events });
     }
     shownRoom = session.room;
+    shownDetails = JSON.stringify(session.contestDetails);
     sendSnapshots();
   }
 
@@ -103,8 +106,10 @@ export function createWebServer(options: {
   function sendSnapshots(): void {
     const session = options.session();
     const room = session?.room;
-    // Pages have to know which game it is before they see its pawns.
-    if (room !== shownRoom) return update();
+    const details = JSON.stringify(session?.contestDetails);
+    // Pages have to know which game it is before they see its pawns. The same goes
+    // for its details, such as a signal that belongs to exactly this step.
+    if (room !== shownRoom || details !== shownDetails) return update();
     for (const page of pages) {
       if (page.place?.room !== room) {
         page.place =

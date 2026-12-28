@@ -50,6 +50,11 @@ export interface Input {
    * shoved, even if that is over by the time the input arrives.
    */
   seenPawns?: readonly Pawn[];
+  /**
+   * Which step of the others this player saw, with fractions. If a key was just
+   * pressed, that is the moment it was. Missing for bots, who see the present.
+   */
+  seenStep?: number;
 }
 
 export const idle: Input = { x: 0, z: 0, jump: false, shove: false };
