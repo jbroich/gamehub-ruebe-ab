@@ -9,8 +9,8 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **Goal:** hold the most turfs when the last round ends. Equal turfs are decided by cash, equal cash shares the placement.
 
 **One round**
-1. **Roll, all at once.** Everyone rolls two dice and secretly picks one of them. Nobody waits for the others to think.
-2. **Walk.** All figures move at the same time, pad by pad. At a fork, the player chooses the way, the others keep walking.
+1. **Turns, one after another.** Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
+2. **The order changes.** Whoever begins in one round comes last in the next one.
 3. **Minigame.** Everybody plays. Placement pays 10 / 7 / 5 / 3 / 2 / 1 cash with six figures, 10 / 6 / 3 / 1 with four.
 
 | Pad | Effect |
@@ -55,7 +55,7 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 | Bluff | Schwarzmarkt, Maulwurf, Finte, Zwiebeltränen |
 | Stack and connect | Stapelwahn, Rohrbruch, Wackelstapel |
 
-**Length:** the host chooses 5, 8 or 12 rounds. Target: at most 30 seconds from the roll to the last step and 60 seconds per minigame.
+**Length:** the host chooses 5, 8 or 12 rounds. Target: at most 8 seconds per turn and 60 seconds per minigame.
 
 ## Architecture
 
@@ -94,7 +94,7 @@ prototype      the district in real time, starting point for src/client
 | **The look must stay exactly as in the mockups.** This is a requirement of the owner. The way the still images were rendered is far too slow for a game | The way of rendering changes, the picture does not. A real-time version exists in `prototype`: one pass instead of four, same outlines, hatching and light. Compared with the still image, 0.3 % of the pixels differ noticeably. If a computer is too slow, only the resolution goes down, never the outlines, hatching or light |
 | **The figures cannot move yet.** They are built in one fixed pose | Rebuilt with joints (1.1). Every point follows its joints on the graphics card, which needs four draw calls per figure and lets coat and leaves bend without gaps |
 | **Shoving feels unfair with delay** | 0.3 tests with 100 ms of artificial delay before a minigame is built on it |
-| **Waiting is boring** | Rolling and walking at the same time, short walks, a skip key |
+| **Waiting is boring** | Since turns go one after another, every second counts: short time limits, brisk walks, quick bots, and something to see in every turn. Target: at most 8 seconds per turn on average, so less than 50 seconds for six |
 | **40 games become 40 half-finished games** | Built in waves by block. A game only counts once it passes the list in 2.x. Whatever is not fun on a test evening is replaced, not patched |
 | **The big map costs speed** | Only what the camera sees is drawn. Close up that is about as much as the small market, the overview needs about 230 draw calls |
 | **Speed cannot be measured in the cloud session**, it has no graphics card | The owner checks 0.2 on a real computer, the page shows the frame rate |
@@ -162,6 +162,12 @@ The whole district from the prototype.
 - [x] Rolling, walking, choosing a way and claiming a turf work with keyboard and mouse
 - [x] The camera follows the action, an overview of the map is always one key away
 - [x] Pads differ in symbol and color, not in color alone
+
+### 1.3b Turns one after another (M), after 1.3
+- [ ] Only the figure whose turn it is rolls, walks and decides, on the server and in the scene
+- [ ] Everybody sees whose turn it is, and who comes next
+- [ ] The camera follows the figure whose turn it is
+- [ ] A turn of a bot takes at most 8 seconds on average, measured
 
 ### 1.4 Minigame frame and Häcksler (L), after 0.3 and 1.1
 Kresse announces the game and explains the keys.
