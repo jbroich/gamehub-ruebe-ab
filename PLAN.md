@@ -220,12 +220,16 @@ Since 2026-12-28, several packages are built at the same time, each on its own b
 | `vehicle` | 2.5: Rattenrennen, Staplerfahrer, Fluchtwagen, Schmugglerboot |
 | `throw` | 2.7: Glatteis, Kistenkette, Kartoffelkanone, Schrottmagnet |
 | `timing` | 2.3, first half: Nachtwächter, Falsche Waage, Schälmaschine, Kranziehen |
+| `arena` | 2.2, first half: Rampensau, Pfandjagd, Gurkenglas, Abrissbirne, Bratfett |
+| `brawl` | 2.2, second half: Letzte Bestellung, Fasshockey, Hackbeil, Kettenhund |
 
 For each game:
 - [ ] Rules tested, also with two and three players and bots in the teams
 - [ ] A new player understands it from the explanation alone
 - [ ] Looks like the reference: same outlines, hatching and light
 - [ ] No change to the board or to another minigame
+
+**On `main`, approved by the owner on 2026-12-28:** Häcksler, Palettensumo, Marktglocke, Kanalratte, Kurzschluss, Schichtleiter, Finte, Rattenrennen. The owner plays every new game in the solo version before it gets there. The first Glatteis was rejected, because the ice filled up until nobody could do anything.
 
 After all waves:
 - [ ] A test counts 40 games in the four kinds and starts each of them once with bots
