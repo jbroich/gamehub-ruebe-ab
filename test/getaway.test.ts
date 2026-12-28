@@ -1,62 +1,51 @@
 import { describe, expect, test, vi } from "vitest";
+import { getaway as look } from "../src/client/minigames/getaway/getaway.ts";
+import type { Moment } from "../src/client/minigames/moment.ts";
 import {
   createGetawayRules,
   createVans,
   findJob,
   getaway,
-  Road,
-  vanLength,
-  wayOf,
   type GetawayDetails,
-  type Roadblock,
+  type Plan,
+  Road,
 } from "../src/shared/minigames/getaway.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const threes: GetawayDetails = {
+const pairs: GetawayDetails = {
   seed: 1,
   crews: [
-    [0, 1, 2],
-    [3, 4, 5],
+    [0, 1],
+    [2, 3],
   ],
 };
 const right: Input = { ...idle, x: 1 };
 const left: Input = { ...idle, x: -1 };
 const press: Input = { ...idle, jump: true };
 
-const barrier: Roadblock = {
-  id: 0,
-  kind: "BARRIER",
-  x: 0,
-  z: -30,
-  halfWidth: 1.3,
-  halfDepth: 0.3,
-  height: 1,
-};
-
 type Inputs = Partial<Record<number, Input>>;
+const plan = (changes: Partial<Plan> = {}): Plan => ({
+  id: 0,
+  kind: "CAR",
+  x: -2.4,
+  entersAt: 0,
+  warnsAt: 500,
+  ...changes,
+});
 
-/** Two vans on a road without anything on it, unless a test says so. */
+/** Two vans on a road without anybody behind them, unless a test says so. */
 class Chase {
   readonly road: Road;
   pawns: readonly Pawn[];
   step = 0;
 
-  constructor(blocks: readonly Roadblock[] = []) {
-    this.road = new Road(threes);
-    Object.assign(this.road, { blocks });
-    this.pawns = createVans(threes);
-  }
-
-  place(team: number, x: number, way: number): this {
-    this.pawns = this.pawns.map((pawn, position) =>
-      threes.crews[team]?.includes(position)
-        ? { ...pawn, x, z: -way, velocityZ: -12 }
-        : pawn,
-    );
-    return this;
+  constructor(plans: readonly Plan[] = []) {
+    this.road = new Road(pairs);
+    Object.assign(this.road, { plans });
+    this.pawns = createVans(pairs);
   }
 
   run(steps: number, steer: (step: number) => Inputs = () => ({})): this {
@@ -72,241 +61,293 @@ class Chase {
     return this;
   }
 
-  /** The van of a team, as its driver carries it. */
-  van(team: number): Pawn {
-    return this.pawns[team * 3] as Pawn;
+  van(team = 0): Pawn {
+    return this.road.vanOf(this.pawns, team) as Pawn;
   }
 
-  get ballast() {
-    return this.road.readBallast(this.pawns, this.step);
+  scoreOf(team = 0): number {
+    return this.road.readScore(this.pawns, team).score;
+  }
+
+  get chasers() {
+    return this.road.readChasers(this.pawns, this.step);
+  }
+
+  get barrels() {
+    return this.road.readBarrels(this.pawns, this.step);
   }
 }
 
+/** Throws once in this step. */
+const throwAt =
+  (when: number, position = 1) =>
+  (step: number) =>
+    step === when ? { [position]: press } : {};
+
 describe("a van", () => {
-  test("drives by itself, and to the side if somebody steers", () => {
-    const chase = new Chase().place(0, -2, 0).place(1, 3, 0);
-    chase.run(45, (step) => (step < 15 ? { 0: right } : {}));
-    expect(wayOf(chase.van(0))).toBeGreaterThan(14);
-    expect(chase.van(0).x).toBeGreaterThan(-0.7);
-    expect(chase.van(0).facingX).toBeCloseTo(0, 1);
-  });
-
-  test("stays on the road, and pushes the other one aside", () => {
-    const chase = new Chase().place(0, 0, 0).place(1, 2, 0);
-    chase.run(60, () => ({ 0: right, 3: right }));
-    const [first, second] = [chase.van(0), chase.van(1)];
-    expect(second.x).toBeLessThan(getaway.halfWidth);
-    const distance = Math.hypot(second.x - first.x, second.z - first.z);
-    expect(distance).toBeGreaterThan(1.7);
-    expect(wayOf(first)).toBeGreaterThan(18);
-  });
-
-  test("slows down if somebody brakes", () => {
-    const chase = new Chase().place(0, -2, 0).place(1, 2, 0);
-    chase.run(40, () => ({ 0: { ...idle, z: 1 } }));
-    expect(wayOf(chase.van(0))).toBeLessThan(wayOf(chase.van(1)) - 3);
-  });
-
-  test("drives through whatever is in the way, but only once", () => {
-    const chase = new Chase([barrier]).place(0, 0, 10).place(1, 0, 0);
-    let hits = 0;
-    let before = 0;
-    for (let step = 0; step < 120; step++) {
-      chase.run(1);
-      const { staggerSteps } = chase.van(0);
-      if (staggerSteps > before) hits++;
-      before = staggerSteps;
-      // The one behind has a free road.
-      expect(chase.van(1).staggerSteps).toBe(0);
-    }
-    expect(hits).toBe(1);
-    expect(chase.road.readBlocks(chase.pawns)).toEqual([]);
-    expect(wayOf(chase.van(0))).toBeGreaterThan(-barrier.z + 5);
-  });
-
-  test("nobody steers while it slides", () => {
-    const slide = (input: Input) =>
-      new Chase([barrier])
-        .place(0, 0, 27)
-        .place(1, 4, 0)
-        .run(8, (step) => ({
-          0: step > 1 ? input : idle,
-        }));
-    expect(slide(right).van(0).staggerSteps).toBeGreaterThan(0);
-    const [one, other] = [slide(right).van(0).x, slide(left).van(0).x];
-    expect(Math.abs(one - other)).toBeLessThan(0.2);
-  });
-});
-
-describe("the slipstream", () => {
-  const gapAfter = (x: number) => {
-    const chase = new Chase().place(0, 0, 14).place(1, x, 0).run(60);
-    return wayOf(chase.van(0)) - wayOf(chase.van(1));
-  };
-
-  test("helps right behind the other one, and nowhere else", () => {
-    expect(gapAfter(0)).toBeLessThan(10);
-    expect(gapAfter(3.5)).toBeCloseTo(14, 1);
-  });
-
-  test("lasts for a moment, so that somebody can get alongside", () => {
-    const chase = new Chase().place(0, 0, 9).place(1, 0, 0);
-    let closest = Infinity;
-    for (let step = 0; step < 240; step++) {
-      const gap = wayOf(chase.van(0)) - wayOf(chase.van(1));
-      const isNear = gap < 5 && chase.van(1).x < 1.95;
-      chase.run(1, () => (isNear ? { 3: right } : {}));
-      closest = Math.min(closest, gap);
-    }
-    // From there on, whoever drives better gets away.
-    expect(closest).toBeLessThan(0.5);
-  });
-});
-
-describe("ballast", () => {
-  const throwOnce =
-    (input = press) =>
-    (step: number) =>
-      step === 1 ? { 1: input } : {};
-
-  test("lands behind the van, and there is only so much of it", () => {
-    const chase = new Chase().place(0, 0, 30).place(1, 4, 0);
-    chase.run(1, throwOnce());
-    expect(chase.ballast).toHaveLength(1);
-    const [item] = chase.ballast;
-    expect(item?.z).toBeGreaterThan(chase.van(0).z + 2);
-    expect(chase.road.readVan(chase.pawns, 0).stock).toBe(
-      getaway.ballast.stock - 1,
+  test("goes where the keys point, and stays on the road", () => {
+    expect(new Chase().run(8, () => ({ 0: right })).van().x).toBeGreaterThan(
+      -2,
     );
-    // Holding the key throws nothing else.
-    chase.run(40, () => ({ 1: press }));
-    expect(chase.ballast).toHaveLength(1);
-    chase.run(500, (step) => ({ 1: step % 30 < 3 ? press : idle }));
-    expect(chase.road.readVan(chase.pawns, 0).stock).toBe(0);
+    const { road, van } = new Chase();
+    expect(van).toBeDefined();
+    const chase = new Chase().run(60, () => ({ 0: left }));
+    expect(chase.van().x).toBeGreaterThan(-road.halfWidth + 0.9);
   });
 
-  test("goes to the side where somebody aims", () => {
-    const [x, aimed] = [idle, right].map((input) => {
-      const chase = new Chase().place(0, 0, 30).place(1, 4, 0);
-      chase.run(1, throwOnce({ ...input, jump: true }));
-      return chase.ballast[0]?.x ?? 0;
-    });
-    expect(aimed).toBeGreaterThan((x ?? 0) + 0.7);
-  });
-
-  test("hits whoever is right behind, and is gone then", () => {
-    const chase = new Chase().place(0, 0, 9).place(1, 0, 0);
-    let hasHit = false;
-    for (let step = 0; step < 60; step++) {
-      chase.run(1, throwOnce());
-      if (chase.van(1).staggerSteps > 0) hasHit = true;
-      expect(chase.van(0).staggerSteps).toBe(0);
+  test("pushes the other one aside, but never through it", () => {
+    const chase = new Chase();
+    for (let step = 0; step < 90; step++) {
+      chase.run(1, () => ({ 0: right }));
+      expect(chase.van(1).x - chase.van(0).x).toBeGreaterThan(1.75);
     }
-    expect(hasHit).toBe(true);
-    expect(chase.ballast).toEqual([]);
+    expect(chase.van(1).x).toBeGreaterThan(3);
   });
 
-  test("can be avoided by whoever looks out", () => {
-    const chase = new Chase().place(0, 0, 13).place(1, 0, 0);
-    chase.run(60, (step) => ({
-      ...throwOnce()(step),
-      // A third of a second later, they notice it.
-      3: step > 10 && step < 34 ? right : idle,
-    }));
-    expect(chase.van(1).staggerSteps).toBe(0);
-    expect(wayOf(chase.van(1))).toBeGreaterThan(20);
+  test("everybody stays on it", () => {
+    const chase = new Chase().run(20, () => ({ 0: right }));
+    expect(chase.pawns[1]?.x).toBeCloseTo(chase.van().x);
   });
 
-  test("makes the van slower as long as it is on it", () => {
-    const wayWith = (inputs: (step: number) => Inputs) =>
-      wayOf(new Chase().place(0, 0, 60).place(1, 4, 0).run(300, inputs).van(0));
-    const heavy = wayWith(() => ({}));
-    const light = wayWith((step) => ({ 1: step % 26 < 3 ? press : idle }));
-    expect(light).toBeGreaterThan(heavy + 3);
-  });
-
-  test("is forgotten once it is far behind both", () => {
-    const chase = new Chase().place(0, 0, 30).place(1, 4, 28);
-    chase.run(150, throwOnce());
-    expect(chase.ballast).toEqual([]);
+  test("six have a wider road", () => {
+    const threes = {
+      seed: 1,
+      crews: [
+        [0, 1, 2],
+        [3, 4, 5],
+      ],
+    };
+    expect(new Road(threes).halfWidth).toBeGreaterThan(6);
   });
 });
 
-describe("the broom", () => {
-  /** Whether the second van gets hit if its broom does this. */
-  const isHit = (sweep: (distance: number, step: number) => Input) => {
-    const chase = new Chase().place(0, 0, 12).place(1, 0, 0);
-    let hasHit = false;
-    for (let step = 0; step < 70; step++) {
-      const [item] = chase.ballast;
-      const distance = item ? chase.van(1).z - vanLength - item.z : Infinity;
-      chase.run(1, (now) => ({
-        1: now === 1 ? press : idle,
-        5: sweep(distance, now),
-      }));
-      if (chase.van(1).staggerSteps > 0) hasHit = true;
-    }
-    return hasHit;
-  };
-
-  test("sweeps ballast away right before it hits", () => {
-    expect(isHit(() => idle)).toBe(true);
-    expect(isHit((distance) => (distance < 2.5 ? press : idle))).toBe(false);
+describe("a barrel", () => {
+  test("sends a car off the road that is right behind the van", () => {
+    const chase = new Chase([plan()]).run(90, throwAt(50));
+    expect(chase.scoreOf()).toBe(1);
+    expect(chase.chasers).toEqual([]);
+    expect(chase.barrels).toEqual([]);
   });
 
-  test("does nothing too early, or on the wrong side", () => {
-    expect(isHit((distance) => (distance < 9 ? press : idle))).toBe(true);
-    expect(isHit((distance) => ({ ...left, jump: distance < 2.5 }))).toBeTypeOf(
-      "boolean",
-    );
-  });
-});
-
-describe("the race", () => {
-  test("whoever is on the bridge first wins with the whole crew", () => {
-    const rules = createGetawayRules({ figureCount: 4, random: () => 0 });
-    let { pawns } = rules;
-    let step = 0;
-    while (!rules.isOver) {
-      step++;
-      // The second van brakes all the time.
-      const inputs = [idle, idle, { ...idle, z: 1 }, idle];
-      pawns = rules.step(pawns, inputs, step);
-    }
-    expect(rules.rank()).toEqual([
-      [0, 1],
-      [2, 3],
-    ]);
-    expect(step).toBeLessThan(getaway.longest);
+  test("misses whoever drives somewhere else", () => {
+    const chase = new Chase([plan({ x: 2.4 })]).run(100, throwAt(50));
+    expect(chase.scoreOf()).toBe(0);
+    expect(chase.chasers).toHaveLength(1);
   });
 
-  test("everybody gets every job, sooner or later", () => {
-    const drivers = new Set<number>();
-    for (let seed = 0; seed < 30; seed++) {
-      const { details } = createGetawayRules({
-        figureCount: 6,
-        random: createRandom(seed),
+  test("hits everything that it touches in the picture", () => {
+    const { chaser, barrel } = getaway;
+    const touching = chaser.halfWidth.CAR + barrel.radius;
+    const isHitFrom = (beside: number) => {
+      const chase = new Chase([plan({ x: -2.4 + beside })]);
+      // Without weaving, so that the distance is known.
+      Object.assign(chase.road, {
+        readChasers: () => {
+          const z = chaser.follows;
+          const place = { ...plan(), x: -2.4 + beside, z };
+          return [{ ...place, hits: 0, isWarning: false }];
+        },
       });
-      for (const [driver = -1] of (details as GetawayDetails).crews) {
-        drivers.add(driver);
+      return chase.run(40, throwAt(2)).scoreOf() > 0;
+    };
+    expect(isHitFrom(touching - 0.02)).toBe(true);
+    expect(isHitFrom(touching + 0.1)).toBe(true);
+    expect(isHitFrom(touching + 0.4)).toBe(false);
+  });
+
+  test("after a miss it takes a while, and after a hit it does not", () => {
+    const restAfter = (x: number) =>
+      new Chase([plan({ x })]).run(75, throwAt(50)).pawns[1]
+        ?.shoveCoolDownSteps ?? 0;
+    expect(restAfter(2.4)).toBeGreaterThan(35);
+    expect(restAfter(-2.4)).toBe(0);
+  });
+
+  test("holding the key throws only once", () => {
+    const chase = new Chase().run(30, () => ({ 1: press }));
+    expect(chase.barrels).toHaveLength(1);
+  });
+
+  test("a truck takes three of them, and whoever throws the last gets five", () => {
+    const chase = new Chase([plan({ kind: "TRUCK" })]);
+    const scores: number[] = [];
+    chase.run(130, (step) => {
+      scores.push(chase.scoreOf());
+      return step > 40 && step % 2 === 0 ? { 1: press } : {};
+    });
+    expect([...new Set([...scores, chase.scoreOf()])]).toEqual([0, 5]);
+    expect(chase.chasers).toEqual([]);
+  });
+
+  test("if both hit the same car, the better aim counts", () => {
+    const chase = new Chase([plan({ x: -0.6 })]);
+    chase.pawns = chase.pawns.map((pawn, position) => ({
+      ...pawn,
+      x: position < 2 ? -1.95 : 0.1,
+    }));
+    chase.run(80, (step) => (step === 50 ? { 1: press, 3: press } : {}));
+    expect(chase.scoreOf(0) + chase.scoreOf(1)).toBe(1);
+  });
+});
+
+describe("a car of the customs", () => {
+  test("warns everybody before it rams whoever is in front of it", () => {
+    const chase = new Chase([plan({ warnsAt: 60 })]);
+    let warnedAt = 0;
+    let rammedAt = 0;
+    while (chase.step < 140) {
+      chase.run(1);
+      if (!warnedAt && chase.chasers[0]?.isWarning) warnedAt = chase.step;
+      if (!rammedAt && chase.van().staggerSteps > 0) rammedAt = chase.step;
+    }
+    expect(warnedAt).toBe(60);
+    expect(rammedAt).toBeGreaterThan(warnedAt + 20);
+    expect(chase.van(1).staggerSteps).toBe(0);
+  });
+
+  test("does nothing to whoever gets out of its way", () => {
+    const chase = new Chase([plan({ warnsAt: 60 })]);
+    for (let step = 0; step < 140; step++) {
+      chase.run(1, () => (step > 72 && chase.van().x < 0 ? { 0: right } : {}));
+      expect(chase.van().staggerSteps).toBe(0);
+    }
+  });
+
+  test("nobody drives through anybody else, and all of them fit in", () => {
+    for (let seed = 0; seed < 60; seed++) {
+      for (const crews of [
+        pairs.crews,
+        [
+          [0, 1, 2],
+          [3, 4, 5],
+        ],
+      ]) {
+        const road = new Road({ seed, crews });
+        const pawns = createVans(road.details);
+        expect(road.plans.length).toBeLessThanOrEqual(48);
+        for (let step = 0; step < getaway.duration; step += 10) {
+          const chasers = road
+            .readChasers(pawns, step)
+            .filter(({ z }) => z > 0 && z < 16);
+          for (const one of chasers) {
+            expect(Math.abs(one.x)).toBeLessThan(road.halfWidth);
+            for (const other of chasers) {
+              if (other.id <= one.id || Math.abs(one.z - other.z) > 3) continue;
+              expect(Math.abs(one.x - other.x)).toBeGreaterThan(1.9);
+            }
+          }
+        }
       }
     }
-    expect(drivers.size).toBe(6);
-    expect(findJob(threes, 4)).toEqual({ team: 1, job: "THROWER" });
-    expect(() => findJob(threes, 6)).toThrow();
   });
 });
 
-test("there is always a way through, and few enough things for all bits", () => {
-  for (let seed = 0; seed < 100; seed++) {
-    const { blocks } = new Road({ ...threes, seed });
-    expect(blocks.length).toBeLessThan(30);
-    for (const { z } of blocks) {
-      const row = blocks.filter((other) => Math.abs(other.z - z) < 7);
-      const isFree = (x: number) =>
-        row.every((one) => Math.abs(one.x - x) > one.halfWidth + 0.92);
-      const places = Array.from({ length: 83 }, (_, i) => (i - 41) * 0.1);
-      expect(places.some(isFree)).toBe(true);
+test("whoever has more hits wins with the whole crew", () => {
+  const rules = createGetawayRules({ figureCount: 4, random: () => 0.3 });
+  const { road } = rules;
+  let { pawns } = rules;
+  const [, [driver = -1, thrower = -1] = []] = road.details.crews;
+  for (let step = 1; !rules.isOver; step++) {
+    const van = road.vanOf(pawns, 1);
+    const [next] = road.readChasers(pawns, step).filter(({ z }) => z > 3);
+    const missing = (next?.x ?? 0) - (van?.x ?? 0);
+    const inputs = pawns.map((_, position) =>
+      position === driver
+        ? { ...idle, x: Math.abs(missing) < 0.3 ? 0 : Math.sign(missing) }
+        : position === thrower && Math.abs(missing) < 0.8 && step % 2 === 0
+          ? press
+          : idle,
+    );
+    pawns = rules.step(pawns, inputs, step);
+  }
+  expect(rules.rank()[0]).toEqual([2, 3]);
+});
+
+describe("what a page says about it", () => {
+  const momentOf = (pawns: readonly Pawn[], step: number): Moment => ({
+    phase: "PLAYING",
+    startsIn: 0,
+    step,
+    seenStep: step,
+    pawns,
+    winners: [],
+  });
+
+  test("hits and being rammed are told once", () => {
+    const round = look.start(pairs, 4);
+    const [first] = new Road(pairs).plans;
+    if (!first) throw new Error("Somebody has to chase them");
+    let pawns: readonly Pawn[] = createVans(pairs);
+    const told: (string | undefined)[] = [];
+    for (let step = 1; step < 260; step++) {
+      const before = momentOf(pawns, step - 1);
+      const inputs = pawns.map((_, position) =>
+        position === 1 && step === 60 ? press : idle,
+      );
+      pawns = round.move(pawns, inputs, step);
+      const now = momentOf(pawns, step);
+      for (const { kind, position } of round.findHappenings?.(now, before) ??
+        []) {
+        told.push(`${kind} ${position}`);
+      }
+    }
+    expect(told.filter((one) => one === "BRING 1")).toHaveLength(1);
+    expect(told.filter((one) => one === "HIT 2")).toHaveLength(1);
+    expect(round.readScore?.(0, momentOf(pawns, 260))?.value).toBe(1);
+    expect(round.readScore?.(2, momentOf(pawns, 260))?.value).toBe(0);
+  });
+
+  test("the driver is sent in front of a car, whoever throws looks at it", () => {
+    const round = look.start(pairs, 4);
+    const moment = momentOf(createVans(pairs), 40);
+    expect(round.findTarget?.(0, moment)?.[2]).toBe(0);
+    expect(round.findTarget?.(1, moment)?.[2]).toBeGreaterThan(3);
+  });
+});
+
+test.each([4, 6])(
+  "the example shows a hit, a ram and a truck (%i)",
+  (count) => {
+    for (let own = 0; own < count; own++) {
+      const demo = look.demo?.start(count, own);
+      if (!demo) throw new Error("There should be one");
+      const { rules, steer, length, star } = demo;
+      expect(star).toBe(own);
+      const details = rules.details as GetawayDetails;
+      const road = new Road(details);
+      const { team } = findJob(details, own);
+      let { pawns } = rules;
+      let scoreBefore = 0;
+      let rams = 0;
+      for (let step = 1; step <= length; step++) {
+        const last = pawns;
+        pawns = rules.step(pawns, steer(pawns, step), step);
+        const [now = 0, before = 0] = [pawns, last].map(
+          (all) => road.vanOf(all, team)?.staggerSteps,
+        );
+        if (now > before) rams++;
+        if (rams === 0) scoreBefore = road.readScore(pawns, team).score;
+      }
+      expect(scoreBefore).toBeGreaterThan(0);
+      expect(rams).toBe(1);
+      const { score } = road.readScore(pawns, team);
+      expect(score).toBeGreaterThanOrEqual(scoreBefore + 5);
+    }
+  },
+);
+
+test("everybody gets to drive, sooner or later", () => {
+  const drivers = new Set<number>();
+  for (let seed = 0; seed < 30; seed++) {
+    const { details } = createGetawayRules({
+      figureCount: 6,
+      random: createRandom(seed),
+    });
+    for (const [driver = -1] of (details as GetawayDetails).crews) {
+      drivers.add(driver);
     }
   }
+  expect(drivers.size).toBe(6);
+  expect(findJob(pairs, 3)).toEqual({ team: 1, job: "THROWER", seat: 1 });
+  expect(() => findJob(pairs, 6)).toThrow();
 });

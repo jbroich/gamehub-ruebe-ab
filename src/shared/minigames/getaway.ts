@@ -1,498 +1,500 @@
-// Fluchtwagen: two vans race for a bridge that is about to go up. One drives,
-// and one throws ballast off the back, in front of whoever is behind. With
-// three, the last one stands on the bonnet and sweeps it out of the way.
+// Fluchtwagen: two vans flee side by side, and the customs are right behind them.
+// One drives in front of a car, the others roll a barrel in front of its wheels.
+// Every hit is a point.
 
 import {
   createPawn,
   round,
-  shoveCoolDown,
   stepsPerSecond,
-  wayFrom,
-  type Input,
   type MovePawns,
-  type Obstacle,
   type Pawn,
 } from "../movement.ts";
 import { createRandom, drawFrom, drawInteger, type Random } from "../random.ts";
-import {
-  approach,
-  drive,
-  packKeys,
-  placeOn,
-  roundVehicle,
-  separateVehicles,
-  turnTowards,
-  unpackKeys,
-  type Handling,
-  type Hull,
-} from "../vehicle.ts";
+import { approach, packKeys, roundVehicle, unpackKeys } from "../vehicle.ts";
+import { findGrowth } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /**
- * Every number of the rules. Meters and seconds, times in steps. Both drive to
- * the north, away from the camera, so the way they have made is -z.
+ * Every number of the rules. Meters and seconds, times in steps. The vans stay
+ * where they are and the road moves, so everything is compared to them. They
+ * look to the north, and whoever chases them comes from the south.
  */
 export const getaway = {
-  length: 452,
+  duration: 40 * stepsPerSecond,
+  /** How fast the road goes by. Only for the looks. */
+  roadSpeed: 13,
+  /** From the middle of the road to the curb, with four figures. */
   halfWidth: 5,
-  /** As sine and cosine: so far a van turns aside while it drives on. */
-  steering: { aside: 0.34, ahead: 0.94 },
-  ballast: {
-    /** So many pieces everybody starts with. */
-    stock: 8,
-    /** So much slower every one of them makes the van. */
-    weight: 0.13,
-    half: 0.46,
-    /** Where it lands, behind the middle of the van and to the side. */
-    behind: 2.5,
-    aside: 0.95,
-    /** It still flies along with the van for a while. */
-    speed: 9,
-    slowDown: 9,
-    /** Barrels also roll to the side. */
-    roll: 2.1,
-    /** Nobody gets hit by what has already stopped so far behind them. */
-    forgotten: 22,
-  },
-  /** What is left of the speed after a hit, and for how long nobody steers. */
-  hit: { speedLeft: 0.6, steps: 15 },
-  /** Whatever stands on the road is only in the way once. */
-  block: { speedLeft: 0.38, steps: 18 },
-  broom: {
-    /** In front of the middle of the van. */
-    ahead: 2.1,
-    reach: 3.5,
-    halfWidth: 0.95,
-    /** From one side of the van to the other. */
-    side: 0.85,
-    /** How quickly it gets there, per second. */
-    speed: 5,
-    coolDown: 13,
-  },
-  /**
-   * Right behind the other van, there is less wind, and more so the further
-   * back. That is also where all the ballast lands, and that is the risk.
-   */
-  slipstream: {
-    from: 0.4,
+  van: { speed: 7.2, acceleration: 34, halfWidth: 0.9, halfLength: 1.9 },
+  barrel: {
+    /** Where it leaves the van, behind its middle. */
+    from: 2.3,
+    speed: 11,
+    radius: 0.42,
+    /**
+     * Until the next one is in somebody's hands. After a hit it is there at
+     * once, so nobody gets far by throwing without looking.
+     */
+    coolDown: 66,
+    afterHit: 8,
+    /** Nobody is that far behind. */
     to: 15,
-    least: 2.4,
-    perMeter: 0.18,
-    most: 4.7,
-    halfWidth: 1.95,
   },
-  /** How much speed a van loses per second that is faster than it should be. */
-  coasting: 0.9,
-  /** Between two rows of things on the road. */
-  smallestGap: 23,
-  largestGap: 31,
-  /** After the first van is on the bridge, everybody has seen who won. */
-  runOut: 1.2 * stepsPerSecond,
-  longest: 52 * stepsPerSecond,
+  chaser: {
+    halfWidth: { CAR: 0.95, TRUCK: 1.25 },
+    halfLength: { CAR: 1.9, TRUCK: 2.6 },
+    /** How many barrels it takes. */
+    strength: { CAR: 1, TRUCK: 3 },
+    /** For whoever throws the last one of them. It is written on the front. */
+    worth: { CAR: 1, TRUCK: 5 },
+    /** So far behind the vans it stays at first. */
+    follows: 5.7,
+    entersFrom: 17,
+    enterSteps: 30,
+    /** It warns everybody, and then it rams whoever is in front of it. */
+    warnSteps: 24,
+    attackSpeed: 17,
+    /** They weave, in meters and radians per second. */
+    sway: 1.05,
+    swaySpeed: 2.1,
+  },
+  /** So long nobody drives or throws who has been rammed. */
+  ramSteps: 24,
+  /** A barrel hits a bit more than what it touches, a bumper a bit less. */
+  generosity: { barrel: 1.15, ram: 0.88 },
 } as const;
 
-const handling: Handling = {
-  topSpeed: 13.4,
-  reverseSpeed: 0,
-  acceleration: 7.5,
-  braking: 11,
-  turnSpeed: 2.6,
-  grip: 34,
-};
-/** Hit by something, a van slides on and only slowly gets faster again. */
-const sliding: Handling = {
-  ...handling,
-  acceleration: 2,
-  braking: 3,
-  turnSpeed: 0.7,
-  grip: 9,
-};
+export type Job = "DRIVER" | "THROWER";
 
-const hull: Hull = {
-  circles: [
-    { ahead: 1.05, radius: 0.9 },
-    { ahead: 0, radius: 0.92 },
-    { ahead: -1.05, radius: 0.9 },
-  ],
-  weight: 1,
+/** Where the throwers stand on the back, to the side and by their number. */
+const throwerPlaces: Readonly<Record<number, readonly number[]>> = {
+  1: [0],
+  2: [-0.5, 0.5],
 };
-/** From the middle of a van to its bumper. */
-export const vanLength = 1.95;
-
-export type Job = "DRIVER" | "THROWER" | "SWEEPER";
-const jobs: readonly Job[] = ["DRIVER", "THROWER", "SWEEPER"];
-/** Where everybody is, compared to the middle of the van. */
-export const vanPlaces: Readonly<Record<Job, number>> = {
-  DRIVER: 0.45,
-  THROWER: -1.2,
-  SWEEPER: 1.55,
-};
+/** Behind the middle of the van. */
+export const throwerZ = 1.2;
 
 export interface GetawayDetails {
   readonly seed: number;
-  /** Who does what in both vans, by position and in the order of `Job`. */
+  /** Who is in both vans, by position. The first one drives. */
   readonly crews: readonly (readonly number[])[];
+  /** Only in the example, everybody knows in advance who comes. */
+  readonly plans?: readonly Plan[];
 }
 
-/** Something that already stood on the road. */
-export interface Roadblock extends Obstacle {
+/** One car of the customs, and what it is up to. */
+export interface Plan {
   readonly id: number;
-  readonly kind: "BARRIER" | "CAR";
+  readonly kind: "CAR" | "TRUCK";
+  readonly x: number;
+  readonly entersAt: number;
+  /** From then on it flashes its lights, see `warnSteps`. */
+  readonly warnsAt: number;
 }
 
-/** Something that somebody has thrown off a van. */
-export interface Ballast {
-  /** The same as long as it lies on the road. */
+export interface Chaser extends Plan {
+  readonly z: number;
+  /** How many barrels have hit it. */
+  readonly hits: number;
+  readonly isWarning: boolean;
+}
+
+export interface Barrel {
+  /** The same as long as it rolls. */
   readonly id: number;
-  readonly kind: "CRATE" | "BARREL";
   readonly x: number;
   readonly z: number;
-  /** For how many steps it has been on its way. */
-  readonly age: number;
 }
 
-/** What everybody can see of a van. */
-export interface VanState {
-  readonly stock: number;
-  /** From -1 to 1, on which side the broom is. */
-  readonly broom: number;
-  /** For how many more steps nobody can sweep. */
-  readonly sweepCoolDown: number;
+/** A hit that everybody may still want to see. */
+export interface Hit {
+  readonly chaser: Plan;
+  readonly step: number;
+  /** Who threw the barrel. */
+  readonly position: number;
+  readonly place: { readonly x: number; readonly z: number };
 }
+
+const noKeys = packKeys({ x: 0, z: 0, jump: false, shove: false });
+/** So long hits are remembered. */
+const memorySteps = 45;
+/** Two bits for each chaser, and so many of them fit into one number. */
+const perNumber = 24;
+/** Where the hits begin among the marks of the first driver. */
+const hitsFrom = 5;
 
 export function findJob(
   { crews }: GetawayDetails,
   position: number,
-): { team: number; job: Job } {
+): { team: number; job: Job; seat: number } {
   const team = crews.findIndex((crew) => crew.includes(position));
-  const job = jobs[crews[team]?.indexOf(position) ?? -1];
-  if (!job) throw new RangeError(`Nobody has the position ${position}`);
-  return { team, job };
+  const seat = crews[team]?.indexOf(position) ?? -1;
+  if (seat < 0) throw new RangeError(`Nobody has the position ${position}`);
+  return { team, job: seat === 0 ? "DRIVER" : "THROWER", seat };
 }
 
-/** How far a van has come. */
-export function wayOf({ z }: Pick<Pawn, "z">): number {
-  return -z;
+/** How far to the side somebody of this seat stands, in a crew of that size. */
+export function sideOfSeat(seat: number, crewSize: number): number {
+  return throwerPlaces[crewSize - 1]?.[seat - 1] ?? 0;
 }
 
-/** Ballast as numbers: when it was thrown, and where from. */
-interface Throw {
-  readonly step: number;
-  readonly kind: Ballast["kind"];
-  /** To which side, from -1 to 1. */
-  readonly aim: number;
-  readonly x: number;
-  readonly z: number;
-}
-
-const grid = 0.1;
-const columns = Math.round((2 * getaway.halfWidth) / grid) + 1;
-
-function packThrow({ step, kind, aim, x, z }: Throw): [number, number] {
-  const column = Math.round((x + getaway.halfWidth) / grid);
-  const row = Math.round((wayOf({ z }) + 20) / grid);
-  const type = aim + 1 + (kind === "BARREL" ? 3 : 0);
-  return [step, type + 6 * (column + columns * row)];
-}
-
-function unpackThrow(step: number, packed: number): Throw {
-  const type = packed % 6;
-  const place = Math.floor(packed / 6);
-  return {
-    step,
-    kind: type >= 3 ? "BARREL" : "CRATE",
-    aim: (type % 3) - 1,
-    x: round((place % columns) * grid - getaway.halfWidth),
-    z: round(20 - Math.floor(place / columns) * grid),
-  };
-}
-
-/** Where something is that was thrown a while ago. */
-function follow(thrown: Throw, step: number): Ballast {
-  const { speed, slowDown, roll, half } = getaway.ballast;
-  const age = Math.max(0, step - thrown.step);
-  const seconds = Math.min(age / stepsPerSecond, speed / slowDown);
-  const way = speed * seconds - (slowDown * seconds * seconds) / 2;
-  const isBarrel = thrown.kind === "BARREL";
-  const limit = getaway.halfWidth - half;
-  // It rolls until the curb, and then stays there.
-  const rolled = isBarrel ? (thrown.aim * roll * age) / stepsPerSecond : 0;
-  const x = Math.min(limit, Math.max(-limit, thrown.x + rolled));
-  return {
-    id: thrown.step * 2 + (thrown.x > 0 ? 1 : 0),
-    kind: thrown.kind,
-    x: round(x),
-    z: round(thrown.z - way),
-    age,
-  };
-}
-
-/** The road and everything on it. Everything follows from the pawns. */
+/** The road and everybody on it. Everything follows from the pawns. */
 export class Road {
   readonly details: GetawayDetails;
-  readonly blocks: readonly Roadblock[];
+  readonly plans: readonly Plan[];
+  readonly halfWidth: number;
 
   constructor(details: GetawayDetails) {
     this.details = details;
-    this.blocks = fillRoad(createRandom(details.seed));
+    const figureCount = details.crews.flat().length;
+    this.halfWidth = round(getaway.halfWidth * findGrowth(figureCount).width);
+    const random = createRandom(details.seed);
+    this.plans =
+      details.plans ?? planChasers(random, this.halfWidth, figureCount > 4);
   }
 
-  readVan(pawns: readonly Pawn[], team: number): VanState {
-    const [, thrower = -1, sweeper = -1] = this.details.crews[team] ?? [];
-    const [, stock = 0] = pawns[thrower]?.ride?.marks ?? [];
-    const { ride, shoveCoolDownSteps = 0 } = pawns[sweeper] ?? {};
-    return {
-      stock,
-      broom: ride?.gauges[0] ?? 0,
-      sweepCoolDown: shoveCoolDownSteps,
-    };
+  vanOf(pawns: readonly Pawn[], team: number): Pawn | undefined {
+    return pawns[this.details.crews[team]?.[0] ?? -1];
   }
 
-  /** What nobody has driven through yet. */
-  readBlocks(pawns: readonly Pawn[]): Roadblock[] {
-    const [lead = -1] = this.details.crews[0] ?? [];
-    const smashed = pawns[lead]?.ride?.marks[1] ?? 0;
-    return this.blocks.filter(({ id }) => !hasBit(smashed, id));
+  /** How many hits a team has, and when it had the last one. */
+  readScore(pawns: readonly Pawn[], team: number) {
+    const [, score = 0, scoredAt = 0] =
+      this.vanOf(pawns, team)?.ride?.marks ?? [];
+    return { score, scoredAt };
   }
 
-  /** Everything that was thrown and is still in somebody's way. */
-  readBallast(pawns: readonly Pawn[], step: number): Ballast[] {
-    return this.#readThrows(pawns).flatMap((throws) =>
-      throws.map((thrown) => follow(thrown, step)),
+  /** Whoever is ahead, or who was there first if both have the same. */
+  findLeader(pawns: readonly Pawn[]): number | undefined {
+    const [first, second] = [0, 1].map((team) => this.readScore(pawns, team));
+    if (!first || !second) return undefined;
+    if (first.score !== second.score) return first.score > second.score ? 0 : 1;
+    if (first.scoredAt === second.scoredAt) return undefined;
+    return first.scoredAt < second.scoredAt ? 0 : 1;
+  }
+
+  /** Everybody of the customs who is still in the game in this step. */
+  readChasers(pawns: readonly Pawn[], step: number): Chaser[] {
+    const hits = this.#readHitCounts(pawns);
+    return this.plans.flatMap((plan) => {
+      const count = hits[plan.id] ?? 0;
+      if (count >= getaway.chaser.strength[plan.kind]) return [];
+      const place = placeChaser(plan, step);
+      return place ? [{ ...plan, ...place, hits: count }] : [];
+    });
+  }
+
+  /** Whether somebody was hit often enough to fly off the road. */
+  isGone(pawns: readonly Pawn[], { id, kind }: Plan): boolean {
+    const count = this.#readHitCounts(pawns)[id] ?? 0;
+    return count >= getaway.chaser.strength[kind];
+  }
+
+  readBarrels(pawns: readonly Pawn[], step: number): Barrel[] {
+    return this.details.crews.flatMap(([, ...throwers]) =>
+      throwers.flatMap((position) =>
+        readThrows(pawns[position]).map((thrown) =>
+          placeBarrel(thrown, position, step),
+        ),
+      ),
     );
   }
 
-  /** By the team that threw it. */
-  #readThrows(pawns: readonly Pawn[]): Throw[][] {
-    return this.details.crews.map(([, thrower = -1]) => {
-      const [, , ...numbers] = pawns[thrower]?.ride?.marks ?? [];
-      const throws: Throw[] = [];
-      for (let index = 0; index + 1 < numbers.length; index += 2) {
-        const [step = 0, packed = 0] = numbers.slice(index, index + 2);
-        throws.push(unpackThrow(step, packed));
-      }
-      return throws;
+  /** What was hit a moment ago. */
+  readHits(pawns: readonly Pawn[]): Hit[] {
+    const numbers = this.vanOf(pawns, 0)?.ride?.marks.slice(hitsFrom) ?? [];
+    const hits: Hit[] = [];
+    for (let index = 0; index + 2 < numbers.length; index += 3) {
+      const [id = 0, step = 0, position = 0] = numbers.slice(index, index + 3);
+      const chaser = this.plans[id];
+      const place = chaser && placeChaser(chaser, step);
+      if (chaser && place) hits.push({ chaser, step, position, place });
+    }
+    return hits;
+  }
+
+  #readHitCounts(pawns: readonly Pawn[]): number[] {
+    const [, , , ...packed] = this.vanOf(pawns, 0)?.ride?.marks ?? [];
+    return this.plans.map(({ id }) => {
+      const bits = packed[id < perNumber ? 0 : 1] ?? 0;
+      return Math.floor(bits / 4 ** (id % perNumber)) % 4;
     });
   }
 
   readonly move: MovePawns = (pawns, inputs, step) => {
     const { crews } = this.details;
-    const { ballast: rules, halfWidth, length } = getaway;
+    const { strength } = getaway.chaser;
     const keysBefore = (position: number) =>
       unpackKeys(pawns[position]?.ride?.marks[0] ?? noKeys);
     const keysOf = (position: number) =>
       inputs[position] ?? keysBefore(position);
-    const before = crews.map(([driver = 0]) => pawns[driver] as Pawn);
-    const states = crews.map((_, team) => this.readVan(pawns, team));
 
-    const vans = before.map((van, team) => {
-      const keys = keysOf(crews[team]?.[0] ?? 0);
-      const { stock } = states[team] as VanState;
-      const other = before[1 - team] ?? van;
-      return steerVan(van, keys, stock, findHelp(van, other));
-    });
-    const bounds = {
-      fromX: -halfWidth,
-      toX: halfWidth,
-      fromZ: -length - 60,
-      toZ: 20,
-    };
-    const hulls = vans.map(() => hull);
-    separateVehicles(vans, hulls, { bounds }, 0.2);
-    const [lead = 0] = crews[0] ?? [];
-    let smashed = pawns[lead]?.ride?.marks[1] ?? 0;
-    for (const block of this.readBlocks(pawns)) {
-      for (const van of vans) {
-        if (!isTouching(van, block)) continue;
-        // Whoever comes next has a free road.
-        smashed = setBit(smashed, block.id);
-        if (van.staggerSteps === 0) stun(van, getaway.block);
+    const vans = crews.map(([driver = -1], team) =>
+      steer(this.vanOf(pawns, team) as Pawn, keysOf(driver).x, this.halfWidth),
+    );
+    keepApart(vans, this.halfWidth);
+    const chasers = this.readChasers(pawns, step);
+    for (const van of vans) {
+      const isRammed = chasers.some((chaser) => isRamming(chaser, van, step));
+      if (isRammed && van.staggerSteps === 0) {
+        van.staggerSteps = getaway.ramSteps;
       }
     }
 
-    // First whatever is new, then what the brooms and the bumpers do to it.
-    const throws = this.#readThrows(pawns);
-    const stocks = states.map(({ stock }) => stock);
-    const coolDowns = crews.map(([, thrower = -1], team) => {
-      const pawn = pawns[thrower];
-      const left = Math.max(0, (pawn?.shoveCoolDownSteps ?? 0) - 1);
-      const keys = keysOf(thrower);
-      const isNewPress = keys.jump && !keysBefore(thrower).jump;
-      const [van, stock = 0] = [vans[team], stocks[team]];
-      if (!isNewPress || left > 0 || stock === 0 || !van) return left;
-      stocks[team] = stock - 1;
-      throws[team]?.push(throwOff(van, stock, Math.sign(keys.x), step));
-      return shoveCoolDown;
-    });
-    const sweeps = crews.map(([, , sweeper], team) => {
-      const { broom, sweepCoolDown } = states[team] as VanState;
-      const left = Math.max(0, sweepCoolDown - 1);
-      if (sweeper === undefined) return { broom: 0, coolDown: 0 };
-      const keys = keysOf(sweeper);
-      const next = approach(
-        broom,
-        Math.sign(keys.x),
-        getaway.broom.speed / stepsPerSecond,
-      );
-      const isNewPress = keys.jump && !keysBefore(sweeper).jump;
-      if (!isNewPress || left > 0) return { broom: next, coolDown: left };
-      const van = vans[team] as Pawn;
-      throws.forEach((thrown, other) => {
-        throws[other] = thrown.filter(
-          (one) => !isSwept(van, next, follow(one, step)),
-        );
-      });
-      return { broom: next, coolDown: getaway.broom.coolDown };
-    });
-    const last = Math.max(...vans.map(({ z }) => z));
-    const remaining = throws.map((thrown) =>
-      thrown.filter((one) => {
-        const item = follow(one, step);
-        if (item.z > last + rules.forgotten) return false;
-        const van = vans.find((candidate) => isHit(candidate, item));
-        if (van && van.staggerSteps === 0) stun(van, getaway.hit);
-        return van === undefined;
+    // First everybody throws, and then it turns out whose barrels hit.
+    const throwers = crews.flatMap((crew, team) =>
+      crew.slice(1).map((position, index) => {
+        const van = vans[team] as Pawn;
+        const pawn = pawns[position] as Pawn;
+        const x = round(van.x + sideOfSeat(index + 1, crew.length));
+        const keys = keysOf(position);
+        const throws = readThrows(pawn);
+        let coolDown = Math.max(0, pawn.shoveCoolDownSteps - 1);
+        const isNewPress = keys.jump && !keysBefore(position).jump;
+        if (isNewPress && coolDown === 0 && van.staggerSteps === 0) {
+          throws.push({ step, x });
+          coolDown = getaway.barrel.coolDown;
+        }
+        return { position, team, van, x, keys, throws, coolDown };
       }),
     );
+    const counts = this.#readHitCounts(pawns);
+    const scores = crews.map((_, team) => this.readScore(pawns, team));
+    const news: number[] = [];
+    const touches = throwers
+      .flatMap((thrower) =>
+        thrower.throws.flatMap((thrown) => {
+          const barrel = placeBarrel(thrown, thrower.position, step);
+          const chaser = chasers.find((one) => isHit(one, barrel));
+          const beside = Math.abs(barrel.x - (chaser?.x ?? 0));
+          return chaser ? [{ thrower, thrown, chaser, beside }] : [];
+        }),
+      )
+      // Whoever aimed better gets it.
+      .toSorted((one, other) => one.beside - other.beside);
+    for (const { thrower, thrown, chaser } of touches) {
+      const count = counts[chaser.id] ?? 0;
+      if (count >= strength[chaser.kind]) continue;
+      counts[chaser.id] = count + 1;
+      const { team, position, throws } = thrower;
+      const isLast = count + 1 === strength[chaser.kind];
+      if (isLast) {
+        const score =
+          (scores[team]?.score ?? 0) + getaway.chaser.worth[chaser.kind];
+        scores[team] = { score, scoredAt: step };
+      }
+      news.push(chaser.id, step, position);
+      throws.splice(throws.indexOf(thrown), 1);
+      thrower.coolDown = Math.min(thrower.coolDown, getaway.barrel.afterHit);
+    }
 
     const moved = [...pawns];
-    crews.forEach((crew, team) => {
-      const [van, sweep] = [vans[team], sweeps[team]];
-      if (!van || !sweep) return;
-      crew.forEach((position, index) => {
-        const job = jobs[index] ?? "SWEEPER";
-        const keys = packKeys(keysOf(position));
-        const thrown = remaining[team]?.flatMap(packThrow) ?? [];
-        const ride = {
-          DRIVER: {
-            gauges: [],
-            marks: [keys, ...(position === lead ? [smashed] : [])],
-          },
-          THROWER: { gauges: [], marks: [keys, stocks[team] ?? 0, ...thrown] },
-          SWEEPER: { gauges: [sweep.broom], marks: [keys] },
-        }[job];
-        const coolDown = {
-          DRIVER: 0,
-          THROWER: coolDowns[team] ?? 0,
-          SWEEPER: sweep.coolDown,
-        }[job];
-        moved[position] = {
-          ...van,
-          ...(job === "DRIVER" ? {} : placeOn(van, vanPlaces[job])),
-          shoveCoolDownSteps: coolDown,
-          ride,
-        };
-      });
+    for (const { position, van, x, keys, throws, coolDown } of throwers) {
+      const rolling = throws.filter(
+        (thrown) => placeBarrel(thrown, position, step).z < getaway.barrel.to,
+      );
+      const marks = [packKeys(keys), ...rolling.flatMap(packThrow)];
+      moved[position] = {
+        ...van,
+        x,
+        z: throwerZ,
+        shoveCoolDownSteps: coolDown,
+        ride: { gauges: [], marks },
+      };
+    }
+    crews.forEach(([driver = 0], team) => {
+      const { score = 0, scoredAt = 0 } = scores[team] ?? {};
+      const marks = [packKeys(keysOf(driver)), score, scoredAt];
+      if (team === 0) {
+        const old = this.vanOf(pawns, 0)?.ride?.marks.slice(hitsFrom) ?? [];
+        const isFresh = (_: number, index: number) =>
+          (old[index - (index % 3) + 1] ?? 0) > step - memorySteps;
+        marks.push(...packCounts(counts), ...old.filter(isFresh), ...news);
+      }
+      moved[driver] = { ...(vans[team] as Pawn), ride: { gauges: [], marks } };
     });
     return moved.map(roundVehicle);
   };
 }
 
-const noKeys = packKeys({ x: 0, z: 0, jump: false, shove: false });
-
-/** Whether the other van keeps the wind away here. */
-export function isInSlipstream(van: Pawn, other: Pawn): boolean {
-  const { from, to, halfWidth } = getaway.slipstream;
-  const behind = wayOf(other) - wayOf(van);
-  const beside = Math.abs(other.x - van.x);
-  return behind > from && behind < to && beside < halfWidth;
+function packCounts(counts: readonly number[]): [number, number] {
+  const pack = (some: readonly number[]) =>
+    some.reduce((sum, count, index) => sum + count * 4 ** index, 0);
+  return [pack(counts.slice(0, perNumber)), pack(counts.slice(perNumber))];
 }
 
-/** How much faster a van gets that way. */
-function findHelp(van: Pawn, other: Pawn): number {
-  const { least, perMeter, most } = getaway.slipstream;
-  if (!isInSlipstream(van, other)) return 0;
-  const behind = wayOf(other) - wayOf(van);
-  return Math.min(most, least + behind * perMeter);
+interface Throw {
+  readonly step: number;
+  readonly x: number;
 }
 
-/** Vans drive by themselves. */
-function steerVan(
+/** Marks are never negative. */
+const shiftX = 20;
+
+function packThrow({ step, x }: Throw): [number, number] {
+  return [step, Math.round((x + shiftX) * 100)];
+}
+
+function readThrows(pawn: Pawn | undefined): Throw[] {
+  const [, ...numbers] = pawn?.ride?.marks ?? [];
+  const throws: Throw[] = [];
+  for (let index = 0; index + 1 < numbers.length; index += 2) {
+    const [step = 0, x = 0] = numbers.slice(index, index + 2);
+    throws.push({ step, x: round(x / 100 - shiftX) });
+  }
+  return throws;
+}
+
+function placeBarrel(thrown: Throw, position: number, step: number): Barrel {
+  const { from, speed } = getaway.barrel;
+  const seconds = Math.max(0, step - thrown.step) / stepsPerSecond;
+  const id = thrown.step * 8 + position;
+  return { id, x: thrown.x, z: from + speed * seconds };
+}
+
+/** Where a chaser is, or nothing if it is not here yet or long gone. */
+export function placeChaser(
+  { x, entersAt, warnsAt }: Plan,
+  step: number,
+): { x: number; z: number; isWarning: boolean } | undefined {
+  const { follows, entersFrom, enterSteps, warnSteps, attackSpeed } =
+    getaway.chaser;
+  const { sway, swaySpeed } = getaway.chaser;
+  const age = step - entersAt;
+  if (age < 0) return undefined;
+  const missing = Math.max(0, 1 - age / enterSteps);
+  const attack = Math.max(0, step - warnsAt - warnSteps) / stepsPerSecond;
+  const z = follows + (entersFrom - follows) * missing * missing;
+  // All of them weave together, so nobody ever drives into anybody else. Once
+  // one warns, it gets back into its lane, so everybody knows where to.
+  const calm = Math.min(1, Math.max(0, (step - warnsAt) / warnSteps));
+  const weave = sway * Math.sin((step / stepsPerSecond) * swaySpeed);
+  const place = {
+    x: x + weave * (1 - calm),
+    z: z - attackSpeed * attack,
+    isWarning: step >= warnsAt,
+  };
+  return place.z > -60 ? place : undefined;
+}
+
+function isHit({ x, z, kind }: Chaser, barrel: Barrel): boolean {
+  const { chaser, generosity } = getaway;
+  const { radius } = getaway.barrel;
+  const reach = (chaser.halfWidth[kind] + radius) * generosity.barrel;
+  return (
+    // Whoever is already next to the vans has got away.
+    z > getaway.van.halfLength &&
+    Math.abs(barrel.x - x) < reach &&
+    Math.abs(barrel.z - z) < chaser.halfLength[kind] + radius
+  );
+}
+
+function isRamming(
+  { x, z, kind, warnsAt }: Chaser,
   van: Pawn,
-  keys: Input,
-  stock: number,
-  /** How much faster the wind lets it drive, see `slipstream`. */
-  help: number,
-): Pawn {
-  const { aside, ahead } = getaway.steering;
-  const { ballast, length } = getaway;
+  step: number,
+): boolean {
+  const { chaser, van: size, generosity } = getaway;
+  if (step < warnsAt + chaser.warnSteps) return false;
+  const wide = (chaser.halfWidth[kind] + size.halfWidth) * generosity.ram;
+  const long = (chaser.halfLength[kind] + size.halfLength) * generosity.ram;
+  return Math.abs(van.x - x) < wide && Math.abs(z) < long;
+}
+
+/** Vans drive by themselves, so all there is to do is to the side. */
+function steer(van: Pawn, key: number, halfWidth: number): Pawn {
+  const { speed, acceleration } = getaway.van;
   const staggerSteps = Math.max(0, van.staggerSteps - 1);
-  const isSliding = staggerSteps > 0;
-  const usual = isSliding ? sliding : handling;
-  const side = isSliding ? 0 : Math.sign(keys.x);
-  // Nobody steers into the wall for long.
-  const isAtWall = side * van.x > getaway.halfWidth - 1.25;
-  const aim = side === 0 || isAtWall ? [0, -1] : [side * aside, -ahead];
-  const turn = turnTowards(van, aim[0] ?? 0, aim[1] ?? -1, usual);
-  const topSpeed = usual.topSpeed - stock * ballast.weight + help;
-  // On the bridge, everybody brakes.
-  const isThere = wayOf(van) > length + 6;
-  const isBraking = keys.z > 0 && !isSliding;
-  const thrust = isThere ? 0 : isBraking ? 0.45 : 1;
-  // Whoever comes out of the slipstream keeps the swing for a moment.
-  const braking = thrust === 1 ? getaway.coasting : usual.braking;
-  const controls = { thrust, turn };
-  const moved = drive(van, controls, { ...usual, topSpeed, braking });
-  return { ...moved, staggerSteps };
-}
-
-function stun(
-  van: Pawn,
-  { speedLeft, steps }: { speedLeft: number; steps: number },
-): void {
-  van.velocityX *= speedLeft;
-  van.velocityZ *= speedLeft;
-  van.staggerSteps = steps;
-}
-
-function throwOff(van: Pawn, stock: number, aim: number, step: number): Throw {
-  const { behind, aside, half } = getaway.ballast;
-  const place = placeOn(van, -behind);
-  const limit = getaway.halfWidth - half;
-  const x = Math.min(limit, Math.max(-limit, place.x + aim * aside));
+  const goal = staggerSteps > 0 ? 0 : Math.sign(key) * speed;
+  const change = acceleration / stepsPerSecond;
+  const velocityX = approach(van.velocityX, goal, change);
+  const limit = halfWidth - getaway.van.halfWidth - 0.15;
+  const x = van.x + velocityX / stepsPerSecond;
+  const isAtCurb = Math.abs(x) > limit;
+  const slant = velocityX * 0.035;
   return {
-    step,
-    kind: stock % 2 === 0 ? "CRATE" : "BARREL",
-    aim,
-    x: round(x),
-    z: round(place.z),
+    ...van,
+    x: isAtCurb ? Math.sign(x) * limit : x,
+    velocityX: isAtCurb ? 0 : velocityX,
+    facingX: slant,
+    facingZ: -Math.sqrt(1 - slant * slant),
+    staggerSteps,
   };
 }
 
-function isTouching(van: Pawn, block: Roadblock): boolean {
-  if (Math.abs(van.z - block.z) > 6) return false;
-  return hull.circles.some(({ ahead, radius }) => {
-    const { x, z } = placeOn(van, ahead);
-    return wayFrom(block, x, z).distance < radius;
-  });
+/** Whoever pushes harder gets the place. */
+function keepApart(vans: readonly Pawn[], halfWidth: number): void {
+  const [left, right] = vans.toSorted((one, other) => one.x - other.x);
+  if (!left || !right) return;
+  const width = 2 * getaway.van.halfWidth + 0.12;
+  const overlap = width - (right.x - left.x);
+  if (overlap <= 0) return;
+  const limit = halfWidth - getaway.van.halfWidth - 0.15;
+  const speed = (left.velocityX + right.velocityX) / 2;
+  left.x = Math.max(-limit, left.x - overlap / 2);
+  right.x = Math.min(limit, Math.max(right.x, left.x + width));
+  left.x = Math.min(left.x, right.x - width);
+  left.velocityX = Math.min(left.velocityX, speed);
+  right.velocityX = Math.max(right.velocityX, speed);
 }
 
-/** One bit for each thing on the road. There are never more than 30. */
-function hasBit(bits: number, index: number): boolean {
-  return Math.floor(bits / 2 ** index) % 2 === 1;
-}
+/** Where both vans begin, away from the middle. */
+const startX = 2.4;
 
-function setBit(bits: number, index: number): number {
-  return hasBit(bits, index) ? bits : bits + 2 ** index;
-}
-
-function isHit(van: Pawn, { x, z }: Ballast): boolean {
-  return hull.circles.some(({ ahead, radius }) => {
-    const place = placeOn(van, ahead);
-    const [toX, toZ] = [x - place.x, z - place.z];
-    const reach = radius + getaway.ballast.half * 0.9;
-    return toX * toX + toZ * toZ < reach * reach;
-  });
-}
-
-function isSwept(van: Pawn, broom: number, { x, z }: Ballast): boolean {
-  const { ahead, reach, halfWidth, side } = getaway.broom;
-  const place = placeOn(van, ahead);
-  const beside = Math.abs(x - (place.x + broom * side));
-  const before = place.z - z;
-  return (
-    before > -0.4 && before < reach && beside < halfWidth + getaway.ballast.half
+/** The customs have a plan. Nobody else knows it. */
+function planChasers(
+  random: Random,
+  halfWidth: number,
+  isLarge: boolean,
+): Plan[] {
+  const { sway, halfWidth: sizes } = getaway.chaser;
+  const outer = halfWidth - sizes.TRUCK - sway;
+  const count = 11;
+  const lanes = Array.from(
+    { length: count },
+    (_, index) => -outer + (2 * outer * index) / (count - 1),
   );
+  const plans: Plan[] = [];
+  const add = (
+    kind: Plan["kind"],
+    x: number,
+    entersAt: number,
+    patience: number,
+  ) => {
+    const warnsAt = entersAt + patience;
+    plans.push({ id: plans.length, kind, x: round(x), entersAt, warnsAt });
+  };
+  // At first, there is one right behind everybody.
+  for (const side of [-1, 1]) add("CAR", side * startX, 6, 150);
+  const trucks = (isLarge ? [14, 31, 33] : [15, 31.5, 34]).map(
+    (second) => second * stepsPerSecond,
+  );
+  const pause = isLarge ? 38 : 50;
+  let step = 75;
+  while (step < getaway.duration - 60 && plans.length < 2 * perNumber) {
+    const kind = step >= (trucks[0] ?? Infinity) ? "TRUCK" : "CAR";
+    // Before the bridge, they send everybody they have.
+    const isFinale = step > getaway.duration * 0.68;
+    // Nobody drives where somebody else already is, or may weave to.
+    const free = lanes.filter((lane) =>
+      plans.every(
+        (other) =>
+          other.warnsAt + 40 < step ||
+          Math.abs(other.x - lane) >
+            sizes[kind] + sizes[other.kind] + sway + 0.05,
+      ),
+    );
+    if (free.length > 0) {
+      const [least, longest] = isFinale ? [42, 75] : [55, 105];
+      const patience =
+        kind === "TRUCK" ? 170 : drawInteger(random, least, longest);
+      add(kind, drawFrom(random, free), step, patience);
+      if (kind === "TRUCK") trucks.shift();
+    }
+    const usual = isFinale ? pause * 0.34 : pause;
+    step += Math.round(usual * (0.75 + 0.5 * random()));
+  }
+  return plans;
 }
 
 function drawCrews(figureCount: number, random: Random): number[][] {
@@ -506,48 +508,39 @@ function drawCrews(figureCount: number, random: Random): number[][] {
   });
 }
 
-/** Next to each other, and nobody knows who gets which side. */
-export function createVans({ seed, crews }: GetawayDetails): Pawn[] {
+export function createVans({ crews }: GetawayDetails): Pawn[] {
   const pawns: Pawn[] = [];
-  const side = seed % 2 === 0 ? 1 : -1;
   crews.forEach((crew, team) => {
     const van: Pawn = {
-      ...createPawn(side * (team === 0 ? -2.4 : 2.4), 0),
+      ...createPawn((team === 0 ? -1 : 1) * startX, 0),
       facingX: 0,
       facingZ: -1,
     };
-    crew.forEach((position, index) => {
-      const job = jobs[index] ?? "SWEEPER";
-      const { stock } = getaway.ballast;
-      pawns[position] = {
-        ...van,
-        ...(job === "DRIVER" ? {} : placeOn(van, vanPlaces[job])),
-        ride: {
-          gauges: job === "SWEEPER" ? [0] : [],
-          marks: [
-            noKeys,
-            ...(job === "THROWER" ? [stock] : []),
-            ...(job === "DRIVER" && team === 0 ? [0] : []),
-          ],
-        },
-      };
+    crew.forEach((position, seat) => {
+      const marks =
+        seat > 0 ? [noKeys] : [noKeys, 0, 0, ...(team === 0 ? [0, 0] : [])];
+      const place =
+        seat > 0
+          ? { x: van.x + sideOfSeat(seat, crew.length), z: throwerZ }
+          : {};
+      pawns[position] = { ...van, ...place, ride: { gauges: [], marks } };
     });
   });
   return pawns;
 }
 
-export function createGetawayRules({
-  figureCount,
-  random,
-}: MinigameStart): MinigameRules & { road: Road } {
+export function createGetawayRules(
+  { figureCount, random }: MinigameStart,
+  plans?: readonly Plan[],
+): MinigameRules & { road: Road } {
   const details: GetawayDetails = {
     seed: drawInteger(random, 0, 2 ** 31 - 1),
     crews: drawCrews(figureCount, random),
+    ...(plans && { plans }),
   };
   const road = new Road(details);
   const pawns = createVans(details);
-  let ways = [0, 0];
-  let endsAt = Infinity;
+  let latest: readonly Pawn[] = pawns;
   let isOver = false;
 
   return {
@@ -557,17 +550,8 @@ export function createGetawayRules({
     step: (before, inputs, step) => {
       const moved = road.move(before, inputs, step);
       if (isOver) return moved;
-      // From the moment on in which somebody arrives, nothing changes anymore.
-      if (endsAt === Infinity) {
-        ways = details.crews.map(([driver = 0]) =>
-          wayOf(moved[driver] as Pawn),
-        );
-        const hasArrived = ways.some(
-          (way) => way + vanLength >= getaway.length,
-        );
-        if (hasArrived) endsAt = step + getaway.runOut;
-      }
-      isOver = step >= endsAt || step >= getaway.longest;
+      latest = moved;
+      isOver = step >= getaway.duration;
       return moved;
     },
     get isOver() {
@@ -577,40 +561,9 @@ export function createGetawayRules({
       const [left = [], right = []] = details.crews.map((crew) =>
         crew.toSorted((one, other) => one - other),
       );
-      const [first = 0, second = 0] = ways;
-      if (first === second) return [[...left, ...right]];
-      return first > second ? [left, right] : [right, left];
+      const leader = road.findLeader(latest);
+      if (leader === undefined) return [[...left, ...right]];
+      return leader === 0 ? [left, right] : [right, left];
     },
   };
-}
-
-/** So wide that a van gets through without scratching the paint. */
-const lanes = [-3.6, -1.2, 1.2, 3.6] as const;
-
-function fillRoad(random: Random): Roadblock[] {
-  const blocks: Roadblock[] = [];
-  const { length, smallestGap, largestGap } = getaway;
-  const sizes = {
-    BARRIER: { halfWidth: 1.3, halfDepth: 0.3, height: 1 },
-    CAR: { halfWidth: 0.95, halfDepth: 1.9, height: 1.4 },
-  } as const;
-  let way = 30;
-  while (way < length - 24) {
-    let free: readonly number[] = lanes;
-    const count = random() < 0.42 ? 2 : 1;
-    for (let block = 0; block < count; block++) {
-      const x = drawFrom(random, free);
-      free = free.filter((lane) => lane !== x);
-      const kind = random() < 0.6 ? "BARRIER" : "CAR";
-      blocks.push({
-        id: blocks.length,
-        kind,
-        x: round(x + (random() - 0.5) * 0.5),
-        z: round(-way - random() * 2),
-        ...sizes[kind],
-      });
-    }
-    way += smallestGap + random() * (largestGap - smallestGap);
-  }
-  return blocks;
 }
