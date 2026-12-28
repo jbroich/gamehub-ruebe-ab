@@ -11,6 +11,7 @@ import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
+import { loadingRamp } from "./loading-ramp.ts";
 import { marketBell } from "./market-bell.ts";
 import { nightWatchman } from "./night-watchman.ts";
 import { onionTears } from "./onion-tears.ts";
@@ -60,4 +61,5 @@ export const minigames: readonly Minigame[] = [
   crosscut,
   guardDog,
   pickleJar,
+  loadingRamp,
 ];
