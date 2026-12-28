@@ -30,7 +30,12 @@ const transitionSeconds: Record<Action, number> = {
   FALL: 0.14,
   CHEER: 0.25,
   SULK: 0.4,
+  SURF: 0.16,
+  DUCK: 0.08,
 };
+
+/** Nobody gets up faster than that, not even if somebody shoves them. */
+const gettingUpSeconds = 0.1;
 
 /** Whoever comes to rest puts down one foot after the other. */
 const secondFootWaits = 0.35;
@@ -134,6 +139,8 @@ export class Figure {
   /** What it did before is replaced by what it does now, bit by bit. */
   readonly #before = createPose();
   #secondsSinceChange = longAgo;
+  /** Some changes take at least this long, whatever comes next. */
+  #leastChangeSeconds = 0;
   readonly #steps = [createPose().leftLeg, createPose().rightLeg] as const;
   /** What the player sees at the moment, and what comes next. */
   readonly #shown = createPose();
@@ -200,6 +207,8 @@ export class Figure {
       trunk.pendulumPitch -=
         fullTurn * Math.round(trunk.pendulumPitch / fullTurn);
       this.#secondsSinceChange = 0;
+      this.#leastChangeSeconds =
+        moment.action === "DUCK" ? gettingUpSeconds : 0;
       moment.haste = action === "WALK" ? 0 : 1;
     }
     if (isStepping && moment.action === "STAND") {
@@ -228,7 +237,11 @@ export class Figure {
     moment.isCalm = isCalm;
     const next = this.#next;
     this.#animation.pose(next, moment);
-    const progress = this.#secondsSinceChange / transitionSeconds[this.action];
+    const changeSeconds = Math.max(
+      transitionSeconds[this.action],
+      this.#leastChangeSeconds,
+    );
+    const progress = this.#secondsSinceChange / changeSeconds;
     if (progress < 1) this.#mixWithBefore(next, progress);
 
     this.object.rotation.y = this.#shownHeading ?? this.heading;

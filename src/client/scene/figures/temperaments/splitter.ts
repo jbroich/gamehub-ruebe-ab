@@ -639,4 +639,99 @@ export const splitterTemperament: Temperament = {
       ],
     ],
   },
+  // Has already fallen off, his legs just do not know it yet.
+  surf: {
+    loopSeconds: 1.3,
+    keys: [
+      [
+        0,
+        {
+          hips: [0.08, -0.22, 0],
+          tilt: [0.05, 0, 0.16],
+          chest: [-0.05, 0.1, -0.2],
+          leftArm: [
+            [0.7, 0.75, 0.15],
+            [0.35, 1, 0.2],
+          ],
+          rightArm: [
+            [0.95, -0.3, 0.1],
+            [0.8, -0.2, 0.5],
+          ],
+          leftFoot: [0.46, 0, 0.1, 0],
+          rightFoot: [0.46, 0, -0.1, 0.1],
+          crown: [-0.5, 0.25],
+          hasOpenHands: true,
+          expression: "TRIUMPHANT",
+        },
+      ],
+      [
+        0.65,
+        {
+          hips: [-0.08, -0.3, 0],
+          tilt: [0.05, 0, -0.16],
+          chest: [-0.05, -0.1, 0.2],
+          leftArm: [
+            [0.95, -0.3, 0.1],
+            [0.8, -0.2, 0.5],
+          ],
+          rightArm: [
+            [0.7, 0.75, 0.15],
+            [0.35, 1, 0.2],
+          ],
+          leftFoot: [0.46, 0, 0.1, 0.1],
+          rightFoot: [0.46, 0, -0.1, 0],
+          crown: [-0.6, -0.25],
+          hasOpenHands: true,
+          expression: "TRIUMPHANT",
+        },
+      ],
+    ],
+  },
+  // Falls over backwards on purpose and leaves the arms behind.
+  duck: {
+    keys: [
+      [
+        0,
+        {
+          hips: [0, -0.68, 0.45],
+          tilt: [-1.08, 0, 0],
+          chest: [-0.3, 0, 0],
+          leftArm: [
+            [0.85, 0.1, 0.5],
+            [0.4, -0.3, 0.85],
+          ],
+          rightArm: [
+            [0.9, 0.35, 0.1],
+            [0.75, 0.2, 0.6],
+          ],
+          leftFoot: [0.44, 0, 0.2, 0],
+          rightFoot: [0.44, 0, 0.05, 0],
+          crown: [-0.9, 0],
+          hasOpenHands: true,
+          expression: "HIT",
+        },
+      ],
+      [
+        0.14,
+        {
+          hips: [0, -0.72, 0.48],
+          tilt: [-1.14, 0, 0],
+          chest: [-0.32, 0, 0],
+          leftArm: [
+            [0.85, 0.1, 0.5],
+            [0.4, -0.3, 0.85],
+          ],
+          rightArm: [
+            [0.9, 0.35, 0.1],
+            [0.75, 0.2, 0.6],
+          ],
+          leftFoot: [0.44, 0, 0.2, 0],
+          rightFoot: [0.44, 0, 0.05, 0],
+          crown: [-0.4, 0.1],
+          hasOpenHands: true,
+          expression: "TRIUMPHANT",
+        },
+      ],
+    ],
+  },
 };

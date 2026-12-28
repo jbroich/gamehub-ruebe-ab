@@ -756,4 +756,89 @@ export const lockeTemperament: Temperament = {
       ],
     ],
   },
+  // Holds her balance with the handbag, and everybody else with a look.
+  surf: {
+    loopSeconds: 2.4,
+    keys: [
+      [
+        0,
+        {
+          hips: [0.03, -0.05, 0],
+          tilt: [0.03, 0, 0.06],
+          chest: [0.02, 0.06, 0],
+          leftArm: swinging,
+          rightArm: threatening,
+          leftFoot: [0.32, 0, 0.05, 0],
+          rightFoot: [0.32, 0, -0.05, 0],
+          crown: [-0.2, 0.05],
+          pendulum: [-0.25, 0.2],
+          coatTrail: 0.3,
+          expression: "STRAINED",
+        },
+      ],
+      [
+        1.2,
+        {
+          hips: [-0.03, -0.07, 0],
+          tilt: [0.03, 0, -0.06],
+          chest: [0.02, -0.06, 0],
+          leftArm: swinging,
+          rightArm: threatening,
+          leftFoot: [0.32, 0, 0.05, 0],
+          rightFoot: [0.32, 0, -0.05, 0],
+          crown: [-0.25, -0.05],
+          pendulum: [0.15, -0.2],
+          coatTrail: 0.4,
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
+  // Nobody touches the perm, so it goes down first.
+  duck: {
+    keys: [
+      [
+        0,
+        {
+          hips: [0, -0.12, -0.12],
+          tilt: [1.1, 0, 0],
+          chest: [0.2, 0, 0],
+          leftArm: [
+            [0.85, 0.3, -0.25],
+            [0.7, 0.3, -0.5],
+          ],
+          rightArm: [
+            [0.65, 0.6, 0.35],
+            [-0.35, 0.85, 0.2],
+          ],
+          leftFoot: [0.34, 0, 0.06, 0],
+          rightFoot: [0.34, 0, -0.04, 0],
+          crown: [0.25, 0],
+          pendulum: [-0.4, 0.3],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        0.12,
+        {
+          hips: [0, -0.14, -0.14],
+          tilt: [1.18, 0, 0],
+          chest: [0.22, 0, 0],
+          leftArm: [
+            [0.85, 0.3, -0.25],
+            [0.7, 0.3, -0.5],
+          ],
+          rightArm: [
+            [0.65, 0.6, 0.35],
+            [-0.35, 0.85, 0.2],
+          ],
+          leftFoot: [0.34, 0, 0.06, 0],
+          rightFoot: [0.34, 0, -0.04, 0],
+          crown: [0.1, 0],
+          pendulum: [0, 0.2],
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
 };

@@ -800,4 +800,93 @@ export const kolbenTemperament: Temperament = {
       ],
     ],
   },
+  // Was born for this. One hand shows the way, the other one holds the quiff.
+  surf: {
+    loopSeconds: 1.8,
+    keys: [
+      [
+        0,
+        {
+          hips: [0.05, -0.2, 0],
+          tilt: [0, 0, 0.1],
+          chest: [-0.05, 0.1, 0.05],
+          leftArm: [
+            [1, 0.1, 0.1],
+            [0.95, 0.25, 0.25],
+          ],
+          rightArm: nearQuiff,
+          leftFoot: [0.46, 0, 0.1, 0],
+          rightFoot: [0.44, 0, -0.08, 0.1],
+          crown: [-0.3, 0.1],
+          coatTrail: 0.5,
+          pendulum: [0.1, 0.15],
+          hasOpenHands: true,
+          expression: "TRIUMPHANT",
+        },
+      ],
+      [
+        0.9,
+        {
+          hips: [-0.03, -0.28, 0],
+          tilt: [0, 0, -0.02],
+          chest: [-0.02, 0.02, -0.05],
+          leftArm: [
+            [1, -0.1, 0.15],
+            [0.95, 0.05, 0.3],
+          ],
+          rightArm: nearQuiff,
+          leftFoot: [0.46, 0, 0.1, 0],
+          rightFoot: [0.44, 0, -0.08, 0.1],
+          crown: [-0.35, -0.05],
+          coatTrail: 0.65,
+          pendulum: [0.05, -0.15],
+          hasOpenHands: true,
+          expression: "TRIUMPHANT",
+        },
+      ],
+    ],
+  },
+  // Limbo, with one hand on the quiff. Some things are holy.
+  duck: {
+    keys: [
+      [
+        0,
+        {
+          hips: [0, -0.6, 0.4],
+          tilt: [-1.05, 0, 0],
+          chest: [-0.25, 0, 0],
+          leftArm: [
+            [0.95, 0.2, 0.1],
+            [0.9, 0.35, 0.2],
+          ],
+          rightArm: onQuiff,
+          leftFoot: [0.44, 0, 0.2, 0],
+          rightFoot: [0.44, 0, 0, 0],
+          crown: [-0.4, 0],
+          coatTrail: 0.3,
+          hasOpenHands: true,
+          expression: "HIT",
+        },
+      ],
+      [
+        0.14,
+        {
+          hips: [0, -0.64, 0.42],
+          tilt: [-1.12, 0, 0],
+          chest: [-0.27, 0, 0],
+          leftArm: [
+            [0.95, 0.2, 0.1],
+            [0.9, 0.35, 0.2],
+          ],
+          rightArm: onQuiff,
+          leftFoot: [0.44, 0, 0.2, 0],
+          rightFoot: [0.44, 0, 0, 0],
+          crown: [-0.15, 0],
+          coatTrail: 0.3,
+          hasOpenHands: true,
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
 };

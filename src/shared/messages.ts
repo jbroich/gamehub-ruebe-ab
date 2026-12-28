@@ -138,10 +138,11 @@ type PackedPawn = [
   facingZ: number,
   staggerSteps: number,
   shoveCoolDownSteps: number,
+  isDucking?: true,
 ];
 
 export function packPawn(pawn: Pawn): PackedPawn {
-  return [
+  const packed: PackedPawn = [
     pawn.x,
     pawn.y,
     pawn.z,
@@ -153,6 +154,8 @@ export function packPawn(pawn: Pawn): PackedPawn {
     pawn.staggerSteps,
     pawn.shoveCoolDownSteps,
   ];
+  if (pawn.isDucking) packed.push(true);
+  return packed;
 }
 
 export function unpackPawn(packed: PackedPawn): Pawn {
@@ -167,6 +170,7 @@ export function unpackPawn(packed: PackedPawn): Pawn {
     facingZ,
     staggerSteps,
     shoveCoolDownSteps,
+    isDucking,
   ] = packed;
   return {
     x,
@@ -179,6 +183,7 @@ export function unpackPawn(packed: PackedPawn): Pawn {
     facingZ,
     staggerSteps,
     shoveCoolDownSteps,
+    ...(isDucking && { isDucking }),
   };
 }
 

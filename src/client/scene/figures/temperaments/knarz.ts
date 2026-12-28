@@ -616,4 +616,97 @@ export const knarzTemperament: Temperament = {
       ],
     ],
   },
+  // Plants both boots and lets the canal come to him.
+  surf: {
+    loopSeconds: 2.2,
+    keys: [
+      [
+        0,
+        {
+          hips: [0.04, -0.08, 0],
+          tilt: [0.04, 0, 0.06],
+          chest: [0.04, 0.06, 0.04],
+          leftArm: [
+            [0.95, -0.25, 0.2],
+            [0.55, -0.5, 0.6],
+          ],
+          rightArm: [
+            [0.95, 0.05, 0.2],
+            [0.6, 0.1, 0.7],
+          ],
+          leftFoot: [0.56, 0, 0.06, 0],
+          rightFoot: [0.56, 0, -0.04, 0],
+          crown: [-0.35, 0.1],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        1.1,
+        {
+          hips: [-0.04, -0.1, 0],
+          tilt: [0.04, 0, -0.06],
+          chest: [0.04, -0.06, -0.04],
+          leftArm: [
+            [0.95, 0.05, 0.2],
+            [0.6, 0.1, 0.7],
+          ],
+          rightArm: [
+            [0.95, -0.25, 0.2],
+            [0.55, -0.5, 0.6],
+          ],
+          leftFoot: [0.56, 0, 0.06, 0],
+          rightFoot: [0.56, 0, -0.04, 0],
+          crown: [-0.45, -0.1],
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
+  // Drops forward like a boulder and hides the topknot below his fists.
+  duck: {
+    keys: [
+      [
+        0,
+        {
+          hips: [0, -0.16, -0.1],
+          tilt: [0.95, 0, 0],
+          chest: [0.12, 0, 0],
+          swell: 0.05,
+          leftArm: [
+            [0.65, 0.55, 0.35],
+            [-0.45, 0.85, 0.1],
+          ],
+          rightArm: [
+            [0.65, 0.55, 0.35],
+            [-0.45, 0.85, 0.1],
+          ],
+          leftFoot: [0.58, 0, 0.05, 0],
+          rightFoot: [0.58, 0, -0.05, 0],
+          crown: [0.7, 0],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        0.12,
+        {
+          hips: [0, -0.18, -0.12],
+          tilt: [1.02, 0, 0],
+          chest: [0.12, 0, 0],
+          swell: 0.03,
+          leftArm: [
+            [0.65, 0.55, 0.35],
+            [-0.45, 0.85, 0.1],
+          ],
+          rightArm: [
+            [0.65, 0.55, 0.35],
+            [-0.45, 0.85, 0.1],
+          ],
+          leftFoot: [0.58, 0, 0.05, 0],
+          rightFoot: [0.58, 0, -0.05, 0],
+          crown: [0.4, 0],
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
 };

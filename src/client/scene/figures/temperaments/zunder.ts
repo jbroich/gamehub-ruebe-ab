@@ -622,4 +622,135 @@ export const zunderTemperament: Temperament = {
       ],
     ],
   },
+  // On his toes even here, both fists up in case the canal hits first.
+  surf: {
+    loopSeconds: 1.1,
+    keys: [
+      [
+        0,
+        {
+          hips: [0.05, -0.2, 0],
+          tilt: [0.1, 0, 0.1],
+          chest: [0.12, 0.15, 0],
+          leftArm: [
+            [0.75, -0.45, 0.5],
+            [-0.2, 0.85, 0.6],
+          ],
+          rightArm: [
+            [0.8, -0.35, 0.35],
+            [0.1, 0.8, 0.6],
+          ],
+          leftFoot: [0.42, 0, 0.08, 0.1],
+          rightFoot: [0.42, 0, -0.06, 0.2],
+          crown: [-0.3, 0.1],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        0.28,
+        {
+          hips: [0, -0.3, 0],
+          tilt: [0.16, 0, 0],
+          chest: [0.16, 0, 0],
+          leftArm: [
+            [0.75, -0.55, 0.5],
+            [-0.2, 0.8, 0.65],
+          ],
+          rightArm: [
+            [0.8, -0.45, 0.35],
+            [0.1, 0.75, 0.65],
+          ],
+          leftFoot: [0.42, 0, 0.08, 0],
+          rightFoot: [0.42, 0, -0.06, 0],
+          crown: [0.1, 0],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        0.55,
+        {
+          hips: [-0.05, -0.2, 0],
+          tilt: [0.1, 0, -0.1],
+          chest: [0.12, -0.15, 0],
+          leftArm: [
+            [0.8, -0.35, 0.35],
+            [0.1, 0.8, 0.6],
+          ],
+          rightArm: [
+            [0.75, -0.45, 0.5],
+            [-0.2, 0.85, 0.6],
+          ],
+          leftFoot: [0.42, 0, 0.08, 0.2],
+          rightFoot: [0.42, 0, -0.06, 0.1],
+          crown: [-0.3, -0.1],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        0.83,
+        {
+          hips: [0, -0.3, 0],
+          tilt: [0.16, 0, 0],
+          chest: [0.16, 0, 0],
+          leftArm: [
+            [0.8, -0.45, 0.35],
+            [0.1, 0.75, 0.65],
+          ],
+          rightArm: [
+            [0.75, -0.55, 0.5],
+            [-0.2, 0.8, 0.65],
+          ],
+          leftFoot: [0.42, 0, 0.08, 0],
+          rightFoot: [0.42, 0, -0.06, 0],
+          crown: [0.1, 0],
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
+  // Rolls under the punch, as in every one of his fights.
+  duck: {
+    keys: [
+      [
+        0,
+        {
+          hips: [0, -0.66, -0.25],
+          tilt: [0.95, 0, 0],
+          chest: [0.35, 0, 0],
+          leftArm: [
+            [0.6, 0.1, 0.8],
+            [-0.5, 0.8, 0.3],
+          ],
+          rightArm: [
+            [0.6, 0.1, 0.8],
+            [-0.5, 0.8, 0.3],
+          ],
+          leftFoot: [0.44, 0, 0.12, 0],
+          rightFoot: [0.44, 0, -0.1, 0.3],
+          crown: [0.9, 0],
+          expression: "STRAINED",
+        },
+      ],
+      [
+        0.12,
+        {
+          hips: [0, -0.7, -0.28],
+          tilt: [1, 0, 0],
+          chest: [0.38, 0, 0],
+          leftArm: [
+            [0.6, 0.1, 0.8],
+            [-0.5, 0.8, 0.3],
+          ],
+          rightArm: [
+            [0.6, 0.1, 0.8],
+            [-0.5, 0.8, 0.3],
+          ],
+          leftFoot: [0.44, 0, 0.12, 0],
+          rightFoot: [0.44, 0, -0.1, 0.3],
+          crown: [0.4, 0],
+          expression: "STRAINED",
+        },
+      ],
+    ],
+  },
 };

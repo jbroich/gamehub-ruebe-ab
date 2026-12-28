@@ -645,4 +645,87 @@ export const baronTemperament: Temperament = {
       ],
     ],
   },
+  // Stands there as if the cover was a balcony. Only the coat takes part.
+  surf: {
+    loopSeconds: 3,
+    keys: [
+      [
+        0,
+        {
+          hips: [0.03, -0.12, 0],
+          tilt: [-0.03, 0, 0.05],
+          chest: [-0.03, 0.05, 0],
+          leftArm: [
+            [0.95, -0.2, 0],
+            [0.7, -0.3, 0.45],
+          ],
+          rightArm: onLapel,
+          leftFoot: [0.38, 0, 0.1, 0],
+          rightFoot: [0.38, 0, -0.08, 0],
+          crown: [-0.2, 0.05],
+          coatTrail: 0.75,
+        },
+      ],
+      [
+        1.5,
+        {
+          hips: [-0.03, -0.14, 0],
+          tilt: [-0.03, 0, -0.05],
+          chest: [-0.03, -0.05, 0],
+          leftArm: [
+            [0.95, 0.05, 0],
+            [0.75, 0.05, 0.45],
+          ],
+          rightArm: onLapel,
+          leftFoot: [0.38, 0, 0.1, 0],
+          rightFoot: [0.38, 0, -0.08, 0],
+          crown: [-0.25, -0.05],
+          coatTrail: 0.95,
+        },
+      ],
+    ],
+  },
+  // Bowing is out of the question, so he leans back.
+  duck: {
+    keys: [
+      [
+        0,
+        {
+          hips: [0, -0.5, 0.38],
+          tilt: [-1.02, 0, 0],
+          chest: [-0.22, 0, 0],
+          leftArm: [
+            [0.95, 0.15, -0.3],
+            [0.8, 0.45, -0.2],
+          ],
+          rightArm: onLapel,
+          leftFoot: [0.4, 0, 0.18, 0],
+          rightFoot: [0.4, 0, 0.02, 0],
+          crown: [-0.5, 0],
+          coatTrail: 0.5,
+          hasOpenHands: true,
+          expression: "HIT",
+        },
+      ],
+      [
+        0.14,
+        {
+          hips: [0, -0.52, 0.4],
+          tilt: [-1.08, 0, 0],
+          chest: [-0.24, 0, 0],
+          leftArm: [
+            [0.95, 0.15, -0.3],
+            [0.8, 0.45, -0.2],
+          ],
+          rightArm: onLapel,
+          leftFoot: [0.4, 0, 0.18, 0],
+          rightFoot: [0.4, 0, 0.02, 0],
+          crown: [-0.2, 0],
+          coatTrail: 0.4,
+          hasOpenHands: true,
+          expression: "CALM",
+        },
+      ],
+    ],
+  },
 };

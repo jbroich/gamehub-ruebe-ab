@@ -32,4 +32,8 @@ export interface Temperament {
   readonly fall: ClipPlan;
   readonly cheer: ClipPlan;
   readonly sulk: ClipPlan;
+  /** On something that slides. The feet stay where they are. */
+  readonly surf: ClipPlan;
+  /** Below something. Gets down at once, and stays there as long as it takes. */
+  readonly duck: ClipPlan;
 }

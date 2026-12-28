@@ -74,6 +74,8 @@ export interface Pawn {
   staggerSteps: number;
   /** For how many more steps the pawn cannot shove. */
   shoveCoolDownSteps: number;
+  /** Only while it ducks. That is up to the games that need it. */
+  isDucking?: true;
 }
 
 export interface Arena {

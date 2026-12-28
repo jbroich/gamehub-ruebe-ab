@@ -1,5 +1,6 @@
 import { Matrix4, MeshBasicMaterial, SkinnedMesh, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
+import type { Action } from "../../src/client/scene/figures/animation.ts";
 import { buildFigure } from "../../src/client/scene/figures/build-figure.ts";
 import {
   figureDesigns,
@@ -24,7 +25,7 @@ const bodyJoints: readonly number[] = [
 const tolerance = 0.12;
 
 /** How far the body reaches to the side and how high the figure is. */
-function measure(name: (typeof figureNames)[number]) {
+function measure(name: (typeof figureNames)[number], action: Action = "RUN") {
   const original = figureDesigns[name];
   const design = { ...original, size: original.size * minigameScale[name] };
   const figure = new Figure(design);
@@ -34,8 +35,10 @@ function measure(name: (typeof figureNames)[number]) {
     figure.object.add(mesh);
     return mesh;
   });
-  figure.speed = walkSpeed;
-  figure.perform("RUN");
+  figure.speed = action === "RUN" ? walkSpeed : 0;
+  figure.perform(action);
+  // Standing up or getting down takes a moment.
+  if (action !== "RUN") figure.advance(0.3, false);
   let width = 0;
   let height = 0;
   const point = new Vector3();
@@ -65,6 +68,14 @@ describe("in minigames", () => {
 
   test.each(sizes)("$name is as wide as the rules say", ({ width }) => {
     expect(width).toBeLessThan(bodyRadius + tolerance);
+  });
+
+  test.each(figureNames)("%s gets out of the way when ducking", (name) => {
+    const surfing = measure(name, "SURF").height;
+    const ducking = measure(name, "DUCK").height;
+    // A pipe in between hits everybody who stands and nobody who ducks.
+    expect(surfing).toBeGreaterThan(1.45);
+    expect(ducking).toBeLessThan(1.1);
   });
 
   test("the gang still looks like the gang", () => {

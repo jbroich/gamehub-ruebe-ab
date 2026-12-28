@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { parseClientMessage } from "../src/shared/messages.ts";
+import {
+  packPawn,
+  parseClientMessage,
+  unpackPawn,
+} from "../src/shared/messages.ts";
+import { createPawn, type Pawn } from "../src/shared/movement.ts";
 
 const input = {
   type: "INPUT",
@@ -10,6 +15,18 @@ const input = {
   jump: false,
   shove: true,
 };
+
+test("a pawn arrives as it was sent, whether it ducks or not", () => {
+  const standing = { ...createPawn(1.5, -2), y: 0.25, staggerSteps: 3 };
+  const ducking: Pawn = { ...standing, isDucking: true };
+  for (const pawn of [standing, ducking]) {
+    const text = JSON.stringify(packPawn(pawn));
+    const packed = JSON.parse(text) as ReturnType<typeof packPawn>;
+    expect(unpackPawn(packed)).toStrictEqual(pawn);
+  }
+  // Games without ducking do not pay for it.
+  expect(packPawn(standing)).toHaveLength(10);
+});
 
 test("accepts what pages send", () => {
   for (const message of [

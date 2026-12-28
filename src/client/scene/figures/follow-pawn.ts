@@ -63,14 +63,15 @@ export function headingOf({ facingX, facingZ }: Pawn): number {
 /**
  * Lets a figure do what its pawn does. Call it before every frame, with the pawn
  * as it is shown. Minigames need nothing else to move the gang.
+ * @param action Only for games in which pawns do something else than walking.
  */
 export function followPawn(
   figure: Figure,
   pawn: Pawn,
   /** See `Scenery.turnToCamera`. */
   turnToCamera = 0,
+  action = actionOf(pawn),
 ): void {
-  const action = actionOf(pawn);
   figure.position.set(pawn.x, pawn.y, pawn.z);
   // Nothing at all for whoever looks into the camera or away from it, so that
   // nobody ever jumps from one side to the other.

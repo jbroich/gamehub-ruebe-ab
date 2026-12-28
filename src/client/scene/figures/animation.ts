@@ -16,6 +16,8 @@ export const actions = [
   "FALL",
   "CHEER",
   "SULK",
+  "SURF",
+  "DUCK",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -47,6 +49,8 @@ export interface Moment {
 /** From this speed on, a shove does not stop the legs anymore. */
 const shoveWhileWalking = { from: 0.5, to: 2.5 };
 const staggerLean = 0.42;
+/** How far somebody leans into a turn who steers at full speed. */
+const surfLean = { angle: 0.26, speed: 5 };
 /** How much larger a breath makes the whole figure. */
 const stretch = 0.012;
 
@@ -56,7 +60,15 @@ export class Animation {
   readonly gait: Gait;
   readonly #design: FigureDesign;
   readonly #clips: Record<
-    "habits" | "jump" | "stagger" | "shove" | "fall" | "cheer" | "sulk",
+    | "habits"
+    | "jump"
+    | "stagger"
+    | "shove"
+    | "fall"
+    | "cheer"
+    | "sulk"
+    | "surf"
+    | "duck",
     Clip
   >;
   /** Legs that go on walking while the arms do something else. */
@@ -76,6 +88,8 @@ export class Animation {
       fall: createClip(temperament.fall),
       cheer: createClip(temperament.cheer),
       sulk: createClip(temperament.sulk),
+      surf: createClip(temperament.surf),
+      duck: createClip(temperament.duck),
     };
   }
 
@@ -108,6 +122,13 @@ export class Animation {
       case "SULK":
         this.#repeat(target, this.#clips.sulk, moment);
         break;
+      case "SURF":
+        this.#repeat(target, this.#clips.surf, moment);
+        this.#leanIntoTurn(target, moment);
+        break;
+      case "DUCK":
+        this.#clips.duck.sample(target, moment.seconds);
+        return;
     }
     this.#land(target, moment.secondsSinceLanding);
   }
@@ -172,6 +193,14 @@ export class Animation {
     target.trunk.roll += tilt * sideways;
     target.trunk.forward += tilt * 0.35 * forward;
     target.trunk.sideways += tilt * 0.35 * sideways;
+  }
+
+  /** Whoever slides to one side leans there first. */
+  #leanIntoTurn({ trunk }: Pose, { speed, course }: Moment): void {
+    const lean = surfLean.angle * clamp(speed / surfLean.speed, 0, 1);
+    trunk.pitch += lean * 0.5 * Math.cos(course);
+    trunk.roll += lean * Math.sin(course);
+    trunk.sideways -= lean * 0.3 * Math.sin(course);
   }
 
   #shove(target: Pose, moment: Moment): void {
