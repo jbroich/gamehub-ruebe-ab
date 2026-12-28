@@ -46,7 +46,8 @@ export function FlatView({
     return play.subscribe(() => {
       const { moment, own } = play;
       const contenders = latest.current;
-      const shown: FlatMoment = { ...moment, contenders, own };
+      const { teams } = play.round;
+      const shown: FlatMoment = { ...moment, contenders, own, teams };
       flatPicture.draw(paper, shown);
       const drawn = findDrawnPicture(paper);
       if (!drawn) return;

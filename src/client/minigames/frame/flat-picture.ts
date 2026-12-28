@@ -2,7 +2,9 @@ import { bodyRadius, hasFallen, type Pawn } from "../../../shared/movement.ts";
 import { shoveCoolDown } from "../../../shared/movement.ts";
 import type { Contender } from "../contender.ts";
 import { colorOf } from "../../characters.ts";
+import type { Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { findTeamLook, type TeamLook } from "../team-looks.ts";
 
 /** Everything a flat picture shows. */
 export interface FlatMoment extends Moment {
@@ -10,6 +12,8 @@ export interface FlatMoment extends Moment {
   readonly contenders: readonly Contender[];
   /** The position of the own pawn, or -1. */
   readonly own: number;
+  /** Who plays together, if that is no secret. */
+  readonly teams?: readonly Team[] | undefined;
 }
 
 /**
@@ -61,6 +65,9 @@ function rememberFigure(
 export const flatInk = "#120d18";
 export const flatBone = "#efe4c8";
 export const flatAcid = "#f4d01c";
+/** How far the ring of a team reaches beyond the body, in pixels. */
+const teamRing = 11;
+const teamDashes = 9;
 /** For so many steps, the arm of whoever shoves is visible. */
 const visibleShove = 6;
 const chips = 14;
@@ -68,7 +75,7 @@ const chips = 14;
 export function drawFlatPawn(
   paper: CanvasRenderingContext2D,
   projection: Projection,
-  { pawns, contenders, own }: FlatMoment,
+  { pawns, contenders, own, teams = [] }: FlatMoment,
   position: number,
   /** How high the ground below the pawn is. */
   ground: number,
@@ -93,12 +100,16 @@ export function drawFlatPawn(
     const handY = y + pawn.facingZ * reach;
     drawCircle(paper, handX, handY, radius / 2, flatBone);
   }
+  const team = teams.findIndex(({ positions }) => positions.includes(position));
+  const look = findTeamLook(team);
   const isOwn = position === own;
   if (isOwn) {
     // Twice around, so that nobody has to look for it.
-    drawCircle(paper, x, y, radius + 13, flatInk);
-    drawCircle(paper, x, y, radius + 10, flatBone);
+    const outside = radius + (look ? teamRing + 3 : 0);
+    drawCircle(paper, x, y, outside + 13, flatInk);
+    drawCircle(paper, x, y, outside + 10, look ? color : flatBone);
   }
+  if (look) drawTeamRing(paper, x, y, radius, look, team);
   drawCircle(paper, x, y, radius, color);
   paper.lineWidth = 5;
   paper.strokeStyle = pawn.staggerSteps > 0 ? flatAcid : flatInk;
@@ -110,10 +121,33 @@ export function drawFlatPawn(
   const textColor = isOwn ? flatAcid : flatBone;
   writeFlat(paper, label, {
     x,
-    y: y - radius - (isOwn ? 20 : 8),
+    y: y - radius - (isOwn ? 20 : 8) - (look ? teamRing : 0),
     size: isOwn ? 30 : 20,
     color: textColor,
   });
+}
+
+/** Plain for the first team, dashed for the second one, like in the scene. */
+function drawTeamRing(
+  paper: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  { main, stripe }: TeamLook,
+  team: number,
+): void {
+  drawCircle(paper, x, y, radius + teamRing + 3, flatInk);
+  drawCircle(paper, x, y, radius + teamRing, main);
+  const middle = radius + teamRing / 2;
+  const dash = (Math.PI * middle) / teamDashes;
+  paper.save();
+  if (team > 0) paper.setLineDash([dash, dash]);
+  paper.beginPath();
+  paper.arc(x, y, team > 0 ? middle : radius + teamRing - 2, 0, 2 * Math.PI);
+  paper.lineWidth = team > 0 ? teamRing : 4;
+  paper.strokeStyle = stripe;
+  paper.stroke();
+  paper.restore();
 }
 
 /** What is left. The deeper the pawn has fallen, the further it flies. */
