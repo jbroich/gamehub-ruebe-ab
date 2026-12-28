@@ -13,6 +13,7 @@ import {
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatScales } from "./flat-picture.ts";
+import { createRiggedScalesSounds } from "./sounds.ts";
 
 export const riggedScales: Minigame = {
   title: "Falsche Waage",
@@ -54,6 +55,7 @@ export const riggedScales: Minigame = {
         return { build: buildScalesScenery(readDetails), fieldOfView };
       },
       flatPicture: createFlatScales(readDetails),
+      sounds: createRiggedScalesSounds(readDetails),
     };
   },
 };
