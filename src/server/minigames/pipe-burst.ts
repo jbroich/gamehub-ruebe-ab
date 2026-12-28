@@ -1,4 +1,5 @@
 import { createPipeBurstRules } from "../../shared/minigames/pipe-burst.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createPipeBurstBot } from "./pipe-burst-bot.ts";
 
@@ -10,7 +11,8 @@ export const pipeBurst: Minigame = {
     const rules = createPipeBurstRules(start);
     return {
       rules,
-      createBot: (options) => createPipeBurstBot(rules, options),
+      createBot: (options) =>
+        shoveLikePeople(createPipeBurstBot(rules, options), options),
     };
   },
 };
