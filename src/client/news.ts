@@ -7,16 +7,20 @@ export function describeNews(
   events: readonly BoardEvent[],
   players: readonly PlayerView[],
 ): string[] {
+  const you = players.find((player) => player.you)?.figure;
   const lines: string[] = [];
   let previous: BoardEvent | undefined;
   for (const event of events) {
-    const line = describeEvent(event, (figure) => nameOf(players, figure));
-    const isList = event.type === "ROLLED" || event.type === "PAID_OUT";
-    // All figures roll and get paid at once, so that is a single line.
-    if (isList && previous?.type === event.type) {
+    const line =
+      event.type === "TURN_STARTED" && event.figure === you
+        ? "Du bist dran! Beweg dein Gemüse."
+        : describeEvent(event, (figure) => nameOf(players, figure));
+    const isPayday = event.type === "PAID_OUT";
+    // All figures get paid at once, so that is a single line.
+    if (isPayday && previous?.type === event.type) {
       lines.push(`${lines.pop()}, ${line}`);
     } else if (line) {
-      lines.push((listTitles[event.type] ?? "") + line);
+      lines.push(isPayday ? `Zahltag: ${line}` : line);
     }
     previous = event;
   }
@@ -32,9 +36,11 @@ export function areaOf(pad: number): string {
   return area ? areaNames[area] : "";
 }
 
-const listTitles: Partial<Record<BoardEvent["type"], string>> = {
-  ROLLED: "Gewürfelt: ",
-  PAID_OUT: "Zahltag: ",
+/** What somebody does who had the choice and does nothing. */
+const refusals = {
+  TURF: "lässt das Revier liegen. Geizkragen.",
+  SWAP: "bleibt lieber stehen.",
+  DUEL: "kneift. Heute keine Keile.",
 };
 
 /** Returns nothing for what is only worth looking at. */
@@ -45,8 +51,11 @@ function describeEvent(
   switch (event.type) {
     case "ROUND_STARTED":
       return `Runde ${event.round}. Würfel raus, ihr Rüben!`;
+    case "PICKED":
+      return `${name(event.figure)} nimmt die ${event.die}.`;
+    // The die says whose turn it is.
+    case "TURN_STARTED":
     case "ROLLED":
-      return `${name(event.figure)} ${event.picked}`;
     case "STEPPED":
       return "";
     case "TOLL_PAID": {
@@ -65,6 +74,8 @@ function describeEvent(
       return `${name(event.figure)} tauscht den Platz mit ${name(event.other)}. Ungefragt.`;
     case "TRAPPED":
       return `Falle! ${name(event.figure)} wird abtransportiert (${areaOf(event.to)}).`;
+    case "PASSED":
+      return `${name(event.figure)} ${refusals[event.kind]}`;
     case "DUEL_STARTED":
       return `${name(event.challenger)} legt sich mit ${name(event.opponent)} an.`;
     case "DUEL_WON":

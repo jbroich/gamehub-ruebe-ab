@@ -65,6 +65,17 @@ test("the small ones stand in front of the tall ones", () => {
   expect(inFront.map((figure) => looks[figure]?.height)).toContain(smallest);
 });
 
+test.each(numbers)("figure %i stands in front when it has the turn", (turn) => {
+  for (const group of groups.filter((others) => others.includes(turn))) {
+    const pads = numbers.map((figure) =>
+      group.includes(figure) ? street : elsewhere + figure,
+    );
+    const offsets = arrangeFigures(pads, looks, turn);
+    const front = Math.max(...group.map((figure) => at(offsets, figure).z));
+    expect(at(offsets, turn).z).toBe(front);
+  }
+});
+
 test("the order of arrival changes nothing", () => {
   const { pads, offsets } = arrange(numbers);
   expect(arrangeFigures([...pads], looks)).toEqual(offsets);
@@ -80,26 +91,31 @@ test("on a bridge, nobody stands in the railing", () => {
 });
 
 test.each(groups.map((group) => [group]))(
-  "the dice of the group %j lie next to each other",
+  "the dice of everybody in the group %j lie where they can be seen",
   (group) => {
-    const { pads, offsets } = arrange(group);
-    const dice = arrangeDice(pads, offsets);
-    const places = group
-      .map((figure) => at(dice, figure))
-      .sort((one, other) => one.x - other.x);
-    for (const [index, die] of places.slice(1).entries()) {
-      expect(die.x - (places[index]?.x ?? 0)).toBeGreaterThan(0.72);
-    }
+    const { offsets } = arrange(group);
     // In front of the feet of everybody
     const front = Math.max(...group.map((figure) => at(offsets, figure).z));
-    for (const { z } of places) expect(z).toBeGreaterThan(front);
+    for (const figure of group) {
+      const own = at(offsets, figure);
+      const [one, other] = arrangeDice(street, own, false);
+      expect(other.x - one.x).toBeGreaterThan(0.72);
+      // It is clear whose dice they are.
+      expect((one.x + other.x) / 2).toBeCloseTo(own.x);
+      expect(Math.min(one.z, other.z)).toBeGreaterThan(front + 0.36);
+    }
   },
 );
 
 test("no die falls off a container, a ramp or a bridge", () => {
   for (const [pad, { y, area }] of district.entries()) {
     if (y < 0.5 && area !== "CANAL") continue;
-    const [die] = arrangeDice([pad], [{ x: 0, y: 0, z: 0 }]);
-    expect(Math.hypot(die?.x ?? 9, die?.z ?? 9)).toBeLessThan(0.75);
+    for (const x of [-1, 0, 1]) {
+      const [one, other] = arrangeDice(pad, { x, y: 0, z: 0 }, true);
+      expect(other.x - one.x).toBeGreaterThan(0.72);
+      for (const die of [one, other]) {
+        expect(Math.hypot(die.x, die.z)).toBeLessThan(0.78);
+      }
+    }
   }
 });

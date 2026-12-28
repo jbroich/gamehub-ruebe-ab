@@ -1,3 +1,4 @@
+import { MathUtils } from "three";
 import { district } from "../../../shared/map.ts";
 import { padHeight } from "../district/pads.ts";
 import type { Look } from "./looks.ts";
@@ -44,20 +45,25 @@ function sortFrontRow(
 /**
  * Two stand side by side, and three in front of six. Behind them, the tall ones
  * look through the gaps, or stand next to them if nobody could see them there.
+ * Whoever has the turn always stands in front.
  */
 function standTogether(
   figures: readonly number[],
   sizes: readonly Size[],
+  turn: number | undefined,
 ): Place[] {
   const reachOf = (figure: number) =>
     crowding * (sizes[figure]?.halfWidth ?? 0);
   const heightOf = (figure: number) => sizes[figure]?.height ?? 0;
-  const smallFirst = figures.toSorted(
-    (one, other) => heightOf(one) - heightOf(other) || one - other,
+  const importantFirst = figures.toSorted(
+    (one, other) =>
+      Number(other === turn) - Number(one === turn) ||
+      heightOf(one) - heightOf(other) ||
+      one - other,
   );
   const frontCount = figures.length < 6 ? 2 : 3;
-  const front = sortFrontRow(smallFirst.slice(0, frontCount), reachOf);
-  const behind = smallFirst.slice(frontCount).reverse();
+  const front = sortFrontRow(importantFirst.slice(0, frontCount), reachOf);
+  const behind = importantFirst.slice(frontCount).reverse();
 
   const z = behind.length > 0 ? rowDistance / 2 : 0;
   const width = front.reduce((sum, figure) => sum + 2 * reachOf(figure), 0);
@@ -86,17 +92,19 @@ function standTogether(
  * Finds a place for every figure, so that nobody hides anybody else on the same
  * pad. The same pads always lead to the same places.
  * @param pads By the number of the figure, like the sizes
+ * @param turn The figure that has the turn
  */
 export function arrangeFigures(
   pads: readonly number[],
   sizes: readonly Size[],
+  turn?: number,
 ): Offset[] {
   const offsets: Offset[] = pads.map(() => alone);
   for (const pad of new Set(pads)) {
     const figures = [...pads.keys()].filter((figure) => pads[figure] === pad);
     if (figures.length === 1) continue;
     const isOnBridge = district[pad]?.area === "CANAL";
-    const places = standTogether(figures, sizes);
+    const places = standTogether(figures, sizes, turn);
     for (const [position, { figure, x, z }] of places.entries()) {
       // Two on a bridge do not fit next to each other either.
       const step = figures.length === 2 ? 0.4 - position * 0.8 : z;
@@ -109,27 +117,29 @@ export function arrangeFigures(
 }
 
 const dieDistance = 0.9;
+/** On a plate, they have to lie closer together. */
+const crampedDieDistance = 0.76;
 
 /**
- * Finds a place for every die in front of whoever threw it, compared to the
- * ground of the pad. Several of them lie in the order of the figures.
+ * Finds a place for both dice in front of whoever throws them, compared to the
+ * ground of the pad.
+ * @param offset Where the figure stands on this pad
+ * @param isAlone Whether nobody else is on the pad who would hide the dice.
  */
 export function arrangeDice(
-  pads: readonly number[],
-  offsets: readonly Offset[],
-): Offset[] {
-  const xOf = (figure: number) => offsets[figure]?.x ?? 0;
-  return pads.map((pad, figure) => {
-    const gang = [...pads.keys()]
-      .filter((other) => pads[other] === pad)
-      .sort((one, other) => xOf(one) - xOf(other));
-    const column = gang.indexOf(figure) - (gang.length - 1) / 2;
-    const place = district[pad];
-    // On containers and ramps, and next to the canal, there is little room.
-    const isCramped = !place || place.y > 0 || (place.z > 5.8 && place.z < 13);
-    if (isCramped) return { x: column * 0.75 - 0.15, y: padHeight, z: 0.68 };
-    const aside = gang.length === 1 ? -0.55 : 0;
-    const front = gang.length > 2 ? 1.75 : 1.35;
-    return { x: column * dieDistance + aside, y: 0, z: front };
-  });
+  pad: number,
+  offset: Offset,
+  isAlone: boolean,
+): [Offset, Offset] {
+  const place = district[pad];
+  // On containers and ramps, and next to the canal, there is little room.
+  const isCramped = !place || place.y > 0 || (place.z > 5.8 && place.z < 13);
+  const reach = (isCramped ? crampedDieDistance : dieDistance) / 2;
+  const middle = isCramped
+    ? { x: MathUtils.clamp(offset.x, -0.1, 0.1), y: padHeight, z: 0.6 }
+    : { x: offset.x, y: 0, z: isAlone ? 1.35 : 1.75 };
+  return [
+    { ...middle, x: middle.x - reach },
+    { ...middle, x: middle.x + reach },
+  ];
 }

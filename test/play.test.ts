@@ -53,22 +53,19 @@ function checkEvents(page: Player): BoardEvent[] {
   return viewsOf(page).flatMap(({ events }) => events);
 }
 
-/** Fails if the page learned anything its player must not know. */
-function checkSecrecy(page: Player): void {
-  let rolledCount = 0;
-  for (const { view, events } of viewsOf(page)) {
-    rolledCount += events.filter(({ type }) => type === "ROLLED").length;
+/** Fails if the page was asked anything during the turn of somebody else. */
+function checkTurns(page: Player): void {
+  let questionCount = 0;
+  for (const { view } of viewsOf(page)) {
     const board = boardIn(view);
-    if (board?.phase !== "ROLL") continue;
-    // The rolls of this round are not among them.
-    const earlierRolls = board.figures.length * (board.round - 1);
-    expect(rolledCount).toBeLessThanOrEqual(earlierRolls);
-    const others = board.figures.filter((_, figure) => figure !== board.you);
-    for (const other of others) expect(other).not.toHaveProperty("picked");
-    if (board.figures[board.you]?.deciding) continue;
-    expect(board).not.toHaveProperty("decision");
+    if (!board) continue;
+    const isAsked = board.decision !== undefined;
+    const hasTurn = board.turn?.figure === board.you;
+    expect(isAsked).toBe(hasTurn && board.turn?.deciding !== undefined);
+    if (isAsked) questionCount++;
   }
-  // The identifiers of the hub are nobody's business either.
+  expect(questionCount).toBeGreaterThan(0);
+  // The identifiers of the hub are nobody's business.
   expect(JSON.stringify(page.received)).not.toContain("p_");
 }
 
@@ -92,7 +89,7 @@ describe("a complete session", () => {
       expect(viewsOf(page).flatMap((message) => message.events)).toEqual(
         events,
       );
-      checkSecrecy(page);
+      checkTurns(page);
       const { phase, players: gang } = page.view() ?? {};
       if (phase?.name !== "FINISHED") throw new Error("Not everyone is done");
       expect(phase.ranking).toHaveLength(players + bots);
@@ -118,55 +115,66 @@ describe("a complete session", () => {
 });
 
 describe("a decision", () => {
+  const isAsked = (page: Player) => () =>
+    page.playing()?.board.decision !== undefined;
+
   test("that is refused changes nothing", async () => {
-    const { mia, jonas } = await startPlaying();
+    const { mia, jonas, playUntil } = await startPlaying();
+    await playUntil([mia], isAsked(mia));
     const before = structuredClone(mia.view());
     const options = mia.playing()?.board.decision?.options;
     mia.send({ type: "DECIDE", kind: "DIE", choice: 7 });
     mia.send({ type: "DECIDE", kind: "DIE", choice: "PASS" });
     mia.send({ type: "DECIDE", kind: "TURF", choice: Number(options?.[0]) });
+    // It is not the turn of Jonas.
+    jonas.send({ type: "DECIDE", kind: "DIE", choice: Number(options?.[0]) });
+    await jonas.sync();
     await mia.sync();
     expect(mia.view()).toEqual(before);
     expect(mia.socket.readyState).toBe(mia.socket.OPEN);
+    expect(jonas.socket.readyState).toBe(jonas.socket.OPEN);
     mia.decide();
     await mia.sync();
     expect(mia.playing()?.board.decision).toBeUndefined();
     await jonas.sync();
-    // Jonas learns that Mia has decided, but not what.
-    const { board } = jonas.playing() ?? {};
-    const own = mia.playing()?.board.you ?? NaN;
-    expect(board?.figures[own]).toEqual({ pad: 0, cash: 10, stepsLeft: 0 });
+    // Jonas sees what Mia has decided.
+    const picked = Math.max(...(options ?? []).map(Number));
+    expect(jonas.playing()?.board.turn).toMatchObject({
+      figure: 0,
+      dice: options,
+      picked,
+    });
   });
 
-  test("of someone who is away is up to a bot until they return", async () => {
+  test("of someone who leaves during their turn is up to a bot", async () => {
     const { mia, jonas, join, pass, playUntil } = await startPlaying();
+    await playUntil([mia], isAsked(jonas));
     jonas.disconnect();
-    const isAway = () => mia.view()?.players[1]?.present === false;
-    await playUntil([mia], isAway);
-    // Mia has decided and the bots, too. Everyone only waited for Jonas.
-    await mia.sees({ board: { phase: "ROLL" } });
-    for (let count = 0; count < 25; count++) pass(0.1);
-    await mia.sees({ board: { phase: "WALK" } });
+    await playUntil([mia], () => mia.view()?.players[1]?.present === false);
+    // The bot takes a moment to think, but far less than the time is.
+    await mia.sees({ board: { phase: "ROLL", turn: { figure: 1 } } });
+    for (let count = 0; count < 13; count++) pass(0.1);
+    await mia.sees({ board: { phase: "WALK", turn: { figure: 1 } } });
 
+    // Now Jonas would be the first one.
     const round = () => mia.playing()?.board.round;
     await playUntil([mia], () => round() === 2);
     const returned = await join(2, { cookie: jonas.cookie });
     await returned.sees({ name: "PLAYING", board: { phase: "ROLL" } });
-    mia.decide();
-    await mia.sync();
-    for (let count = 0; count < 150; count++) pass(0.1);
+    await playUntil([mia], isAsked(returned));
+    for (let count = 0; count < 50; count++) pass(0.1);
     await returned.sync();
     // Nobody decided in their place, although a bot would have by now.
     expect(returned.playing()?.board.decision?.kind).toBe("DIE");
     returned.decide();
-    await returned.sees({ board: { phase: "WALK" } });
+    await returned.sees({ board: { phase: "WALK", turn: { figure: 1 } } });
   });
 });
 
 test("a page that opens later starts without old events", async () => {
   const { mia, jonas, join, playUntil } = await startPlaying();
-  const isWalking = () => mia.playing()?.board.phase === "PADS";
-  await playUntil([mia, jonas], isWalking);
+  const isInTheMiddle = () => mia.playing()?.board.turn?.figure === 2;
+  await playUntil([mia, jonas], isInTheMiddle);
   jonas.disconnect();
   const reloaded = await join(2, { cookie: jonas.cookie });
   const second = await join(1, { cookie: mia.cookie });
@@ -185,13 +193,8 @@ test("a page that opens later starts without old events", async () => {
 
 test("a page that opens between two updates misses nothing, either", async () => {
   const { mia, jonas, join, pass, playUntil } = await startPlaying();
-  const figures = () => mia.playing()?.board.figures ?? [];
-  jonas.decide();
-  // Without letting Mia decide, so that all steps follow from their choice.
-  while (figures().filter(({ deciding }) => deciding).length > 1) {
-    pass(0.1);
-    await mia.sync();
-  }
+  // All steps follow from the choice of Mia.
+  await playUntil([mia], () => mia.playing()?.board.decision !== undefined);
   // Pages learn every 100 ms what happened, but now it happens in between.
   pass(0.05);
   mia.decide();

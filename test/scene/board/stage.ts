@@ -53,23 +53,18 @@ export class TestStage implements Stage {
   }
 }
 
-/**
- * A board with everybody on the given pads.
- * @param stepsLeft How far everybody still has to walk.
- */
+/** A board with everybody on the given pads. Nobody has the turn. */
 export function createBoard(
   pads: readonly number[],
-  {
-    stepsLeft = 0,
-    ...changes
-  }: Partial<BoardView> & { stepsLeft?: number } = {},
+  changes: Partial<BoardView> = {},
 ): BoardView {
   return {
     you: 0,
     round: 1,
     rounds: 5,
-    phase: "PADS",
-    figures: pads.map((pad) => ({ pad, cash: 10, stepsLeft })),
+    phase: "PAD",
+    order: [...pads.keys()],
+    figures: pads.map((pad) => ({ pad, cash: 10 })),
     turfs: [],
     ...changes,
   };
@@ -94,23 +89,18 @@ export function playMatch(
 ): void {
   const random = createRandom(seed);
   const board = new Board({ figureCount, rounds: 5, random, now: 0 });
-  const thoughts = new Map<number, number>();
+  let thinksUntil: number | undefined;
   let contestEndsAt: number | undefined;
   let last = "";
   for (let now = 0; !board.placements; now += tickMs) {
     board.advance(now);
-    for (let figure = 0; figure < figureCount; figure++) {
-      const decision = board.decisionOf(figure);
-      if (!decision) {
-        thoughts.delete(figure);
-        continue;
-      }
-      const until = thoughts.get(figure) ?? now + thoughtMs * (0.5 + random());
-      thoughts.set(figure, until);
-      if (now < until) continue;
-      thoughts.delete(figure);
-      const choice = chooseForBot(board.viewFor(figure), random);
-      board.decide(figure, decision.kind, choice);
+    const thinker = board.viewFor(0).turn?.figure ?? 0;
+    const decision = board.decisionOf(thinker);
+    if (decision) thinksUntil ??= now + thoughtMs * (0.5 + random());
+    if (decision && thinksUntil !== undefined && now >= thinksUntil) {
+      thinksUntil = undefined;
+      const choice = chooseForBot(board.viewFor(thinker), random);
+      board.decide(thinker, decision.kind, choice);
     }
     const game = board.requestedGame;
     if (game) contestEndsAt ??= now + contestMs;

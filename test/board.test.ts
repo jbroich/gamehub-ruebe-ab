@@ -3,6 +3,7 @@ import { Board, type Ranking } from "../src/server/board.ts";
 import {
   districtMap,
   rules,
+  watchMs,
   type BoardEvent,
   type BoardMap,
   type Choice,
@@ -44,10 +45,19 @@ function startBoard({
 }: {
   pads: readonly PadKind[];
   forks?: Record<number, readonly number[]>;
-  /** One list per round with two dice, or twice the same one, per figure. */
+  /**
+   * One list per round with two dice, or twice the same one, by the number of
+   * the figure. Traps draw from the same luck, so nothing follows after one.
+   */
   dice: readonly (readonly (number | readonly [number, number])[])[];
 }) {
-  const faces = dice.flat().flatMap((die) => [die, die].flat().slice(0, 2));
+  const faces = dice
+    .flatMap((round, index) => {
+      // The dice are rolled in the order of the turns.
+      const first = index % round.length;
+      return [...round.slice(first), ...round.slice(0, first)];
+    })
+    .flatMap((die) => [die, die].flat().slice(0, 2));
   const board = new Board({
     figureCount: dice[0]?.length ?? 0,
     rounds: 5,
@@ -64,9 +74,15 @@ function startBoard({
     events.push(...board.takeEvents());
   }
 
+  /** Meanwhile, everyone takes the higher die, and nobody decides more. */
   function passUntil(isReached: () => boolean) {
-    for (let tries = 0; tries < 1000; tries++) {
+    for (let tries = 0; tries < 2000; tries++) {
       if (isReached()) return;
+      const { figure = 0, deciding } = board.viewFor(0).turn ?? {};
+      const decision = board.decisionOf(figure);
+      if (deciding === "DIE" && decision) {
+        expect(board.decide(figure, "DIE", decision.fallback)).toBe(true);
+      }
       pass(100);
     }
     throw new Error("This never happens");
@@ -86,12 +102,6 @@ function startBoard({
         .filter((event): event is Extract<BoardEvent, { type: Type }> =>
           types.some((type) => type === event.type),
         ),
-    /** Everyone takes the higher die. */
-    pickDice: () =>
-      dice[0]?.forEach((_, figure) => {
-        const fallback = board.decisionOf(figure)?.fallback ?? "PASS";
-        expect(board.decide(figure, "DIE", fallback)).toBe(true);
-      }),
     untilAsked: (figure: number, kind: DecisionKind) =>
       passUntil(() => board.decisionOf(figure)?.kind === kind),
     untilPhase: (phase: string) => passUntil(() => view().phase === phase),
@@ -107,174 +117,264 @@ function startBoard({
 const fill = (count: number, kind: PadKind = "CASH") =>
   Array.from({ length: count }, () => kind);
 
+/** Until then, everybody only watches how somebody rolls. */
+const rollingMs = watchMs.TURN_STARTED + watchMs.ROLLED;
+
 describe("rolling", () => {
-  test("everyone starts at the same pad with 10 cash and two dice", () => {
-    const { view } = startBoard({
-      pads: fill(6),
-      dice: [
-        [
-          [2, 5],
-          [6, 1],
-        ],
-      ],
-    });
-    expect(view(1)).toEqual({
+  const dice = [
+    [
+      [2, 5],
+      [6, 1],
+      [4, 4],
+    ],
+  ] as const;
+
+  test("everyone starts at the same pad with 10 cash, and waits for their turn", () => {
+    const { view, pass } = startBoard({ pads: fill(6), dice });
+    const before = {
       you: 1,
       round: 1,
       rounds: 5,
       phase: "ROLL",
+      order: [0, 1, 2],
+      turn: { figure: 0, stepsLeft: 0 },
       figures: [
-        { pad: 0, cash: 10, stepsLeft: 0, deciding: "DIE" },
-        { pad: 0, cash: 10, stepsLeft: 0, deciding: "DIE" },
+        { pad: 0, cash: 10 },
+        { pad: 0, cash: 10 },
+        { pad: 0, cash: 10 },
       ],
       turfs: [],
+    };
+    expect(view(1)).toEqual(before);
+    pass(watchMs.TURN_STARTED);
+    expect(view(1).turn).toEqual({ figure: 0, stepsLeft: 0, dice: [2, 5] });
+    pass(watchMs.ROLLED);
+    const turn = { figure: 0, stepsLeft: 0, dice: [2, 5], deciding: "DIE" };
+    expect(view(1)).toEqual({ ...before, turn });
+    expect(view(0)).toEqual({
+      ...before,
+      you: 0,
+      turn,
       decision: {
         kind: "DIE",
-        options: [6, 1],
-        fallback: 6,
-        remainingMs: 20_000,
+        options: [2, 5],
+        fallback: 5,
+        remainingMs: 10_000,
       },
     });
   });
 
-  test("nobody learns what another one picked before everyone has", () => {
-    const [low, high] = [2, 5].map((die) => {
-      const game = startBoard({
-        pads: fill(6),
-        dice: [
-          [
-            [1, 3],
-            [2, 5],
-            [4, 6],
-          ],
-        ],
+  test("only whoever has the turn may pick, and everybody sees what", () => {
+    const { board, pass, view, seen } = startBoard({ pads: fill(6), dice });
+    expect(board.decide(0, "DIE", 2)).toBe(false);
+    pass(rollingMs);
+    expect(board.decide(1, "DIE", 6)).toBe(false);
+    expect(board.decide(1, "DIE", 5)).toBe(false);
+    expect(board.decide(0, "DIE", 2)).toBe(true);
+    expect(board.decide(0, "DIE", 5)).toBe(false);
+    for (const viewer of [0, 1, 2]) {
+      expect(view(viewer)).toMatchObject({
+        phase: "WALK",
+        turn: { figure: 0, dice: [2, 5], picked: 2, stepsLeft: 2 },
       });
-      game.board.takeEvents();
-      expect(game.board.decide(1, "DIE", die)).toBe(true);
-      return game;
-    });
-    if (!low || !high) throw new Error("Both games have to run");
-    // Whatever Figure 1 picked, the others see exactly the same.
-    for (const viewer of [0, 2]) {
-      expect(low.view(viewer)).toEqual(high.view(viewer));
-      expect(low.view(viewer).figures[1]).toEqual({
-        pad: 0,
-        cash: 10,
-        stepsLeft: 0,
-      });
-      expect(low.view(viewer).figures[2]?.deciding).toBe("DIE");
     }
-    expect(low.board.takeEvents()).toEqual([]);
-    expect(low.view(1).figures[1]?.picked).toBe(2);
-
-    low.board.decide(0, "DIE", 1);
-    expect(low.view(0).figures[1]?.picked).toBeUndefined();
-    low.board.decide(2, "DIE", 6);
-    expect(low.view(0).figures.map(({ picked }) => picked)).toEqual([1, 2, 6]);
-    expect(low.board.takeEvents()).toEqual([
-      { type: "ROLLED", figure: 0, dice: [1, 3], picked: 1 },
-      { type: "ROLLED", figure: 1, dice: [2, 5], picked: 2 },
-      { type: "ROLLED", figure: 2, dice: [4, 6], picked: 6 },
+    pass(0);
+    expect(seen("TURN_STARTED", "ROLLED", "PICKED")).toEqual([
+      { type: "TURN_STARTED", figure: 0 },
+      { type: "ROLLED", figure: 0, dice: [2, 5] },
+      { type: "PICKED", figure: 0, die: 2 },
     ]);
   });
 
-  test("after 20 seconds, the higher die is picked", () => {
-    const { board, pass, view } = startBoard({
-      pads: fill(6),
-      dice: [
-        [
-          [2, 5],
-          [4, 1],
-        ],
-      ],
-    });
-    board.decide(0, "DIE", 2);
-    pass(19_999);
-    expect(view(1)).toMatchObject({
+  test("after 10 seconds, the higher die is picked", () => {
+    const { pass, view } = startBoard({ pads: fill(6), dice });
+    pass(rollingMs + 9999);
+    expect(view()).toMatchObject({
       phase: "ROLL",
       decision: { remainingMs: 1 },
     });
     pass(1);
-    expect(view()).toMatchObject({
-      phase: "WALK",
-      figures: [{ picked: 2 }, { picked: 4 }],
+    expect(view()).toMatchObject({ phase: "WALK", turn: { picked: 5 } });
+  });
+});
+
+describe("turns", () => {
+  test("whoever begins in one round comes last in the next one", () => {
+    const { untilPhase, untilAsked, playMinigame, seen, view } = startBoard({
+      pads: fill(6),
+      dice: Array.from({ length: 5 }, () => [1, 2, 3]),
     });
+    for (const order of [
+      [0, 1, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [0, 1, 2],
+      [1, 2, 0],
+    ]) {
+      expect(view().order).toEqual(order);
+      for (const figure of order) {
+        untilAsked(figure, "DIE");
+        expect(view().turn?.figure).toBe(figure);
+      }
+      untilPhase("MINIGAME");
+      expect(view().turn).toBeUndefined();
+      expect(view().order).toEqual(order);
+      expect(seen("TURN_STARTED").map(({ figure }) => figure)).toEqual(order);
+      playMinigame([[0, 1, 2]]);
+      expect(view().turn).toBeUndefined();
+      untilPhase(view().round < 5 ? "ROLL" : "FINISHED");
+    }
+  });
+
+  test("the next one only begins when everything is over", () => {
+    const { untilPhase, seen } = startBoard({
+      pads: ["CASH", "TURF", "SWAP", "CASH", "CASH", "CASH"],
+      dice: [[1, 2, 3]],
+    });
+    untilPhase("MINIGAME");
+    const types = [
+      "TURN_STARTED",
+      "ROLLED",
+      "PICKED",
+      "STEPPED",
+      "CASH_FOUND",
+      "PASSED",
+    ] as const;
+    expect(seen(...types).map(({ type, figure }) => [figure, type])).toEqual([
+      ...["TURN_STARTED", "ROLLED", "PICKED"].map((type) => [0, type]),
+      [0, "STEPPED"],
+      [0, "PASSED"],
+      ...["TURN_STARTED", "ROLLED", "PICKED"].map((type) => [1, type]),
+      ...fill(2).map(() => [1, "STEPPED"]),
+      [1, "PASSED"],
+      ...["TURN_STARTED", "ROLLED", "PICKED"].map((type) => [2, type]),
+      ...fill(3).map(() => [2, "STEPPED"]),
+      [2, "CASH_FOUND"],
+    ]);
+  });
+
+  test("begin where somebody was swapped to before", () => {
+    const { board, untilAsked, untilPhase, positions, seen } = startBoard({
+      pads: ["CASH", "SWAP", ...fill(4)],
+      dice: [[1, 2, 3]],
+    });
+    untilAsked(0, "SWAP");
+    board.decide(0, "SWAP", 1);
+    expect(positions()).toEqual([0, 1, 0]);
+    untilPhase("MINIGAME");
+    expect(positions()).toEqual([0, 3, 3]);
+    const steps = seen("STEPPED").filter(({ figure }) => figure === 1);
+    expect(steps.map(({ from, to }) => [from, to])).toEqual([
+      [1, 2],
+      [2, 3],
+    ]);
+  });
+
+  test("begin where a trap has carried somebody before", () => {
+    const { untilAsked, untilPhase, playMinigame, positions, seen } =
+      startBoard({
+        pads: ["CASH", "TRAP", ...fill(4)],
+        dice: [[2, 1]],
+      });
+    untilPhase("MINIGAME");
+    expect(positions()).toEqual([2, 4]);
+    playMinigame([[0, 1]]);
+    // Now it is the first one.
+    untilAsked(1, "DIE");
+    seen();
+    untilAsked(0, "DIE");
+    expect(seen("STEPPED")).toEqual([
+      { type: "STEPPED", figure: 1, from: 4, to: 5 },
+    ]);
+  });
+
+  test("go on after a duel in the middle of the round", () => {
+    const { board, untilAsked, untilGame, pass, view, seen } = startBoard({
+      pads: ["CASH", "DUEL", ...fill(4)],
+      dice: [[1, 2, 3]],
+    });
+    untilAsked(0, "DUEL");
+    board.decide(0, "DUEL", 2);
+    untilGame("DUEL");
+    const turn = { figure: 0, stepsLeft: 0 };
+    pass(60_000);
+    // The one who was challenged neither loses nor gets a turn by that.
+    expect(view()).toMatchObject({ phase: "PAD", round: 1, turn });
+    expect(board.finishGame([[2], [0]])).toBe(true);
+    expect(view().turn?.figure).toBe(0);
+    untilGame("MINIGAME");
+    expect(seen("TURN_STARTED").map(({ figure }) => figure)).toEqual([0, 1, 2]);
+    expect(view().round).toBe(1);
   });
 });
 
 describe("walking", () => {
-  test("all figures walk at the same time, one pad per step", () => {
-    const { pickDice, pass, positions, seen, view } = startBoard({
+  test("goes pad by pad, while everybody else stands still", () => {
+    const { board, pass, positions, view } = startBoard({
       pads: fill(6),
-      dice: [[1, 3]],
+      dice: [[3, 1]],
     });
-    pickDice();
-    pass(799);
+    pass(rollingMs);
+    board.decide(0, "DIE", 3);
+    pass(watchMs.PICKED - 1);
     expect(positions()).toEqual([0, 0]);
     pass(1);
-    expect(positions()).toEqual([1, 1]);
-    expect(view().figures.map(({ stepsLeft }) => stepsLeft)).toEqual([0, 2]);
-    pass(400);
-    expect(positions()).toEqual([1, 2]);
-    expect(view().phase).toBe("WALK");
-    pass(400);
-    expect(positions()).toEqual([1, 3]);
-    expect(view().phase).toBe("PADS");
-    expect(seen("STEPPED")).toEqual([
-      { type: "STEPPED", figure: 0, from: 0, to: 1 },
-      { type: "STEPPED", figure: 1, from: 0, to: 1 },
-      { type: "STEPPED", figure: 1, from: 1, to: 2 },
-      { type: "STEPPED", figure: 1, from: 2, to: 3 },
-    ]);
+    expect(positions()).toEqual([1, 0]);
+    expect(view().turn?.stepsLeft).toBe(2);
+    pass(watchMs.STEPPED);
+    expect(positions()).toEqual([2, 0]);
+    pass(watchMs.STEPPED);
+    expect(positions()).toEqual([3, 0]);
+    expect(view()).toMatchObject({ phase: "WALK", turn: { stepsLeft: 0 } });
+    pass(watchMs.STEPPED);
+    expect(view().phase).toBe("PAD");
+    pass(rules.arrivalMs + watchMs.CASH_FOUND);
+    expect(view()).toMatchObject({ phase: "ROLL", turn: { figure: 1 } });
+    expect(positions()).toEqual([3, 0]);
   });
 
-  test("a figure chooses at every fork, the others keep walking", () => {
-    const { board, pickDice, pass, positions, view } = startBoard({
+  test("a figure chooses at every fork, but not at one where it stops", () => {
+    const { board, untilAsked, pass, positions, view, ...game } = startBoard({
       pads: fill(8),
       forks: { 1: [2, 4], 5: [6, 0] },
-      dice: [[5, 1, 4]],
+      dice: [[5, 1]],
     });
-    pickDice();
-    pass(1200);
-    expect(positions()).toEqual([1, 1, 1]);
-    // Figure 1 has no step left, so the fork does not matter to it.
-    expect(view().figures.map(({ deciding }) => deciding)).toEqual([
-      "WAY",
-      undefined,
-      "WAY",
-    ]);
+    untilAsked(0, "WAY");
+    expect(positions()).toEqual([1, 0]);
+    expect(view(1).turn?.deciding).toBe("WAY");
+    expect(view(1).decision).toBeUndefined();
     expect(board.decisionOf(0)).toEqual({
       kind: "WAY",
       options: [2, 4],
       fallback: 2,
     });
-    expect(board.decide(2, "WAY", 2)).toBe(true);
-    pass(800);
-    expect(positions()).toEqual([1, 1, 4]);
-
+    expect(board.decide(1, "WAY", 4)).toBe(false);
     expect(board.decide(0, "WAY", 4)).toBe(true);
-    pass(800);
-    expect(positions()).toEqual([5, 1, 4]);
+    expect(positions()).toEqual([4, 0]);
+    pass(2 * watchMs.STEPPED);
+    expect(positions()).toEqual([5, 0]);
     // An answer to the first fork is too late for the second one.
     expect(board.decide(0, "WAY", 4)).toBe(false);
     expect(board.decide(0, "WAY", 0)).toBe(true);
-    pass(400);
-    expect(positions()).toEqual([1, 1, 4]);
-    expect(view().phase).toBe("PADS");
+    pass(watchMs.STEPPED);
+    expect(positions()).toEqual([1, 0]);
+    game.untilPhase("MINIGAME");
+    expect(positions()).toEqual([1, 1]);
+    expect(game.seen("STEPPED")).toHaveLength(6);
   });
 
   test("after 10 seconds at a fork, the first way is taken", () => {
-    const { pickDice, pass, positions, view } = startBoard({
+    const { untilAsked, pass, positions, view } = startBoard({
       pads: fill(6),
       forks: { 0: [3, 1] },
       dice: [[1, 1]],
     });
-    pickDice();
-    pass(800 + 9999);
+    untilAsked(0, "WAY");
+    pass((view().decision?.remainingMs ?? 0) - 1);
     expect(positions()).toEqual([0, 0]);
     expect(view().decision?.remainingMs).toBe(1);
     pass(1);
-    expect(positions()).toEqual([3, 3]);
+    expect(positions()).toEqual([3, 0]);
   });
 });
 
@@ -282,11 +382,10 @@ describe("a turf", () => {
   const pads: PadKind[] = ["CASH", "TURF", ...fill(4)];
 
   test("is claimed for 8 cash, and not without an answer", () => {
-    const { board, pickDice, untilAsked, pass, cash, seen, view } = startBoard({
+    const { board, untilAsked, pass, cash, seen, view } = startBoard({
       pads,
       dice: [[1, 1]],
     });
-    pickDice();
     untilAsked(0, "TURF");
     expect(board.decisionOf(0)).toEqual({
       kind: "TURF",
@@ -302,7 +401,8 @@ describe("a turf", () => {
     expect(view().turfs).toEqual([{ pad: 1, owner: 1, takeoverPrice: 12 }]);
     expect(cash()).toEqual([10, 2]);
     pass(0);
-    expect(seen("TURF_CLAIMED", "TURF_TAKEN_OVER")).toEqual([
+    expect(seen("TURF_CLAIMED", "TURF_TAKEN_OVER", "PASSED")).toEqual([
+      { type: "PASSED", figure: 0, kind: "TURF" },
       { type: "TURF_CLAIMED", figure: 1, pad: 1, price: 8 },
     ]);
   });
@@ -316,23 +416,25 @@ describe("a turf", () => {
         [6, 6],
       ],
     });
-    const { board, pickDice, untilAsked, playMinigame, cash, seen } = game;
-    pickDice();
+    const { board, untilAsked, untilPhase, playMinigame, cash, seen } = game;
     untilAsked(0, "TURF");
     board.decide(0, "TURF", 1);
-    // 12 cash are more than Figure 1 has, so it is not even asked.
+    // Figure 1 has to pay the toll right away. 12 cash are more than it has
+    // left, so it is not even asked.
+    untilPhase("MINIGAME");
+    expect(cash()).toEqual([10 - 8 + 2, 10 - 2]);
     playMinigame([[0], [1]]);
-    expect(cash()).toEqual([2 + 10, 10 + 6]);
+    expect(cash()).toEqual([4 + 10, 8 + 6]);
 
     // Now Figure 1 comes first. It pays the toll before it takes over.
-    pickDice();
     untilAsked(1, "TURF");
     expect(board.decisionOf(1)?.price).toBe(12);
     board.decide(1, "TURF", 1);
-    expect(cash()).toEqual([12 + 2, 16 - 2 - 12]);
+    expect(cash()).toEqual([14 + 2, 14 - 2 - 12]);
+    // Then Figure 0 pays on what was its own turf, and cannot afford 16 cash.
     playMinigame([[0], [1]]);
+    expect(cash()).toEqual([16 - 2 + 10, 0 + 2 + 6]);
 
-    pickDice();
     untilAsked(0, "TURF");
     expect(board.decisionOf(0)?.price).toBe(16);
     board.decide(0, "TURF", 1);
@@ -365,37 +467,29 @@ describe("a turf", () => {
       pads: ["CASH", "DUEL", "TURF", ...fill(3)],
       dice: [[1, 2]],
     });
-    poor.pickDice();
     poor.untilAsked(0, "DUEL");
     poor.board.decide(0, "DUEL", 1);
     poor.board.finishGame([[0], [1]]);
     expect(poor.cash()).toEqual([13, 7]);
-    poor.pass(800);
-    expect(poor.board.decisionOf(1)).toBeUndefined();
+    poor.untilPhase("MINIGAME");
+    // It stood there, but nobody asked, so it did not refuse either.
+    expect(poor.positions()).toEqual([1, 2]);
+    expect(poor.seen("PASSED")).toEqual([]);
 
     const exact = startBoard({
       pads: ["CASH", "TURF", "TURF", ...fill(3)],
-      dice: [
-        [1, 2],
-        [1, 5],
-      ],
+      dice: [[1, 2]],
     });
-    exact.pickDice();
-    for (const figure of [0, 1]) {
-      exact.untilAsked(figure, "TURF");
-      exact.board.decide(figure, "TURF", figure + 1);
-    }
-    exact.playMinigame([[0], [1]]);
-    exact.pickDice();
-    // Both stop on the turf of the other one and pay each other the toll.
     exact.untilAsked(0, "TURF");
-    expect(exact.cash()).toEqual([12, 8]);
-    expect(exact.board.decide(0, "TURF", 2)).toBe(true);
-    expect(exact.cash()).toEqual([0, 8]);
+    exact.board.decide(0, "TURF", 1);
+    exact.untilAsked(1, "TURF");
+    expect(exact.cash()).toEqual([4, 8]);
+    expect(exact.board.decide(1, "TURF", 2)).toBe(true);
+    expect(exact.cash()).toEqual([4, 0]);
   });
 
   test("costs its owner nothing, neither toll nor another decision", () => {
-    const { board, pickDice, untilAsked, playMinigame, cash, seen, view } =
+    const { board, untilAsked, untilPhase, playMinigame, cash, seen, view } =
       startBoard({
         pads,
         dice: [
@@ -403,29 +497,28 @@ describe("a turf", () => {
           [6, 1],
         ],
       });
-    pickDice();
     untilAsked(0, "TURF");
     board.decide(0, "TURF", 1);
     playMinigame([[0], [1]]);
-    pickDice();
+    untilPhase("ROLL");
+    expect(cash()[0]).toBe(10 - 8 + 2 + 10);
     seen();
     playMinigame([[0], [1]]);
-    expect(seen("TOLL_PAID")).toEqual([]);
+    expect(seen("TOLL_PAID", "PASSED")).toEqual([]);
     expect(view().figures[0]?.pad).toBe(1);
-    expect(cash()[0]).toBe(2 + 10 + 10);
+    expect(cash()[0]).toBe(14 + 10);
   });
 
   test("nobody pays more toll than they have", () => {
-    const { board, pickDice, untilAsked, playMinigame, cash, seen, ...game } =
-      startBoard({
-        pads: ["CASH", ...fill(4, "TURF"), "CASH"],
-        dice: [
-          [2, 3, 4, 1],
-          [1, 1, 1, 3],
-        ],
-      });
-    pickDice();
-    for (const [figure, pad] of [2, 3, 4, 1].entries()) {
+    const { board, untilAsked, playMinigame, cash, seen } = startBoard({
+      pads: ["CASH", ...fill(4, "TURF"), "CASH"],
+      dice: [
+        [4, 3, 2, 1],
+        [1, 2, 4, 3],
+      ],
+    });
+    // The first one walks furthest, so nobody has to pay yet.
+    for (const [figure, pad] of [4, 3, 2, 1].entries()) {
       untilAsked(figure, "TURF");
       board.decide(figure, "TURF", pad);
     }
@@ -433,30 +526,32 @@ describe("a turf", () => {
     expect(cash()).toEqual([12, 8, 5, 3]);
 
     // Figure 3 passes two foreign turfs and stops on the third one.
-    pickDice();
+    untilAsked(3, "DIE");
+    const before = cash();
     seen();
-    game.untilPhase("PADS");
-    const tolls = seen("TOLL_PAID").filter(({ figure }) => figure === 3);
-    expect(tolls).toEqual([
-      { type: "TOLL_PAID", figure: 3, owner: 0, pad: 2, amount: 2 },
+    untilAsked(0, "DIE");
+    expect(seen("TOLL_PAID")).toEqual([
+      { type: "TOLL_PAID", figure: 3, owner: 2, pad: 2, amount: 2 },
       { type: "TOLL_PAID", figure: 3, owner: 1, pad: 3, amount: 1 },
-      { type: "TOLL_PAID", figure: 3, owner: 2, pad: 4, amount: 0 },
+      { type: "TOLL_PAID", figure: 3, owner: 0, pad: 4, amount: 0 },
     ]);
-    // The others paid 2 cash to each other as well.
-    expect(cash()).toEqual([12 + 2 - 2, 8 + 1 + 2 - 2, 5 + 2, 0]);
+    const paid = [0, 1, 2, -3];
+    expect(cash()).toEqual(
+      before.map((amount, figure) => amount + (paid[figure] ?? 0)),
+    );
+    expect(cash()[3]).toBe(0);
   });
 });
 
 describe("the other pads", () => {
   test("a cash pad brings 3 cash, in an order that rotates", () => {
-    const { pickDice, playMinigame, cash, seen } = startBoard({
+    const { playMinigame, cash, seen } = startBoard({
       pads: fill(6),
       dice: [
         [1, 2, 3],
         [1, 1, 1],
       ],
     });
-    pickDice();
     playMinigame([[0, 1, 2]]);
     expect(cash()).toEqual([23, 23, 23]);
     expect(seen("CASH_FOUND")).toEqual([
@@ -464,68 +559,69 @@ describe("the other pads", () => {
       { type: "CASH_FOUND", figure: 1, pad: 2, amount: 3 },
       { type: "CASH_FOUND", figure: 2, pad: 3, amount: 3 },
     ]);
-    pickDice();
     playMinigame([[0, 1, 2]]);
     expect(seen("CASH_FOUND").map(({ figure }) => figure)).toEqual([1, 2, 0]);
   });
 
-  test("a swap triggers nothing, and takes no pad from anyone", () => {
-    const { board, pickDice, untilAsked, ...game } = startBoard({
-      pads: ["CASH", "SWAP", "TURF", ...fill(3)],
-      dice: [[1, 2, 3]],
+  test("a swap triggers nothing for either of them", () => {
+    const { board, untilAsked, ...game } = startBoard({
+      pads: ["CASH", "TRAP", "SWAP", ...fill(3)],
+      dice: [
+        [2, 3, 3],
+        [3, 1, 1],
+      ],
     });
-    pickDice();
     untilAsked(0, "SWAP");
     expect(board.decisionOf(0)?.options).toEqual([1, 2, "PASS"]);
     expect(board.decide(0, "SWAP", 0)).toBe(false);
     expect(board.decide(0, "SWAP", 1)).toBe(true);
-    expect(game.positions()).toEqual([2, 1, 3]);
-    // Figure 1 walked to the turf, so it is the one who may claim it.
-    untilAsked(1, "TURF");
-    expect(board.decisionOf(0)).toBeUndefined();
-    board.decide(1, "TURF", 2);
-    game.untilPhase("MINIGAME");
-    expect(game.cash()).toEqual([10, 2, 13]);
-    expect(game.seen("SWAPPED")).toEqual([
-      { type: "SWAPPED", figure: 0, other: 1, from: 1, to: 2 },
+    expect(game.positions()).toEqual([0, 2, 0]);
+    // Figure 1 stands on the pad to swap now, but did not walk there.
+    game.pass(watchMs.SWAPPED);
+    expect(game.view()).toMatchObject({ phase: "ROLL", turn: { figure: 1 } });
+    expect(game.cash()).toEqual([10, 10, 10]);
+    expect(game.seen("SWAPPED", "CASH_FOUND", "TRAPPED")).toEqual([
+      { type: "SWAPPED", figure: 0, other: 1, from: 2, to: 0 },
     ]);
   });
 
   test("a swap onto a foreign turf costs no toll", () => {
-    const { board, pickDice, untilAsked, ...game } = startBoard({
+    const { board, untilAsked, ...game } = startBoard({
       pads: ["CASH", "TURF", "SWAP", ...fill(3)],
       dice: [[1, 2]],
     });
-    pickDice();
     untilAsked(0, "TURF");
     board.decide(0, "TURF", 1);
     untilAsked(1, "SWAP");
+    // It has paid on its way there.
+    expect(game.cash()).toEqual([4, 8]);
     board.decide(1, "SWAP", 0);
     game.untilPhase("MINIGAME");
     expect(game.positions()).toEqual([2, 1]);
-    expect(game.cash()).toEqual([2, 10]);
+    expect(game.cash()).toEqual([4, 8]);
   });
 
   test("no answer means no swap and no duel", () => {
-    const { pickDice, untilPhase, positions, seen } = startBoard({
+    const { untilPhase, positions, seen } = startBoard({
       pads: ["CASH", "SWAP", "DUEL", ...fill(3)],
       dice: [[1, 2]],
     });
-    pickDice();
     untilPhase("MINIGAME");
     expect(positions()).toEqual([1, 2]);
-    expect(seen("SWAPPED", "DUEL_STARTED")).toEqual([]);
+    expect(seen("SWAPPED", "DUEL_STARTED", "PASSED")).toEqual([
+      { type: "PASSED", figure: 0, kind: "SWAP" },
+      { type: "PASSED", figure: 1, kind: "DUEL" },
+    ]);
   });
 
   test("a duel asks for a winner and moves up to 3 cash", () => {
-    const { board, pickDice, untilAsked, ...game } = startBoard({
+    const { board, untilAsked, ...game } = startBoard({
       pads: ["CASH", "DUEL", "TURF", ...fill(3)],
       dice: [
         [2, 1],
         [6, 5],
       ],
     });
-    pickDice();
     untilAsked(0, "TURF");
     board.decide(0, "TURF", 2);
     untilAsked(1, "DUEL");
@@ -535,7 +631,7 @@ describe("the other pads", () => {
     expect(game.view().game).toEqual(request);
     // The board waits as long as the duel takes.
     game.pass(60_000);
-    expect(game.view().phase).toBe("PADS");
+    expect(game.view().phase).toBe("PAD");
     expect(board.finishGame([[1]])).toBe(false);
     expect(board.finishGame([[1], [0]])).toBe(true);
     // Figure 0 only had 2 cash left after claiming the turf.
@@ -552,11 +648,10 @@ describe("the other pads", () => {
       { ranking: [[1], [0]], expected: [7, 16] },
       { ranking: [[0, 1]], expected: [10, 13] },
     ]) {
-      const { board, pickDice, untilAsked, ...game } = startBoard({
+      const { board, untilAsked, ...game } = startBoard({
         pads: ["CASH", "DUEL", ...fill(4)],
         dice: [[1, 2]],
       });
-      pickDice();
       untilAsked(0, "DUEL");
       board.decide(0, "DUEL", 1);
       expect(board.finishGame(ranking)).toBe(true);
@@ -566,11 +661,10 @@ describe("the other pads", () => {
   });
 
   test("a trap carries the figure into another area without an effect", () => {
-    const { pickDice, untilPhase, positions, cash, seen } = startBoard({
+    const { untilPhase, positions, cash, seen } = startBoard({
       pads: ["CASH", "TRAP", ...fill(4)],
       dice: [[1, 1]],
     });
-    pickDice();
     untilPhase("MINIGAME");
     expect(seen("TRAPPED")).toEqual([
       { type: "TRAPPED", figure: 0, from: 1, to: 4 },
@@ -602,23 +696,25 @@ describe("the minigame", () => {
     { ranking: [[5], [0], [4], [1], [3], [2]], payouts: [7, 3, 1, 2, 5, 10] },
     { ranking: [[5], [0, 4], [1, 2, 3]], payouts: [7, 3, 3, 3, 7, 10] },
   ])("$ranking pays $payouts", ({ ranking, payouts }) => {
-    const { pickDice, playMinigame, cash, view } = startBoard({
+    const { playMinigame, cash, view, pass } = startBoard({
       pads: fill(6),
       dice: [payouts.map(() => 1)],
     });
-    pickDice();
     playMinigame(ranking);
     expect(cash()).toEqual(payouts.map((amount) => 13 + amount));
+    // There is a moment to enjoy it.
+    pass(watchMs.PAID_OUT - 1);
+    expect(view()).toMatchObject({ round: 1, phase: "MINIGAME" });
+    pass(1);
     expect(view()).toMatchObject({ round: 2, phase: "ROLL" });
   });
 
   test("only a complete ranking counts, and only when it is asked for", () => {
-    const { board, pickDice, untilGame, view } = startBoard({
+    const { board, untilGame, view } = startBoard({
       pads: fill(6),
       dice: [[1, 1, 1]],
     });
     expect(board.finishGame([[0], [1], [2]])).toBe(false);
-    pickDice();
     untilGame("MINIGAME");
     const before = view();
     for (const ranking of [
@@ -649,7 +745,7 @@ test("the payouts fit every number of figures", () => {
 describe("the final ranking", () => {
   /** Figures 0 and 1 may claim a turf in the first round. */
   function finish({ claims, last }: { claims: number[]; last: Ranking }) {
-    const { board, pickDice, untilAsked, playMinigame, view, seen } =
+    const { board, untilAsked, untilPhase, playMinigame, view, seen } =
       startBoard({
         pads: ["CASH", "TURF", "TURF", ...fill(3)],
         dice: [[1, 2, 3], ...Array.from({ length: 4 }, () => [6, 6, 6])],
@@ -657,7 +753,6 @@ describe("the final ranking", () => {
     for (let round = 1; round <= 5; round++) {
       expect(view().round).toBe(round);
       expect(board.placements).toBeUndefined();
-      pickDice();
       if (round === 1) {
         for (const figure of claims) {
           untilAsked(figure, "TURF");
@@ -665,7 +760,10 @@ describe("the final ranking", () => {
         }
       }
       playMinigame(round === 5 ? last : [[0, 1, 2]]);
+      if (round < 5) untilPhase("ROLL");
     }
+    expect(board.placements).toBeUndefined();
+    board.advance(Infinity);
     expect(view().phase).toBe("FINISHED");
     const { placements } = board;
     expect(view().figures.map(({ placement }) => placement)).toEqual(
@@ -681,13 +779,14 @@ describe("the final ranking", () => {
   });
 
   test("equal turfs are decided by cash", () => {
-    expect(finish({ claims: [0, 1], last: [[1], [0], [2]] })).toEqual([
-      2, 1, 3,
-    ]);
+    // Figure 1 paid toll before it had a turf, so it has 4 cash less.
+    expect(finish({ claims: [0, 1], last: [[0, 1], [2]] })).toEqual([1, 2, 3]);
   });
 
   test("equal turfs and equal cash share the placement", () => {
-    expect(finish({ claims: [0, 1], last: [[0, 1], [2]] })).toEqual([1, 1, 3]);
+    expect(finish({ claims: [0, 1], last: [[1], [0], [2]] })).toEqual([
+      1, 1, 3,
+    ]);
   });
 });
 
@@ -742,7 +841,7 @@ describe("invalid input", () => {
     });
     expect(refused).toBeGreaterThan(1000);
     expect(situations).toEqual(
-      new Set([...kinds, "ROLL", "WALK", "PADS", "MINIGAME", "FINISHED"]),
+      new Set([...kinds, "ROLL", "WALK", "PAD", "MINIGAME", "FINISHED"]),
     );
   });
 });
@@ -808,6 +907,9 @@ function rankRandomly(figures: readonly number[], random: Random): Ranking {
 
 /** Knows only the events, like a browser that animates them. */
 function createReplay(figureCount: number) {
+  let round = 0;
+  /** Everybody who had a turn in this round. The last one still has it. */
+  let turns: number[] = [];
   const pads = Array.from({ length: figureCount }, () => 0);
   const cash = Array.from({ length: figureCount }, () => 10);
   const owners = new Map<number, number>();
@@ -823,7 +925,21 @@ function createReplay(figureCount: number) {
   }
 
   function apply(event: BoardEvent) {
+    const isOwnTurn = !("figure" in event) || event.figure === turns.at(-1);
+    if (!isOwnTurn && !["TURN_STARTED", "PAID_OUT"].includes(event.type)) {
+      throw new Error(`${event.type} of ${event.figure} during another turn`);
+    }
     switch (event.type) {
+      case "ROUND_STARTED":
+        round = event.round;
+        turns = [];
+        return;
+      case "TURN_STARTED":
+        expect(event.figure).toBe((round - 1 + turns.length) % figureCount);
+        turns.push(event.figure);
+        return;
+      case "MINIGAME_STARTED":
+        return expect(turns).toHaveLength(figureCount);
       case "STEPPED":
       case "TRAPPED":
         return move(event.figure, event.from, event.to);
@@ -882,7 +998,9 @@ describe("whole games", () => {
     );
     // A clock that was set back does not turn back the game.
     expect(play([5000, 0])).toEqual(play([5000]));
-    expect(play([5000, 0]).view.decision?.remainingMs).toBe(15_000);
+    expect(play([5000, 0]).view.decision?.remainingMs).toBe(
+      rollingMs + 10_000 - 5000,
+    );
   });
 
   test("2 to 6 random players finish 1000 games without an error", () => {
@@ -942,6 +1060,6 @@ describe("whole games", () => {
       }
     }
     // Otherwise, the games would prove less than they seem to.
-    expect(seenTypes.size).toBe(15);
+    expect(seenTypes.size).toBe(18);
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { StartContest } from "../src/server/contest.ts";
 import { Match } from "../src/server/match.ts";
-import { startStandIn } from "./stand-in.ts";
-import { rules, type BoardEvent } from "../src/shared/board.ts";
+import { standInMs, startStandIn } from "./stand-in.ts";
+import { rules, watchMs, type BoardEvent } from "../src/shared/board.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { createContests } from "./contests.ts";
 import { Ledger } from "./ledger.ts";
@@ -84,11 +84,14 @@ describe("bots among themselves", () => {
         expect(game.match.standings?.map((one) => one.cash)).toEqual(cash);
         expect(cash).toHaveLength(figureCount);
         expect(events.at(-1)?.type).toBe("FINISHED");
-        lengths.push(length / rounds);
+        const contests = events.filter(
+          ({ type }) => type === "DUEL_STARTED" || type === "MINIGAME_STARTED",
+        );
+        lengths.push((length - contests.length * standInMs) / rounds);
       }
-      // Nobody stands still: ten seconds per figure and round, including the
-      // stand-in. The pads take effect one after the other.
-      expect(Math.max(...lengths)).toBeLessThan(10_000 * figureCount);
+      // Nobody stands still: not even the slowest game takes more than eight
+      // seconds per figure and round, besides its minigames and duels.
+      expect(Math.max(...lengths)).toBeLessThan(8000 * figureCount);
       expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
     },
   );
@@ -106,30 +109,88 @@ describe("bots among themselves", () => {
     const moments = new Set<number>();
     for (let seed = 0; seed < 20; seed++) {
       const { board, passUntil } = startMatch({ playerIds: four, seed });
-      const moment = passUntil(() => !board().figures[0]?.deciding);
-      expect(moment).toBeGreaterThanOrEqual(700);
-      expect(moment).toBeLessThanOrEqual(2300);
+      const deciding = () => board().turn?.deciding;
+      passUntil(() => deciding() === "DIE");
+      const moment = passUntil(() => deciding() !== "DIE");
+      expect(moment).toBeGreaterThanOrEqual(500);
+      expect(moment).toBeLessThanOrEqual(1300);
       moments.add(moment);
     }
     expect(moments.size).toBeGreaterThan(5);
   });
+
+  test.each([4, 6])(
+    "need at most eight seconds for a turn on average, with %i figures",
+    (figureCount) => {
+      const turns: number[] = [];
+      for (let seed = 0; seed < 60; seed++) {
+        // Duels and minigames end at once here, they have a pace of their own.
+        const { match, pass } = startMatch({
+          playerIds: nobody(figureCount),
+          rounds: 8,
+          seed,
+        });
+        let turn: { ms: number; hasDuel: boolean } | undefined;
+        while (!match.standings) {
+          pass(0.1);
+          if (turn) turn.ms += 100;
+          for (const { type } of match.takeEvents()) {
+            if (type === "DUEL_STARTED" && turn) turn.hasDuel = true;
+            if (type !== "TURN_STARTED" && type !== "MINIGAME_STARTED") {
+              continue;
+            }
+            if (turn && !turn.hasDuel) turns.push(turn.ms);
+            turn =
+              type === "TURN_STARTED" ? { ms: 0, hasDuel: false } : undefined;
+          }
+        }
+      }
+      expect(turns.length).toBeGreaterThan(60 * 8 * figureCount * 0.8);
+      const sum = turns.reduce((total, ms) => total + ms, 0);
+      expect(sum / turns.length).toBeLessThan(8000);
+      // Nobody has to sit through a turn that never ends, either.
+      expect(Math.max(...turns)).toBeLessThan(15_000);
+    },
+  );
 });
 
 describe("a bot in the place of a player", () => {
   test("only decides while the player is away", () => {
-    const { match, board, pass } = startMatch();
-    pass(10);
-    expect(board().phase).toBe("ROLL");
+    const { match, board, pass, passUntil } = startMatch();
+    passUntil(() => board().decision !== undefined);
+    pass(4);
+    expect(board().decision?.kind).toBe("DIE");
     match.setAway(0, true);
-    pass(0.5);
+    pass(0.4);
     // Back before the bot has made up its mind.
     match.setAway(0, false);
-    pass(9);
+    pass(4);
     expect(board().phase).toBe("ROLL");
     expect(board().decision?.kind).toBe("DIE");
     match.setAway(0, true);
-    pass(2.5);
+    pass(1.3);
     expect(board().phase).toBe("WALK");
+  });
+
+  test("does not change whose turn it is", () => {
+    const { match, board, passUntil } = startMatch();
+    const events: BoardEvent[] = [];
+    passUntil(() => board().decision !== undefined);
+    match.setAway(0, true);
+    passUntil(() => {
+      events.push(...match.takeEvents());
+      return board().round === 2;
+    });
+    const turns = events.filter((event) => event.type === "TURN_STARTED");
+    expect(turns.map(({ figure }) => figure)).toEqual([0, 1, 2, 3, 1]);
+    // The second round goes on without them until it is their turn again.
+    match.setAway(0, false);
+    passUntil(() => board().decision !== undefined);
+    expect(board()).toMatchObject({
+      round: 2,
+      order: [1, 2, 3, 0],
+      turn: { figure: 0, deciding: "DIE" },
+    });
   });
 
   test("plays minigames, but the contest always knows who may return", () => {
@@ -176,6 +237,7 @@ describe("a contest", () => {
     pass(0.1);
     expect(match.viewFor(1).contest).toBeUndefined();
     expect(match.room).toBeUndefined();
+    pass(watchMs.PAID_OUT / 1000);
     expect(board()).toMatchObject({ round: 2, phase: "ROLL" });
     const gains = board().figures.map(
       ({ cash }, figure) => cash - (before[figure] ?? 0),
@@ -204,8 +266,10 @@ test("a faster pace leaves people the time to think", () => {
   expect(fastLength).toBeLessThan(slowLength / 5);
 
   const { board, pass, passUntil } = startMatch({ pace: 10 });
-  expect(board().decision?.remainingMs).toBe(rules.pickLimitMs);
-  pass(10);
-  expect(board().decision?.remainingMs).toBe(rules.pickLimitMs - 10_000);
+  passUntil(() => board().decision !== undefined);
+  const before = board().decision?.remainingMs ?? 0;
+  expect(before).toBeGreaterThan(rules.decisionLimitMs - 1000);
+  pass(5);
+  expect(board().decision?.remainingMs).toBe(before - 5000);
   passUntil(() => board().phase === "WALK");
 });

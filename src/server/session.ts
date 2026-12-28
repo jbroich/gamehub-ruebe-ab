@@ -205,7 +205,7 @@ export class Session {
     this.#phase = { name: "ABORTED", reason: "Das Spiel wurde beendet" };
   }
 
-  /** What happened since the last call. Contains nothing secret. */
+  /** What happened since the last call. */
   takeEvents(): BoardEvent[] {
     return "match" in this.#phase ? this.#phase.match.takeEvents() : [];
   }

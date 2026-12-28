@@ -22,7 +22,7 @@ const whim = 0.5;
 
 /**
  * Answers the decision of a figure. Sees nothing but the view a person in the
- * same place would get, so a bot cannot use what is still secret.
+ * same place would get, so a bot knows as much as everybody else.
  */
 export function chooseForBot(
   view: BoardView,
@@ -47,7 +47,7 @@ export function chooseForBot(
       return chooseBest((die) => outlook.rateWalk(own.pad, die, own.cash));
     case "WAY":
       return chooseBest((pad) =>
-        outlook.rateStep(pad, own.stepsLeft, own.cash),
+        outlook.rateStep(pad, view.turn?.stepsLeft ?? 0, own.cash),
       );
     case "TURF": {
       const { price = 0, fallback } = decision;

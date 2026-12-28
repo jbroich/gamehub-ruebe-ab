@@ -5,15 +5,20 @@ import {
 } from "../../../src/client/scene/board/director.ts";
 import {
   rules,
+  watchMs,
   type BoardEvent,
   type BoardView,
 } from "../../../src/shared/board.ts";
 import { createBoard, playMatch } from "./stage.ts";
 
-const { stepMs, pauseMs } = rules;
+const stepMs = watchMs.STEPPED;
 
 const step = (figure: number, from: number, to = from + 1) =>
   ({ type: "STEPPED", figure, from, to }) as const;
+/** Whoever is walking, and how far it still is. */
+const walk = (figure: number, stepsLeft: number) => ({
+  turn: { figure, stepsLeft },
+});
 const findCash = (figure: number, pad: number) =>
   ({ type: "CASH_FOUND", figure, pad, amount: 3 }) as const;
 
@@ -42,19 +47,51 @@ function watch(director: Director, from: number, until: number): BoardEvent[] {
 }
 
 describe("the order of the show", () => {
-  test("all figures walk at the same time, each of them hop by hop", () => {
+  test("is the one in which it happened, one after the other", () => {
+    const dice = [2, 5] as const;
+    const events = [
+      { type: "TURN_STARTED", figure: 1 },
+      { type: "ROLLED", figure: 1, dice },
+      { type: "PICKED", figure: 1, die: 2 },
+      step(1, 7),
+      step(1, 8),
+      findCash(1, 9),
+      { type: "TURN_STARTED", figure: 0 },
+    ] as const;
     const director = direct(
-      createBoard([0, 7], { stepsLeft: 2 }),
-      [step(0, 0), step(1, 7)],
-      createBoard([1, 8], { stepsLeft: 1 }),
+      createBoard([0, 7]),
+      events,
+      createBoard([0, 9], walk(0, 0)),
     );
-    expect(eventsOf(director)).toEqual([step(0, 0), step(1, 7)]);
-    expect(director.pads).toEqual([1, 8]);
-    director.receive(createBoard([2, 9]), [step(0, 1), step(1, 8)], stepMs);
-    expect(eventsOf(director)).toEqual([step(0, 1), step(1, 8)]);
-    expect(director.pads).toEqual([2, 9]);
-    director.advance(2 * stepMs);
-    expect(director.isAtRest).toBe(true);
+    expect(eventsOf(director)).toEqual([events[0]]);
+    expect(director.pads).toEqual([0, 7]);
+    const until = events.reduce((sum, { type }) => sum + watchMs[type], 0);
+    expect(director.timeUntilFree(0)).toBe(until);
+    expect(watch(director, 0, until)).toEqual(events);
+    expect(director.pads).toEqual([0, 9]);
+  });
+
+  test("knows whose turn it is, the dice and how far it still is", () => {
+    const director = new Director(createBoard([0, 7]), 0);
+    expect(director.turn).toBeUndefined();
+    const dice = [2, 5] as const;
+    const start = { figure: 1, stepsLeft: 0 };
+    let now = 0;
+    const show = (event: BoardEvent, turn: BoardView["turn"], pad = 7) => {
+      director.receive(createBoard([0, pad], { turn }), [event], now);
+      now += watchMs[event.type];
+      return director.turn;
+    };
+    expect(show({ type: "TURN_STARTED", figure: 1 }, start)).toEqual(start);
+    const rolled = { ...start, dice };
+    expect(show({ type: "ROLLED", figure: 1, dice }, rolled)).toEqual(rolled);
+    const picked = { ...rolled, picked: 5, stepsLeft: 5 };
+    expect(show({ type: "PICKED", figure: 1, die: 5 }, picked)).toEqual(picked);
+    const walking = { ...picked, stepsLeft: 4 };
+    expect(show(step(1, 7), walking, 8)).toEqual(walking);
+    expect(show({ type: "MINIGAME_STARTED" }, undefined, 8)).toBeUndefined();
+    // Nothing had to be corrected on the way.
+    expect(eventsOf(director)).toContainEqual({ type: "MINIGAME_STARTED" });
   });
 
   test("toll is only paid after the hop, and nobody waits for it", () => {
@@ -68,40 +105,28 @@ describe("the order of the show", () => {
     const events = [step(0, 6), toll];
     const turfs = [{ pad: 7, owner: 1, takeoverPrice: 12 }];
     const director = direct(
-      createBoard([6], { turfs, stepsLeft: 2 }),
+      createBoard([6], { turfs, ...walk(0, 2) }),
       events,
-      createBoard([7], { turfs, stepsLeft: 1 }),
+      createBoard([7], { turfs, ...walk(0, 1) }),
     );
     expect(eventsOf(director)).toEqual([step(0, 6)]);
-    director.receive(createBoard([8], { turfs }), [step(0, 7)], stepMs);
+    director.receive(
+      createBoard([8], { turfs, ...walk(0, 0) }),
+      [step(0, 7)],
+      stepMs,
+    );
     expect(eventsOf(director)).toEqual([toll, step(0, 7)]);
   });
 
-  test("what everybody has to see gets the stage for itself", () => {
-    const events = [step(0, 0), findCash(1, 8), step(1, 8), findCash(0, 1)];
-    const director = direct(
-      createBoard([0, 8], { stepsLeft: 1 }),
-      events,
-      createBoard([1, 9]),
+  test("everybody gets paid at the same moment", () => {
+    const payouts = [10, 6, 3, 1].map(
+      (amount, figure) =>
+        ({ type: "PAID_OUT", figure, placement: figure + 1, amount }) as const,
     );
-    expect(eventsOf(director)).toEqual([step(0, 0)]);
-    expect(watch(director, 0, 5000)).toEqual(events);
-  });
-
-  test("all dice show their numbers at the same moment", () => {
-    const rolls = [2, 5, 1, 6, 3, 4].map(
-      (picked, figure) =>
-        ({ type: "ROLLED", figure, dice: [picked, 1], picked }) as const,
-    );
-    const pads = [0, 0, 0, 0, 0, 0];
-    const walking = createBoard(pads);
-    walking.figures.forEach((figure, index) => {
-      figure.stepsLeft = rolls[index]?.picked ?? 0;
-    });
-    const director = direct(createBoard(pads), rolls, walking);
-    expect(eventsOf(director)).toEqual(rolls);
-    expect(director.stepsLeft).toEqual([2, 5, 1, 6, 3, 4]);
-    expect(director.timeUntilFree(0)).toBe(pauseMs);
+    const pads = [0, 0, 0, 0];
+    const director = direct(createBoard(pads), payouts, createBoard(pads));
+    expect(eventsOf(director)).toEqual(payouts);
+    expect(director.timeUntilFree(0)).toBe(watchMs.PAID_OUT);
   });
 
   test("a turf changes hands as soon as somebody grabs it", () => {
@@ -120,7 +145,7 @@ describe("the order of the show", () => {
       createBoard([7, 7], { turfs: [{ pad, owner: 0, takeoverPrice: 16 }] }),
     );
     expect(director.owners.get(pad)).toBe(1);
-    director.advance(pauseMs);
+    director.advance(watchMs.TURF_CLAIMED);
     expect(director.owners.get(pad)).toBe(0);
   });
 });
@@ -128,12 +153,12 @@ describe("the order of the show", () => {
 describe("the pace of the show", () => {
   /** Sends one hop after another, twice as fast as they are meant to be. */
   function hurry(count: number): { director: Director; delays: number[] } {
-    const director = new Director(createBoard([0], { stepsLeft: count }), 0);
+    const director = new Director(createBoard([0], walk(0, count)), 0);
     const delays: number[] = [];
     for (let index = 0; index < count; index++) {
       const now = (index * stepMs) / 2;
       const stepsLeft = count - index - 1;
-      const after = createBoard([index + 1], { stepsLeft });
+      const after = createBoard([index + 1], walk(0, stepsLeft));
       director.receive(after, [step(0, index)], now);
       delays.push(director.timeUntilFree(now));
     }
@@ -147,9 +172,9 @@ describe("the pace of the show", () => {
   });
 
   test("small delays of the network do not change it", () => {
-    const director = new Director(createBoard([0], { stepsLeft: 2 }), 0);
-    director.receive(createBoard([1], { stepsLeft: 1 }), [step(0, 0)], 100);
-    director.receive(createBoard([2]), [step(0, 1)], stepMs);
+    const director = new Director(createBoard([0], walk(0, 2)), 0);
+    director.receive(createBoard([1], walk(0, 1)), [step(0, 0)], 100);
+    director.receive(createBoard([2], walk(0, 0)), [step(0, 1)], stepMs);
     director.advance(stepMs + 99);
     expect(eventsOf(director)).toEqual([step(0, 0)]);
     director.advance(stepMs + 101);
@@ -157,9 +182,9 @@ describe("the pace of the show", () => {
   });
 
   test("whoever comes far too late goes on in the present", () => {
-    const director = new Director(createBoard([0], { stepsLeft: 80 }), 0);
+    const director = new Director(createBoard([0], walk(0, 80)), 0);
     const steps = Array.from({ length: 80 }, (_, pad) => step(0, pad));
-    director.receive(createBoard([80]), steps, 0);
+    director.receive(createBoard([80], walk(0, 0)), steps, 0);
     expect(director.isAtRest).toBe(false);
     for (let now = 0; now < 5000; now += 50) director.advance(now);
     expect(director.isAtRest).toBe(true);
@@ -168,8 +193,8 @@ describe("the pace of the show", () => {
 
   test("after a while on another tab, everything is over", () => {
     const events = [step(0, 0), step(0, 1), findCash(0, 2)];
-    const before = createBoard([0], { stepsLeft: 2 });
-    const director = direct(before, events, createBoard([2]));
+    const before = createBoard([0], walk(0, 2));
+    const director = direct(before, events, createBoard([2], walk(0, 0)));
     expect(director.isAtRest).toBe(false);
     director.advance(60_000);
     expect(director.isAtRest).toBe(true);
@@ -188,9 +213,9 @@ describe("the board is always right", () => {
 
   test("events that were lost are not made up for", () => {
     const director = direct(
-      createBoard([0, 0], { stepsLeft: 6 }),
-      [step(0, 0), step(1, 0)],
-      createBoard([1, 1], { stepsLeft: 5 }),
+      createBoard([0, 0], walk(0, 6)),
+      [step(0, 0), step(0, 1)],
+      createBoard([2, 0], walk(0, 4)),
     );
     expect(director.isAtRest).toBe(false);
     // The connection was gone for a round, so there is nothing to tell.
@@ -204,6 +229,7 @@ describe("the board is always right", () => {
   test.each([1, 2, 3, 4, 5, 6])(
     "a whole game (seed %i) never falls behind for long",
     (seed) => {
+      const longest = Math.max(...Object.values(watchMs));
       const count = rules.mostFigures;
       let director: Director | undefined;
       const seen = new Set<Cue>();
@@ -219,11 +245,14 @@ describe("the board is always right", () => {
         }
         director.advance(arrival);
         for (const cue of director.running) seen.add(cue);
-        // The trap takes longest. What follows after it has to catch up.
-        expect(director.timeUntilFree(arrival)).toBeLessThan(4000);
+        // The server waits until everybody has seen everything. So what is left
+        // to see is never more than the longest event, and a late message.
+        expect(director.timeUntilFree(arrival)).toBeLessThan(longest + 100);
         if (!director.isAtRest) return;
         restCount++;
         expect(director.pads).toEqual(board.figures.map(({ pad }) => pad));
+        expect(director.turn?.figure).toBe(board.turn?.figure);
+        expect(director.turn?.stepsLeft).toBe(board.turn?.stepsLeft);
         expect([...director.owners].toSorted()).toEqual(
           board.turfs.map(({ pad, owner }) => [pad, owner]).toSorted(),
         );

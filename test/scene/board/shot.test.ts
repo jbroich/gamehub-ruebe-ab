@@ -20,11 +20,10 @@ function shoot(
   }));
   return chooseShot({
     you,
-    phase: "PADS",
+    turn: 2,
     isMapOpen: false,
     isDeciding: false,
     pointedAt: undefined,
-    deciding: [],
     running,
     ...changes,
   });
@@ -34,19 +33,17 @@ const claim = { type: "TURF_CLAIMED", figure: 2, pad: 7, price: 8 } as const;
 const step = { type: "STEPPED", figure: 2, from: 3, to: 4 } as const;
 
 describe("the camera", () => {
-  test("follows the own figure while everybody walks", () => {
-    expect(shoot([step], { phase: "WALK" })).toBe(you);
-  });
-
-  test("shows others when something important happens to them", () => {
+  test("follows whoever has the turn, no matter what they do", () => {
+    expect(shoot([])).toBe(2);
+    expect(shoot([step])).toBe(2);
     expect(shoot([claim])).toBe(2);
-    expect(shoot([{ type: "TRAPPED", figure: 3, from: 6, to: 46 }])).toBe(3);
-    const found = { type: "CASH_FOUND", figure: 3, pad: 8, amount: 3 } as const;
-    expect(shoot([found])).toBe(you);
+    expect(shoot([{ type: "TRAPPED", figure: 2, from: 6, to: 46 }])).toBe(2);
+    expect(shoot([step], { turn: 3 })).toBe(3);
   });
 
-  test("shows the latest of two important things", () => {
-    expect(shoot([claim, { ...claim, figure: 3, pad: 60 }])).toBe(3);
+  test("returns to the own figure for its turn, and around a minigame", () => {
+    expect(shoot([claim], { turn: you })).toBe(you);
+    expect(shoot([], { turn: undefined })).toBe(you);
   });
 
   test("returns as soon as the player has to decide", () => {
@@ -61,11 +58,18 @@ describe("the camera", () => {
     const swap = { type: "SWAPPED", figure: 2, from: 4, to: 9 } as const;
     expect(shoot([{ ...swap, other: you }])).toBe(you);
     expect(shoot([{ ...swap, other: 1 }])).toBe(2);
-    const duel = { type: "DUEL_STARTED", challenger: 1 } as const;
+    const duel = { type: "DUEL_STARTED", challenger: 2 } as const;
     expect(shoot([{ ...duel, opponent: you }])).toBe(you);
-    expect(shoot([{ ...duel, opponent: 2 }])).toBe(1);
-    const won = { type: "DUEL_WON", winner: 1, amount: 3 } as const;
+    expect(shoot([{ ...duel, opponent: 1 }])).toBe(2);
+    const won = { type: "DUEL_WON", winner: 2, amount: 3 } as const;
     expect(shoot([{ ...won, loser: you }])).toBe(you);
+    expect(shoot([{ ...won, loser: 1 }])).toBe(2);
+  });
+
+  test("leaves them as soon as somebody else has the turn", () => {
+    const won = { type: "DUEL_WON", winner: 2, loser: you, amount: 3 } as const;
+    const start = { type: "TURN_STARTED", figure: 3 } as const;
+    expect(shoot([won, start], { turn: 3 })).toBe(3);
   });
 
   test("shows the turf that the player just lost", () => {
@@ -73,14 +77,8 @@ describe("the camera", () => {
     expect(shoot([{ ...takeover, previousOwner: you }])).toBe(2);
   });
 
-  test("shows whom everybody waits for, if that is a single one", () => {
-    expect(shoot([], { deciding: [3] })).toBe(3);
-    expect(shoot([], { deciding: [2, 3] })).toBe(you);
-    // While everybody walks, the others at a fork are none of our business.
-    expect(shoot([], { deciding: [3], phase: "WALK" })).toBe(you);
-  });
-
   test("shows the map for as long as the player wants to see it", () => {
+    expect(shoot([claim], { isMapOpen: true })).toBe("MAP");
     expect(shoot([claim], { isMapOpen: true, isDeciding: true })).toBe("MAP");
   });
 });

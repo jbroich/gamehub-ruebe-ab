@@ -11,6 +11,8 @@ const durations: { phase: ContestPhase; ms: number }[] = [
   { phase: "PLAYING", ms: 4000 },
   { phase: "RANKING", ms: 3000 },
 ];
+/** How long the whole contest takes. */
+export const standInMs = durations.reduce((sum, { ms }) => sum + ms, 0);
 
 /**
  * A contest that is over soon, for tests of everything around it: everyone runs

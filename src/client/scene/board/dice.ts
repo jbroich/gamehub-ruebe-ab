@@ -1,92 +1,151 @@
 import { Euler, type Group, MathUtils, Quaternion, Vector3 } from "three";
-import type { BoardEvent, BoardView } from "../../../shared/board.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
 import { padHeight } from "../district/pads.ts";
-import type { Cue, Director } from "./director.ts";
+import type { Director, ShownTurn } from "./director.ts";
 import type { Gang } from "./gang.ts";
 import { buildDie, dieSize, restingDice } from "./props.ts";
 
+const { clamp, smoothstep } = MathUtils;
+
 const size = 0.72;
-/** Above the ground, as long as nobody may know the number */
+/** Above the ground, as long as nobody knows the numbers */
 const hoverHeight = 0.55;
-/** From there, everybody throws it up once more. */
+/** From there, they are thrown up once more. */
 const throwHeight = 2.3;
 const growSeconds = 0.16;
-/** From the air to the ground, with everything it still bounces */
+/** From the air to the ground, with everything they still bounce */
 const throwMs = 640;
-const shrinkMs = 220;
-
-type Roll = Extract<BoardEvent, { type: "ROLLED" }>;
+/** The second one lands a little later. */
+const secondThrowMs = 90;
+/** How high the die jumps that is kicked along, and the other one that is not */
+const kickHeight = 0.62;
+const rejectionHeight = 1.5;
+const rejectionDistance = 2.4;
 
 interface Die {
   readonly object: Group;
+  /** Where its middle is when it lies there. */
   readonly ground: Vector3;
+  /** Where that was before the figure kicked it. */
+  readonly kickedFrom: Vector3;
   /** How much of it is to be seen, from 0 to 1. */
   growth: number;
 }
 
 /**
- * One die for every figure. It spins in the air once somebody has picked, and
- * falls down with the number when everybody has.
+ * The two dice of whoever has the turn. Both spin in the air and fall down in
+ * front of the figure. It kicks the chosen one along from pad to pad, and with
+ * every pad, the die rolls over to the next lower number.
  */
 export class Dice {
   readonly #dice: readonly Die[];
   readonly #spin = new Euler();
   readonly #turn = new Quaternion();
+  readonly #rolledOver = new Quaternion();
+  /** What the dice showed in the last frame, and on which pad they were. */
+  #shown: ShownTurn | undefined;
+  #pad: number | undefined;
   #seconds = 0;
 
-  constructor(scene: Stage, count: number) {
-    this.#dice = Array.from({ length: count }, () => {
+  constructor(scene: Stage) {
+    this.#dice = [0, 1].map(() => {
       const object = scene.addProp(buildDie());
       object.visible = false;
-      return { object, ground: new Vector3(), growth: 0 };
+      return {
+        object,
+        ground: new Vector3(),
+        kickedFrom: new Vector3(),
+        growth: 0,
+      };
     });
   }
 
+  /** @returns whether anything looks different than before. */
   advance(
     director: Director,
-    board: BoardView,
     gang: Gang,
     seconds: number,
     isCalm: boolean,
   ): boolean {
     this.#seconds += seconds;
-    let hasChanged = false;
-    for (const [figure, die] of this.#dice.entries()) {
+    const { turn } = director;
+    const pad = turn && director.pads[turn.figure];
+    const isKicked = pad !== this.#pad;
+    let hasChanged = turn !== this.#shown;
+    this.#pad = pad;
+    this.#shown = turn;
+    const places = turn && gang.findPlacesForDice(turn.figure);
+    for (const [index, die] of this.#dice.entries()) {
       const { object } = die;
       const wasVisible = object.visible;
-      const roll = findRoll(director, figure);
-      // A die that never stops spinning would not be calm.
-      const isHovering = !roll && !isCalm && hasPicked(board, figure);
-      object.visible = roll !== undefined || isHovering;
-      if (!object.visible) {
-        die.growth = 0;
-        hasChanged ||= wasVisible;
-        continue;
+      const place = places?.[index];
+      if (isKicked) die.kickedFrom.copy(die.ground);
+      if (place && pad !== undefined) {
+        die.ground.copy(standingPlaceOn(pad)).add(place);
+        die.ground.y += (dieSize / 2) * size - padHeight;
       }
-      if (!wasVisible) this.#prepare(die, figure, director, gang);
-      die.growth = isCalm ? 1 : Math.min(1, die.growth + seconds / growSeconds);
-      if (roll) {
-        const ageMs = isCalm ? throwMs : director.ageOf(roll);
-        this.#fall(die, roll, ageMs, isCalm ? 0 : director.progressOf(roll));
-      } else {
-        this.#hover(die, figure);
-      }
-      hasChanged ||= !wasVisible || !isCalm;
+      const growth = isCalm ? 1 : seconds / growSeconds;
+      die.growth = Math.min(1, (wasVisible ? die.growth : 0) + growth);
+      object.visible =
+        turn !== undefined && this.#show(die, index, turn, director, isCalm);
+      hasChanged ||= object.visible ? !isCalm : wasVisible;
     }
     return hasChanged;
   }
 
-  #prepare(die: Die, figure: number, director: Director, gang: Gang): void {
-    const pad = director.pads[figure] ?? 0;
-    die.ground.copy(standingPlaceOn(pad));
-    die.ground.y -= padHeight;
-    die.ground.add(gang.findPlaceForDie(figure));
-    die.ground.y += (dieSize / 2) * size;
+  /** @returns whether the die is to be seen at all. */
+  #show(
+    die: Die,
+    index: number,
+    { dice, picked, stepsLeft }: ShownTurn,
+    director: Director,
+    isCalm: boolean,
+  ): boolean {
+    if (!dice) {
+      // A die that never stops spinning would not be calm.
+      if (!isCalm) this.#hover(die, index);
+      return !isCalm;
+    }
+    const findCue = (type: "ROLLED" | "PICKED" | "STEPPED") =>
+      isCalm
+        ? undefined
+        : director.running.findLast(({ event }) => event.type === type);
+    const number = dice[index] ?? 1;
+    if (picked === undefined) {
+      const roll = findCue("ROLLED");
+      const ageMs = roll
+        ? director.ageOf(roll) - index * secondThrowMs
+        : Infinity;
+      this.#fall(die, number, clamp(ageMs / throwMs, 0, 1));
+      return true;
+    }
+    const pick = findCue("PICKED");
+    const picking = pick ? director.progressOf(pick) : 1;
+    if (index !== dice.indexOf(picked)) {
+      this.#reject(die, number, picking, index === 0 ? -1 : 1);
+      return picking < 1;
+    }
+    const step = findCue("STEPPED");
+    if (step) {
+      this.#kick(die, stepsLeft, director.progressOf(step));
+      return true;
+    }
+    this.#lie(die, stepsLeft);
+    die.object.position.y += Math.sin(picking * Math.PI) * kickHeight;
+    return stepsLeft > 0;
   }
 
-  #hover({ object, ground, growth }: Die, figure: number): void {
-    const time = this.#seconds + figure * 0.7;
+  /** @param number On top of the die, from 1 to 6 */
+  #lie({ object, ground, growth }: Die, number: number): void {
+    const resting = restingDice[clamp(number, 1, 6) - 1];
+    if (resting) object.quaternion.copy(resting);
+    object.position.copy(ground);
+    object.scale.setScalar(size * growth);
+  }
+
+  #hover(die: Die, index: number): void {
+    const { object, ground, growth } = die;
+    const time = this.#seconds + index * 0.7;
     object.position.copy(ground);
     object.position.y += hoverHeight + 0.12 * Math.sin(time * 3.1);
     object.quaternion.setFromEuler(
@@ -95,35 +154,42 @@ export class Dice {
     object.scale.setScalar(size * growth);
   }
 
-  #fall(die: Die, cue: Cue<Roll>, ageMs: number, progress: number): void {
-    const { object, ground } = die;
-    const share = Math.min(1, ageMs / throwMs);
-    const rest = 1 - share;
-    object.position.copy(ground);
+  #fall(die: Die, number: number, progress: number): void {
+    this.#lie(die, number);
+    if (progress >= 1) return;
+    const { object } = die;
+    const rest = 1 - progress;
     object.position.y +=
-      Math.abs(Math.sin(share * Math.PI * 2.5)) * rest * throwHeight +
+      Math.abs(Math.sin(progress * Math.PI * 2.5)) * rest * throwHeight +
       rest * rest * hoverHeight;
-    const resting = restingDice[cue.event.picked - 1];
-    if (resting) object.quaternion.copy(resting);
     this.#spin.set(rest * 11, rest * 6, rest * 8);
     object.quaternion.premultiply(this.#turn.setFromEuler(this.#spin));
-    const leftMs = (cue.endsAt - cue.startsAt) * (1 - progress);
-    const shrinking = MathUtils.clamp(leftMs / shrinkMs, 0, 1);
-    object.scale.setScalar(size * Math.min(die.growth, shrinking));
   }
-}
 
-function findRoll(director: Director, figure: number): Cue<Roll> | undefined {
-  for (const cue of director.running) {
-    if (isRollOf(cue, figure)) return cue;
+  /** Nobody needs this one, so it flies away to the side. */
+  #reject(die: Die, number: number, progress: number, side: -1 | 1): void {
+    this.#lie(die, number);
+    const { object } = die;
+    object.position.x += side * rejectionDistance * progress;
+    object.position.y += Math.sin(progress * Math.PI) * rejectionHeight;
+    this.#spin.set(0, 0, -side * progress * 7);
+    object.quaternion.premultiply(this.#turn.setFromEuler(this.#spin));
+    object.scale.multiplyScalar(1 - smoothstep(progress, 0.5, 1));
   }
-  return undefined;
-}
 
-function isRollOf(cue: Cue, figure: number): cue is Cue<Roll> {
-  return cue.event.type === "ROLLED" && cue.event.figure === figure;
-}
-
-function hasPicked({ phase, figures }: BoardView, figure: number): boolean {
-  return phase === "ROLL" && figures[figure]?.deciding === undefined;
+  /** It tumbles on to the next pad, and is gone with the last one. */
+  #kick(die: Die, stepsLeft: number, progress: number): void {
+    const { object, kickedFrom, ground } = die;
+    const before = restingDice[clamp(stepsLeft + 1, 1, 6) - 1];
+    this.#lie(die, stepsLeft);
+    object.position.lerpVectors(kickedFrom, ground, smoothstep(progress, 0, 1));
+    object.position.y += Math.sin(progress * Math.PI) * kickHeight;
+    // The new number is on top a little before the figure is there.
+    const share = smoothstep(progress, 0, 0.85);
+    const after = this.#rolledOver.copy(object.quaternion);
+    if (before) object.quaternion.slerpQuaternions(before, after, share);
+    this.#spin.set(0, 0, (1 - share) * share * 4);
+    object.quaternion.premultiply(this.#turn.setFromEuler(this.#spin));
+    if (stepsLeft === 0) object.scale.multiplyScalar(1 - share);
+  }
 }

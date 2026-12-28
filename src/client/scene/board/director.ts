@@ -1,7 +1,8 @@
 import {
-  rules,
   type BoardEvent,
   type BoardView,
+  type TurnView,
+  watchMs,
 } from "../../../shared/board.ts";
 
 /** One event while the audience watches it, in milliseconds of the show. */
@@ -14,40 +15,23 @@ export interface Cue<Event extends BoardEvent = BoardEvent> {
   readonly receivedAt: number;
 }
 
-type EventType = BoardEvent["type"];
-
-interface Timing {
-  /** How long everybody who takes part is busy. */
-  readonly holds: number;
-  /** How long it is to be seen. */
-  readonly lasts: number;
-  /** Everything before it has to be over, and nothing else happens meanwhile. */
-  readonly needsAll: boolean;
-}
-
-const { stepMs, pauseMs } = rules;
+/** The turn, without what the others are waiting for. */
+export type ShownTurn = Omit<TurnView, "deciding">;
 
 /**
- * Fits the pauses of the server: whatever holds longer than those has to be
- * worth it, because the rest then hurries up.
+ * For whatever is to be seen longer than anybody has to watch it, because the
+ * next thing may already begin meanwhile.
  */
-const timings: Record<EventType, Timing> = {
-  ROUND_STARTED: { holds: 0, lasts: 0, needsAll: false },
-  // The dice are still there for a moment when the figures leave them behind.
-  ROLLED: { holds: pauseMs, lasts: pauseMs + 2 * stepMs, needsAll: false },
-  STEPPED: { holds: stepMs, lasts: stepMs, needsAll: false },
-  TOLL_PAID: { holds: 0, lasts: 1300, needsAll: false },
-  CASH_FOUND: { holds: pauseMs, lasts: 1300, needsAll: true },
-  TURF_CLAIMED: { holds: pauseMs, lasts: 1700, needsAll: true },
-  TURF_TAKEN_OVER: { holds: pauseMs, lasts: 1900, needsAll: true },
-  SWAPPED: { holds: 1100, lasts: 1100, needsAll: true },
-  TRAPPED: { holds: 2200, lasts: 2200, needsAll: true },
-  DUEL_STARTED: { holds: 1800, lasts: 1800, needsAll: true },
-  DUEL_WON: { holds: pauseMs, lasts: 2400, needsAll: true },
-  DUEL_DRAWN: { holds: pauseMs, lasts: 1600, needsAll: true },
-  MINIGAME_STARTED: { holds: 900, lasts: 900, needsAll: true },
-  PAID_OUT: { holds: 0, lasts: 2600, needsAll: false },
-  FINISHED: { holds: 0, lasts: 0, needsAll: false },
+const longerMs: Partial<Record<BoardEvent["type"], number>> = {
+  // The name is still there when the dice fall.
+  TURN_STARTED: 1300,
+  TOLL_PAID: 1300,
+  CASH_FOUND: 1300,
+  TURF_CLAIMED: 1700,
+  TURF_TAKEN_OVER: 1900,
+  DUEL_WON: 2400,
+  DUEL_DRAWN: 1600,
+  PAID_OUT: 2600,
 };
 
 /** Messages do not arrive evenly, and that is no reason to hurry. */
@@ -63,26 +47,32 @@ function clamp(value: number, least: number, most: number): number {
 }
 
 /** Everything the audience has to know about the board besides the cues. */
-class Positions {
+class Picture {
   readonly pads: number[];
-  readonly stepsLeft: number[];
   /** Who owns which turf, by the number of the pad. */
   readonly owners: Map<number, number>;
+  turn: ShownTurn | undefined;
 
-  constructor({ figures, turfs }: BoardView) {
+  constructor({ figures, turfs, turn }: BoardView) {
     this.pads = figures.map(({ pad }) => pad);
-    this.stepsLeft = figures.map(({ stepsLeft }) => stepsLeft);
     this.owners = new Map(turfs.map(({ pad, owner }) => [pad, owner]));
+    this.turn = turn;
   }
 
   apply(event: BoardEvent): void {
     switch (event.type) {
+      case "TURN_STARTED":
+        this.turn = { figure: event.figure, stepsLeft: 0 };
+        return;
       case "ROLLED":
-        this.stepsLeft[event.figure] = event.picked;
+        this.#changeTurn({ dice: event.dice });
+        return;
+      case "PICKED":
+        this.#changeTurn({ picked: event.die, stepsLeft: event.die });
         return;
       case "STEPPED":
         this.pads[event.figure] = event.to;
-        this.stepsLeft[event.figure] = (this.stepsLeft[event.figure] ?? 1) - 1;
+        this.#changeTurn({ stepsLeft: (this.turn?.stepsLeft ?? 1) - 1 });
         return;
       case "TRAPPED":
         this.pads[event.figure] = event.to;
@@ -95,43 +85,65 @@ class Positions {
       case "TURF_TAKEN_OVER":
         this.owners.set(event.pad, event.figure);
         return;
+      case "MINIGAME_STARTED":
+        this.turn = undefined;
+        return;
     }
   }
 
-  isSameAs(other: Positions): boolean {
+  #changeTurn(changes: Partial<ShownTurn>): void {
+    if (this.turn) this.turn = { ...this.turn, ...changes };
+  }
+
+  isSameAs(other: Picture): boolean {
     return (
       this.pads.every((pad, figure) => pad === other.pads[figure]) &&
-      this.stepsLeft.every((steps, at) => steps === other.stepsLeft[at]) &&
       this.owners.size === other.owners.size &&
-      [...this.owners].every(([pad, owner]) => other.owners.get(pad) === owner)
+      [...this.owners].every(
+        ([pad, owner]) => other.owners.get(pad) === owner,
+      ) &&
+      isSameTurn(this.turn, other.turn)
     );
   }
 }
 
+function isSameTurn(
+  one: ShownTurn | undefined,
+  other: ShownTurn | undefined,
+): boolean {
+  return (
+    one?.figure === other?.figure &&
+    one?.picked === other?.picked &&
+    one?.stepsLeft === other?.stepsLeft &&
+    one?.dice?.join() === other?.dice?.join()
+  );
+}
+
 /**
- * Turns the events of the board into a show: whatever belongs to one figure
- * happens one after the other, all figures walk at the same time, and what
- * everybody has to see gets the stage for itself.
+ * Turns the events of the board into a show, one after the other, just as they
+ * happened. Everybody watches the same thing.
  *
  * The board is always right. Whoever comes late, misses something or falls
  * behind too far sees it as it is, without what led there.
  */
 export class Director {
   /** How the audience sees the board. A cue counts as soon as it starts. */
-  #shown: Positions;
+  #shown: Picture;
   /** How it will look once every cue has started. */
-  #expected: Positions;
+  #expected: Picture;
+  /** In the order in which they start */
   #waiting: Cue[] = [];
   #running: Cue[] = [];
-  /** From when on a figure may do something new, in the time of the show. */
-  #freeAt: number[];
+  /** The last one that was planned */
+  #latest: Cue | undefined;
+  /** From when on something new may happen, in the time of the show. */
+  #freeAt = 0;
   #time = 0;
   #clock: number;
 
   constructor(board: BoardView, now: number) {
-    this.#shown = new Positions(board);
-    this.#expected = new Positions(board);
-    this.#freeAt = board.figures.map(() => 0);
+    this.#shown = new Picture(board);
+    this.#expected = new Picture(board);
     this.#clock = now;
   }
 
@@ -140,12 +152,13 @@ export class Director {
     return this.#shown.pads;
   }
 
-  get stepsLeft(): readonly number[] {
-    return this.#shown.stepsLeft;
-  }
-
   get owners(): ReadonlyMap<number, number> {
     return this.#shown.owners;
+  }
+
+  /** Whose turn the audience sees, which may already be over on the server. */
+  get turn(): ShownTurn | undefined {
+    return this.#shown.turn;
   }
 
   /** What is to be seen right now, in the order in which it started. */
@@ -168,11 +181,10 @@ export class Director {
     return this.#time - startsAt;
   }
 
-  /** How long it takes on the clock until nobody is busy anymore. */
+  /** How long it takes on the clock until everybody has seen everything. */
   timeUntilFree(now: number): number {
     this.advance(now);
-    const freeAt = Math.max(...this.#freeAt);
-    return Math.max(0, freeAt - this.#time) / this.#speed;
+    return Math.max(0, this.#freeAt - this.#time) / this.#speed;
   }
 
   /**
@@ -186,7 +198,7 @@ export class Director {
       this.#plan(event, now);
     }
     // After a lost connection, the events in between are missing.
-    if (!this.#expected.isSameAs(new Positions(board))) this.#settle(board);
+    if (!this.#expected.isSameAs(new Picture(board))) this.#settle(board);
     this.#startDue();
   }
 
@@ -215,19 +227,19 @@ export class Director {
   }
 
   #plan(event: BoardEvent, now: number): void {
-    const { holds, lasts, needsAll } = timings[event.type];
-    const own = needsAll ? undefined : mainFigureOf(event);
-    const freeAt =
-      own === undefined ? Math.max(...this.#freeAt) : (this.#freeAt[own] ?? 0);
-    const startsAt = Math.max(this.#time, freeAt);
-    const cue = { event, startsAt, endsAt: startsAt + lasts, receivedAt: now };
-    if (own !== undefined) this.#freeAt[own] = startsAt + holds;
-    else if (needsAll) this.#freeAt.fill(startsAt + holds);
-    // Figures may be done at different times, so this is not always the end.
-    const position = this.#waiting.findIndex(
-      (other) => other.startsAt > startsAt,
-    );
-    this.#waiting.splice(position < 0 ? Infinity : position, 0, cue);
+    const latest = this.#latest;
+    // Everybody gets paid at the same moment.
+    const isTogether =
+      event.type === "PAID_OUT" && latest?.event.type === event.type;
+    const startsAt = isTogether
+      ? latest.startsAt
+      : Math.max(this.#time, this.#freeAt);
+    const holdsMs = watchMs[event.type];
+    const endsAt = startsAt + (longerMs[event.type] ?? holdsMs);
+    const cue = { event, startsAt, endsAt, receivedAt: now };
+    this.#freeAt = startsAt + holdsMs;
+    this.#waiting.push(cue);
+    this.#latest = cue;
   }
 
   #startDue(): void {
@@ -248,31 +260,14 @@ export class Director {
   }
 
   #settle(board: BoardView): void {
-    this.#shown = new Positions(board);
-    this.#expected = new Positions(board);
+    this.#shown = new Picture(board);
+    this.#expected = new Picture(board);
     this.#clearCues();
   }
 
   #clearCues(): void {
     this.#waiting = [];
     this.#running = [];
-    this.#freeAt.fill(this.#time);
-  }
-}
-
-/** Whom it is about, or nobody if it is about the whole board. */
-export function mainFigureOf(event: BoardEvent): number | undefined {
-  switch (event.type) {
-    case "ROUND_STARTED":
-    case "MINIGAME_STARTED":
-    case "FINISHED":
-      return undefined;
-    case "DUEL_STARTED":
-    case "DUEL_DRAWN":
-      return event.challenger;
-    case "DUEL_WON":
-      return event.winner;
-    default:
-      return event.figure;
+    this.#freeAt = this.#time;
   }
 }

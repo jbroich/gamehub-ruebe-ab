@@ -1,6 +1,7 @@
 import {
   districtMap,
   rules,
+  watchMs,
   type BoardEvent,
   type BoardMap,
   type BoardPhase,
@@ -8,6 +9,7 @@ import {
   type Choice,
   type Decision,
   type DecisionKind,
+  type Dice,
   type GameRequest,
 } from "../shared/board.ts";
 import type { Pad } from "../shared/map.ts";
@@ -15,6 +17,7 @@ import { drawFrom, drawInteger, type Random } from "../shared/random.ts";
 import { Schedule } from "./schedule.ts";
 
 interface OpenDecision {
+  figure: Figure;
   decision: Decision;
   endsAt: number;
   /** Returns whether the choice was one of the options. */
@@ -25,11 +28,13 @@ interface Figure {
   readonly number: number;
   pad: number;
   cash: number;
-  dice: readonly [number, number];
-  /** Secret until everyone has picked. */
+}
+
+interface Turn {
+  readonly figure: Figure;
+  dice: Dice | undefined;
   picked: number | undefined;
   stepsLeft: number;
-  open: OpenDecision | undefined;
 }
 
 interface Turf {
@@ -56,8 +61,13 @@ export class Board {
   readonly #turfs = new Map<number, Turf>();
   #round = 0;
   #phase: BoardPhase = "ROLL";
-  /** Whose pad still has to take effect in this round. */
-  #stops: { figure: Figure; pad: number }[] = [];
+  /** All figures, whoever begins this round comes first. */
+  #order: readonly Figure[] = [];
+  /** Who still has to wait for their turn in this round. */
+  #upcoming: Figure[] = [];
+  #turn: Turn | undefined;
+  /** Only whoever has the turn ever has to decide something. */
+  #open: OpenDecision | undefined;
   #game:
     | { request: GameRequest; end: (placements: Map<number, number>) => void }
     | undefined;
@@ -91,10 +101,6 @@ export class Board {
       number,
       pad: map.startPad,
       cash: rules.startCash,
-      dice: [1, 1],
-      picked: undefined,
-      stepsLeft: 0,
-      open: undefined,
     }));
     this.#startRound();
   }
@@ -106,7 +112,7 @@ export class Board {
 
   /** What the figure has to decide right now. */
   decisionOf(figure: number): Decision | undefined {
-    return this.#figures[figure]?.open?.decision;
+    return this.#openFor(figure)?.decision;
   }
 
   /**
@@ -114,7 +120,7 @@ export class Board {
    * because one that arrives too late must not count for the next question.
    */
   decide(figure: number, kind: DecisionKind, choice: Choice): boolean {
-    const open = this.#figures[figure]?.open;
+    const open = this.#openFor(figure);
     return open?.decision.kind === kind && open.choose(choice);
   }
 
@@ -145,7 +151,7 @@ export class Board {
     return this.#placements;
   }
 
-  /** What happened since the last call. Contains nothing secret. */
+  /** What happened since the last call. */
   takeEvents(): BoardEvent[] {
     const events = this.#events;
     this.#events = [];
@@ -154,18 +160,21 @@ export class Board {
 
   viewFor(figure: number): BoardView {
     const viewer = this.#find(figure);
+    const open = this.#openFor(figure);
     return {
       you: viewer.number,
       round: this.#round,
       rounds: this.#rounds,
       phase: this.#phase,
+      order: this.#order.map(({ number }) => number),
+      turn: this.#turn && {
+        ...this.#turn,
+        figure: this.#turn.figure.number,
+        deciding: this.#open?.decision.kind,
+      },
       figures: this.#figures.map((other) => ({
         pad: other.pad,
         cash: other.cash,
-        picked:
-          other === viewer || this.#phase !== "ROLL" ? other.picked : undefined,
-        stepsLeft: other.stepsLeft,
-        deciding: other.open?.decision.kind,
         placement: this.#placements?.[other.number],
       })),
       turfs: Array.from(this.#turfs, ([pad, turf]) => ({
@@ -173,85 +182,114 @@ export class Board {
         owner: turf.owner.number,
         takeoverPrice: turf.paid + rules.takeoverSurcharge,
       })),
-      decision: viewer.open && {
-        ...viewer.open.decision,
-        remainingMs: viewer.open.endsAt - this.#schedule.now,
+      decision: open && {
+        ...open.decision,
+        remainingMs: open.endsAt - this.#schedule.now,
       },
       game: this.#game?.request,
     };
   }
 
+  #openFor(figure: number): OpenDecision | undefined {
+    return this.#open?.figure.number === figure ? this.#open : undefined;
+  }
+
+  /** Goes on as soon as everybody has seen what happened. */
+  #show(event: BoardEvent, proceed: () => void): void {
+    this.#events.push(event);
+    this.#schedule.after(watchMs[event.type], proceed);
+  }
+
   #startRound(): void {
     this.#round++;
-    this.#phase = "ROLL";
     this.#events.push({ type: "ROUND_STARTED", round: this.#round });
-    for (const figure of this.#figures) {
-      const dice = [this.#rollDie(), this.#rollDie()] as const;
-      figure.dice = dice;
-      figure.picked = undefined;
-      this.#ask(
-        figure,
-        { kind: "DIE", options: dice, fallback: Math.max(...dice) },
-        (die) => {
-          figure.picked = die;
-          if (this.#figures.every(({ picked }) => picked !== undefined)) {
-            this.#startWalk();
-          }
-        },
-        rules.pickLimitMs,
-      );
+    this.#order = this.#arrangeOrder();
+    this.#upcoming = [...this.#order];
+    this.#startNextTurn();
+  }
+
+  /** Whoever comes first in one round comes last in the next one. */
+  #arrangeOrder(): Figure[] {
+    const first = (this.#round - 1) % this.#figures.length;
+    return [...this.#figures.slice(first), ...this.#figures.slice(0, first)];
+  }
+
+  /** Shows the last thing that happens in a turn. */
+  #endTurn(event: BoardEvent): void {
+    this.#show(event, () => this.#startNextTurn());
+  }
+
+  #startNextTurn(): void {
+    const figure = this.#upcoming.shift();
+    if (!figure) {
+      this.#startMinigame();
+      return;
     }
+    this.#phase = "ROLL";
+    const turn: Turn = {
+      figure,
+      dice: undefined,
+      picked: undefined,
+      stepsLeft: 0,
+    };
+    this.#turn = turn;
+    this.#show({ type: "TURN_STARTED", figure: figure.number }, () =>
+      this.#roll(turn),
+    );
+  }
+
+  #roll(turn: Turn): void {
+    const dice: Dice = [this.#rollDie(), this.#rollDie()];
+    turn.dice = dice;
+    this.#show({ type: "ROLLED", figure: turn.figure.number, dice }, () =>
+      this.#ask(
+        turn.figure,
+        { kind: "DIE", options: dice, fallback: Math.max(...dice) },
+        (die) => this.#pickDie(turn, die),
+      ),
+    );
   }
 
   #rollDie(): number {
     return drawInteger(this.#random, 1, rules.dieFaces);
   }
 
-  #startWalk(): void {
+  #pickDie(turn: Turn, die: number): void {
     this.#phase = "WALK";
-    const figures = this.#figuresInOrder();
-    for (const figure of figures) {
-      const { number, dice, picked = 0 } = figure;
-      figure.stepsLeft = picked;
-      this.#events.push({ type: "ROLLED", figure: number, dice, picked });
-    }
-    this.#schedule.after(rules.pauseMs, () => {
-      for (const figure of figures) this.#walkOn(figure);
-    });
+    turn.picked = turn.stepsLeft = die;
+    this.#show({ type: "PICKED", figure: turn.figure.number, die }, () =>
+      this.#walkOn(turn),
+    );
   }
 
-  #walkOn(figure: Figure): void {
+  #walkOn(turn: Turn): void {
+    const { figure } = turn;
     const ways = this.#padAt(figure.pad).next.map(({ to }) => to);
     const [firstWay] = ways;
     if (firstWay === undefined) {
       throw new Error(`No way leads on from pad ${figure.pad}`);
     }
     if (ways.length === 1) {
-      this.#step(figure, firstWay);
+      this.#step(turn, firstWay);
       return;
     }
     this.#ask(
       figure,
       { kind: "WAY", options: ways, fallback: firstWay },
-      (way) => this.#step(figure, way),
+      (way) => this.#step(turn, way),
     );
   }
 
-  #step(figure: Figure, to: number): void {
-    this.#events.push({
-      type: "STEPPED",
-      figure: figure.number,
-      from: figure.pad,
-      to,
-    });
+  #step(turn: Turn, to: number): void {
+    const { figure } = turn;
+    const from = figure.pad;
     figure.pad = to;
-    figure.stepsLeft--;
+    turn.stepsLeft--;
+    this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
+      if (turn.stepsLeft > 0) this.#walkOn(turn);
+      else this.#arrive(figure);
+    });
     this.#collectToll(figure);
-    if (figure.stepsLeft > 0) {
-      this.#schedule.after(rules.stepMs, () => this.#walkOn(figure));
-    } else if (this.#figures.every(({ stepsLeft }) => stepsLeft === 0)) {
-      this.#startPads();
-    }
   }
 
   #collectToll(figure: Figure): void {
@@ -266,58 +304,39 @@ export class Board {
     });
   }
 
-  #startPads(): void {
-    this.#phase = "PADS";
-    // Remembered now, because a swap must neither take the pad from someone
-    // who walked there nor hand them the effect of another one.
-    this.#stops = this.#figuresInOrder().map((figure) => ({
-      figure,
-      pad: figure.pad,
-    }));
-    this.#continuePads();
+  #arrive(figure: Figure): void {
+    this.#phase = "PAD";
+    this.#schedule.after(rules.arrivalMs, () => this.#applyPad(figure));
   }
 
-  #continuePads(): void {
-    this.#schedule.after(rules.pauseMs, () => {
-      const stop = this.#stops.shift();
-      if (stop) this.#applyPad(stop.figure, stop.pad);
-      else this.#startMinigame();
-    });
-  }
-
-  /** Every pad has to call `#continuePads` once it is done. */
-  #applyPad(figure: Figure, pad: number): void {
-    switch (this.#padAt(pad).kind) {
+  #applyPad(figure: Figure): void {
+    switch (this.#padAt(figure.pad).kind) {
       case "CASH":
-        return this.#findCash(figure, pad);
+        return this.#findCash(figure);
       case "TURF":
-        return this.#offerTurf(figure, pad);
+        return this.#offerTurf(figure);
       case "SWAP":
         return this.#offerSwap(figure);
       case "DUEL":
         return this.#offerDuel(figure);
       case "TRAP":
-        return this.#springTrap(figure, pad);
+        return this.#springTrap(figure);
     }
   }
 
-  #findCash(figure: Figure, pad: number): void {
+  #findCash(figure: Figure): void {
     const amount = rules.cashPadGain;
     figure.cash += amount;
-    this.#events.push({
-      type: "CASH_FOUND",
-      figure: figure.number,
-      pad,
-      amount,
-    });
-    this.#continuePads();
+    const { number, pad } = figure;
+    this.#endTurn({ type: "CASH_FOUND", figure: number, pad, amount });
   }
 
-  #offerTurf(figure: Figure, pad: number): void {
+  #offerTurf(figure: Figure): void {
+    const { pad } = figure;
     const turf = this.#turfs.get(pad);
     const price = turf ? turf.paid + rules.takeoverSurcharge : rules.turfPrice;
     if (turf?.owner === figure || figure.cash < price) {
-      this.#continuePads();
+      this.#startNextTurn();
       return;
     }
     this.#ask(
@@ -325,7 +344,10 @@ export class Board {
       { kind: "TURF", options: [pad, "PASS"], fallback: "PASS", price },
       (choice) => {
         if (choice !== "PASS") this.#takeTurf(figure, pad, price);
-        this.#continuePads();
+        else {
+          const { number } = figure;
+          this.#endTurn({ type: "PASSED", figure: number, kind: "TURF" });
+        }
       },
     );
   }
@@ -335,7 +357,7 @@ export class Board {
     figure.cash -= price;
     this.#turfs.set(pad, { owner: figure, paid: price });
     const taken = { figure: figure.number, pad, price };
-    this.#events.push(
+    this.#endTurn(
       previousOwner
         ? {
             type: "TURF_TAKEN_OVER",
@@ -348,30 +370,22 @@ export class Board {
 
   #offerSwap(figure: Figure): void {
     this.#askForOther(figure, "SWAP", (other) => {
-      if (other) {
-        const from = figure.pad;
-        const to = other.pad;
-        figure.pad = to;
-        other.pad = from;
-        this.#events.push({
-          type: "SWAPPED",
-          figure: figure.number,
-          other: other.number,
-          from,
-          to,
-        });
-      }
-      this.#continuePads();
+      const from = figure.pad;
+      const to = other.pad;
+      figure.pad = to;
+      other.pad = from;
+      const pair = { figure: figure.number, other: other.number };
+      this.#endTurn({ type: "SWAPPED", ...pair, from, to });
     });
   }
 
   #offerDuel(challenger: Figure): void {
-    this.#askForOther(challenger, "DUEL", (opponent) => {
-      if (opponent) this.#startDuel(challenger, opponent);
-      else this.#continuePads();
-    });
+    this.#askForOther(challenger, "DUEL", (opponent) =>
+      this.#startDuel(challenger, opponent),
+    );
   }
 
+  /** The turn goes on once the duel is decided, however long that takes. */
   #startDuel(challenger: Figure, opponent: Figure): void {
     const pair = {
       challenger: challenger.number,
@@ -384,26 +398,25 @@ export class Board {
         const isDraw =
           placements.get(pair.challenger) === placements.get(pair.opponent);
         if (isDraw) {
-          this.#events.push({ type: "DUEL_DRAWN", ...pair });
-        } else {
-          const hasWon = placements.get(pair.challenger) === 1;
-          const winner = hasWon ? challenger : opponent;
-          const loser = hasWon ? opponent : challenger;
-          this.#events.push({
-            type: "DUEL_WON",
-            winner: winner.number,
-            loser: loser.number,
-            amount: transferCash(loser, winner, rules.duelStake),
-          });
+          this.#endTurn({ type: "DUEL_DRAWN", ...pair });
+          return;
         }
-        this.#continuePads();
+        const hasWon = placements.get(pair.challenger) === 1;
+        const winner = hasWon ? challenger : opponent;
+        const loser = hasWon ? opponent : challenger;
+        this.#endTurn({
+          type: "DUEL_WON",
+          winner: winner.number,
+          loser: loser.number,
+          amount: transferCash(loser, winner, rules.duelStake),
+        });
       },
     };
   }
 
-  #springTrap(figure: Figure, pad: number): void {
-    const { area } = this.#padAt(pad);
+  #springTrap(figure: Figure): void {
     const from = figure.pad;
+    const { area } = this.#padAt(from);
     const to = drawFrom(
       this.#random,
       this.#map.trapTargets.filter(
@@ -411,12 +424,12 @@ export class Board {
       ),
     );
     figure.pad = to;
-    this.#events.push({ type: "TRAPPED", figure: figure.number, from, to });
-    this.#continuePads();
+    this.#endTurn({ type: "TRAPPED", figure: figure.number, from, to });
   }
 
   #startMinigame(): void {
     this.#phase = "MINIGAME";
+    this.#turn = undefined;
     this.#events.push({ type: "MINIGAME_STARTED" });
     this.#game = {
       request: {
@@ -437,8 +450,10 @@ export class Board {
             amount,
           });
         }
-        if (this.#round < this.#rounds) this.#startRound();
-        else this.#finish();
+        this.#schedule.after(watchMs.PAID_OUT, () => {
+          if (this.#round < this.#rounds) this.#startRound();
+          else this.#finish();
+        });
       },
     };
   }
@@ -467,7 +482,7 @@ export class Board {
   #askForOther(
     figure: Figure,
     kind: "SWAP" | "DUEL",
-    proceed: (other: Figure | undefined) => void,
+    proceed: (other: Figure) => void,
   ): void {
     const others = this.#figures
       .filter((other) => other !== figure)
@@ -475,7 +490,10 @@ export class Board {
     this.#ask(
       figure,
       { kind, options: [...others, "PASS"], fallback: "PASS" },
-      (choice) => proceed(choice === "PASS" ? undefined : this.#find(choice)),
+      (choice) => {
+        if (choice !== "PASS") proceed(this.#find(choice));
+        else this.#endTurn({ type: "PASSED", figure: figure.number, kind });
+      },
     );
   }
 
@@ -484,17 +502,17 @@ export class Board {
     figure: Figure,
     decision: Decision<Option>,
     proceed: (option: Option) => void,
-    limitMs: number = rules.decisionLimitMs,
   ): void {
     const close = (option: Option) => {
       this.#schedule.cancel(timeout);
-      figure.open = undefined;
+      this.#open = undefined;
       proceed(option);
     };
-    const timeout = this.#schedule.after(limitMs, () =>
+    const timeout = this.#schedule.after(rules.decisionLimitMs, () =>
       close(decision.fallback),
     );
-    figure.open = {
+    this.#open = {
+      figure,
       decision,
       endsAt: timeout.at,
       choose: (choice) => {
@@ -504,12 +522,6 @@ export class Board {
         return true;
       },
     };
-  }
-
-  /** Whoever comes first in one round comes last in the next one. */
-  #figuresInOrder(): Figure[] {
-    const first = (this.#round - 1) % this.#figures.length;
-    return [...this.#figures.slice(first), ...this.#figures.slice(0, first)];
   }
 
   #find(number: number): Figure {

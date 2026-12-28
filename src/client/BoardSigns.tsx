@@ -5,7 +5,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import type { BoardView, Choice } from "../shared/board.ts";
+import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
 import { areaNames, type Area } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
@@ -41,28 +41,33 @@ export function BoardSigns({
   choose: (choice: Choice) => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
-  const [headline, setHeadline] = useState<string>();
+  const [bigNews, setBigNews] = useState<BoardEvent>();
   const { decision } = board;
   const options = decision ? askPlayer(decision, board, players).options : [];
   const marks = decision ? findMarks(decision, board) : [];
   const names = board.figures.map((_, figure) => nameOf(players, figure));
-
-  const latestNames = useRef(names);
-  useEffect(() => {
-    latestNames.current = names;
-  });
   useEffect(() => {
     if (!layer.current) return;
     const painter = new SignPainter(layer.current, show);
     show.onFrame = () => {
       painter.paint();
-      setHeadline(findHeadline(show, latestNames.current));
+      setBigNews(findBigNews(show));
     };
     return () => {
       show.onFrame = undefined;
       painter.close();
     };
   }, [show]);
+
+  /** Whose turn it is has to be clear at first sight. */
+  const styleOfName = (figure: number) =>
+    [
+      "name",
+      figure === board.you && "own",
+      figure === board.turn?.figure && "turn",
+    ]
+      .filter(Boolean)
+      .join(" ");
 
   return (
     <div
@@ -79,7 +84,7 @@ export function BoardSigns({
       {names.map((name, figure) => (
         <p
           key={figure}
-          className={figure === board.you ? "name own" : "name"}
+          className={styleOfName(figure)}
           data-name={figure}
           style={figureStyleOf(characterOf(players, figure))}
         >
@@ -105,7 +110,14 @@ export function BoardSigns({
       {Array.from({ length: mostPayments }, (_, index) => (
         <p key={index} className="payment" data-payment={index} />
       ))}
-      {headline && <p className="headline">{headline}</p>}
+      {bigNews && (
+        <Headline
+          event={bigNews}
+          names={names}
+          players={players}
+          you={board.you}
+        />
+      )}
     </div>
   );
 }
@@ -137,21 +149,55 @@ function useDrag(show: BoardShow, layer: RefObject<HTMLElement | null>) {
 }
 
 /** What is so important that it has to stand across the picture. */
-function findHeadline(
-  { running }: BoardShow,
-  names: readonly string[],
-): string | undefined {
-  for (const { event } of running) {
-    switch (event.type) {
-      case "DUEL_STARTED":
-        return `${names[event.challenger]} gegen ${names[event.opponent]}!`;
-      case "MINIGAME_STARTED":
-        return "Alle antreten!";
-      case "TRAPPED":
-        return "Falle!";
-      case "SWAPPED":
-        return "Platztausch!";
+function findBigNews({ running }: BoardShow): BoardEvent | undefined {
+  return running.findLast(({ event }) => headlineTypes.has(event.type))?.event;
+}
+
+const headlineTypes: ReadonlySet<BoardEvent["type"]> = new Set([
+  "TURN_STARTED",
+  "DUEL_STARTED",
+  "MINIGAME_STARTED",
+  "TRAPPED",
+  "SWAPPED",
+] satisfies BoardEvent["type"][]);
+
+function Headline({
+  event,
+  names,
+  players,
+  you,
+}: {
+  event: BoardEvent;
+  names: readonly string[];
+  players: readonly PlayerView[];
+  you: number;
+}) {
+  switch (event.type) {
+    case "TURN_STARTED": {
+      const isOwn = event.figure === you;
+      return (
+        <p
+          key={event.figure}
+          className={isOwn ? "headline turn own" : "headline turn"}
+          style={figureStyleOf(characterOf(players, event.figure))}
+        >
+          {isOwn ? "Du bist dran!" : names[event.figure]}
+        </p>
+      );
     }
+    case "DUEL_STARTED":
+      return (
+        <p className="headline">
+          {names[event.challenger]} gegen {names[event.opponent]}!
+        </p>
+      );
+    case "MINIGAME_STARTED":
+      return <p className="headline">Alle antreten!</p>;
+    case "TRAPPED":
+      return <p className="headline">Falle!</p>;
+    case "SWAPPED":
+      return <p className="headline">Platztausch!</p>;
+    default:
+      return null;
   }
-  return undefined;
 }

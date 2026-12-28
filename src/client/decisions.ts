@@ -66,7 +66,7 @@ export function askPlayer(
       return {
         title: "Wo lang?",
         options: describe("", nameWay, (pad) =>
-          listStops([pad], (own?.stepsLeft ?? 1) - 1),
+          listStops([pad], (board.turn?.stepsLeft ?? 1) - 1),
         ),
         warning: `Wer pennt, läuft so: ${nameWay(fallback)}.`,
       };

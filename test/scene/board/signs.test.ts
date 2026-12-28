@@ -1,7 +1,10 @@
 import { Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { findLooks } from "../../../src/client/scene/board/looks.ts";
-import { findMarks } from "../../../src/client/scene/board/marks.ts";
+import {
+  findMarks,
+  findPadsInQuestion,
+} from "../../../src/client/scene/board/marks.ts";
 import { paymentsIn } from "../../../src/client/scene/board/payments.ts";
 import {
   buildDie,
@@ -12,6 +15,7 @@ import {
   spreadLabels,
 } from "../../../src/client/scene/board/spread-labels.ts";
 import { Part } from "../../../src/client/scene/ink/parts.ts";
+import type { TurnView } from "../../../src/shared/board.ts";
 import { gang } from "../../../src/shared/gang.ts";
 import { Ledger } from "../../ledger.ts";
 import { createBoard, playMatch } from "./stage.ts";
@@ -117,6 +121,21 @@ describe("marks", () => {
     expect(
       findMarks({ kind: "TURF", options, fallback: "PASS" }, board),
     ).toEqual([{ choice: 27, option: 0, pad: 27 }]);
+  });
+
+  test("let the others see what somebody thinks about", () => {
+    const { figures } = board;
+    const lookAt = (turn: Partial<TurnView>) =>
+      findPadsInQuestion({
+        figures,
+        turn: { figure: 0, stepsLeft: 0, ...turn },
+      });
+    expect(lookAt({ dice: [1, 1], deciding: "DIE" })).toEqual([7, 97]);
+    expect(lookAt({ deciding: "WAY" })).toEqual([7, 97]);
+    expect(lookAt({ figure: 2, deciding: "TURF" })).toEqual([12]);
+    expect(lookAt({ deciding: "SWAP" })).toEqual([]);
+    expect(lookAt({ dice: [1, 1], picked: 1 })).toEqual([]);
+    expect(findPadsInQuestion({ figures })).toEqual([]);
   });
 
   test("show every opponent, even if two stand on the same pad", () => {

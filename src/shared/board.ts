@@ -24,11 +24,10 @@ export const rules = {
     [10, 7, 4, 2, 1],
     [10, 7, 5, 3, 2, 1],
   ],
-  pickLimitMs: 20_000,
+  /** Short, because everybody else has to wait for it. */
   decisionLimitMs: 10_000,
-  stepMs: 400,
-  /** Leaves time to see what happened before the next thing does. */
-  pauseMs: 800,
+  /** Leaves a moment to see where a walk has ended. */
+  arrivalMs: 300,
 } as const;
 
 /** The board only knows maps as data, so that more of them can follow. */
@@ -46,7 +45,8 @@ export const districtMap: BoardMap = {
   trapTargets: [3, 34, 15, 41, 46, 51, 58, 61, 68, 75, 87, 94],
 };
 
-export type BoardPhase = "ROLL" | "WALK" | "PADS" | "MINIGAME" | "FINISHED";
+/** The first three belong to every turn, the minigame to the whole round. */
+export type BoardPhase = "ROLL" | "WALK" | "PAD" | "MINIGAME" | "FINISHED";
 
 export const decisionKinds = ["DIE", "WAY", "TURF", "SWAP", "DUEL"] as const;
 
@@ -75,17 +75,27 @@ export interface GameRequest {
   figures: readonly number[];
 }
 
+export type Dice = readonly [number, number];
+
 /** The number of a figure is its position in the list. */
 export interface FigureView {
   pad: number;
   cash: number;
-  /** The chosen die. Before everyone has chosen, a player only sees their own. */
-  picked?: number;
-  stepsLeft: number;
-  /** What the others are waiting for. Missing once the figure has decided. */
-  deciding?: DecisionKind;
   /** Only after the last round. Equal figures share the better placement. */
   placement?: number;
+}
+
+/** What the only figure is doing that may do something right now. */
+export interface TurnView {
+  figure: number;
+  /** Missing until they are rolled. */
+  dice?: Dice;
+  /** The value of the chosen die. */
+  picked?: number;
+  /** How much of the chosen die is left to walk. */
+  stepsLeft: number;
+  /** What everybody is waiting for. Missing while there is nothing to decide. */
+  deciding?: DecisionKind;
 }
 
 export interface TurfView {
@@ -94,13 +104,17 @@ export interface TurfView {
   takeoverPrice: number;
 }
 
-/** What one player may know about the board. */
+/** The board as one player sees it. Nothing on it is a secret. */
 export interface BoardView {
   /** The figure of the player this view is for. */
   you: number;
   round: number;
   rounds: number;
   phase: BoardPhase;
+  /** All figures, in the order of their turns in this round. */
+  order: readonly number[];
+  /** Missing during the minigame and after the end. */
+  turn?: TurnView;
   figures: FigureView[];
   /** Only turfs that belong to someone. */
   turfs: TurfView[];
@@ -117,13 +131,9 @@ export interface BoardView {
  */
 export type BoardEvent =
   | { type: "ROUND_STARTED"; round: number }
-  /** Comes for all figures at once, after everyone has picked. */
-  | {
-      type: "ROLLED";
-      figure: number;
-      dice: readonly [number, number];
-      picked: number;
-    }
+  | { type: "TURN_STARTED"; figure: number }
+  | { type: "ROLLED"; figure: number; dice: Dice }
+  | { type: "PICKED"; figure: number; die: number }
   | { type: "STEPPED"; figure: number; from: number; to: number }
   /** The amount goes to the owner. It is 0 if the figure is broke. */
   | {
@@ -151,6 +161,8 @@ export type BoardEvent =
       to: number;
     }
   | { type: "TRAPPED"; figure: number; from: number; to: number }
+  /** The figure could have done something on its pad, but did not. */
+  | { type: "PASSED"; figure: number; kind: "TURF" | "SWAP" | "DUEL" }
   | { type: "DUEL_STARTED"; challenger: number; opponent: number }
   /** The amount goes from the loser to the winner. */
   | { type: "DUEL_WON"; winner: number; loser: number; amount: number }
@@ -159,3 +171,32 @@ export type BoardEvent =
   | { type: "PAID_OUT"; figure: number; placement: number; amount: number }
   /** The placement of every figure. */
   | { type: "FINISHED"; placements: readonly number[] };
+
+/**
+ * How long everybody watches an event before the next one happens. The server
+ * waits exactly as long as the scene needs, so that the show neither falls
+ * behind nor makes anybody wait for nothing.
+ */
+export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
+  ROUND_STARTED: 0,
+  TURN_STARTED: 700,
+  ROLLED: 750,
+  PICKED: 400,
+  STEPPED: 380,
+  // Whoever walks on pays on the way.
+  TOLL_PAID: 0,
+  CASH_FOUND: 900,
+  TURF_CLAIMED: 1000,
+  TURF_TAKEN_OVER: 1300,
+  SWAPPED: 1200,
+  TRAPPED: 2300,
+  PASSED: 400,
+  // The server starts both games at once, because they begin with a long
+  // explanation. Pages show them as soon as this is over.
+  DUEL_STARTED: 1800,
+  MINIGAME_STARTED: 900,
+  DUEL_WON: 1500,
+  DUEL_DRAWN: 1300,
+  PAID_OUT: 1800,
+  FINISHED: 0,
+};

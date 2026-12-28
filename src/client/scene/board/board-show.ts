@@ -9,7 +9,7 @@ import { type Cue, Director } from "./director.ts";
 import { Flags } from "./flags.ts";
 import { Gang } from "./gang.ts";
 import { findLooks, type Look } from "./looks.ts";
-import { findMarks, type Mark } from "./marks.ts";
+import { findMarks, findPadsInQuestion, type Mark } from "./marks.ts";
 import { buildHole } from "./props.ts";
 import { Rings } from "./rings.ts";
 import { chooseShot, type Shot } from "./shot.ts";
@@ -51,9 +51,8 @@ export class BoardShow implements Show {
   readonly #rings: Rings;
   #board: BoardView;
   #marks: readonly Mark[] = [];
-  #markedPads: readonly number[] = nothing;
-  /** Everybody the others wait for */
-  #thinkers: readonly number[] = nothing;
+  /** What somebody has to decide about, no matter who it is. */
+  #padsInQuestion: readonly number[] = nothing;
   #isMapOpen = false;
   #pointedAt: number | undefined;
   #shot: Shot | undefined;
@@ -78,7 +77,7 @@ export class BoardShow implements Show {
     this.#looks = findLooks(characters);
     const trap = new Trap(scene.forklift, hole);
     this.#gang = new Gang(scene, this.#looks, trap);
-    this.#dice = new Dice(scene, board.figures.length);
+    this.#dice = new Dice(scene);
     this.#flags = new Flags(scene, this.#looks);
     this.#cash = new Cash(scene);
     this.#rings = new Rings(scene);
@@ -102,10 +101,10 @@ export class BoardShow implements Show {
   #take(board: BoardView): void {
     this.#board = board;
     this.#marks = board.decision ? findMarks(board.decision, board) : [];
-    this.#markedPads = [...new Set(this.#marks.map(({ pad }) => pad))];
-    this.#thinkers = [...board.figures.keys()].filter(
-      (figure) => board.figures[figure]?.deciding !== undefined,
-    );
+    this.#padsInQuestion =
+      this.#marks.length > 0
+        ? [...new Set(this.#marks.map(({ pad }) => pad))]
+        : findPadsInQuestion(board);
     if (!board.decision) this.#pointedAt = undefined;
     if (board.phase !== "FINISHED") return;
     this.#gang.lineUp(board.figures.map(({ placement }) => placement ?? 1));
@@ -132,7 +131,8 @@ export class BoardShow implements Show {
 
   /** How many steps the audience still expects from this figure. */
   stepsLeftOf(figure: number): number {
-    return this.#director.stepsLeft[figure] ?? 0;
+    const { turn } = this.#director;
+    return turn?.figure === figure ? turn.stepsLeft : 0;
   }
 
   /** From 0, close to the figures, to 1, the whole map. */
@@ -186,13 +186,12 @@ export class BoardShow implements Show {
 
   advance(seconds: number, isCalm: boolean): boolean {
     const director = this.#director;
-    const board = this.#board;
     const gang = this.#gang;
     director.advance(this.#now());
     // All of them have to move, so nothing here may stop at the first change.
     const changes = [
       gang.advance(director, seconds, isCalm),
-      this.#dice.advance(director, board, gang, seconds, isCalm),
+      this.#dice.advance(director, gang, seconds, isCalm),
       this.#flags.advance(director, seconds, isCalm),
       this.#cash.advance(director, gang, isCalm),
       this.#rings.show(this.#findShiningPads()),
@@ -202,9 +201,9 @@ export class BoardShow implements Show {
     return changes.includes(true);
   }
 
-  /** What the player has to decide about, or who is about to fight. */
+  /** What somebody has to decide about, or who is about to fight. */
   #findShiningPads(): readonly number[] {
-    if (this.#marks.length > 0) return this.#markedPads;
+    if (this.#padsInQuestion.length > 0) return this.#padsInQuestion;
     const duel = this.running.find(
       ({ event }) => event.type === "DUEL_STARTED",
     );
@@ -220,14 +219,13 @@ export class BoardShow implements Show {
 
   #aim(): void {
     const { view } = this.#scene;
-    const { you, phase, decision } = this.#board;
+    const { you, decision } = this.#board;
     const shot = chooseShot({
       you,
-      phase,
+      turn: this.#director.turn?.figure,
       isMapOpen: this.#isMapOpen,
       isDeciding: decision !== undefined,
       pointedAt: this.#pointedAt,
-      deciding: this.#thinkers,
       running: this.#director.running,
     });
     const isOther = shot !== this.#shot;

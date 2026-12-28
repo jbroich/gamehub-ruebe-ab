@@ -151,7 +151,7 @@ describe("the result for the hub", () => {
     game.session.connect("Jonas");
     const isLastGame = () => {
       const { board } = game.phaseFor("Mia", "PLAYING");
-      return board.round === 5 && board.phase === "PADS";
+      return board.round === 5 && board.phase === "PAD";
     };
     game.playToTheEnd(isLastGame);
     game.playToTheEnd(() => {

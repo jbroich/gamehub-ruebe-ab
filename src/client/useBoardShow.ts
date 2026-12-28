@@ -35,7 +35,7 @@ export function useBoardShow(
       const { BoardShow } = await import("./scene/board/board-show.ts");
       const { board, players, events } = latest.current;
       if (isOver || !board) return;
-      knownEvents.current = events.length;
+      knownEvents.current = findOpening(events);
       const characters = board.figures.map((_, figure) =>
         characterOf(players, figure),
       );
@@ -57,6 +57,16 @@ export function useBoardShow(
     knownEvents.current = events.length;
   }, [show, board, events]);
   return show;
+}
+
+/**
+ * From which event on the show has something to tell. The scene is never ready
+ * in time for the first turn, and nobody may miss whose turn it is.
+ */
+export function findOpening(events: readonly BoardEvent[]): number {
+  const start = events.findLastIndex(({ type }) => type === "TURN_STARTED");
+  const hasBegun = events.slice(start).some(({ type }) => type === "PICKED");
+  return start < 0 || hasBegun ? events.length : start;
 }
 
 /**

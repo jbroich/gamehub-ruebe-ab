@@ -4,9 +4,10 @@ import type { ClientMessage, PlayerView } from "../shared/messages.ts";
 import { BoardSigns } from "./BoardSigns.tsx";
 import { DecisionPanel } from "./DecisionPanel.tsx";
 import { News } from "./News.tsx";
-import { areaOf, nameOf } from "./news.ts";
+import { areaOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { Standings } from "./Standings.tsx";
+import { describeTurn } from "./turns.ts";
 import { useCover } from "./useBoardShow.ts";
 
 /** In angles, for every press of an arrow key */
@@ -35,8 +36,9 @@ export function BoardScreen({
   show: BoardShow | undefined;
   send: (message: ClientMessage) => void;
 }) {
-  const { decision, round, you, figures } = board;
-  const pad = figures[you]?.pad ?? 0;
+  const { decision, round, you, turn, figures } = board;
+  // Everybody looks at whoever has the turn.
+  const pad = figures[turn?.figure ?? you]?.pad ?? 0;
   const question = decision && `${round} ${decision.kind} ${pad}`;
   const choose = (choice: Choice) => {
     if (decision) send({ type: "DECIDE", kind: decision.kind, choice });
@@ -127,6 +129,7 @@ function MapSwitch({
   );
 }
 
+/** Whoever has nothing to decide at least sees what the others are up to. */
 function Waiting({
   board,
   players,
@@ -134,14 +137,12 @@ function Waiting({
   board: BoardView;
   players: PlayerView[];
 }) {
-  const names = board.figures.flatMap(({ deciding }, figure) =>
-    deciding ? nameOf(players, figure) : [],
-  );
-  if (names.length === 0) return null;
-  const list = new Intl.ListFormat("de").format(names);
+  const turn = describeTurn(board, players);
+  if (!turn) return null;
   return (
     <p className="panel waiting">
-      {list} {names.length === 1 ? "grübelt" : "grübeln"} noch …
+      {turn.now}
+      <small>{turn.next}</small>
     </p>
   );
 }

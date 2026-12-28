@@ -74,8 +74,9 @@ export class Gang {
   readonly #places = new Map<number, Vector3>();
   readonly #wanted = new Vector3();
   readonly #focus = new Vector3();
-  /** The pads for which `#offsets` was worked out */
+  /** The pads and the turn for which `#offsets` was worked out */
   #pads: readonly number[] = [];
+  #turn: number | undefined;
   #offsets: readonly Offset[] = [];
   readonly #looks: readonly Look[];
   /** Only in the end, by the number of the figure. */
@@ -114,9 +115,9 @@ export class Gang {
   /** @returns whether anybody looks different than before. */
   advance(director: Director, seconds: number, isCalm: boolean): boolean {
     const { pads } = director;
-    if (pads.some((pad, figure) => pad !== this.#pads[figure])) {
-      this.#arrange(pads);
-    }
+    const turn = director.turn?.figure;
+    const isOther = (pad: number, figure: number) => pad !== this.#pads[figure];
+    if (turn !== this.#turn || pads.some(isOther)) this.#arrange(pads, turn);
     let isTrapped = false;
     let hasChanged = false;
     for (const [figure, actor] of this.#actors.entries()) {
@@ -182,14 +183,19 @@ export class Gang {
     return pad < 0 ? undefined : pad;
   }
 
-  /** Where the die of this figure belongs, compared to the ground of its pad */
-  findPlaceForDie(figure: number): Offset {
-    return arrangeDice(this.#pads, this.#offsets)[figure] ?? alone;
+  /** Where the dice of this figure lie, compared to the ground of its pad */
+  findPlacesForDice(figure: number): [Offset, Offset] {
+    const pad = this.#pads[figure] ?? 0;
+    const isAlone = this.#pads.every(
+      (other, index) => index === figure || other !== pad,
+    );
+    return arrangeDice(pad, this.#offsets[figure] ?? alone, isAlone);
   }
 
-  #arrange(pads: readonly number[]): void {
+  #arrange(pads: readonly number[], turn?: number): void {
     this.#pads = [...pads];
-    this.#offsets = arrangeFigures(pads, this.#looks);
+    this.#turn = turn;
+    this.#offsets = arrangeFigures(pads, this.#looks, turn);
   }
 
   /** The place itself never changes, so it is only looked up once. */
@@ -326,8 +332,16 @@ export function moodOf(
   let mood: ReturnType<typeof moodOf> = "STAND";
   for (const { event } of running) {
     switch (event.type) {
+      case "ROLLED":
+        // It looks like throwing the dice.
+        if (event.figure === figure) mood = "SHOVE";
+        break;
+      case "CASH_FOUND":
       case "TURF_CLAIMED":
         if (event.figure === figure) mood = "CHEER";
+        break;
+      case "TOLL_PAID":
+        if (event.owner === figure && event.amount > 0) mood = "CHEER";
         break;
       case "TURF_TAKEN_OVER":
         if (event.figure === figure) mood = "CHEER";

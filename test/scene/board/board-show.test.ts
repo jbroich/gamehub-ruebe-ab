@@ -1,8 +1,14 @@
 import { Mesh } from "three";
 import { describe, expect, test } from "vitest";
 import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
+import { restingDice } from "../../../src/client/scene/board/props.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
-import { rules, type BoardView } from "../../../src/shared/board.ts";
+import {
+  rules,
+  watchMs,
+  type BoardView,
+  type TurnView,
+} from "../../../src/shared/board.ts";
 import { createBoard, playMatch, TestStage } from "./stage.ts";
 
 const frameMs = 20;
@@ -84,19 +90,18 @@ test.each([
 
 describe("the figures", () => {
   const walk = [{ type: "STEPPED", figure: 0, from: 0, to: 1 }] as const;
-  const before = createBoard([0, 9], { stepsLeft: 1 });
-  const after = createBoard([1, 9], { stepsLeft: 1 });
-  after.figures.forEach((figure, index) => (figure.stepsLeft = index));
+  const before = createBoard([0, 9], { turn: { figure: 0, stepsLeft: 1 } });
+  const after = createBoard([1, 9], { turn: { figure: 0, stepsLeft: 0 } });
   const [start, goal] = [standingPlaceOn(0), standingPlaceOn(1)];
 
   test("hop to the next pad in the time the server gives them", () => {
     const { show, run, figureAt } = open(before);
     show.receive(after, walk);
-    run(rules.stepMs / 2);
+    run(watchMs.STEPPED / 2);
     expect(figureAt(0).y).toBeGreaterThan(start.y + 0.3);
     expect(figureAt(0).x).toBeGreaterThan(start.x);
     expect(figureAt(0).x).toBeLessThan(goal.x);
-    run(rules.stepMs / 2);
+    run(watchMs.STEPPED / 2);
     expect(figureAt(0).distanceTo(goal)).toBeLessThan(0.01);
   });
 
@@ -151,6 +156,91 @@ describe("the figures", () => {
   });
 });
 
+describe("the dice", () => {
+  const size = 0.72;
+  /** The numbers of those that lie still, and where they are. */
+  const findDice = ({ props }: TestStage) =>
+    props.flatMap(({ visible, scale, quaternion, position }) => {
+      const number =
+        1 +
+        restingDice.findIndex((resting) => resting.angleTo(quaternion) < 0.01);
+      const isDie = visible && Math.abs(scale.x - size) < 0.001 && number > 0;
+      return isDie ? [{ number, position }] : [];
+    });
+  const dice = [3, 5] as const;
+  const boardOf = (pad: number, turn: Partial<TurnView>) =>
+    createBoard([30, pad], { turn: { figure: 1, stepsLeft: 0, ...turn } });
+
+  function roll(isCalm = false) {
+    const game = open(createBoard([30, 5]));
+    game.show.receive(boardOf(5, {}), [{ type: "TURN_STARTED", figure: 1 }]);
+    game.run(watchMs.TURN_STARTED, isCalm);
+    expect(findDice(game.stage)).toEqual([]);
+    const event = { type: "ROLLED", figure: 1, dice } as const;
+    game.show.receive(boardOf(5, { dice }), [event]);
+    game.run(watchMs.ROLLED, isCalm);
+    return game;
+  }
+
+  test.each([false, true])(
+    "lie in front of whoever rolled them (calm: %s)",
+    (isCalm) => {
+      const { stage, run } = roll(isCalm);
+      const check = () => {
+        const lying = findDice(stage);
+        expect(lying.map(({ number }) => number)).toEqual([...dice]);
+        for (const { position } of lying) {
+          expect(position.distanceTo(standingPlaceOn(5))).toBeLessThan(1.7);
+          expect(position.z).toBeGreaterThan(standingPlaceOn(5).z);
+        }
+      };
+      check();
+      // They stay as long as somebody thinks about them.
+      run(9000, isCalm);
+      check();
+    },
+  );
+
+  test.each([false, true])(
+    "only go along if they were picked, and count down (calm: %s)",
+    (isCalm) => {
+      const { stage, show, run } = roll(isCalm);
+      const picked = { dice, picked: 3 };
+      show.receive(boardOf(5, { ...picked, stepsLeft: 3 }), [
+        { type: "PICKED", figure: 1, die: 3 },
+      ]);
+      run(watchMs.PICKED, isCalm);
+      expect(findDice(stage).map(({ number }) => number)).toEqual([3]);
+      for (const [index, stepsLeft] of [2, 1].entries()) {
+        const from = 5 + index;
+        show.receive(boardOf(from + 1, { ...picked, stepsLeft }), [
+          { type: "STEPPED", figure: 1, from, to: from + 1 },
+        ]);
+        run(watchMs.STEPPED, isCalm);
+        const [die, ...others] = findDice(stage);
+        expect(others).toEqual([]);
+        expect(die?.number).toBe(stepsLeft);
+        const place = standingPlaceOn(from + 1);
+        expect(die?.position.distanceTo(place)).toBeLessThan(1.7);
+      }
+      show.receive(boardOf(8, { ...picked, stepsLeft: 0 }), [
+        { type: "STEPPED", figure: 1, from: 7, to: 8 },
+      ]);
+      run(watchMs.STEPPED, isCalm);
+      expect(findDice(stage)).toEqual([]);
+    },
+  );
+
+  test("are still there after a reload", () => {
+    const { stage, run } = open(boardOf(5, { dice }));
+    run(500);
+    expect(findDice(stage).map(({ number }) => number)).toEqual([...dice]);
+    const walking = open(boardOf(6, { dice, picked: 5, stepsLeft: 4 }));
+    walking.run(500);
+    expect(findDice(walking.stage).map(({ number }) => number)).toEqual([4]);
+  });
+});
+
 describe("the flags", () => {
   const pad = 7;
   const ownedBy = (owner: number) =>
@@ -198,20 +288,43 @@ describe("the camera", () => {
   const claim = { type: "TURF_CLAIMED", figure: 1, pad: 48, price: 8 } as const;
   const turfs = [{ pad: 48, owner: 1, takeoverPrice: 12 }];
 
-  test("shows what happens to others and is back in time for a decision", () => {
+  test("follows whoever has the turn and is back in time for the own one", () => {
     const { stage, show, run } = open(createBoard([5, 48]));
     run(3000);
     expect(isInPicture(stage, 5)).toBe(true);
-    show.receive(createBoard([5, 48], { turfs }), [claim]);
+    const [other, own] = [1, 0].map((figure) => ({ figure, stepsLeft: 0 }));
+    show.receive(createBoard([5, 48], { turn: other }), [
+      { type: "TURN_STARTED", figure: 1 },
+    ]);
     run(100);
     expect(isInPicture(stage, 48)).toBe(true);
+    show.receive(createBoard([5, 48], { turfs, turn: other }), [claim]);
+    run(watchMs.TURN_STARTED + watchMs.TURF_CLAIMED);
+    expect(isInPicture(stage, 48)).toBe(true);
+    show.receive(createBoard([5, 48], { turfs, turn: own }), [
+      { type: "TURN_STARTED", figure: 0 },
+    ]);
+    run(100);
+    expect(isInPicture(stage, 5)).toBe(true);
+    expect(isInPicture(stage, 48)).toBe(false);
+  });
+
+  test("does not let the player wait for a question, however late the show is", () => {
+    const { stage, show, run } = open(createBoard([5, 48]));
+    run(3000);
+    const events = [
+      { type: "TURN_STARTED", figure: 1 },
+      claim,
+      { type: "TURN_STARTED", figure: 0 },
+    ] as const;
     const decision = {
       kind: "SWAP",
       options: [1, "PASS"],
       fallback: "PASS",
       remainingMs: 10_000,
     } as const;
-    show.receive(createBoard([5, 48], { turfs, decision }), []);
+    const turn = { figure: 0, stepsLeft: 0 };
+    show.receive(createBoard([5, 48], { turfs, turn, decision }), events);
     run(100);
     expect(isInPicture(stage, 5)).toBe(true);
     show.pointAt(1);

@@ -1,4 +1,5 @@
 import type { BoardView, Choice, Decision } from "../../../shared/board.ts";
+import { district } from "../../../shared/map.ts";
 import { findStops } from "../../decisions.ts";
 
 /** A place on the board that belongs to an option of the own decision. */
@@ -45,4 +46,25 @@ export function findMarks(
     }
   }
   return marks;
+}
+
+/** The pads somebody thinks about, so that the others can follow. */
+export function findPadsInQuestion({
+  turn,
+  figures,
+}: Pick<BoardView, "turn" | "figures">): number[] {
+  const pad = turn && figures[turn.figure]?.pad;
+  if (pad === undefined) return [];
+  switch (turn?.deciding) {
+    case "DIE": {
+      const stops = turn.dice?.flatMap((die) => findStops([pad], die));
+      return [...new Set(stops)];
+    }
+    case "WAY":
+      return (district[pad]?.next ?? []).map(({ to }) => to);
+    case "TURF":
+      return [pad];
+    default:
+      return [];
+  }
 }

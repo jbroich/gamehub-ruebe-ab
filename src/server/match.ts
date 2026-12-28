@@ -15,19 +15,18 @@ import type { Contest, StartContest } from "./contest.ts";
 import type { Room } from "./room.ts";
 
 /**
- * How long a bot seems to think. Always short enough to still answer after it
- * had to wait whether the player comes back.
+ * How long a bot seems to think. Just long enough to see what it thinks about,
+ * and short enough to still answer after it had to wait whether the player comes
+ * back.
  */
-const shortestThoughtMs = 700;
-const longestThoughtMs = 2200;
+const shortestThoughtMs = 500;
+const longestThoughtMs = 1200;
 
 interface Seat {
   readonly figure: number;
   /** Missing if the figure belongs to a bot from the beginning to the end. */
   readonly playerId: string | undefined;
   isPlayedByBot: boolean;
-  /** What the bot thinks about, and until when. */
-  thought: { decision: Decision; until: number } | undefined;
 }
 
 /** How a figure did in the end. */
@@ -49,6 +48,8 @@ export class Match {
   readonly #random: Random;
   readonly #startContest: StartContest;
   readonly #pace: number;
+  /** What a bot thinks about, and until when. Everybody else has to wait. */
+  #thought: { decision: Decision; until: number } | undefined;
   #contest: { request: GameRequest; game: Contest } | undefined;
   /** The time in the game. Runs differently from the clock with another pace. */
   #now: number;
@@ -75,7 +76,6 @@ export class Match {
       figure,
       playerId,
       isPlayedByBot: playerId === undefined,
-      thought: undefined,
     }));
     this.#random = random;
     this.#startContest = options.startContest;
@@ -112,7 +112,7 @@ export class Match {
     // However fast a test runs, people keep the time they have for a decision.
     this.#now += this.#isWaitingForPerson() ? elapsed : elapsed * this.#pace;
     this.#board.advance(this.#now);
-    for (const seat of this.#seats) this.#thinkFor(seat);
+    this.#think();
     this.#advanceContest();
   }
 
@@ -121,7 +121,6 @@ export class Match {
     const seat = this.#seatOf(figure);
     if (seat.isPlayedByBot === isAway) return;
     seat.isPlayedByBot = isAway;
-    seat.thought = undefined;
     if (!this.isContestant(figure)) return;
     const playerId = isAway ? undefined : seat.playerId;
     this.#contest?.game.assign({ figure, playerId });
@@ -140,7 +139,7 @@ export class Match {
     return { board, contest: { ...view, remainingMs } };
   }
 
-  /** What happened since the last call. Contains nothing secret. */
+  /** What happened since the last call. */
   takeEvents(): BoardEvent[] {
     return this.#board.takeEvents();
   }
@@ -152,19 +151,24 @@ export class Match {
     );
   }
 
-  #thinkFor(seat: Seat): void {
-    const { figure, isPlayedByBot } = seat;
-    const decision = this.#board.decisionOf(figure);
-    if (!isPlayedByBot || !decision) {
-      seat.thought = undefined;
+  #think(): void {
+    const thinker = this.#seats.find(
+      ({ figure, isPlayedByBot }) =>
+        isPlayedByBot && this.#board.decisionOf(figure),
+    );
+    const decision = thinker && this.#board.decisionOf(thinker.figure);
+    if (!decision) {
+      // Also if a player came back in the middle of it.
+      this.#thought = undefined;
       return;
     }
-    if (seat.thought?.decision !== decision) {
+    if (this.#thought?.decision !== decision) {
       const range = longestThoughtMs - shortestThoughtMs;
       const until = this.#now + shortestThoughtMs + range * this.#random();
-      seat.thought = { decision, until };
+      this.#thought = { decision, until };
     }
-    if (this.#now < seat.thought.until) return;
+    if (this.#now < this.#thought.until) return;
+    const { figure } = thinker;
     const choice = chooseForBot(this.#board.viewFor(figure), this.#random);
     this.#board.decide(figure, decision.kind, choice);
   }
