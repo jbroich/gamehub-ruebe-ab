@@ -8,6 +8,7 @@ import { marketBell } from "./market-bell.ts";
 import { nightWatchman } from "./night-watchman.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { peeler } from "./peeler.ts";
+import { potatoCannon } from "./potato-cannon.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
 import { safeCracker } from "./safe-cracker.ts";
@@ -39,4 +40,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "crane-pull": cranePull,
   "rigged-scales": riggedScales,
   peeler,
+  "potato-cannon": potatoCannon,
 };

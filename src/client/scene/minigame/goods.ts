@@ -6,10 +6,19 @@ import { createBlock, createCylinder } from "../shapes/geometries.ts";
 
 /** What several minigames put in the way, exactly as large as the rules say. */
 
+interface CrateSize {
+  readonly halfWidth: number;
+  readonly halfDepth: number;
+  readonly height: number;
+}
+
 export const barrelColors = { body: "#2c93b8", hoop: "#1f5a6c" } as const;
 
-export function buildCrate(crate: Thing): void {
-  const { halfWidth, halfDepth, height } = goods.crate;
+/** @param size In case a game needs another one than everybody else. */
+export function buildCrate(
+  crate: Thing,
+  { halfWidth, halfDepth, height }: CrateSize = goods.crate,
+): void {
   const [width, depth] = [2 * halfWidth, 2 * halfDepth];
   const thickness = 0.06;
   const inside = createBlock(width * 0.93, height * 0.93, depth * 0.93);

@@ -57,7 +57,7 @@ export function buildMarket(district: Object3D): {
   return { flames, forklift };
 }
 
-function buildHall(district: Object3D): void {
+export function buildHall(district: Object3D): void {
   const hall = addThing(district, [0, 0, -6.3]);
   addPart(hall, createBox(21.4, 4.1, 2, 0.03), cel("#8c4a35"), [0, 2.05, 0]);
   addPart(hall, createBox(21.8, 0.22, 2.3, 0.03), cel("#3a2430"), [0, 4.15, 0]);
@@ -351,7 +351,7 @@ function createFlame(width: number, height: number): ShapeGeometry {
   return new ShapeGeometry(flame, 16);
 }
 
-function buildTruck(district: Object3D): void {
+export function buildTruck(district: Object3D): void {
   const truck = addThing(district, [5.3, 0, 1.35], 0.12);
   const stripe = cel("#8c3a28");
   const glass = cel(palette.navy);
@@ -381,7 +381,7 @@ function buildTruck(district: Object3D): void {
   }
 }
 
-function buildTrafficCone(district: Object3D): void {
+export function buildTrafficCone(district: Object3D): void {
   const cone = addThing(district, [3.5, 0, 6.3]);
   const orange = cel("#ef5a1a");
   addPart(cone, createBox(0.5, 0.05, 0.5, 0.02), orange, [0, 0.03, 0]);

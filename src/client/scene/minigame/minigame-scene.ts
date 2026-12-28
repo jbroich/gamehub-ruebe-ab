@@ -80,6 +80,11 @@ export interface Scenery {
    * enough. Returns whether it did. Is called for every frame.
    */
   direct?(figure: Figure, position: number, moment: Moment): boolean;
+  /**
+   * For whatever somebody carries or wears. Is called for every frame, once the
+   * figure is where it belongs and everything else has moved.
+   */
+  dress?(figure: Figure, position: number, moment: Moment): void;
   /** How high the ground is below a pawn, in case it is not flat. */
   groundBelow?(pawn: Pawn, moment: Moment): number;
   /**
@@ -202,6 +207,9 @@ export class MinigameScene implements StageScene {
       this.#moveFigure(position, moment, seconds);
     }
     this.#scenery.advance(moment, seconds, this.isCalm);
+    this.figures.forEach((figure, position) =>
+      this.#scenery.dress?.(figure, position, moment),
+    );
     this.#moveMarker(moment);
     const shot = this.#scenery.shotFor(moment, own);
     this.camera.show(shot);
