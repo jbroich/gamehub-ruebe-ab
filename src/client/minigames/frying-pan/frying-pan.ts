@@ -11,6 +11,7 @@ import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Meter, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatFryingPan } from "./flat-picture.ts";
+import { createFryingPanSounds } from "./sounds.ts";
 
 const newsSteps = 1.8 * stepsPerSecond;
 
@@ -47,6 +48,7 @@ export const fryingPan: Minigame = {
         return { build: buildFryingPanScenery(pan), fieldOfView };
       },
       flatPicture: createFlatFryingPan(pan),
+      sounds: createFryingPanSounds(),
     };
   },
 };
