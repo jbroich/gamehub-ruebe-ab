@@ -1,9 +1,10 @@
+import type { Rubbish } from "../../../src/shared/minigames/backyard.ts";
 import {
+  ratBody,
   readRat,
-  Yard,
-  type RatRaceDetails,
+  type Yard,
 } from "../../../src/shared/minigames/rat-race.ts";
-import { idle } from "../../../src/shared/movement.ts";
+import { idle, type Pawn } from "../../../src/shared/movement.ts";
 import type { Example } from "./example.ts";
 
 export const ratRace: Example = {
@@ -14,45 +15,51 @@ export const ratRace: Example = {
   // The rules draw nothing but the seed of the yard, and this makes it the same.
   createRandom: (seed) => () => seed / 2 ** 31,
 
-  /** Everybody takes the closest gap, one of them bites, and one likes cheese. */
-  steer({ details }) {
-    const yard = new Yard((details as RatRaceDetails).seed);
+  /** Everybody takes the closest free lane, except for one who dreams a lot. */
+  steer(rules) {
+    const { yard } = rules as typeof rules & { yard: Yard };
     return (pawns, step) =>
       pawns.map((pawn, position) => {
-        const next = yard
-          .rubbishBetween(pawn.x, pawn.x + 7)
-          .filter(({ kind }) => kind !== "FENCE");
-        const row = next.filter(({ x }) => x === next[0]?.x);
-        const food = yard.spots.filter(
-          ({ kind, x }) => kind === "FOOD" && x > pawn.x && x < pawn.x + 7,
+        const { lane } = readRat(pawn);
+        const ahead = findRow(yard, pawns, pawn, step);
+        const isDreaming = position === 2 && (ahead[0]?.id ?? 0) % 2 === 0;
+        if (isDreaming) return idle;
+        const thing = ahead.find((one) => one.lane === lane);
+        const lanes = Array.from(
+          { length: yard.laneCount },
+          (_, index) => index,
         );
-        const lane = (position - 1.5) * 1.2;
-        const rate = (z: number) =>
-          Math.abs(z - lane) +
-          Math.abs(z - pawn.z) +
-          (row.some((one) => Math.abs(one.z - z) < 1.3) ? 20 : 0) +
-          (position !== 2 && food.some((one) => Math.abs(one.z - z) < 1.1)
-            ? 10
-            : 0);
-        const goal = [-3.3, -2.2, -1.1, 0, 1.1, 2.2, 3.3].reduce((best, z) =>
-          rate(z) < rate(best) ? z : best,
+        const priceOf = (goal: number) => {
+          const kind = ahead.find((one) => one.lane === goal)?.kind;
+          const price = kind === "BIN" ? 20 : kind ? 1.5 : 0;
+          // Everybody likes another part of the yard.
+          const taste = 0.4 * Math.abs(goal - position);
+          return Math.abs(goal - lane) + price + taste;
+        };
+        const goal = lanes.reduce((best, one) =>
+          priceOf(one) < priceOf(best) ? one : best,
         );
-        const missing = goal - pawn.z;
-        const low = yard
-          .rubbishBetween(pawn.x, pawn.x + 3)
-          .find(
-            ({ x, z, halfDepth, halfWidth, height }) =>
-              height < 1 &&
-              Math.abs(z - pawn.z) < halfDepth + 0.5 &&
-              x - halfWidth - pawn.x < 2,
-          );
-        const isEating = readRat(pawn).appetite > 0;
+        const gap = thing
+          ? thing.x - thing.halfWidth - pawn.x - ratBody.chest
+          : Infinity;
         return {
           ...idle,
-          z: Math.abs(missing) < 0.25 ? 0 : Math.sign(missing),
-          jump: isEating ? step % 8 < 2 : low !== undefined,
+          z: step % 8 < 4 ? Math.sign(goal - lane) : 0,
+          jump: thing?.kind !== "BIN" && gap < 1.4,
           shove: position === 1 && step % 90 === 80,
         };
       });
   },
 };
+
+/** Everything that lies next to each other in front of somebody. */
+function findRow(
+  yard: Yard,
+  pawns: readonly Pawn[],
+  { x }: Pawn,
+  step: number,
+): Rubbish[] {
+  const ahead = yard.rubbish.filter((one) => one.x > x && one.x < x + 8);
+  const rest = yard.findRest(ahead, pawns, step);
+  return rest.filter((one) => one.x === rest[0]?.x);
+}

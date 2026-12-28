@@ -1,8 +1,7 @@
+import type { Food, Rubbish } from "../../../shared/minigames/backyard.ts";
 import {
   ratRace,
   readRat,
-  type Rubbish,
-  type Spot,
   type Yard,
 } from "../../../shared/minigames/rat-race.ts";
 import { bodyRadius } from "../../../shared/movement.ts";
@@ -26,20 +25,20 @@ const behind = 5;
 const margin = 1.6;
 
 const width = visibleWay * pixelsPerMeter;
-const height = toY(ratRace.halfDepth + 0.7);
-
-function toY(z: number, above = 0): number {
-  const ground = (z + ratRace.halfDepth + margin) * depthScale;
-  return (ground - above * heightScale) * pixelsPerMeter;
-}
 
 /** Rattenrennen seen from above. */
 export function createFlatRatRace(yard: Yard): FlatPicture {
+  const { halfDepth } = yard;
+  const toY = (z: number, above = 0) => {
+    const ground = (z + halfDepth + margin) * depthScale;
+    return (ground - above * heightScale) * pixelsPerMeter;
+  };
+  const height = toY(halfDepth + 0.7);
   return {
     width,
     height,
     draw(paper, moment) {
-      const { pawns, own } = moment;
+      const { pawns, own, step } = moment;
       const first = Math.max(...pawns.map(({ x }) => x));
       const left = (pawns[own]?.x ?? first - 3) - behind;
       const sheet: Projection = {
@@ -47,14 +46,17 @@ export function createFlatRatRace(yard: Yard): FlatPicture {
         toX: (x) => (x - left) * pixelsPerMeter,
         toY,
       };
-      drawGround(paper, sheet, left);
+      drawGround(paper, sheet, left, halfDepth);
       const isVisible = ({ x }: { x: number }) =>
         x > left - 2 && x < left + visibleWay + 2;
-      for (const spot of yard.spots) {
-        if (isVisible(spot)) drawSpot(paper, sheet, spot);
+      const now = Math.ceil(step);
+      const food = yard.food.filter(isVisible);
+      for (const meal of yard.findRest(food, pawns, now)) {
+        drawCheese(paper, sheet, meal);
       }
+      const rubbish = yard.rubbish.filter(isVisible);
       const things = [
-        ...yard.rubbish.filter(isVisible).map((thing) => ({
+        ...yard.findRest(rubbish, pawns, now).map((thing) => ({
           order: thing.z,
           draw: () => drawRubbish(paper, sheet, thing),
         })),
@@ -70,19 +72,20 @@ export function createFlatRatRace(yard: Yard): FlatPicture {
 
 function drawGround(
   paper: CanvasRenderingContext2D,
-  { toX }: Projection,
+  { toX, toY }: Projection,
   left: number,
+  halfDepth: number,
 ): void {
+  const [top, bottom] = [toY(-halfDepth), toY(halfDepth)];
   paper.fillStyle = "#4b6f72";
-  paper.fillRect(0, 0, width, height);
+  paper.fillRect(0, 0, width, toY(halfDepth + 0.7));
   paper.fillStyle = "#7a3f38";
-  paper.fillRect(0, 0, width, toY(-ratRace.halfDepth - 0.6));
+  paper.fillRect(0, 0, width, toY(-halfDepth - 0.6));
   paper.strokeStyle = "#2c484d";
   paper.lineWidth = 3;
   // Without any lines, nobody would see how fast it goes.
   for (let x = Math.ceil(left / 2) * 2; x < left + visibleWay; x += 2) {
-    const top = toY(-ratRace.halfDepth);
-    drawLine(paper, toX(x), top, toX(x - 0.3), toY(ratRace.halfDepth));
+    drawLine(paper, toX(x), top, toX(x - 0.3), bottom);
   }
   for (const [place, color] of [
     [1, flatBone],
@@ -90,44 +93,45 @@ function drawGround(
   ] as const) {
     paper.strokeStyle = color;
     paper.lineWidth = 14;
-    const [top, bottom] = [toY(-ratRace.halfDepth), toY(ratRace.halfDepth)];
     drawLine(paper, toX(place), top, toX(place), bottom);
   }
 }
 
-function drawSpot(
+/** A wedge with holes, on a plate. */
+function drawCheese(
   paper: CanvasRenderingContext2D,
-  { toX }: Projection,
-  { kind, x, z }: Spot,
+  { toX, toY }: Projection,
+  { x, z }: Food,
 ): void {
-  const isFood = kind === "FOOD";
-  const radius = isFood ? 0.45 : ratRace.grease.radius;
-  paper.beginPath();
-  paper.ellipse(
-    toX(x),
-    toY(z),
-    radius * pixelsPerMeter,
-    radius * depthScale * pixelsPerMeter,
-    0,
-    0,
-    2 * Math.PI,
-  );
-  paper.fillStyle = isFood ? flatAcid : "#8a7016";
-  paper.fill();
+  const [left, top] = [toX(x), toY(z)];
+  const size = 0.55 * pixelsPerMeter;
   paper.lineWidth = 4;
-  paper.strokeStyle = isFood ? "#a9c83c" : flatInk;
+  paper.strokeStyle = flatInk;
+  paper.fillStyle = flatBone;
+  paper.beginPath();
+  paper.ellipse(left, top, 1.2 * size, 0.9 * size, 0, 0, 2 * Math.PI);
+  paper.fill();
+  paper.stroke();
+  paper.fillStyle = "#ef7d1a";
+  paper.beginPath();
+  paper.moveTo(left - 0.8 * size, top - 0.5 * size);
+  paper.lineTo(left + 0.9 * size, top);
+  paper.lineTo(left - 0.8 * size, top + 0.5 * size);
+  paper.closePath();
+  paper.fill();
   paper.stroke();
 }
 
 const colors: Record<Rubbish["kind"], readonly [string, string]> = {
   BIN: ["#2f7f55", "#235f41"],
-  BAG: ["#4a4258", "#2f2a3a"],
-  FENCE: ["#cf9450", "#93612c"],
+  // Everything that a rat gets over is yellow.
+  SACK: [flatAcid, "#c9a512"],
+  FENCE: [flatAcid, "#93612c"],
 };
 
 function drawRubbish(
   paper: CanvasRenderingContext2D,
-  { toX }: Projection,
+  { toX, toY }: Projection,
   { kind, x, z, halfWidth, halfDepth, height: top }: Rubbish,
 ): void {
   const [light, dark] = colors[kind];
@@ -154,17 +158,17 @@ function drawRat(
 ): void {
   const pawn = moment.pawns[position];
   if (!pawn) return;
-  const { madness, appetite } = readRat(pawn);
+  const { boost } = readRat(pawn);
   paper.save();
   paper.translate(sheet.toX(pawn.x), sheet.toY(pawn.z, pawn.y));
   paper.rotate(Math.atan2(pawn.facingZ * depthScale, pawn.facingX));
   paper.beginPath();
   const long = 0.85 * pixelsPerMeter;
   paper.ellipse(0, 0, long, 0.45 * pixelsPerMeter, 0, 0, 2 * Math.PI);
-  paper.fillStyle = madness > 0 ? "#b0402a" : "#8a7566";
+  paper.fillStyle = pawn.staggerSteps > 0 ? "#b0402a" : "#8a7566";
   paper.fill();
   paper.lineWidth = 4;
-  paper.strokeStyle = appetite > 0 ? "#a9c83c" : flatInk;
+  paper.strokeStyle = boost > 0 ? "#a9c83c" : flatInk;
   paper.stroke();
   drawLine(paper, -long, 0, -long - 0.6 * pixelsPerMeter, 0);
   paper.restore();

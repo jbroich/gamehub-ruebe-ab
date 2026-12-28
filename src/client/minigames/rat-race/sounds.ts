@@ -1,4 +1,5 @@
-import { readRat } from "../../../shared/minigames/rat-race.ts";
+import type { RubbishKind } from "../../../shared/minigames/backyard.ts";
+import { readRat, type Yard } from "../../../shared/minigames/rat-race.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { smallSplash } from "../../sound/effects/water.ts";
@@ -43,38 +44,40 @@ const ratRuns: SoundDesign = {
 /** It found cheese, and good manners were never its thing. */
 const ratEats: SoundDesign = {
   name: "Rattenrennen feast",
-  seconds: 0.8,
-  level: "DETAIL",
-  isLoop: true,
+  seconds: 0.5,
+  level: "ACTION",
   build(studio) {
-    for (let bite = 0; bite < studio.seconds / 0.2; bite++) {
+    for (let bite = 0; bite < 3; bite++) {
       studio.noise({
-        at: bite * 0.2,
+        at: bite * 0.09,
         volume: [
           [0, 0.05],
-          [0.02, 1],
-          [0.09, 0],
+          [0.015, 1],
+          [0.07, 0],
         ],
-        into: studio.filter("bandpass", bite % 2 === 0 ? 1300 : 950, 2.2),
-      });
-      studio.tone({
-        at: bite * 0.2 + 0.05,
-        pitch: [
-          [0, 240],
-          [0.05, 420],
-        ],
-        volume: [
-          [0, 0.02],
-          [0.015, 0.4],
-          [0.06, 0],
-        ],
+        into: studio.filter("bandpass", 1500 - bite * 250, 2.2),
       });
     }
+    // And off it goes, with everything that comes with cheese.
+    studio.tone({
+      at: 0.2,
+      pitch: [
+        [0, 210],
+        [0.25, 330],
+      ],
+      shape: "sawtooth",
+      volume: [
+        [0, 0.05],
+        [0.04, 0.5],
+        [0.26, 0],
+      ],
+      into: studio.filter("lowpass", 900),
+    });
   },
 };
 
-/** Somebody bit it, and now it is everybody's problem. */
-const ratGoesMad: SoundDesign = {
+/** Somebody bit it, and everybody has to hear about it. */
+const ratSqueals: SoundDesign = {
   name: "Rattenrennen squeal",
   seconds: 0.85,
   level: "EVENT",
@@ -111,9 +114,9 @@ const ratBites: SoundDesign = {
   },
 };
 
-/** Straight into the rubbish. Cans take the longest to calm down. */
-const intoRubbish: SoundDesign = {
-  name: "Rattenrennen rubbish",
+/** Straight into a bin. Cans take the longest to calm down. */
+const intoBin: SoundDesign = {
+  name: "Rattenrennen bin",
   seconds: 0.9,
   level: "EVENT",
   build(studio) {
@@ -130,6 +133,52 @@ const intoRubbish: SoundDesign = {
       at += distance;
     }
   },
+};
+
+/** Thin plastic, and what was in it. */
+const intoSack: SoundDesign = {
+  name: "Rattenrennen sack",
+  seconds: 0.5,
+  level: "EVENT",
+  build(studio) {
+    studio.strike(materials.body, { pitch: 150, force: 1 });
+    studio.noise({
+      volume: [
+        [0, 1],
+        [0.06, 0.4],
+        [0.28, 0],
+      ],
+      into: studio.filter("bandpass", 2400, 0.8),
+    });
+    for (const [at, pitch] of [
+      [0.07, 930],
+      [0.15, 1240],
+      [0.26, 1080],
+    ] as const) {
+      studio.strike(materials.sheet, { at, pitch, force: 0.4, ringing: 0.2 });
+    }
+  },
+};
+
+const intoFence: SoundDesign = {
+  name: "Rattenrennen fence",
+  seconds: 0.45,
+  level: "EVENT",
+  build(studio) {
+    for (const [at, pitch, force] of [
+      [0, 240, 1],
+      [0.025, 390, 0.9],
+      [0.07, 310, 0.6],
+      [0.16, 200, 0.7],
+    ] as const) {
+      studio.strike(materials.wood, { at, pitch, force });
+    }
+  },
+};
+const crashes: Record<RubbishKind, SoundDesign> = {
+  BIN: intoBin,
+  SACK: intoSack,
+  FENCE: intoFence,
 };
 
 /** Down the drain, which is where everybody wanted to go. */
@@ -174,14 +223,14 @@ function findListener(pawns: readonly Pawn[], own: number): number {
   return pawns[own]?.x ?? Math.max(...pawns.map(({ x }) => x)) - 2;
 }
 
-export function createRatRaceSounds(): MinigameSounds {
+export function createRatRaceSounds({ rubbish }: Yard): MinigameSounds {
   return {
     designs: [
       ratRuns,
       ratEats,
-      ratGoesMad,
+      ratSqueals,
       ratBites,
-      intoRubbish,
+      ...Object.values(crashes),
       downTheDrain,
       smallSplash,
     ],
@@ -204,16 +253,22 @@ export function createRatRaceSounds(): MinigameSounds {
         const speed = Math.hypot(pawn.velocityX, pawn.velocityZ);
         const isOnGround = pawn.velocityY === 0;
 
-        if (rat.appetite > 0) speaker.keep(ratEats, voice);
-        else if (isOnGround && speed > 1 && pawn.staggerSteps === 0) {
+        if (isOnGround && speed > 1 && pawn.staggerSteps === 0) {
           speaker.keep(ratRuns, { ...voice, pitch: speed / usualSpeed });
         }
-        if (rat.madness > wasRat.madness) speaker.play(ratGoesMad, place);
+        if (rat.eaten >= 0 && rat.eaten !== wasRat.eaten) {
+          speaker.play(ratEats, place);
+        }
+        const isBitten = pawn.shovedBy !== undefined;
+        if (isBitten && pawn.staggerSteps > last.staggerSteps) {
+          speaker.play(ratSqueals, place);
+        }
         if (pawn.shoveCoolDownSteps > last.shoveCoolDownSteps) {
           speaker.play(ratBites, place);
         }
-        if (pawn.staggerSteps > last.staggerSteps) {
-          speaker.play(intoRubbish, place);
+        const thing = rubbish.find(({ id }) => id === rat.broken);
+        if (thing && rat.broken !== wasRat.broken) {
+          speaker.play(crashes[thing.kind], place);
         }
         if (rat.place > 0 && wasRat.place === 0) {
           speaker.play(downTheDrain, place);
