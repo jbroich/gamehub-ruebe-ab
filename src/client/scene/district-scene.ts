@@ -1,6 +1,7 @@
 import { type Group, type Object3D, Vector3 } from "three";
 import { district as pads } from "../../shared/map.ts";
 import { boardScale } from "./board/looks.ts";
+import type { Crowd } from "./district/crowd.ts";
 import { buildDistrict } from "./district/district.ts";
 import type { Mover } from "./district/life.ts";
 import { padHeight } from "./district/pads.ts";
@@ -44,7 +45,10 @@ export interface Show {
 export type Stage = Pick<
   DistrictScene,
   "view" | "forklift" | "show" | "gather" | "addProp" | "addCopy" | "addPieces"
->;
+> & {
+  /** Whoever lives here and watches */
+  readonly crowd: Pick<Crowd, "mood">;
+};
 
 /**
  * Where the gang hangs around until a game places them. Whoever is not listed
@@ -68,6 +72,7 @@ export class DistrictScene {
   readonly figures: Readonly<Record<Regular, Figure>>;
   /** Parks in the market until a show needs it. */
   readonly forklift: Group;
+  readonly crowd: Crowd;
   /** Stops everything that only moves for the atmosphere. */
   isCalm = false;
   /** Without one, everybody just hangs around. */
@@ -101,6 +106,10 @@ export class DistrictScene {
       prop: this.addProp(mover.object),
       mover,
     }));
+
+    this.crowd = district.crowd;
+    for (const pieces of this.crowd.pieces) this.addPieces(pieces);
+    this.crowd.limitToAreas();
 
     const placeFigure = (name: Regular): Figure => {
       const figure = this.#createFigure(name);
@@ -184,6 +193,7 @@ export class DistrictScene {
     this.show?.followCamera();
     if (this.isCalm) return hasChanged;
     this.#flicker();
+    this.crowd.advance(seconds);
     for (const { prop, mover } of this.#moving) mover.move(prop, this.#time);
     return true;
   }

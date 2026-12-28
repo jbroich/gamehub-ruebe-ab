@@ -5,6 +5,7 @@ import {
   standingPlaceOn,
 } from "../../src/client/scene/district-scene.ts";
 import { fillAreas } from "../../src/client/scene/district/inside.ts";
+import { InkMaterials } from "../../src/client/scene/ink/ink-materials.ts";
 import {
   buildDistrict,
   type District,
@@ -106,6 +107,9 @@ test("the numbers are enough for every thing on the board", () => {
     baker.bake(buildFigure(design));
   }
   for (const object of movableOf(district)) baker.bake(object);
+  for (const pieces of buildDistrict().crowd.pieces) {
+    pieces.bake(baker, new InkMaterials());
+  }
   // As much as six players need at most, see `BoardShow`.
   for (let player = 0; player < 6; player++) {
     for (const prop of [buildDie(), buildFlag("#ffffff")]) baker.bake(prop);
@@ -260,4 +264,27 @@ test("what the areas are full of hides no pad from the camera", () => {
       .join(" "),
   );
   expect(places).toEqual([]);
+});
+
+test("the neighbors stay off the pads and never hide them", () => {
+  const { crowd } = district;
+  const lines = findSightLines();
+  const body = new Box3();
+  const ground = new Vector3();
+  expect(crowd.residents.length).toBeGreaterThanOrEqual(40);
+  expect(crowd.residents.length).toBeLessThanOrEqual(62);
+  for (let seconds = 0; seconds < 30; seconds += 1.7) {
+    crowd.advance(1.7);
+    for (const { place } of crowd.residents) {
+      for (const [number, { x, y, z }] of pads.entries()) {
+        if (Math.abs(y - place.y) > 0.8) continue;
+        const distance = ground.set(x, place.y, z).distanceTo(place);
+        expect(distance, `pad ${number}`).toBeGreaterThan(1.05);
+      }
+      body.min.set(place.x - 0.24, place.y, place.z - 0.24);
+      body.max.set(place.x + 0.24, place.y + 1, place.z + 0.24);
+      const isHiding = lines.some((line) => line.intersectsBox(body));
+      expect(isHiding, place.toArray().join(" ")).toBe(false);
+    }
+  }
 });

@@ -21,6 +21,7 @@ const [folder, only] = process.argv.slice(2);
 if (!folder) throw new Error("Say where the pictures belong");
 
 const size = { width: 1280, height: 720 };
+const large = { width: 2560, height: 1440 };
 const reference = { width: 960, height: 540, format: "image/webp" } as const;
 const references: Record<string, DistrictRequest> = {
   market: { ...reference, focus: 0 },
@@ -39,6 +40,9 @@ const views: Record<string, DistrictRequest> = {
   "scrap-four": { ...size, pads: [50, 48, 52, 24], focus: 0, hasFlags: true },
   "ramp-four": { ...size, pads: [28, 30, 33, 26], focus: 1, hasFlags: true },
   "bridge-four": { ...size, pads: [22, 20, 24, 45], focus: 0, hasFlags: true },
+  // Large enough to see what the neighbors are up to
+  "neighbors-alley": { ...large, pads: [58, 60, 101, 56], focus: 0 },
+  "neighbors-market": { ...large, pads: [2, 5, 8, 4], focus: 1 },
   "crowd-six": {
     ...size,
     pads: [5, 5, 5, 5, 5, 5],

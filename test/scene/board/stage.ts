@@ -19,6 +19,7 @@ import { createRandom } from "../../../src/shared/random.ts";
 export class TestStage implements Stage {
   readonly view = new View();
   readonly forklift = new Group();
+  readonly crowd: Stage["crowd"] = { mood: {} };
   readonly figures: Figure[] = [];
   readonly props: Group[] = [];
   /** Of every throw, in the order of the figures. */
