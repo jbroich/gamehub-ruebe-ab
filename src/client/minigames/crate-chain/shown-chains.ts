@@ -17,6 +17,9 @@ import type { Moment } from "../moment.ts";
 
 type Clock = Pick<Moment, "step" | "seenStep">;
 
+/** Something that is lost needs so many steps to the ground. */
+export const fallSteps = 9;
+
 /** Something that is not on a truck yet. */
 export interface ShownGoods {
   readonly team: 0 | 1;

@@ -8,6 +8,7 @@ import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatCrateChain } from "./flat-picture.ts";
 import { findArrival, findHands, listLoad } from "./shown-chains.ts";
+import { createCrateChainSounds } from "./sounds.ts";
 
 export const crateChain: Minigame = {
   title: "Kistenkette",
@@ -59,6 +60,7 @@ export const crateChain: Minigame = {
         };
       },
       flatPicture: createFlatCrateChain(chains),
+      sounds: createCrateChainSounds(chains),
     };
   },
 };

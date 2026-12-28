@@ -5,6 +5,7 @@ import type {
 } from "../../../shared/minigames/crate-chain.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import {
+  fallSteps,
   findArrival,
   findHands,
   listGoods,
@@ -53,8 +54,6 @@ const missSeconds = 0.4;
 const readySteps = 24;
 /** So many lie on each slide. */
 const waitingCount = 3;
-/** Something that is lost needs so many steps to the ground. */
-const fallSteps = 9;
 /** After that, nobody trips over a fish anymore. */
 const lyingSteps = 36;
 
