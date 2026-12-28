@@ -35,6 +35,7 @@ export const actions = [
   "READY",
   "CARRY",
   "THROW",
+  "HAUL",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -94,7 +95,8 @@ export class Animation {
     | "brace"
     | "ready"
     | "carry"
-    | "throwOn",
+    | "throwOn"
+    | "haul",
     Clip
   > &
     Record<keyof Brawl | keyof Riding, Clip>;
@@ -119,6 +121,7 @@ export class Animation {
       sulk: createClip(temperament.sulk),
       surf: createClip(temperament.surf),
       duck: createClip(temperament.duck),
+      haul: createClip(temperament.haul),
       shock: createClip(shockClip),
       guard: createClip(temperament.brawl.guard),
       block: createClip(temperament.brawl.block),
@@ -199,6 +202,10 @@ export class Animation {
       case "FEINT":
         this.#clips.feint.sample(target, moment.seconds);
         break;
+      case "HAUL":
+        this.#clips.haul.sample(target, moment.seconds);
+        if (!moment.isCalm) this.#breathe(target, moment.seconds);
+        return;
       case "SNEAK":
         this.#sneak(target, moment);
         break;

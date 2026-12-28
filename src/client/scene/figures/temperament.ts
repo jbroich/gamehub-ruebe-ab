@@ -44,4 +44,9 @@ export interface Temperament {
   /** Below something. Gets down at once, and stays there as long as it takes. */
   readonly duck: ClipPlan;
   readonly handling: Handling;
+  /**
+   * On a rope that comes from above. Pulls it down at 0, and holds on to it with
+   * raised arms in the end.
+   */
+  readonly haul: ClipPlan;
 }

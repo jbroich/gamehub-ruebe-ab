@@ -1,5 +1,6 @@
 import type { Minigame } from "./minigame.ts";
 import { counterfeit } from "./counterfeit.ts";
+import { cranePull } from "./crane-pull.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
@@ -30,4 +31,5 @@ export const minigames: readonly Minigame[] = [
   counterfeit,
   safeCracker,
   nightWatchman,
+  cranePull,
 ];

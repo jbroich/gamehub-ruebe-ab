@@ -1,6 +1,7 @@
 import { zunderBrawl } from "../brawls/zunder.ts";
 import { zunderRiding } from "../rides/zunder.ts";
 import { zunderHandling } from "../handling/zunder.ts";
+import { zunderHaul } from "../hauls/zunder.ts";
 import type { LimbPose } from "../pose.ts";
 import { zunderSneak } from "../sneaks/zunder.ts";
 import type { Temperament } from "../temperament.ts";
@@ -761,4 +762,5 @@ export const zunderTemperament: Temperament = {
     ],
   },
   handling: zunderHandling,
+  haul: zunderHaul,
 };
