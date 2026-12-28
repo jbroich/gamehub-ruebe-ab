@@ -19,7 +19,8 @@ import { Stock } from "./stock.ts";
 
 export const stocktaking: Minigame = {
   title: "Inventur",
-  motto: "Ins Regal schauen, merken, hinterher vor das falsche Fach laufen",
+  // Short, because a second line would hide a part of the shelf.
+  motto: "Was ist im Regal anders?",
   goal: "Lauf vor das Fach, in dem etwas anders ist.",
   demo,
   explanation: "Wer zuerst dort steht, kriegt am meisten.",
