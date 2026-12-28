@@ -17,7 +17,8 @@ const plan: readonly (readonly number[])[] = [
 const doneAfter = 75;
 
 export const blackMarket: Example = {
-  referenceStep: 146,
+  // The second crate, because it has a crack.
+  referenceStep: 340,
   seed: 7,
   figureCount: 4,
   own: 1,
