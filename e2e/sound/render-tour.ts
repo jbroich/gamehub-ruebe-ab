@@ -25,7 +25,7 @@ if (!folder) throw new Error("Name a folder for the files");
 const music = [
   { piece: "market", fromBar: 8, seconds: 61.5 },
   { piece: "track", fromBar: 0, seconds: 60 },
-  { piece: "track, waiting", fromBar: 0, seconds: 20 },
+  { piece: "track, waiting", fromBar: 0, seconds: 60 },
   { piece: "closing time", fromBar: 0, seconds: 24 },
 ] as const;
 
