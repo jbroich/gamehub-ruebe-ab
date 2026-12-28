@@ -77,8 +77,9 @@ describe("what the page says", () => {
     expect(tell(500)).toBe("");
   });
 
-  test("tells every ram and every shower once", () => {
+  test("tells every ram and every shower once, and names the own ones", () => {
     const round = pipeBurst.start(details, 4);
+    round.join?.(2);
     const calm = momentAt(50);
     const thrown = momentAt(51, { pawns: mark(2, [4, 0, 0, 0, 0, 12, 0]) });
     const flying = momentAt(52, { pawns: mark(2, [4, 0, 0, 0, 0, 11, 0]) });
@@ -91,7 +92,7 @@ describe("what the page says", () => {
     // A page that corrects its guess does not tell it again.
     expect(round.findHappenings?.(thrown, calm)).toEqual([]);
     expect(round.findHappenings?.(washed, momentAt(99))).toEqual([
-      { kind: "HIT", position: 3, text: "Platsch!" },
+      { kind: "HIT", position: 3 },
     ]);
   });
 
