@@ -1,13 +1,14 @@
-import { counterfeit } from "./counterfeit.ts";
 import type { Example } from "./example.ts";
+import { counterfeit } from "./counterfeit.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { marketBell } from "./market-bell.ts";
+import { nightWatchman } from "./night-watchman.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { ratRace } from "./rat-race.ts";
-import { sewer } from "./sewer.ts";
 import { safeCracker } from "./safe-cracker.ts";
+import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
 import { stocktaking } from "./stocktaking.ts";
@@ -31,4 +32,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "wobbly-stack": wobblyStack,
   stocktaking,
   "safe-cracker": safeCracker,
+  "night-watchman": nightWatchman,
 };

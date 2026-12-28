@@ -1,13 +1,14 @@
-import { counterfeit } from "./counterfeit.ts";
 import type { Minigame } from "./minigame.ts";
+import { counterfeit } from "./counterfeit.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { marketBell } from "./market-bell.ts";
+import { nightWatchman } from "./night-watchman.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { ratRace } from "./rat-race.ts";
-import { sewer } from "./sewer.ts";
 import { safeCracker } from "./safe-cracker.ts";
+import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
 import { stocktaking } from "./stocktaking.ts";
@@ -28,4 +29,5 @@ export const minigames: readonly Minigame[] = [
   stocktaking,
   counterfeit,
   safeCracker,
+  nightWatchman,
 ];
