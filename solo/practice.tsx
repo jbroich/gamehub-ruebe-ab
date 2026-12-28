@@ -121,7 +121,8 @@ function Round({
 }: PracticeView & { look: Look; server: PracticeServer }) {
   const number = useContestNumber(view);
   const { isHostQuiet } = useVolumes();
-  const names = view.figures.map((figure) =>
+  // By figure, because everybody stands somewhere else in every round.
+  const names = view.figures.map((_, figure) =>
     figure === ownFigure ? "Boss" : (gang[figure]?.name ?? ""),
   );
   const script = useHostOf(names.join("\n"), number);
