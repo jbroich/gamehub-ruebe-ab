@@ -1,4 +1,5 @@
 import type { Minigame } from "./minigame.ts";
+import { barrelHockey } from "./barrel-hockey.ts";
 import { blackIce } from "./black-ice.ts";
 import { blackMarket } from "./black-market.ts";
 import { bottleHunt } from "./bottle-hunt.ts";
@@ -72,4 +73,5 @@ export const minigames: readonly Minigame[] = [
   fryingPan,
   pipeBurst,
   floodlight,
+  barrelHockey,
 ];
