@@ -108,7 +108,7 @@ const clinks: SoundDesign = {
 /** Three pieces go in, and one cube comes out. */
 const presses: SoundDesign = {
   name: "Schrottmagnet press",
-  seconds: 1.1,
+  seconds: 1.8,
   level: "EVENT",
   build(studio) {
     studio.noise({

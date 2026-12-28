@@ -131,7 +131,7 @@ function celebrate(length: Length): Piece {
 function shrug(length: Length): Piece {
   return {
     name: "losing",
-    level: 0.8,
+    level: 0.62,
     instruments: [
       bass,
       mutedTrumpet,
