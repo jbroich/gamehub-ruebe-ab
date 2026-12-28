@@ -11,7 +11,6 @@ import {
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
-import { createRandom } from "../shapes/random.ts";
 import { plankColorOf } from "./props.ts";
 
 /** Bridges run along z, the pads in `map.ts` follow their arch. */
@@ -21,7 +20,6 @@ export function buildCanal(district: Object3D): void {
   const water = createPanel(130, 5.6);
   layDown(addPart(district, water, cel(palette.water), [0, -0.95, 9.8]));
   buildQuay(district);
-  addReflections(district);
   for (const x of [-15.4, 6.4, 18.6]) addDrain(district, x);
   for (const x of [-24.7, 1, 25.3]) addBridge(district, x);
   addBarge(district, -12.6, "#8c3a28", [palette.leaf, palette.darkLeaf]);
@@ -39,19 +37,6 @@ function buildQuay(district: Object3D): void {
       const edge = createBox(4.96, 0.16, 0.62, 0.03);
       addPart(quay, edge, cel(palette.concrete), [x, 0.02, z]);
     }
-  }
-}
-
-/** Short stripes of light on the water. */
-function addReflections(district: Object3D): void {
-  const random = createRandom(17);
-  // Most of them are blue, because the same color is in the list twice.
-  const colors = ["#3b7a94", "#3b7a94", palette.sunset, palette.windowLight];
-  for (let stripe = 0; stripe < 90; stripe++) {
-    const shape = createPanel(random.between(0.5, 2.2), 0.07);
-    const color = random.pick(colors);
-    const [x, z] = [random.between(-34, 34), random.between(7.7, 12)];
-    layDown(addDecal(district, shape, flat(color), [x, -0.93, z]));
   }
 }
 

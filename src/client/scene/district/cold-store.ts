@@ -14,8 +14,10 @@ import {
   createCylinder,
   createPanel,
 } from "../shapes/geometries.ts";
+import { createFanBlades, type Mover } from "./life.ts";
 
-export function buildColdStore(district: Object3D): void {
+/** @returns the fans, which turn on their own. */
+export function buildColdStore(district: Object3D): Mover[] {
   const store = addThing(district, [-18.7, 0, -5.4]);
   addPart(store, createBox(11.6, 3.9, 3, 0.04), cel("#a9c6cf"), [0, 1.95, 0]);
   addPart(store, createBox(12, 0.24, 3.3, 0.03), cel("#4d7686"), [0, 3.95, 0]);
@@ -30,7 +32,6 @@ export function buildColdStore(district: Object3D): void {
   addDoor(store, 0, true);
   addDoor(store, 3.6, false);
   addIcicles(store);
-  for (const x of [-22.5, -19.9, -17.3]) addFan(district, x);
   buildSnowflakeSign(district);
   addIceBlock(district, [-22.8, 0, -0.6], 0.95, 0.2);
   addIceBlock(district, [-21.6, 0, -1.4], 0.9, -0.1);
@@ -38,6 +39,11 @@ export function buildColdStore(district: Object3D): void {
   addIceBlock(district, [-12.9, 0, -0.4], 0.9, -0.2);
   addIceBlock(district, [-17.4, 0, 2.55], 0.8, 0.15);
   addIceBlock(district, [-18.5, 0, 2.75], 0.65, -0.3);
+  return [
+    addFan(district, -22.5, 1.1),
+    addFan(district, -19.9, -1.6),
+    addFan(district, -17.3, 0.7),
+  ];
 }
 
 function addDoor(store: Object3D, x: number, isOpen: boolean): void {
@@ -69,22 +75,13 @@ function addIcicles(store: Object3D): void {
   }
 }
 
-function addFan(district: Object3D, x: number): void {
+function addFan(district: Object3D, x: number, pace: number): Mover {
   const fan = addThing(district, [x, 4.05, -5.2]);
   const housing = createCylinder(0.8, 0.8, 0.55, 32);
   addPart(fan, housing, cel("#6f98a8"), [0, 0.27, 0]);
   const opening = createCylinder(0.66, 0.66, 0.04, 32);
   addPart(fan, opening, cel("#1c2a34"), [0, 0.55, 0]);
-  for (let blade = 0; blade < 4; blade++) {
-    const angle = blade * 1.571;
-    const shape = createBox(0.62, 0.04, 0.2, 0.01);
-    const part = addPart(fan, shape, cel(palette.bone), [
-      Math.cos(angle) * 0.32,
-      0.6,
-      Math.sin(angle) * 0.32,
-    ]);
-    part.rotation.y = -angle;
-  }
+  return createFanBlades(district, [x, 4.65, -5.2], pace);
 }
 
 function buildSnowflakeSign(district: Object3D): void {

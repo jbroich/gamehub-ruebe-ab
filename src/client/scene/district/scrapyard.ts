@@ -18,21 +18,20 @@ import {
 
 export function buildScrapyard(district: Object3D): void {
   // Wrecks at the same place lie on top of each other.
-  addWreck(district, [14, 0, 13.7], 0.1, "#8c5a34");
-  addWreck(district, [14.1, 0.72, 13.7], -0.12, "#5f7a80");
+  addWreck(district, [13, 0, 13.7], 0.1, "#8c5a34");
+  addWreck(district, [13.1, 0.72, 13.7], -0.12, "#5f7a80");
   addWreck(district, [18, 0, 13.6], -0.08, "#a8442a");
   addWreck(district, [18, 0.72, 13.55], 0.15, "#7a8a3f");
   addWreck(district, [18.1, 1.44, 13.6], -0.05, "#c48a2e");
   addWreck(district, [22.4, 0, 13.5], 0.12, "#56708c");
   addWreck(district, [22.3, 0.72, 13.5], -0.1, "#9a4a30");
   addWreck(district, [14.4, 0, 19.7], 0.25, "#6b7a5a");
-  addTires(district, 12.1, 14, 4);
-  addTires(district, 15.9, 13.6, 5);
+  addTires(district, 11.5, 14, 4);
   addTires(district, 20.2, 13.5, 3);
-  addTires(district, 24.1, 18.2, 4);
-  addTires(district, 17.8, 19.4, 3);
-  addTires(district, 18.7, 19.6, 2);
-  addTires(district, 26.4, 18.6, 5);
+  addTires(district, 25.7, 18.6, 3);
+  addTires(district, 17.6, 20, 3);
+  addTires(district, 18.5, 20.2, 2);
+  addTires(district, 27.3, 18.4, 5);
   buildMagnetCrane(district);
 }
 

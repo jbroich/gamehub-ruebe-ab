@@ -2,6 +2,7 @@ import { type Group, type Object3D, Vector3 } from "three";
 import { district as pads } from "../../shared/map.ts";
 import { boardScale } from "./board/looks.ts";
 import { buildDistrict } from "./district/district.ts";
+import type { Mover } from "./district/life.ts";
 import { padHeight } from "./district/pads.ts";
 import { sky } from "./district/sky.ts";
 import { createFigure, type FigureName } from "./figures/cast.ts";
@@ -76,6 +77,7 @@ export class DistrictScene {
   readonly #backdrop: Backdrop;
   readonly #baker = new Baker();
   readonly #flames: Group;
+  readonly #moving: { readonly prop: Group; readonly mover: Mover }[];
   #time = 0;
 
   constructor(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
@@ -83,12 +85,21 @@ export class DistrictScene {
     this.#backdrop = new Backdrop(this.view.camera, sky, this.#materials);
 
     const district = buildDistrict();
+    const { movers } = district;
     const streets = this.#baker.bake(district.root, {
-      without: [district.flames, district.forklift],
+      without: [
+        district.flames,
+        district.forklift,
+        ...movers.map(({ object }) => object),
+      ],
       cellOf: districtCellOf,
     });
     this.#flames = this.addProp(district.flames);
     this.forklift = this.addProp(district.forklift);
+    this.#moving = movers.map((mover) => ({
+      prop: this.addProp(mover.object),
+      mover,
+    }));
 
     const placeFigure = (name: Regular): Figure => {
       const figure = this.#createFigure(name);
@@ -166,6 +177,7 @@ export class DistrictScene {
     this.show?.followCamera();
     if (this.isCalm) return hasChanged;
     this.#flicker();
+    for (const { prop, mover } of this.#moving) mover.move(prop, this.#time);
     return true;
   }
 

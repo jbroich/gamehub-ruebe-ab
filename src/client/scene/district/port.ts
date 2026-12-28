@@ -1,7 +1,7 @@
-import { type Object3D, Vector3 } from "three";
+import type { Object3D } from "three";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addRod, addThing, layDown } from "../ink/parts.ts";
+import { addDecal, addPart, addThing, layDown } from "../ink/parts.ts";
 import {
   createBox,
   createCylinder,
@@ -71,10 +71,10 @@ function buildShip(district: Object3D): void {
   });
 }
 
+/** What hangs from it swings in the wind, see `life.ts`. */
 function buildGantryCrane(district: Object3D): void {
   const crane = addThing(district, [0, 0, -5.4]);
   const yellow = cel(palette.acid);
-  const ink = cel(palette.ink);
   for (const x of [13.2, 26.6]) {
     for (const z of [-1, 1]) {
       addPart(crane, createBox(0.34, 6.6, 0.34, 0.03), yellow, [x, 3.3, z]);
@@ -93,9 +93,4 @@ function buildGantryCrane(district: Object3D): void {
   }
   const trolley = createBox(1.3, 0.7, 1, 0.08);
   addPart(crane, trolley, cel(palette.rust), [22.4, 6.1, 0]);
-  for (const side of [-0.8, 0.8]) {
-    const top = new Vector3(22.4 + side * 0.4, 5.8, 0);
-    addRod(crane, top, new Vector3(22.4 + side, 4.9, 0), 0.03, ink);
-  }
-  addContainer(district, [22.4, 3.4, -5.4], 3, containerColors.purple);
 }

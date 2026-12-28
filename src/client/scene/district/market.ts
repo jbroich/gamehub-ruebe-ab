@@ -17,6 +17,7 @@ import {
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
+import { createFlickeringNeon, type Mover } from "./life.ts";
 import {
   addContainer,
   addCrate,
@@ -25,6 +26,7 @@ import {
   addPlankway,
   addWheel,
   createHazardStripes,
+  type NeonTube,
 } from "./props.ts";
 
 export const containerColors = {
@@ -39,9 +41,10 @@ export const containerColors = {
 export function buildMarket(district: Object3D): {
   flames: Group;
   forklift: Group;
+  cleaver: Mover;
 } {
   buildHall(district);
-  buildNeonSign(district);
+  const cleaver = buildNeonSign(district);
   buildLoadingRamp(district);
   addContainer(district, [3.85, 0, -2.55], 3.85, containerColors.red);
   addContainer(district, [7.85, 0, -2.55], 3.85, containerColors.teal);
@@ -54,7 +57,7 @@ export function buildMarket(district: Object3D): {
   buildTrafficCone(district);
   addPennant(district, [-6.3, 0.9, -4.3], "#9a62b8");
   addPennant(district, [5.6, 1.5, -3.2], "#8fb63f");
-  return { flames, forklift };
+  return { flames, forklift, cleaver };
 }
 
 export function buildHall(district: Object3D): void {
@@ -138,8 +141,35 @@ function addGate(
   }
 }
 
-/** A turnip and a cleaver. */
-function buildNeonSign(district: Object3D): void {
+const cleaverTubes: readonly NeonTube[] = [
+  {
+    color: palette.neonBlue,
+    isClosed: true,
+    points: [
+      [0.35, 0.5],
+      [1.2, 0.5],
+      [1.2, -0.12],
+      [0.35, -0.12],
+    ],
+  },
+  {
+    color: palette.neonYellow,
+    points: [
+      [1.2, 0.4],
+      [1.62, 0.4],
+    ],
+  },
+  {
+    color: palette.neonYellow,
+    points: [
+      [1.2, 0.28],
+      [1.62, 0.28],
+    ],
+  },
+];
+
+/** A turnip and a cleaver, and the cleaver has a loose contact. */
+function buildNeonSign(district: Object3D): Mover {
   const sign = addThing(district, [5.7, 4.3, -5.2]);
   sign.scale.setScalar(0.88);
   for (const x of [-1.2, 1.2]) {
@@ -192,34 +222,12 @@ function buildNeonSign(district: Object3D): void {
           [-1.62, 0.16],
         ],
       },
-      {
-        color: palette.neonBlue,
-        isClosed: true,
-        points: [
-          [0.35, 0.5],
-          [1.2, 0.5],
-          [1.2, -0.12],
-          [0.35, -0.12],
-        ],
-      },
-      {
-        color: palette.neonYellow,
-        points: [
-          [1.2, 0.4],
-          [1.62, 0.4],
-        ],
-      },
-      {
-        color: palette.neonYellow,
-        points: [
-          [1.2, 0.28],
-          [1.62, 0.28],
-        ],
-      },
     ],
     [0, 0.85, 0.16],
     { radius: 0.042, segments: 90, sides: 8, tension: 0.15 },
   );
+  const place: Position = [5.7, 5.05, -5.06];
+  return createFlickeringNeon(district, cleaverTubes, place, 0.88, 0.3);
 }
 
 function buildLoadingRamp(district: Object3D): void {

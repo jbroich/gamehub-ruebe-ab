@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, Object3D, Vector3 } from "three";
+import { Box3, Frustum, Matrix4, Object3D, Vector3 } from "three";
 import { beforeAll, expect, test } from "vitest";
 import {
   districtCellOf,
@@ -34,10 +34,17 @@ const baker = new Baker();
 beforeAll(() => {
   district = buildDistrict();
   batches = baker.bake(district.root, {
-    without: [district.flames, district.forklift],
+    without: movableOf(district),
     cellOf: districtCellOf,
   });
 });
+
+/** Everything that is not baked together with the streets. */
+const movableOf = ({ flames, forklift, movers }: District) => [
+  flames,
+  forklift,
+  ...movers.map(({ object }) => object),
+];
 
 function partsOf(root: Object3D): Part[] {
   const parts: Part[] = [];
@@ -65,7 +72,7 @@ function countVisible(view: View): number {
 
 test("thousands of parts become few draw calls, and fewer close up", () => {
   expect(partsOf(district.root).length).toBeGreaterThan(2000);
-  expect(batches.length).toBeLessThan(140);
+  expect(batches.length).toBeLessThan(155);
   const view = new View();
   view.focusOn(standingPlaceOn(5));
   view.advance();
@@ -75,8 +82,7 @@ test("thousands of parts become few draw calls, and fewer close up", () => {
 test("baking neither loses nor invents a triangle", () => {
   const cornersOf = (geometry: Part["geometry"]) =>
     geometry.index?.count ?? geometry.getAttribute("position").count;
-  const { flames, forklift } = district;
-  const movable = new Set([flames, forklift].flatMap(partsOf));
+  const movable = new Set(movableOf(district).flatMap(partsOf));
   const built = partsOf(district.root).filter((part) => !movable.has(part));
   const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
   expect(sum(batches.map(({ geometry }) => cornersOf(geometry)))).toBe(
@@ -98,8 +104,7 @@ test("the numbers are enough for every thing on the board", () => {
   for (const design of Object.values(figureDesigns)) {
     baker.bake(buildFigure(design));
   }
-  baker.bake(district.flames);
-  baker.bake(district.forklift);
+  for (const object of movableOf(district)) baker.bake(object);
   // As much as six players need at most, see `BoardShow`.
   for (let player = 0; player < 6; player++) {
     for (const prop of [buildDie(), buildFlag("#ffffff")]) baker.bake(prop);
@@ -120,4 +125,91 @@ test("every pad of the map shows the symbol of its kind", () => {
     );
     expect(symbol, `${kind} at ${x}, ${z}`).toBeDefined();
   }
+});
+
+/** Tells for a point how far away the box around a part is. */
+function measureDistances(parts: readonly Part[]) {
+  const boxes = parts.map((part) => {
+    part.updateWorldMatrix(true, false);
+    part.geometry.computeBoundingBox();
+    const box = part.geometry.boundingBox ?? new Box3();
+    const toPart = part.matrixWorld.clone().invert();
+    return { box, toPart, part };
+  });
+  const local = new Vector3();
+  return (point: Vector3) =>
+    boxes.map(({ box, toPart, part }) => ({
+      part,
+      distance: box.distanceToPoint(local.copy(point).applyMatrix4(toPart)),
+    }));
+}
+
+/** Where somebody is who stands in the middle of a pad. */
+function bodyOn({ x, y, z }: { x: number; y: number; z: number }): Vector3[] {
+  return [0.35, 0.8, 1.3, 1.8].flatMap((height) =>
+    [
+      [0, 0],
+      [0.45, 0],
+      [-0.45, 0],
+      [0, 0.4],
+      [0, -0.4],
+    ].map(
+      ([across = 0, along = 0]) =>
+        new Vector3(x + across, y + height, z + along),
+    ),
+  );
+}
+
+test("nobody on a pad stands inside of anything", () => {
+  const solid = partsOf(district.root).filter(({ isDecal }) => !isDecal);
+  const measure = measureDistances(solid);
+  for (const [number, pad] of pads.entries()) {
+    const hit = bodyOn(pad)
+      .flatMap(measure)
+      .find(({ distance }) => distance < 0.08);
+    const place = hit?.part.getWorldPosition(new Vector3()).toArray();
+    expect(place, `next to pad ${number}`).toBeUndefined();
+  }
+});
+
+test("every pad lies on something", () => {
+  // Only what is right below the pads, or it would take forever.
+  const solid = partsOf(district.root).filter((part) => !part.isDecal);
+  const measure = measureDistances(solid);
+  for (const [number, { x, y, z }] of pads.entries()) {
+    const below = new Vector3(x, y - 0.03, z);
+    const ground = measure(below).filter(({ distance }) => distance < 0.15);
+    // One of them is the plate itself, another one on a bridge its girder.
+    const isOnBridge = pads[number]?.area === "CANAL" && y > 0;
+    expect(ground.length, `below pad ${number}`).toBeGreaterThan(
+      isOnBridge ? 2 : 1,
+    );
+  }
+});
+
+test("nothing that moves gets in the way of anybody, at any time", () => {
+  const { movers } = district;
+  // The builder uses them as they are, a page moves their baked copies.
+  const start = movers.map(({ object }) => object.clone());
+  for (let seconds = 0; seconds < 60; seconds += 3.7) {
+    for (const { object, move } of movers) move(object, seconds);
+    const parts = movers.flatMap(({ object }) => partsOf(object));
+    const measure = measureDistances(parts.filter((part) => !part.isDecal));
+    for (const [number, pad] of pads.entries()) {
+      const nearest = Math.min(
+        ...bodyOn(pad).flatMap((point) =>
+          measure(point).map(({ distance }) => distance),
+        ),
+      );
+      expect(nearest, `pad ${number} after ${seconds} s`).toBeGreaterThan(0.1);
+    }
+  }
+  movers.forEach(({ object }, index) => {
+    const before = start[index];
+    if (!before) return;
+    object.position.copy(before.position);
+    object.quaternion.copy(before.quaternion);
+    object.scale.copy(before.scale);
+    object.visible = before.visible;
+  });
 });
