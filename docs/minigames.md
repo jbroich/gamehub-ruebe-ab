@@ -95,7 +95,7 @@ While a game is explained, the page shows it on an old television, again and aga
 `demo.start(figureCount, own)` returns a `DemoRound`: `rules` with a fixed seed, `steer` for everybody, the `star` whose keys are shown, `length` and `captions`. `shredder/demo.ts` and `pallet-sumo/demo.ts` are examples.
 
 - **Tell the point of the game within ten seconds:** do it right once, be hit or fail once, and show how it is won. The first two seconds are calm, because everybody looks for the star first.
-- **The star only uses what the keyboard can do**, so directions are -1, 0 or 1. Every key the game names is pressed at least once. The keys light up by themselves, so no caption has to name them.
+- **The star only uses what the keyboard can do**, so directions are -1, 0 or 1. Every key the game names is pressed at least once. The keys light up by themselves, so no caption has to name them. While the star waits, it stands still, or keys light up that mean nothing. Let the others shift from one foot to the other.
 - **The star has the same job as whoever watches.** With teams or jobs, choose it by `own`. The frame puts the character of the player into its place.
 - **React instead of counting steps** wherever you can: jump when the crate is close, shove when somebody is in reach. Then it still works after somebody has changed a number of the rules. If chance decides, look for a good seed with a small script, one for each number of figures if necessary.
 - **Captions** say what happens right now and why, in at most 45 characters. Each one stays for at least 1.4 seconds. They cover the same lowest seventh of the picture as the cards do in the game.
