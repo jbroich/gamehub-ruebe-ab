@@ -6,9 +6,11 @@ import {
   type SewerDetails,
 } from "../../../shared/minigames/sewer.ts";
 import { hasFallen, stepsPerSecond } from "../../../shared/movement.ts";
-import type { Minigame } from "../minigame.ts";
+import { findFalls } from "../alarm.ts";
+import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { formatSpeed, formatTime } from "../frame/numbers.ts";
+import { Outlived } from "../outlived.ts";
 import { createFlatSewer } from "./flat-picture.ts";
 import { createSewerSounds } from "./sounds.ts";
 
@@ -36,6 +38,7 @@ export const sewer: Minigame = {
     const { seed, figureCount, endsAt } = details as SewerDetails;
     const canal = new Canal(seed, figureCount);
     canal.endsAt = endsAt ?? Infinity;
+    const outlived = new Outlived();
     return {
       move: canal.move,
       waitingPawns: createSewerPawns(seed, figureCount),
@@ -47,6 +50,11 @@ export const sewer: Minigame = {
         caption: `Brühe ${formatSpeed(canal.speedAt(Math.ceil(step)))} km/h`,
       }),
       describePawn,
+      readScore: (position, moment) => outlived.readScore(position, moment),
+      findHappenings: (moment, before) => [
+        ...findHits(moment, before),
+        ...findFalls(moment, before, "Platsch!"),
+      ],
       async loadScenery() {
         const { buildSewerScenery, fieldOfView } =
           await import("../../scene/sewer/sewer-scenery.ts");
@@ -57,6 +65,17 @@ export const sewer: Minigame = {
     };
   },
 };
+
+/** Who has just hit something, and how many tries that leaves them. */
+function findHits({ pawns }: Moment, before: Moment): Happening[] {
+  return pawns.flatMap((pawn, position) => {
+    const last = before.pawns[position];
+    const isHit = last && last.velocityZ <= 0 && pawn.velocityZ > 0;
+    if (!isHit || hasFallen(pawn)) return [];
+    const left = rules.rowCount - countHits(pawn);
+    return [{ kind: "HIT", position, text: `Noch ${left}!` }];
+  });
+}
 
 /** Three rows, so three states. The first one is by far the best. */
 const conditions = ["blitzsauber", "eine Beule", "zwei Beulen"];
