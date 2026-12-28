@@ -3,6 +3,7 @@ import {
   Color,
   DataTexture,
   DoubleSide,
+  GreaterDepth,
   Group,
   type Material,
   Matrix4,
@@ -226,6 +227,26 @@ export class InkMaterials {
     writeInk(tinted, { isDecal: material.transparent });
     this.#materials.set(key, tinted);
     return tinted;
+  }
+
+  /**
+   * For whatever must not get lost behind something else: it is only visible
+   * where it is hidden, and lets what hides it shine through.
+   */
+  seeThrough(material: Material, opacity: number): Material {
+    const key = `behind ${material.uuid} ${opacity}`;
+    const known = this.#materials.get(key);
+    if (known) return known;
+    const hidden = material.clone();
+    hidden.depthFunc = GreaterDepth;
+    hidden.depthWrite = false;
+    hidden.polygonOffset = false;
+    hidden.transparent = true;
+    hidden.opacity = opacity;
+    // Three.js does not copy what was added to the shader.
+    writeInk(hidden, { isDecal: true });
+    this.#materials.set(key, hidden);
+    return hidden;
   }
 
   dispose(): void {

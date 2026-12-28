@@ -85,6 +85,7 @@ const scene = new MinigameScene(canvas, context, {
   own: example.own,
   readMoment: () => moment,
   feedback,
+  teams: round.teams,
 });
 
 function playStep(): void {

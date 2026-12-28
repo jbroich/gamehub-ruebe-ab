@@ -93,6 +93,12 @@ export function drawFlatPawn(
     const handY = y + pawn.facingZ * reach;
     drawCircle(paper, handX, handY, radius / 2, flatBone);
   }
+  const isOwn = position === own;
+  if (isOwn) {
+    // Twice around, so that nobody has to look for it.
+    drawCircle(paper, x, y, radius + 13, flatInk);
+    drawCircle(paper, x, y, radius + 10, flatBone);
+  }
   drawCircle(paper, x, y, radius, color);
   paper.lineWidth = 5;
   paper.strokeStyle = pawn.staggerSteps > 0 ? flatAcid : flatInk;
@@ -100,10 +106,14 @@ export function drawFlatPawn(
   const faceX = x + (pawn.facingX * radius) / 2;
   const faceY = y + (pawn.facingZ * radius) / 2;
   drawCircle(paper, faceX, faceY, radius / 3, flatInk);
-  const isOwn = position === own;
   const label = isOwn ? `${name} (du)` : name;
   const textColor = isOwn ? flatAcid : flatBone;
-  writeFlat(paper, label, { x, y: y - radius - 8, size: 24, color: textColor });
+  writeFlat(paper, label, {
+    x,
+    y: y - radius - (isOwn ? 20 : 8),
+    size: isOwn ? 30 : 20,
+    color: textColor,
+  });
 }
 
 /** What is left. The deeper the pawn has fallen, the further it flies. */

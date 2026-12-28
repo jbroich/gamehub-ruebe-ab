@@ -21,6 +21,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import { outstandingThing } from "./baker.ts";
 import {
   edgeShader,
   inkShader,
@@ -156,6 +157,7 @@ export class InkRenderer {
         numbers: { value: numbers },
         normals: { value: normals },
         resolution: this.#resolution,
+        outstanding: { value: outstandingThing / 255 },
       }),
       rowDistances: new ScreenPass(rowDistanceShader, {
         edges: { value: this.#edges.texture },
@@ -171,6 +173,7 @@ export class InkRenderer {
         outerWidth: this.#outerWidth,
         innerWidth: this.#innerWidth,
         ink: { value: new Color(palette.ink) },
+        rim: { value: new Color(palette.bone) },
       }),
     };
   }

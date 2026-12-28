@@ -2,11 +2,14 @@
  * Lines are found in two steps instead of one search in all directions, which
  * would need more than 160 looks per pixel: first every pixel learns the
  * distance to the next edge in its own row, then the last step combines the
- * rows. Red stands for edges between things, green for edges inside of one.
+ * rows. Red stands for edges between things, green for edges inside of one, and
+ * blue for the thing that has to stand out.
  */
 
 /** How far lines reach at most, in pixels. Thicker lines would be cut off. */
 const reach = 8;
+/** Of the light around whatever has to stand out, in pixels of the drawing. */
+const rimWidth = "4.6";
 /** Distances are stored in one byte, this one means that no edge is near. */
 const farAway = 15;
 
@@ -22,6 +25,7 @@ export const edgeShader = `
 varying vec2 place;
 uniform sampler2D numbers, normals;
 uniform vec2 resolution;
+uniform float outstanding;
 
 void main() {
   vec4 own = texture2D(numbers, place);
@@ -40,7 +44,8 @@ void main() {
       distance(texture2D(normals, place + step).rgb, ownNormal) > 0.5
     ) edges.y = 1.0;
   }
-  gl_FragColor = vec4(edges, 0.0, 1.0);
+  float isOutstanding = 1.0 - step(0.002, abs(own.b - outstanding));
+  gl_FragColor = vec4(edges, isOutstanding, 1.0);
 }`;
 
 /** Distance to the next edge in the same row. */
@@ -50,14 +55,15 @@ uniform sampler2D edges;
 uniform vec2 resolution;
 
 void main() {
-  vec2 nearest = vec2(${farAway}.0);
+  vec3 nearest = vec3(${farAway}.0);
   for (int x = -${reach}; x <= ${reach}; x++) {
-    vec2 found = texture2D(edges, place + vec2(float(x), 0.0) / resolution).rg;
+    vec3 found = texture2D(edges, place + vec2(float(x), 0.0) / resolution).rgb;
     float away = abs(float(x));
     if (found.x > 0.5) nearest.x = min(nearest.x, away);
     if (found.y > 0.5) nearest.y = min(nearest.y, away);
+    if (found.z > 0.5) nearest.z = min(nearest.z, away);
   }
-  gl_FragColor = vec4(nearest / ${farAway}.0, 0.0, 1.0);
+  gl_FragColor = vec4(nearest / ${farAway}.0, 1.0);
 }`;
 
 /**
@@ -70,7 +76,7 @@ varying vec2 place;
 uniform sampler2D colors, numbers, normals, rowDistances;
 uniform vec2 resolution;
 uniform float scale, outerWidth, innerWidth;
-uniform vec3 ink;
+uniform vec3 ink, rim;
 
 float randomAt(vec2 point) {
   return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
@@ -91,14 +97,15 @@ void main() {
   vec2 wobble = vec2(noiseAt(point / 34.0), noiseAt(point / 34.0 + 71.0)) - 0.5;
   vec2 source = place + wobble * 3.2 * scale / resolution;
 
-  vec2 nearest = vec2(99.0);
+  vec3 nearest = vec3(99.0);
   for (int y = -${reach}; y <= ${reach}; y++) {
     float row = float(y);
-    vec2 inRow = texture2D(
+    vec3 inRow = texture2D(
       rowDistances, source + vec2(0.0, row) / resolution
-    ).rg * ${farAway}.0;
+    ).rgb * ${farAway}.0;
     if (inRow.x < 14.5) nearest.x = min(nearest.x, length(vec2(inRow.x, row)));
     if (inRow.y < 14.5) nearest.y = min(nearest.y, length(vec2(inRow.y, row)));
+    if (inRow.z < 14.5) nearest.z = min(nearest.z, length(vec2(inRow.z, row)));
   }
   float outer = outerWidth * scale * mix(0.62, 1.25, noiseAt(point / 60.0 + 9.0));
   float inner = innerWidth * scale;
@@ -118,7 +125,15 @@ void main() {
   float hatching = isHalfLight * 0.85 * strength *
     smoothstep(0.52 + thinness, 0.66 + thinness, stripe);
 
+  // Outside of its ink line, whatever has to stand out gets a light rim, like a
+  // figure that was cut out of paper. Nothing of that is on the figure itself.
+  float edge = outer * 0.8 - 0.5;
+  float rimEnd = min(edge + ${rimWidth} * scale, ${reach}.0 - 0.5);
+  float isRim = clamp(nearest.z - edge, 0.0, 1.0) *
+    clamp(rimEnd - nearest.z, 0.0, 1.0);
+
   vec3 color = texture2D(colors, source).rgb;
-  gl_FragColor = vec4(mix(color, ink, max(line, hatching)), 1.0);
+  vec3 drawn = mix(color, ink, max(line, hatching));
+  gl_FragColor = vec4(mix(drawn, rim, isRim), 1.0);
   #include <colorspace_fragment>
 }`;

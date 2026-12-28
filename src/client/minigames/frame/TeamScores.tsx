@@ -1,5 +1,6 @@
 import { Crown, ScoreBar, ScoreNumber } from "./CardScore.tsx";
 import type { Play } from "./play.ts";
+import { teamStyleOf } from "./teams.ts";
 
 /** Both teams against each other, where everybody looks for it: at the top. */
 export function TeamScores({ play }: { play: Play }) {
@@ -11,6 +12,7 @@ export function TeamScores({ play }: { play: Play }) {
         <div
           key={name}
           className={positions.includes(play.own) ? "own" : ""}
+          style={teamStyleOf(side)}
           data-team={side}
           data-score-side={side}
         >

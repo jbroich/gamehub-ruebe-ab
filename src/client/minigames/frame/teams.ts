@@ -1,5 +1,7 @@
 import type { Contender } from "../contender.ts";
+import type { CSSProperties } from "react";
 import type { Team } from "../minigame.ts";
+import { findTeamLook } from "../team-looks.ts";
 
 /**
  * Which team a group of the ranking is, by its position in the list. -1 without
@@ -18,6 +20,14 @@ export function findTeamNumber(
         return figure !== undefined && group.includes(figure);
       }),
   );
+}
+
+/** Lets styles use the colors of a team. Nothing for games without any. */
+export function teamStyleOf(team: number): CSSProperties {
+  const look = findTeamLook(team);
+  if (!look) return {};
+  const { main, stripe } = look;
+  return { "--team-main": main, "--team-stripe": stripe } as CSSProperties;
 }
 
 /** A team as somebody sees it who is on one side or only watches. */

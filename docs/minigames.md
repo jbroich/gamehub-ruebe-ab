@@ -50,7 +50,7 @@ A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets 
 
 Games with vehicles bring `guessInput`, usually the keys from the marks. Then a page shows everybody at the moment of its own pawn instead of in the past, guesses what the others do and glides to where they really are. So two can steer the same boat without ever seeing it jump, see `test/crew.test.ts`. `arrange` puts everybody back onto their seats after that.
 
-Each `Team` has a name, its positions, and its own `task` and `keys`. The explanation shows the own side with its keys and says what the other one is up to, cards and ranking name both sides. Leave `keys` of the minigame empty then, unless both sides use the same ones. Teams differ in light and dark everywhere, never in color alone.
+Each `Team` has a name, its positions, and its own `task` and `keys`. The explanation shows the own side with its keys and says what the other one is up to, cards and ranking name both sides. Leave `keys` of the minigame empty then, unless both sides use the same ones. Teams differ in light and dark everywhere, never in color alone: the first one is light and plain, the second one dark and striped, see `team-looks.ts`. With `teams`, everybody gets a ring below the feet and a scarf in these colors. If a game already dresses them, its scenery says `hasOwnTeamWear`, and `hasOwnTeamRings` if rings make no sense, such as on the seats of a van.
 
 It also needs a `flatPicture`, drawn from above on a simple canvas. Computers without a graphics card get it automatically. `drawFlatPawn` draws the figures.
 
@@ -90,6 +90,7 @@ A function that gets a `Workshop` and returns the `Scenery`:
 
 - Whatever leans, swings or falls for longer than a moment has to follow from `details` on both sides. `Math.sin` differs in its last digit from browser to browser, `trigonometry.ts` does not.
 - `Pieces` holds many small things that move on their own and still need a single draw call. Create all of them in advance and hide what is not needed.
+- The own figure gets a light rim, a thick ring that shimmers through whatever is in front of it, and "Du" on top of everything. Nothing of that needs any work, but keep the same spot free of other bright rings.
 - `minigameScale` makes everybody about as wide as their body in the rules, half a meter around the center. Never show a figure in another size, or hits look wrong.
 - Whatever comes from outside of the picture has to be announced a second before it matters. Write a test for that, as in `test/scene/shredder-view.test.ts`.
 - Words in the scene must not depend on a font, or the reference picture looks different on every computer. `market-bell/lettering.ts` cuts them out of paper.

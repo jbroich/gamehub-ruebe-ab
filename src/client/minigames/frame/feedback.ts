@@ -128,6 +128,11 @@ export class Feedback {
     return this.#round.readScore !== undefined;
   }
 
+  /** Whether any card shows more than nothing. */
+  get isUnscored(): boolean {
+    return this.#shown.every((score) => !score?.value);
+  }
+
   /** The score as its card shows it. */
   shownScoreOf(side: number): Score | undefined {
     return this.#shown[side];

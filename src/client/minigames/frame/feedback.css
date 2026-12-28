@@ -37,6 +37,41 @@
     transform: scale(0.88) rotate(3deg);
   }
 }
+/* As long as nobody has anything, a zero for everybody only takes up room. It is
+   still there, because the first point has to know where to fly. */
+.unscored .score,
+.unscored .score-bar {
+  position: absolute;
+  right: 0.3em;
+  visibility: hidden;
+}
+/* Next to five others there is no room for words. The number says enough. */
+.player-cards.narrow:not(.unscored) li:has(.score) p {
+  display: none;
+}
+/* The same colors as the scarves, along the upper edge of every card. */
+.player-cards .team li::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 0.62em;
+  border-bottom: 0.14em solid var(--ink);
+  background: var(--team-main);
+}
+.player-cards .team li {
+  position: relative;
+}
+.player-cards .team[data-team="0"] li::before {
+  box-shadow: inset 0 -0.2em var(--team-stripe);
+}
+.player-cards .team[data-team="1"] li::before {
+  background: repeating-linear-gradient(
+    110deg,
+    var(--team-stripe) 0 0.7em,
+    var(--team-main) 0 1.4em
+  );
+}
 /* A card with a number has less room for what it says about somebody. */
 .player-cards li:has(.score) {
   position: relative;
@@ -180,12 +215,11 @@
   min-width: 10.5em;
   padding: 0.35em 1em 0.75em;
   border: 0.2em solid var(--ink);
-  background: var(--bone);
+  background: var(--team-main);
   color: var(--ink);
 }
 .team-scores > div[data-team="1"] {
   flex-direction: row-reverse;
-  background: var(--ink);
   border-color: var(--bone);
   color: var(--bone);
 }
@@ -219,11 +253,10 @@
   background: #8886;
 }
 .team-scores .score-bar i {
-  background: var(--red);
+  background: var(--team-stripe);
 }
 /* It fills towards the middle, where the other one comes from. */
 .team-scores [data-team="1"] .score-bar i {
-  background: var(--acid);
   transform-origin: right;
 }
 .team-scores .crown {

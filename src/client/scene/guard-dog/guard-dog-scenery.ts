@@ -120,6 +120,7 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
   }
 
   return {
+    hasOwnTeamWear: true,
     objects: [
       materials.createGroup(baker.bake(place)),
       goods.object,

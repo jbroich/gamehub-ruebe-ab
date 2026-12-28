@@ -155,6 +155,7 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
   }
 
   return {
+    hasOwnTeamWear: true,
     objects: [materials.createGroup(baker.bake(store)), pieces.object],
     framing: {
       center: new Vector3(0, 0, -0.4),

@@ -1,10 +1,11 @@
-import { Fragment } from "react";
+import { type CSSProperties, Fragment } from "react";
 import { hasFallen } from "../../../shared/movement.ts";
 import type { Contender } from "../contender.ts";
 import { figureStyleOf } from "../../characters.ts";
 import { Crown, ScoreBar, ScoreNumber } from "./CardScore.tsx";
 import type { Play } from "./play.ts";
 import { Portrait } from "./Portrait.tsx";
+import { teamStyleOf } from "./teams.ts";
 import { useGlance, useMoment } from "./use-play.ts";
 
 /** With more than this, the cards have to be narrower to fit next to another. */
@@ -25,7 +26,12 @@ export function PlayerCards({
   unready: readonly number[] | undefined;
 }) {
   const { teams } = play.round;
-  const isNarrow = contenders.length > mostWideCards;
+  const isUnscored = useMoment(play, () => play.feedback.isUnscored);
+  const classes = [
+    "player-cards",
+    contenders.length > mostWideCards && "narrow",
+    isUnscored && "unscored",
+  ];
   const listCards = (positions: readonly number[]) =>
     positions.map((position) => {
       const contender = contenders[position];
@@ -41,7 +47,7 @@ export function PlayerCards({
       );
     });
   return (
-    <div className={isNarrow ? "player-cards narrow" : "player-cards"}>
+    <div className={classes.filter(Boolean).join(" ")}>
       {!teams && (
         <ul aria-label="Wer mitspielt">{listCards([...contenders.keys()])}</ul>
       )}
@@ -49,7 +55,11 @@ export function PlayerCards({
         <Fragment key={name}>
           {number > 0 && <b className="versus">gegen</b>}
           {/* Larger teams get more room, so that all cards are equally wide. */}
-          <div className="team" style={{ flexGrow: positions.length }}>
+          <div
+            className="team"
+            data-team={number}
+            style={{ flexGrow: positions.length, ...teamStyleOf(number) }}
+          >
             <b className="team-name" data-team={number} aria-hidden="true">
               {name}
             </b>
@@ -84,6 +94,7 @@ function PlayerCard({
   const isOwn = position === play.own;
   // The points of a team stand at the top, once for all of them.
   const hasScore = play.feedback.hasScores && !play.round.teams;
+  const isTight = hasScore && isUnready === undefined;
   const classes = [isOwn && "own", isOut && "out"].filter(Boolean).join(" ");
   return (
     <li
@@ -95,9 +106,11 @@ function PlayerCard({
       <div>
         <b>{name}</b>
         {isOwn && <span className="for-ears"> (du)</span>}
-        <p>{isUnready === undefined ? text : readiness}</p>
+        <p style={isTight ? shrinkToFit(text) : undefined}>
+          {isUnready === undefined ? text : readiness}
+        </p>
       </div>
-      {hasScore && isUnready === undefined && (
+      {isTight && (
         <>
           <ScoreNumber play={play} side={position} />
           <ScoreBar play={play} side={position} />
@@ -106,4 +119,13 @@ function PlayerCard({
       )}
     </li>
   );
+}
+
+/** So many letters fit next to a number, in the usual size. */
+const mostLetters = 10;
+
+/** Longer words get smaller, because half a word tells nobody anything. */
+function shrinkToFit({ length }: string): CSSProperties {
+  const size = 1.1 * Math.min(1, mostLetters / length);
+  return { fontSize: `${size.toFixed(2)}em` };
 }

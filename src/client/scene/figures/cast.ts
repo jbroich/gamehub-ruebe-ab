@@ -41,16 +41,18 @@ const reach = new Sphere(new Vector3(0, 1.4, 0), 3.4);
  * has to be added to a scene. `materials` frees everything in the end.
  * @param scale Compared to the size on the board. Being part of the design, it
  * also makes the steps shorter, so that no foot slides.
+ * @param isOutstanding Whether it gets a light rim, so that everybody finds it.
  */
 export function createFigure(
   name: FigureName,
   baker: Baker,
   materials: InkMaterials,
   scale = 1,
+  isOutstanding = false,
 ): Figure {
   const original = figureDesigns[name];
   const design = { ...original, size: original.size * scale };
-  const batches = baker.bake(buildFigure(design));
+  const batches = baker.bake(buildFigure(design), { isOutstanding });
   const calmFace = batches.find(({ isDecal }) => isDecal);
   if (!calmFace) throw new Error(`${name} has no face`);
   // All faces are painted now, because a game must not stop for that later.

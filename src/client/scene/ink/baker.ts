@@ -23,7 +23,9 @@ export interface Batch {
 }
 
 /** One byte in the picture holds the number of a thing. */
-export const mostThings = 255;
+export const mostThings = 254;
+/** The last one belongs to whoever has to stand out, see `InkRenderer`. */
+export const outstandingThing = 255;
 /** Two bytes hold the number of a part. This is the largest prime below them. */
 const mostParts = 65521;
 
@@ -54,15 +56,18 @@ export class Baker {
    * @param options.without Is left out, because it all moves on its own.
    * @param options.cellOf Splits the batches by place, so that only the visible
    * part of a large scene has to be drawn.
+   * @param options.isOutstanding Gives it the one number that gets a light rim.
    */
   bake(
     root: Object3D,
     options: {
       without?: readonly Object3D[];
       cellOf?: (position: Vector3) => string;
+      isOutstanding?: boolean;
     } = {},
   ): Batch[] {
     root.updateWorldMatrix(true, true);
+    if (options.isOutstanding) this.#things.set(root, outstandingThing);
     const batches = new Map<string, NumberedPart[]>();
     const place = new Vector3();
     const visit = (object: Object3D, outerGrip?: Grip): void => {

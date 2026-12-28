@@ -24,6 +24,7 @@ import {
 } from "../ink/ink-renderer.ts";
 import type { StageScene } from "../stage.ts";
 import { Answers, type SceneFeedback } from "./answers.ts";
+import type { Team } from "../../minigames/minigame.ts";
 import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
 import {
@@ -32,6 +33,7 @@ import {
   type Shot,
 } from "./minigame-camera.ts";
 import { minigameScale } from "./sizes.ts";
+import { TeamSigns } from "./team-signs.ts";
 
 /** What a minigame builds its scenery with. */
 export interface Workshop {
@@ -72,6 +74,13 @@ export interface Scenery {
   performFor?(position: number, moment: Moment): Performance | undefined;
   /** How large the marker of the own pawn is, compared to a body. */
   readonly markerSize?: number;
+  /**
+   * For games with teams that already dress them, or that show in some other way
+   * who belongs to whom. Everybody else gets a scarf in the colors of the team.
+   */
+  readonly hasOwnTeamWear?: boolean;
+  /** The same for the rings below everybody, such as on the seats of a vehicle. */
+  readonly hasOwnTeamRings?: boolean;
   /** What somebody is covered in, such as soot. Usually, nobody is. */
   coatFor?(position: number, moment: Moment): Coat | undefined;
   /** Moves everything except the figures. Is called for every frame. */
@@ -115,6 +124,8 @@ export interface MinigameSceneOptions {
    * place, there is nobody to label. The place is only valid during the call.
    */
   readonly placeTag?: (position: number, place?: ScreenPlace) => void;
+  /** Who plays together, if that is no secret. */
+  readonly teams?: readonly Team[];
   /** What everybody has to notice, such as who has just been hit. */
   readonly feedback?: SceneFeedback;
   /** Is called whenever somebody puts a foot down, so that it can be heard. */
@@ -150,6 +161,7 @@ export class MinigameScene implements StageScene {
   readonly #marker: Group;
   readonly #footing = new Footing();
   readonly #answers: Answers;
+  readonly #teamSigns: TeamSigns | undefined;
   readonly #tagHeights: readonly number[];
   /** Since when somebody is out, by position. */
   readonly #secondsOut: (number | undefined)[];
@@ -171,8 +183,14 @@ export class MinigameScene implements StageScene {
     const { own } = options;
     const workshop = { baker, materials, camera, cast, own };
     this.#scenery = options.build(workshop);
-    this.figures = cast.map((name) =>
-      createFigure(name, baker, materials, minigameScale[name]),
+    this.figures = cast.map((name, position) =>
+      createFigure(
+        name,
+        baker,
+        materials,
+        minigameScale[name],
+        position === own,
+      ),
     );
     this.#coatings = this.figures.map(
       (figure) => new Coating(figure, materials),
@@ -186,11 +204,22 @@ export class MinigameScene implements StageScene {
     this.#tagHeights = cast.map(tagHeightOf);
     this.#secondsOut = cast.map(() => undefined);
     const ownColor = colorOf(options.characters[options.own] ?? 0);
-    this.#marker = buildMarker(workshop, ownColor);
+    const { teams } = options;
+    this.#marker = buildMarker(workshop, ownColor, teams !== undefined);
     this.#marker.visible = false;
     const { markerSize = 1 } = this.#scenery;
     this.#marker.scale.set(markerSize, 1, markerSize);
     this.#answers = new Answers(workshop, ownColor);
+    if (teams) {
+      const { hasOwnTeamWear, hasOwnTeamRings } = this.#scenery;
+      const teamOf = (position: number) =>
+        teams.findIndex(({ positions }) => positions.includes(position));
+      this.#teamSigns = new TeamSigns(workshop, teamOf, {
+        hasScarves: !hasOwnTeamWear,
+        hasRings: !hasOwnTeamRings,
+      });
+      this.#renderer.add(this.#teamSigns.object);
+    }
     this.#renderer.add(
       this.#answers.object,
       ...this.#scenery.objects,
@@ -219,6 +248,7 @@ export class MinigameScene implements StageScene {
     this.figures.forEach((figure, position) =>
       this.#scenery.dress?.(figure, position, moment),
     );
+    this.#teamSigns?.advance(moment, this.figures, this.#footing, seconds);
     this.#moveMarker(moment);
     const shot = this.#scenery.shotFor(moment, own);
     this.camera.show(shot);

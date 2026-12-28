@@ -78,6 +78,7 @@ export function MinigameScreen({
         readMoment: () => play.moment,
         placeTag,
         feedback: play.feedback,
+        teams: play.round.teams,
         onStep: (position) => listener.step(position),
       });
   }, [play, characters, placeTag, listener]);

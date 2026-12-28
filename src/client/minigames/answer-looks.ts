@@ -110,11 +110,11 @@ export const answerLooks: Readonly<Record<AnswerKind, AnswerLook>> = {
   },
   HIT: {
     layers: [
-      { corners: cutStar(9, 0.66, 0.33), color: red },
-      { corners: cutStar(9, 0.42, 0.22), color: lampLight },
+      { corners: cutStar(9, 0.42, 0.21), color: red },
+      { corners: cutStar(9, 0.26, 0.14), color: lampLight },
     ],
     seconds: 0.32,
-    height: 1.2,
+    height: 0.95,
   },
   /** Crossed out, and then it falls down. */
   LOSE: {

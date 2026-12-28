@@ -200,10 +200,33 @@
   color: var(--ink);
   clip-path: polygon(0 6%, 97% 0, 100% 94%, 2% 100%);
 }
-/* Two teams differ in light and dark, not only in color. */
+/* In a crowd, only the own name has to be found at once. */
+.name-tags li:not(.own) {
+  opacity: 0.8;
+}
+.name-tags li:not(.own) b {
+  font-size: 0.92em;
+}
+/* In teams, it matters more who belongs to whom than who that is. The first one
+   is light and plain, the second one dark and striped, like their scarves. */
+.name-tags [data-team="0"] span {
+  background: linear-gradient(
+    90deg,
+    var(--team-stripe) 0.28em,
+    var(--team-main) 0
+  );
+  padding-left: 0.62em;
+}
 .name-tags [data-team="1"] span {
-  background: var(--ink);
-  color: var(--figure);
+  background: linear-gradient(
+    90deg,
+    var(--team-stripe) 0.22em,
+    var(--team-main) 0 0.36em,
+    var(--team-stripe) 0 0.58em,
+    var(--team-main) 0
+  );
+  color: var(--bone);
+  padding-left: 0.85em;
 }
 /* The own one is an arrow that points down to the head. */
 .name-tags .own b {

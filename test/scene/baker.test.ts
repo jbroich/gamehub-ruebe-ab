@@ -1,6 +1,10 @@
 import { Group } from "three";
 import { expect, test } from "vitest";
-import { Baker, type Batch } from "../../src/client/scene/ink/baker.ts";
+import {
+  Baker,
+  type Batch,
+  outstandingThing,
+} from "../../src/client/scene/ink/baker.ts";
 import { Jointed } from "../../src/client/scene/ink/joints.ts";
 import { cel, flat } from "../../src/client/scene/ink/paint.ts";
 import {
@@ -122,4 +126,19 @@ test("points know their joints, with coordinates relative to the root", () => {
     expect(shares?.getY(point)).toBe(isUpper ? 0.75 : 0);
   }
   expect(batches[1]?.geometry.hasAttribute("skinIndex")).toBe(false);
+});
+
+test("whoever has to stand out has a number that nobody else ever gets", () => {
+  const baker = new Baker();
+  const crowd = new Group();
+  for (let count = 0; count < 600; count++) addPart(crowd, cube, red);
+  const own = addThing(crowd);
+  addPart(own, cube, red);
+  addPart(own, cube, red, [1, 0, 0]);
+  crowd.remove(own);
+
+  const everybodyElse = baker.bake(crowd).flatMap(thingNumbersIn);
+  expect(everybodyElse).not.toContain(outstandingThing);
+  const [batch] = baker.bake(own, { isOutstanding: true });
+  expect(thingNumbersIn(batch as Batch)).toEqual([outstandingThing]);
 });

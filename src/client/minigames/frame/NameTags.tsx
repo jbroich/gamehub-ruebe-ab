@@ -3,6 +3,7 @@ import type { Contender } from "../contender.ts";
 import { figureStyleOf } from "../../characters.ts";
 import type { ScreenPlace } from "../../scene/minigame/minigame-camera.ts";
 import type { Places } from "./places.ts";
+import { teamStyleOf } from "./teams.ts";
 import type { Play } from "./play.ts";
 import { useMoment } from "./use-play.ts";
 
@@ -45,17 +46,20 @@ export function NameTags({
 }) {
   const { own, round } = play;
   const { teams = [] } = round;
+  const teamOf = (position: number) =>
+    teams.findIndex(({ positions }) => positions.includes(position));
   // The cards already tell the names to whoever cannot see these.
   return (
     <ul ref={list} className="name-tags" aria-hidden="true">
       {contenders.map(({ figure, name, character }, position) => (
         <li
           key={figure}
-          style={figureStyleOf(character)}
+          style={{
+            ...figureStyleOf(character),
+            ...teamStyleOf(teamOf(position)),
+          }}
           className={position === own ? "own" : ""}
-          data-team={teams.findIndex((team) =>
-            team.positions.includes(position),
-          )}
+          data-team={teamOf(position)}
         >
           {round.describeTag && <TagNote play={play} position={position} />}
           <b>
