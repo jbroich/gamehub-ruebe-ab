@@ -89,6 +89,8 @@ export interface KeyHelp {
   /** Is drawn if `findKeyCaps` knows it, such as "S oder ↓". */
   readonly keys: string;
   readonly meaning: string;
+  /** Only for these, if the keys depend on where somebody stands. */
+  readonly positions?: readonly number[];
 }
 
 /** One round of a minigame, as this page knows it. */

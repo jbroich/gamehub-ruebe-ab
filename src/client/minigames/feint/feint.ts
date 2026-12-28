@@ -4,23 +4,33 @@ import {
   type FeintDetails,
   type FeintPrivateDetails,
 } from "../../../shared/minigames/feint.ts";
-import type { Minigame } from "../minigame.ts";
+import { stepsPerSecond } from "../../../shared/movement.ts";
+import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { feintDemo } from "./demo.ts";
 import { FeintWatch } from "./feint-watch.ts";
 import { createFeintOverlay } from "./FeintOverlay.tsx";
 import { createFlatFeint } from "./flat-picture.ts";
 import { createFeintSounds } from "./sounds.ts";
 import { countTeeth, describeExchange, moveWords } from "./words.ts";
 
+const strikes = "Schlag, trifft Täuschung";
+const blocks = "Block, stoppt Schlag";
+
 export const feint: Minigame = {
   title: "Finte",
   motto: "Schlag, Block oder Täuschung? Beide wählen gleichzeitig",
+  goal: "Wer am Ende mehr Zähne hat, gewinnt",
   explanation:
-    "Beide wählen heimlich, dann knallt es. Was du liegen lässt, haut doppelt und dreifach rein, was du gerade hattest, nur einfach. Vier Zähne hat jeder. Noch.",
+    "Beide wählen heimlich. Was du lange nicht benutzt hast, trifft bis zu dreifach.",
+  demo: feintDemo,
+  // Towards the other one strikes, away from them blocks.
   keys: [
-    { keys: "A oder ←", meaning: "Schlag. Trifft jeden, der täuscht" },
-    { keys: "S oder ↓", meaning: "Block. Fängt den Schlag und gibt zurück" },
-    { keys: "D oder →", meaning: "Täuschung. Haut am Block vorbei" },
+    { keys: "D oder →", meaning: strikes, positions: [0] },
+    { keys: "A oder ←", meaning: blocks, positions: [0] },
+    { keys: "A oder ←", meaning: strikes, positions: [1] },
+    { keys: "D oder →", meaning: blocks, positions: [1] },
+    { keys: "S oder ↓", meaning: "Täuschung, foppt Block" },
   ],
   verdicts: { winner: "Hat noch Biss", others: "Isst ab heute Suppe" },
 
@@ -52,6 +62,10 @@ export const feint: Minigame = {
         const isTold = scene.seconds >= lastImpact;
         return isTold ? describeExchange(scene.exchange, names) : "";
       },
+      readScore: (position, moment) => ({
+        value: watch.readStandings(moment)[position === 0 ? 0 : 1].teeth,
+      }),
+      findHappenings: (moment, before) => findImpacts(watch, moment, before),
       Overlay: createFeintOverlay(watch),
       async loadScenery() {
         const { buildFeintScenery, fieldOfView } =
@@ -63,6 +77,27 @@ export const feint: Minigame = {
     };
   },
 };
+
+/** Everybody whom a blow has just reached, and every blow that got stuck. */
+function findImpacts(
+  watch: FeintWatch,
+  moment: Moment,
+  { seenStep: seenBefore }: Moment,
+): Happening[] {
+  const scene = watch.findScene(moment);
+  if (!scene) return [];
+  const { step } = scene.exchange;
+  const { seconds } = scene;
+  const secondsBefore = (seenBefore - step) / stepsPerSecond;
+  return scene.choreography.impacts.flatMap(
+    ({ at, target, isBlocked }): Happening[] => {
+      if (at > seconds || at <= secondsBefore) return [];
+      if (isBlocked)
+        return [{ kind: "BRING", position: target, text: "Dicht!" }];
+      return [{ kind: "HIT", position: target, by: 1 - target }];
+    },
+  );
+}
 
 /** The first one is number 1. An exchange counts until its scene is over. */
 function countExchange(watch: FeintWatch, moment: Moment): number {

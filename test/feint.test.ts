@@ -9,6 +9,7 @@ import {
   type FeintDetails,
   type FeintMove,
   feintMoves,
+  pressMove,
   readMove,
   readStandings,
 } from "../src/shared/minigames/feint.ts";
@@ -17,19 +18,15 @@ import { createRandom } from "../src/shared/random.ts";
 
 type Choice = FeintMove | "NOTHING";
 
-const keys: Readonly<Record<Choice, Input>> = {
-  STRIKE: { ...idle, x: -1 },
-  BLOCK: { ...idle, z: 1 },
-  FEINT: { ...idle, x: 1 },
-  NOTHING: idle,
-};
+const keyFor = (choice: Choice, position: number): Input =>
+  choice === "NOTHING" ? idle : pressMove(choice, position);
 
 function startRound() {
   const rules = createFeintRules({ figureCount: 2, random: createRandom(1) });
   let step = 0;
   const pass = (count: number, first: Choice, second: Choice) => {
     for (; count > 0; count--) {
-      rules.step(rules.pawns, [keys[first], keys[second]], ++step);
+      rules.step(rules.pawns, [keyFor(first, 0), keyFor(second, 1)], ++step);
     }
   };
   return {
@@ -58,13 +55,25 @@ test("only two can fight", () => {
   ]);
 });
 
-test("arrows and letters mean the same three moves", () => {
-  expect(readMove(idle)).toBeUndefined();
-  expect(readMove({ ...idle, x: -1 })).toBe("STRIKE");
-  expect(readMove({ ...idle, z: 1 })).toBe("BLOCK");
-  expect(readMove({ ...idle, x: 1 })).toBe("FEINT");
-  // The other keys mean nothing here.
-  expect(readMove({ ...idle, z: -1, jump: true, shove: true })).toBeUndefined();
+test("the key towards the other one strikes, the one away from them blocks", () => {
+  const [left, right] = [
+    { ...idle, x: -1 },
+    { ...idle, x: 1 },
+  ];
+  expect(readMove(right, 0)).toBe("STRIKE");
+  expect(readMove(left, 0)).toBe("BLOCK");
+  expect(readMove(left, 1)).toBe("STRIKE");
+  expect(readMove(right, 1)).toBe("BLOCK");
+  for (const position of [0, 1]) {
+    expect(readMove(idle, position)).toBeUndefined();
+    expect(readMove({ ...idle, z: 1 }, position)).toBe("FEINT");
+    // The other keys mean nothing here.
+    const others = { ...idle, z: -1, jump: true, shove: true };
+    expect(readMove(others, position)).toBeUndefined();
+    for (const move of feintMoves) {
+      expect(readMove(pressMove(move, position), position)).toBe(move);
+    }
+  }
 });
 
 describe("an exchange", () => {
@@ -264,7 +273,7 @@ describe("a bot", () => {
       for (let step = 1; step <= 60; step++) {
         const input = steer(rules.pawns, step);
         inputs.push(input);
-        rules.step(rules.pawns, [keys[rivalMove], input], step);
+        rules.step(rules.pawns, [keyFor(rivalMove, 0), input], step);
         // From here on, everybody knows.
         if ((rules.details as FeintDetails).log.length > 0) break;
       }
@@ -277,7 +286,7 @@ describe("a bot", () => {
       );
       expect(block).toEqual(strike);
       expect(feinted).toEqual(strike);
-      moves.add(strike?.map(readMove).find((move) => move));
+      moves.add(strike?.map((input) => readMove(input, 1)).find(Boolean));
     }
     // It does not always do the same, either.
     expect(moves).toEqual(new Set(feintMoves));
@@ -300,7 +309,7 @@ describe("a bot", () => {
         random: createRandom(seed),
       });
       for (let step = 1; step <= feint.choosingSteps; step++) {
-        const move = readMove(steer(rules.pawns, step));
+        const move = readMove(steer(rules.pawns, step), 0);
         if (!move) continue;
         delays[move].push(step);
         break;
