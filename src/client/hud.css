@@ -233,6 +233,23 @@ legend {
 .standings b {
   font: 900 20px/1.2 var(--headline);
 }
+/* Whoever would win right now */
+.standings .crown {
+  display: inline-block;
+  width: 24px;
+  margin: -3px 6px -1px 0;
+  vertical-align: middle;
+}
+.standings .crown path {
+  fill: var(--acid);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+/* What the game is about is larger than what it takes. */
+.standings .count:nth-of-type(2) {
+  font-size: 1.25em;
+}
 /* A tab says whose turn it is, and who should put down the snacks. */
 .standings em {
   position: absolute;

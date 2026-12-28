@@ -122,7 +122,8 @@ describe("everything sounds in the moment in which it is to be seen", () => {
     const claim = { figure: 0, pad: market, price: 8 };
     show.receive(board, [{ type: "TURF_CLAIMED", ...claim }]);
     runUntil("flag falls");
-    const flag = stage.props.at(-1);
+    // Right after it comes the plate below the pad.
+    const flag = stage.props.at(-2);
     const ground = standingPlaceOn(market).y;
     expect(flag?.position.y).toBeGreaterThan(ground + 3);
     runUntil("flag sticks");
@@ -211,7 +212,13 @@ test("whoever comes back late does not hear the past", () => {
     from: 1,
     to: 2,
   } as const;
-  const cue = { event, startsAt: 0, endsAt: 1200, receivedAt: 0 };
+  const cue = {
+    event,
+    startsAt: 0,
+    arrivesAt: 1200,
+    endsAt: 1200,
+    receivedAt: 0,
+  };
   // The page was hidden, and the next frame came a minute later.
   new BoardSounds(speaker, seats).follow({
     running: [cue],

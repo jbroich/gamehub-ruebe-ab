@@ -1,4 +1,5 @@
 import { Group, type Object3D, Vector3 } from "three";
+import { vi } from "vitest";
 import { chooseForBot } from "../../../src/server/bot.ts";
 import { Board } from "../../../src/server/board.ts";
 import { restingDice } from "../../../src/client/scene/board/props.ts";
@@ -14,6 +15,12 @@ import type { Pieces } from "../../../src/client/scene/minigame/pieces.ts";
 import { View } from "../../../src/client/scene/view.ts";
 import type { BoardEvent, BoardView } from "../../../src/shared/board.ts";
 import { createRandom } from "../../../src/shared/random.ts";
+
+/** Faces are painted on a canvas, and here is none. */
+const paper = new Proxy({}, { get: () => () => undefined, set: () => true });
+vi.stubGlobal("document", {
+  createElement: () => ({ getContext: () => paper }),
+});
 
 /** Like the district, but without a graphics card and without any houses. */
 export class TestStage implements Stage {

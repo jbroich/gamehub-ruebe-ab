@@ -4,8 +4,10 @@ import {
   countTurfs,
   decisionKinds,
   districtMap,
+  pauseMs,
   rules,
   watchMs,
+  waitMsOf,
   watchMsOf,
   type AwardKind,
   type BoardEvent,
@@ -20,6 +22,14 @@ import {
   drawInteger,
   type Random,
 } from "../src/shared/random.ts";
+
+/** Until the next thing happens after an event, with the pause for everybody. */
+const waits = Object.fromEntries(
+  Object.entries(watchMs).map(([type, milliseconds]) => [
+    type,
+    milliseconds + (pauseMs[type as BoardEvent["type"]] ?? 0),
+  ]),
+) as Record<BoardEvent["type"], number>;
 
 /** Pads in a circle. The areas alternate, so that a trap finds a target. */
 function createMap(
@@ -128,7 +138,7 @@ const fill = (count: number, kind: PadKind = "CASH") =>
   Array.from({ length: count }, () => kind);
 
 /** Until then, everybody only watches how somebody rolls. */
-const rollingMs = watchMs.TURN_STARTED + watchMs.ROLLED;
+const rollingMs = waits.TURN_STARTED + waits.ROLLED;
 
 describe("rolling", () => {
   const dice = [
@@ -156,9 +166,9 @@ describe("rolling", () => {
       turfs: [],
     };
     expect(view(1)).toEqual(before);
-    pass(watchMs.TURN_STARTED);
+    pass(waits.TURN_STARTED);
     expect(view(1).turn).toEqual({ figure: 0, stepsLeft: 0, dice: [2, 5] });
-    pass(watchMs.ROLLED);
+    pass(waits.ROLLED);
     const turn = { figure: 0, stepsLeft: 0, dice: [2, 5], deciding: "DIE" };
     expect(view(1)).toEqual({ ...before, turn });
     expect(view(0)).toEqual({
@@ -326,19 +336,19 @@ describe("walking", () => {
     });
     pass(rollingMs);
     board.decide(0, "DIE", 3);
-    pass(watchMs.PICKED - 1);
+    pass(waits.PICKED - 1);
     expect(positions()).toEqual([0, 0]);
     pass(1);
     expect(positions()).toEqual([1, 0]);
     expect(view().turn?.stepsLeft).toBe(2);
-    pass(watchMs.STEPPED);
+    pass(waits.STEPPED);
     expect(positions()).toEqual([2, 0]);
-    pass(watchMs.STEPPED);
+    pass(waits.STEPPED);
     expect(positions()).toEqual([3, 0]);
     expect(view()).toMatchObject({ phase: "WALK", turn: { stepsLeft: 0 } });
-    pass(watchMs.STEPPED);
+    pass(waits.STEPPED);
     expect(view().phase).toBe("PAD");
-    pass(rules.arrivalMs + watchMs.CASH_FOUND);
+    pass(rules.arrivalMs + waits.CASH_FOUND);
     expect(view()).toMatchObject({ phase: "ROLL", turn: { figure: 1 } });
     expect(positions()).toEqual([3, 0]);
   });
@@ -366,7 +376,7 @@ describe("walking", () => {
     // An answer to the first fork is too late for the second one.
     expect(board.decide(0, "WAY", 4)).toBe(false);
     expect(board.decide(0, "WAY", 0)).toBe(true);
-    pass(watchMs.STEPPED);
+    pass(waits.STEPPED);
     expect(positions()).toEqual([1, 0]);
     game.untilPhase("MINIGAME");
     expect(positions()).toEqual([1, 1]);
@@ -579,9 +589,9 @@ describe("a turf on the way", () => {
     pass(0);
     expect(game.seen("TURF_CLAIMED")).toEqual([{ ...claim, isPassing: true }]);
     // Everybody else has to wait less than for a stop.
-    const waitMs = watchMsOf({ ...claim, isPassing: true });
-    expect(waitMs).toBeLessThan(watchMsOf(claim) / 2);
-    pass(waitMs);
+    const passing = { ...claim, isPassing: true } as const;
+    expect(watchMsOf(passing)).toBeLessThan(watchMsOf(claim) / 2);
+    pass(waitMsOf(passing));
     expect(game.positions()).toEqual([2, 0]);
     untilPhase("PAD");
     expect(game.positions()).toEqual([3, 0]);
@@ -701,7 +711,7 @@ describe("a watchtower", () => {
     const [before = 0] = cash();
     seen();
     expect(board.decide(0, "TURF", "WITH_TOWER")).toBe(true);
-    pass(watchMs.TURF_CLAIMED);
+    pass(waits.TURF_CLAIMED);
     expect(cash()[0]).toBe(before - 18);
     expect(view().turfs).toEqual([
       { pad: 2, owner: 0, takeoverPrice: 22, isExtended: true },
@@ -747,7 +757,7 @@ describe("the other pads", () => {
     expect(board.decide(0, "SWAP", 1)).toBe(true);
     expect(game.positions()).toEqual([0, 2, 0]);
     // Figure 1 stands on the pad to swap now, but did not walk there.
-    game.pass(watchMs.SWAPPED);
+    game.pass(waits.SWAPPED);
     expect(game.view()).toMatchObject({ phase: "ROLL", turn: { figure: 1 } });
     expect(game.cash()).toEqual([10, 10, 10]);
     expect(game.seen("SWAPPED", "CASH_FOUND", "TRAPPED")).toEqual([
@@ -873,7 +883,7 @@ describe("the minigame", () => {
     playMinigame(ranking);
     expect(cash()).toEqual(payouts.map((amount) => 13 + amount));
     // There is a moment to enjoy it.
-    pass(watchMs.PAID_OUT - 1);
+    pass(waits.PAID_OUT - 1);
     expect(view()).toMatchObject({ round: 1, phase: "MINIGAME" });
     pass(1);
     expect(view()).toMatchObject({ round: 2, phase: "ROLL" });

@@ -87,7 +87,7 @@ export class BoardShow implements Show {
     this.#dice = new Dice(scene, this.#looks);
     const trap = new Trap(scene.forklift, hole);
     this.#gang = new Gang(scene, this.#looks, trap);
-    this.#flags = new Flags(scene, this.#looks);
+    this.#flags = new Flags(scene, this.#looks, board.you);
     this.#cash = new Cash(scene);
     this.#rings = new Rings(scene);
     this.#loot = new Loot(scene, characters.length);

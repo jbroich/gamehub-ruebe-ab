@@ -2,6 +2,7 @@ import {
   type BoardEvent,
   type BoardView,
   type TurnView,
+  waitMsOf,
   watchMsOf,
 } from "../../../shared/board.ts";
 
@@ -11,6 +12,8 @@ export interface Cue<Event extends BoardEvent = BoardEvent> {
   readonly startsAt: number;
   /** Until then something is to be seen. The next cue may start earlier. */
   readonly endsAt: number;
+  /** Whatever moves has arrived by then, and stays for everybody to see. */
+  readonly arrivesAt: number;
   /** On the clock of the page */
   readonly receivedAt: number;
 }
@@ -254,8 +257,8 @@ export class Director {
   }
 
   /** How much of the cue is over, from 0 to 1. */
-  progressOf({ startsAt, endsAt }: Cue): number {
-    return clamp((this.#time - startsAt) / (endsAt - startsAt), 0, 1);
+  progressOf({ startsAt, arrivesAt }: Cue): number {
+    return clamp((this.#time - startsAt) / (arrivesAt - startsAt), 0, 1);
   }
 
   /** How long the cue has been running, in milliseconds of the show. */
@@ -317,8 +320,10 @@ export class Director {
       ? latest.startsAt
       : Math.max(this.#time, this.#freeAt);
     const holdsMs = watchMsOf(event);
-    const endsAt = startsAt + (longerMs[event.type] ?? holdsMs);
-    const cue = { event, startsAt, endsAt, receivedAt: now };
+    const pause = waitMsOf(event) - holdsMs;
+    const arrivesAt = startsAt + (longerMs[event.type] ?? holdsMs);
+    const endsAt = arrivesAt + pause;
+    const cue = { event, startsAt, arrivesAt, endsAt, receivedAt: now };
     this.#freeAt = startsAt + holdsMs;
     this.#waiting.push(cue);
     this.#latest = cue;

@@ -5,8 +5,9 @@ import {
   itemKinds,
   rules,
   tollOf,
+  pauseMs,
   watchMs,
-  watchMsOf,
+  waitMsOf,
   type AwardKind,
   type AwardView,
   type BoardEvent,
@@ -253,7 +254,7 @@ export class Board {
   /** Goes on as soon as everybody has seen what happened. */
   #show(event: BoardEvent, proceed: () => void): void {
     this.#events.push(event);
-    this.#schedule.after(watchMsOf(event), proceed);
+    this.#schedule.after(waitMsOf(event), proceed);
   }
 
   #startRound(): void {
@@ -518,11 +519,16 @@ export class Board {
     figure.pad = to;
     turn.stepsLeft--;
     figure.tally.STEPS++;
-    this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
+    const proceed = () => {
       if (turn.stepsLeft === 0) this.#arrive(figure);
       else this.#passPad(figure, () => this.#walkOn(turn));
+    };
+    this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
+      if (!hasPaid) return proceed();
+      // Nobody should lose cash without noticing it.
+      this.#schedule.after(pauseMs.TOLL_PAID ?? 0, proceed);
     });
-    this.#collectToll(figure);
+    const hasPaid = this.#collectToll(figure);
   }
 
   /** Nobody has to hear about it if there is nothing to buy on the way. */
@@ -541,10 +547,11 @@ export class Board {
     }
   }
 
-  #collectToll(figure: Figure): void {
+  /** @returns whether there was anything to collect. */
+  #collectToll(figure: Figure): boolean {
     this.#paidToll = 0;
     const turf = this.#turfs.get(figure.pad);
-    if (!turf || turf.owner === figure) return;
+    if (!turf || turf.owner === figure) return false;
     const { owner } = turf;
     const toll = tollOf(this.#stateOf(turf));
     const amount = transferCash(figure, owner, toll);
@@ -557,6 +564,7 @@ export class Board {
       pad: figure.pad,
       amount,
     });
+    return amount > 0;
   }
 
   #arrive(figure: Figure): void {
@@ -925,7 +933,7 @@ export class Board {
             amount,
           });
         }
-        this.#schedule.after(watchMs.PAID_OUT, () => {
+        this.#schedule.after(watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0), () => {
           if (this.#round < this.#rounds) this.#startRound();
           else this.#handOutAwards();
         });

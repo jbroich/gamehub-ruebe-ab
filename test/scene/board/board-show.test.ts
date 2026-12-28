@@ -43,11 +43,13 @@ function open(board: BoardView, characters = [0, 1, 2, 3, 4, 5]) {
   return { stage, show, run, figureAt };
 }
 
-/** By color, because the flags of everybody have the same shape. */
+/** By the color of the plate below the pad, because all banners look alike. */
 function findFlags({ props }: TestStage, pad: number): string[] {
   const place = standingPlaceOn(pad);
   return props.flatMap(({ visible, position, children: [mesh] }) => {
-    const isHere = position.distanceTo(place) < 0.8;
+    // Only the plate lies exactly below the middle of the pad.
+    const isHere =
+      Math.hypot(position.x - place.x, position.z - place.z) < 0.01;
     if (!visible || !isHere || !(mesh instanceof Mesh)) return [];
     const colors = mesh.geometry.getAttribute("color");
     // The cloth is the last part, so its color is at the end.
@@ -281,7 +283,10 @@ describe("the flags", () => {
         const place = standingPlaceOn(pad);
         const flag = stage.props.find(
           ({ visible, position }) =>
-            visible && position.distanceTo(place) < 0.85,
+            visible &&
+            position.distanceTo(place) < 1 &&
+            // The plate lies in the middle.
+            position.distanceTo(place) > 0.5,
         );
         if (!flag) throw new Error("There is no flag");
         return new Box3().setFromObject(flag).getSize(new Vector3()).y;

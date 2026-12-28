@@ -449,3 +449,39 @@ export function watchMsOf(event: BoardEvent): number {
   const isPassing = "isPassing" in event && event.isPassing;
   return (isPassing && passingMs[event.type]) || watchMs[event.type];
 }
+
+/**
+ * How long nothing else happens after an event, in milliseconds, so that
+ * everybody gets what it was about. Steps and dice need none, because everybody
+ * is only waiting for where they lead to.
+ */
+export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
+  TOLL_PAID: 800,
+  CASH_FOUND: 200,
+  TURF_CLAIMED: 700,
+  TURF_TAKEN_OVER: 1300,
+  TURF_EXTENDED: 700,
+  OWN_TURF_VISITED: 300,
+  TURF_TOO_EXPENSIVE: 700,
+  SWAPPED: 900,
+  TRAPPED: 600,
+  PASSED: 200,
+  ITEM_BOUGHT: 600,
+  KIOSK_USELESS: 400,
+  THIRD_DIE_USED: 400,
+  TURF_LOCKED: 600,
+  CROWBAR_USED: 600,
+  CART_RIDDEN: 400,
+  GLUE_SPILLED: 900,
+  GLUE_FELT: 600,
+  TURF_BARRED: 700,
+  MINIGAME_STARTED: 300,
+  DUEL_WON: 900,
+  DUEL_DRAWN: 700,
+  PAID_OUT: 900,
+};
+
+/** After what the server lets the next thing happen. */
+export function waitMsOf(event: BoardEvent): number {
+  return watchMsOf(event) + (pauseMs[event.type] ?? 0);
+}

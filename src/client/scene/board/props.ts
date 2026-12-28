@@ -1,5 +1,7 @@
 import { Euler, type Group, type Object3D, Quaternion, Vector3 } from "three";
-import { cel, flat, type Paint } from "../ink/paint.ts";
+import { paintPortrait } from "../../minigames/frame/paint-portrait.ts";
+import type { FigureName } from "../figures/cast.ts";
+import { cel, type Drawing, flat, type Paint } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
@@ -11,14 +13,16 @@ import {
   Thing,
 } from "../ink/parts.ts";
 import {
-  createBall,
   createBox,
   createCone,
   createCylinder,
   createDisc,
+  createPanel,
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
+import { writeStencil } from "../shapes/stencil.ts";
+import type { Look } from "./looks.ts";
 
 /** Everything the board needs besides the district and the gang. */
 
@@ -117,35 +121,79 @@ export interface TurfSign {
   readonly flag: Group;
   /** The same flag on top of a watchtower */
   readonly tower: Group;
+  /** Below the pad, so that it stands out in the color of its owner. */
+  readonly plate: Group;
 }
 
+/** Who a sign is about */
+type Owner = Pick<Look, "name" | "color">;
+
 /** Their origin is where the pole stands on the pad. */
-export function buildTurfSign(color: string): TurfSign {
+export function buildTurfSign(owner: Owner, isOwn = false): TurfSign {
+  const { color } = owner;
   // Never both at once, so they share the number for their outline.
   const sign = new Thing();
   const flag = addGroup(sign);
-  addPennant(flag, color);
+  flag.scale.setScalar(1.18);
+  addBanner(flag, owner);
   const tower = addGroup(sign);
   addWatchtower(tower, color);
-  addPennant(addGroup(tower, [0, 0.95, 0]), color);
-  return { flag, tower };
+  const roof = addGroup(tower, [0, 1.36, 0]);
+  roof.scale.setScalar(0.74);
+  addBanner(roof, owner);
+  const plate = addGroup(sign);
+  const edge = isOwn ? palette.bone : palette.ink;
+  addOctagon(plate, isOwn ? 1.36 : 1.32, 0.02, flat(edge), [0, 0.01, 0]);
+  addOctagon(plate, 1.25, 0.02, flat(color), [0, 0.018, 0]);
+  return { flag, tower, plate };
 }
 
-/** Torn, like everything else. */
-function addPennant(parent: Object3D, color: string): void {
-  const pole = createCylinder(0.04, 0.04, 1.8, 10);
-  addPart(parent, pole, cel(palette.bone), [0, 0.9, 0]);
-  addPart(parent, createBall(0.075, 12, 8), cel(palette.acid), [0, 1.82, 0]);
-  // Flies to the left, away from whoever stands in the middle of the pad.
+/** Torn, like everything else, and with the face of whoever owns the place. */
+function addBanner(parent: Object3D, { name, color }: Owner): void {
+  const pole = createCylinder(0.045, 0.055, 2.15, 10);
+  addPart(parent, pole, cel(palette.oldWood), [0, 1.07, -0.05]);
+  const beam = createBox(1.22, 0.08, 0.08, 0.02);
+  addPart(parent, beam, cel(palette.plank), [0, 2.02, 0]).rotation.z = 0.05;
   const cloth: FlatPoint[] = [
-    [0, 0],
-    [0, -0.66],
-    [-0.5, -0.47],
-    [-0.98, -0.54],
-    [-0.72, -0.2],
-    [-0.95, 0.12],
+    [-0.5, 1.98],
+    [0.5, 2.03],
+    [0.53, 1.02],
+    [0.3, 0.86],
+    [0.17, 0.98],
+    [-0.08, 0.8],
+    [-0.26, 0.97],
+    [-0.52, 0.88],
   ];
-  addPart(parent, createSlab(cloth, 0.03), cel(color), [-0.03, 1.7, 0]);
+  addPart(parent, createSlab(cloth, 0.03), cel(color), [0, 0, 0.03]);
+  const face = cel("#ffffff", { drawing: createPoster(name, color) });
+  addDecal(parent, createPanel(0.94, 0.94), face, [0, 1.5, 0.064]);
+}
+
+/** Sprayed onto the banner in a hurry: a face, and what it wants to say. */
+function createPoster(name: FigureName, color: string): Drawing {
+  return {
+    width: 384,
+    height: 384,
+    draw(context) {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 384, 384);
+      context.fillStyle = palette.bone;
+      context.fillRect(20, 20, 344, 344);
+      const portrait = document.createElement("canvas");
+      portrait.width = portrait.height = 288;
+      const paper = portrait.getContext("2d");
+      if (paper) paintPortrait(paper, name, 288, palette.bone);
+      context.drawImage(portrait, 72, 24, 240, 240);
+      context.lineJoin = context.lineCap = "round";
+      context.strokeStyle = palette.ink;
+      writeStencil(context, "MEINS!", {
+        x: 192,
+        y: 280,
+        height: 66,
+        weight: 0.2,
+      });
+    },
+  };
 }
 
 /** Nailed together from whatever was lying around, with a roof in the color. */

@@ -22,6 +22,7 @@ export function Standings({
 }) {
   const { order, turn, figures, turfs, awards = [] } = board;
   const next = findNextFigure(board);
+  const leaders = findLeaders(board);
   const turnPosition = turn ? order.indexOf(turn.figure) : 0;
   return (
     <ol className="standings" aria-label="Wer wann dran ist und was hat">
@@ -50,6 +51,7 @@ export function Standings({
             {hasTurn && <em>dran</em>}
             {next === number && <em>gleich</em>}
             <b>
+              {leaders.includes(number) && <Crown />}
               {nameOf(players, number)}
               {player?.you && <span className="for-ears"> (du)</span>}
             </b>
@@ -78,6 +80,38 @@ export function Standings({
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * Whoever would win right now, by the same rules as at the end. Nobody, as long
+ * as nobody has a turf.
+ */
+export function findLeaders({
+  figures,
+  turfs,
+  awards = [],
+}: Pick<BoardView, "figures" | "turfs" | "awards">): number[] {
+  const scores = figures.map(({ cash }, figure) => {
+    const bought = countTurfs(turfs, figure);
+    const given = awards.filter((award) => award.figures.includes(figure));
+    // Turfs count first, then the bought ones, and then the cash.
+    return [bought + given.length, bought, cash] as const;
+  });
+  const [best] = scores.toSorted(
+    (one, other) => other[0] - one[0] || other[1] - one[1] || other[2] - one[2],
+  );
+  if (!best || best[0] === 0) return [];
+  return [...scores.keys()].filter((figure) =>
+    scores[figure]?.every((value, index) => value === best[index]),
+  );
+}
+
+function Crown() {
+  return (
+    <svg className="crown" viewBox="0 0 26 20" role="img" aria-label="Führt: ">
+      <path d="M2 18 1 4l7 6 5-9 5 9 7-6-1 14z" />
+    </svg>
   );
 }
 

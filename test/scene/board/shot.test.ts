@@ -15,6 +15,7 @@ function shoot(
   const running: Cue[] = events.map((event) => ({
     event,
     startsAt: 0,
+    arrivesAt: 1,
     endsAt: 1,
     receivedAt: 0,
   }));

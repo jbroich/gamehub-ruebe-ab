@@ -2,7 +2,12 @@ import { describe, expect, test } from "vitest";
 import type { StartContest } from "../src/server/contest.ts";
 import { Match } from "../src/server/match.ts";
 import { standInMs, startStandIn } from "./stand-in.ts";
-import { rules, watchMs, type BoardEvent } from "../src/shared/board.ts";
+import {
+  pauseMs,
+  rules,
+  watchMs,
+  type BoardEvent,
+} from "../src/shared/board.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { createContests } from "./contests.ts";
 import { Ledger } from "./ledger.ts";
@@ -98,11 +103,11 @@ describe("bots among themselves", () => {
         lengths.push(turnsMs / rounds);
       }
       // Nobody stands still: besides its minigames, duels and awards, a game
-      // takes less than seven and a half seconds per figure and round, and not
-      // even the slowest one of all takes a second more.
+      // takes less than nine seconds per figure and round, and not even the
+      // slowest one of all takes two more.
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
-      expect(average).toBeLessThan(7500 * figureCount);
-      expect(Math.max(...lengths)).toBeLessThan(8500 * figureCount);
+      expect(average).toBeLessThan(9000 * figureCount);
+      expect(Math.max(...lengths)).toBeLessThan(10_500 * figureCount);
       expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
     },
   );
@@ -165,7 +170,7 @@ describe("bots among themselves", () => {
   });
 
   test.each([4, 6])(
-    "need at most eight seconds for a turn on average, with %i figures",
+    "need at most nine seconds for a turn on average, with %i figures",
     (figureCount) => {
       const turns: number[] = [];
       for (let seed = 0; seed < 60; seed++) {
@@ -192,9 +197,9 @@ describe("bots among themselves", () => {
       }
       expect(turns.length).toBeGreaterThan(60 * 8 * figureCount * 0.8);
       const sum = turns.reduce((total, ms) => total + ms, 0);
-      expect(sum / turns.length).toBeLessThan(8000);
+      expect(sum / turns.length).toBeLessThan(9000);
       // Nobody has to sit through a turn that never ends, either.
-      expect(Math.max(...turns)).toBeLessThan(15_000);
+      expect(Math.max(...turns)).toBeLessThan(18_000);
     },
   );
 });
@@ -282,7 +287,7 @@ describe("a contest", () => {
     pass(0.1);
     expect(match.viewFor(1).contest).toBeUndefined();
     expect(match.room).toBeUndefined();
-    pass(watchMs.PAID_OUT / 1000);
+    pass((watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0)) / 1000);
     expect(board()).toMatchObject({ round: 2, phase: "ROLL" });
     const gains = board().figures.map(
       ({ cash }, figure) => cash - (before[figure] ?? 0),

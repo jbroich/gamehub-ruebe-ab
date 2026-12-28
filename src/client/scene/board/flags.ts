@@ -7,13 +7,14 @@ import {
 } from "three";
 import type { BoardEvent } from "../../../shared/board.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
+import { padHeight } from "../district/pads.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
 import { buildTurfSign } from "./props.ts";
 import { flagDropMs, flagRemovalMs, towerBlowsMs } from "./timing.ts";
 
-/** At the edge of the plate, in front of the elbow of whoever stands there */
-const place = { x: -0.68, z: 0.42 };
+/** At the edge of the plate, behind the elbow of whoever stands there */
+const place = { x: -0.86, z: -0.42 };
 const dropHeight = 5;
 const wobbleMs = 900;
 /** Otherwise, nobody would find them on the whole map. */
@@ -21,11 +22,13 @@ const sizeOnMap = 1.6;
 const growthPerSecond = 2;
 /** How long the tower shakes after a blow */
 const blowMs = 170;
+const spreadMs = 260;
 
 type Claim = Extract<BoardEvent, { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" }>;
 
 interface Flag {
   readonly object: Group;
+  readonly plate: Group;
   /** Where its pole belongs */
   readonly ground: Vector3;
   /** From 0 to 1, so that they do not all fly alike. */
@@ -38,11 +41,13 @@ interface Flag {
 interface Pattern {
   readonly flag: Group;
   readonly tower: Group;
+  readonly plate: Group;
 }
 
 /** Shows who owns which turf, and what is built on it. */
 export class Flags {
   readonly #scene: Stage;
+  readonly #you: number;
   /** One in every color. All others are copies of them. */
   readonly #patterns: readonly Pattern[];
   /** By the number of the pad. Only turfs that ever belonged to someone. */
@@ -50,15 +55,18 @@ export class Flags {
   #seconds = 0;
   #size = 1;
 
-  constructor(scene: Stage, looks: readonly Look[]) {
+  /** @param you The own figure, whose turfs stand out even more. */
+  constructor(scene: Stage, looks: readonly Look[], you: number) {
+    this.#you = you;
     this.#scene = scene;
-    this.#patterns = looks.map(({ color }) => {
-      const { flag, tower } = buildTurfSign(color);
+    this.#patterns = looks.map((look, figure) => {
+      const { flag, tower, plate } = buildTurfSign(look, figure === you);
       const pattern = {
         flag: scene.addProp(flag),
         tower: scene.addProp(tower),
+        plate: scene.addProp(plate),
       };
-      pattern.flag.visible = pattern.tower.visible = false;
+      for (const part of Object.values(pattern)) part.visible = false;
       return pattern;
     });
   }
@@ -97,17 +105,29 @@ export class Flags {
         remove(flag, ageMs / flagRemovalMs);
       }
       flag.object.scale.multiplyScalar(this.#size);
+      this.#spread(flag, ageMs, isCalm);
       hasChanged ||= !isCalm;
     }
-    for (const [pad, { object }] of this.#flags) {
+    for (const [pad, { object, plate }] of this.#flags) {
       if (object.visible && !director.owners.has(pad)) {
         object.visible = false;
         hasChanged = true;
       } else {
         object.visible = director.owners.has(pad);
       }
+      plate.visible = object.visible;
     }
     return hasChanged;
+  }
+
+  /** The color runs out from below the pad as soon as the flag is in it. */
+  #spread({ plate, owner }: Flag, ageMs: number, isCalm: boolean): void {
+    const age = ageMs - flagDropMs;
+    const share = MathUtils.clamp(age / spreadMs, 0, 1);
+    const isOwn = owner === this.#you;
+    const pulse = isOwn && !isCalm ? 0.035 * Math.sin(this.#seconds * 3.2) : 0;
+    const size = 0.7 + 0.3 * share + pulse;
+    plate.scale.set(size, 1, size);
   }
 
   #resize(goal: number, seconds: number, isCalm: boolean): boolean {
@@ -133,8 +153,12 @@ export class Flags {
     ground.x += place.x;
     ground.z += place.z;
     object.position.copy(ground);
+    const plate = this.#scene.addCopy(pattern.plate);
+    plate.position.copy(standingPlaceOn(pad));
+    plate.position.y -= padHeight;
     const flag = {
       object,
+      plate,
       ground,
       gust: (pad % 7) / 7,
       owner: undefined,
@@ -145,17 +169,24 @@ export class Flags {
   }
 
   /** With or without a tower, only the shapes and the colors differ. */
-  #paint({ object, hasTower }: Flag, owner: number): void {
-    const pattern = this.#patterns[owner]?.[hasTower ? "tower" : "flag"];
-    object.children.forEach((child, index) => {
-      const source = pattern?.children[index];
-      if (isMesh(child) && isMesh(source)) child.geometry = source.geometry;
-    });
+  #paint({ object, plate, hasTower }: Flag, owner: number): void {
+    const pattern = this.#patterns[owner];
+    copyShapes(object, pattern?.[hasTower ? "tower" : "flag"]);
+    copyShapes(plate, pattern?.plate);
   }
 
   #windOn({ gust }: Flag): number {
     return 0.16 * Math.sin(this.#seconds * 1.7 + gust * Math.PI * 2);
   }
+}
+
+function copyShapes(target: Group, pattern: Group | undefined): void {
+  target.children.forEach((child, index) => {
+    const source = pattern?.children[index];
+    if (!isMesh(child) || !isMesh(source)) return;
+    child.geometry = source.geometry;
+    child.material = source.material;
+  });
 }
 
 /** Falls down from the sky and gets stuck in the pad. */

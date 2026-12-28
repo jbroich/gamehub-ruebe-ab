@@ -174,6 +174,12 @@ const headlineTypes: ReadonlySet<BoardEvent["type"]> = new Set([
   "MINIGAME_STARTED",
   "TRAPPED",
   "SWAPPED",
+  "TOLL_PAID",
+  "TURF_CLAIMED",
+  "TURF_TAKEN_OVER",
+  "TURF_TOO_EXPENSIVE",
+  "DUEL_WON",
+  "DUEL_DRAWN",
   "ITEM_BOUGHT",
   "THIRD_DIE_USED",
   "TURF_EXTENDED",
@@ -220,7 +226,56 @@ function Headline({
     case "TRAPPED":
       return <p className="headline">Falle!</p>;
     case "SWAPPED":
-      return <p className="headline">Platztausch!</p>;
+      return (
+        <p className="headline">
+          {names[event.figure]} tauscht mit {names[event.other]}!
+        </p>
+      );
+    case "TOLL_PAID":
+      if (event.amount === 0) return null;
+      return (
+        <p className="headline item">
+          <span>
+            {event.amount} Wegzoll an{" "}
+            {event.owner === you ? "dich" : names[event.owner]}
+          </span>
+        </p>
+      );
+    case "TURF_CLAIMED":
+      return (
+        <p className="headline item">
+          <span>
+            Neues Revier für{" "}
+            {event.figure === you ? "dich" : names[event.figure]}!
+          </span>
+        </p>
+      );
+    case "TURF_TAKEN_OVER":
+      return (
+        <p className="headline">
+          {event.previousOwner === you
+            ? `${names[event.figure]} klaut dein Revier!`
+            : `${names[event.figure]} klaut ein Revier von ${names[event.previousOwner]}!`}
+        </p>
+      );
+    case "TURF_TOO_EXPENSIVE":
+      return (
+        <p className="headline item">
+          <span>Zu teuer: {event.price} Kohle</span>
+        </p>
+      );
+    case "DUEL_WON":
+      return (
+        <p className="headline item">
+          <span>{names[event.winner]} gewinnt das Duell!</span>
+        </p>
+      );
+    case "DUEL_DRAWN":
+      return (
+        <p className="headline item">
+          <span>Unentschieden!</span>
+        </p>
+      );
     case "ITEM_BOUGHT":
       return <ItemHeadline item={event.item} />;
     case "THIRD_DIE_USED":

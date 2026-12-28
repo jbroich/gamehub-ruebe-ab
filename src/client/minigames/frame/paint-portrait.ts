@@ -6,8 +6,10 @@ export function paintPortrait(
   paper: CanvasRenderingContext2D,
   name: FigureName,
   size: number,
+  /** Instead of the usual one */
+  background = portraitLooks[name].background,
 ): void {
-  const { skin, background, trunkWidth, curls } = portraitLooks[name];
+  const { skin, trunkWidth, curls } = portraitLooks[name];
   paper.reset();
   paper.fillStyle = background;
   paper.fillRect(0, 0, size, size);

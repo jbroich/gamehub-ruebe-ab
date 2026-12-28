@@ -118,7 +118,8 @@ test("the numbers are enough for every thing on the board", () => {
   }
   // As much as six players need at most, see `BoardShow`.
   for (let player = 0; player < 6; player++) {
-    const { flag, tower } = buildTurfSign("#ffffff");
+    const look = { name: "KNARZ", color: "#ffffff" } as const;
+    const { flag, tower } = buildTurfSign(look);
     for (const version of [flag, tower]) baker.bake(version);
   }
   for (let die = 0; die < 3; die++) baker.bake(buildDie());
