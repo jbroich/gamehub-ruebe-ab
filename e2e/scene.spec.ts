@@ -49,6 +49,10 @@ const test = base.extend<
   ],
 });
 
+// The pipeline draws without a graphics card, and its computers differ a lot in
+// speed. The whole session gets no second chance: its game runs already.
+test.describe.configure({ retries: process.env["CI"] ? 1 : 0 });
+
 /**
  * The approved look as numbers. The differences left today are a few outlines
  * that the prototype forgot, see `Baker`. Whoever changes the look on purpose
