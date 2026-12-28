@@ -83,7 +83,6 @@ Every game ends in the same way, and none of them has to know about it. Once the
 
 - The scenery never sees the phase `RANKING` on the page, only the last moments as `PLAYING`. Single pictures and tests still get it.
 - `verdicts.winner` stands below the name of the winner in large letters, so it has to make sense there, for a team as well.
-- The last text of `describePawn` stays on the cards: say how somebody did, not what they are doing.
 - The server sends `prizes` with the ranking. One coin that flies is worth exactly one.
 
 `e2e/scene/finale.html` shows the stage without a game, and `e2e/feet.spec.ts` measures there whether everybody stands on something.

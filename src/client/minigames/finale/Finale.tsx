@@ -3,7 +3,7 @@ import type { ContestView } from "../../../shared/contest.ts";
 import type { Contender } from "../contender.ts";
 import { Ranking } from "../frame/Panels.tsx";
 import { ShutterDoor } from "../frame/ShutterDoor.tsx";
-import type { Shutter } from "../frame/lesson.ts";
+import { closingMs, openingMs, type Shutter } from "../frame/lesson.ts";
 import type { Places } from "../frame/places.ts";
 import type { Play } from "../frame/play.ts";
 import { useMoment } from "../frame/use-play.ts";
@@ -28,8 +28,8 @@ export interface FinaleProps {
   readonly confirm: () => void;
 }
 
-/** So long, the shutter needs to come down, and to go up again. */
-const shutterSeconds = { down: 0.28, up: 0.32 };
+/** The first picture of the stage takes longer, and nobody has to see that. */
+const closedSeconds = 0.12;
 
 function useCue(play: Play, show: FinaleShow, cue: Cue): boolean {
   return useMoment(play, () => show.hasReached(cue));
@@ -46,12 +46,8 @@ export function Finale(props: FinaleProps) {
   return (
     <section className={isOpen ? "finale open" : "finale"} aria-label="Ende">
       {isOpen && isFlat && <FlatStage {...props} />}
+      {isOpen && <PayoutCards {...props} />}
       <Curtain play={play} show={show} />
-      {!isOpen && (
-        <p className="finale-stop" aria-hidden="true">
-          Schluss!
-        </p>
-      )}
       {hasTitle && <Title {...props} />}
       {isRanked && (
         <Ranking
@@ -61,7 +57,6 @@ export function Finale(props: FinaleProps) {
           verdicts={minigame.verdicts}
         />
       )}
-      {isOpen && <PayoutCards {...props} />}
       {isPaid && <CoinFlights {...props} />}
       <GoOn {...props} />
     </section>
@@ -70,16 +65,29 @@ export function Finale(props: FinaleProps) {
 
 /** Comes down in front of the game, and goes up in front of the stage. */
 function Curtain({ play, show }: Pick<FinaleProps, "play" | "show">) {
-  const shutter = useMoment(play, (): Shutter => {
-    if (!show.moment) return "OPEN";
-    const { seconds, plan } = show.moment;
-    const { down, up } = shutterSeconds;
-    if (seconds < plan.stageAt - down) return "OPEN";
-    if (seconds < plan.stageAt) return "CLOSING";
-    return seconds < plan.stageAt + up ? "OPENING" : "OPEN";
-  });
-  // Nobody has the time to read anything on it.
-  return <ShutterDoor shutter={shutter} title="" />;
+  const shutter = useMoment(play, () => findShutter(show));
+  const isOver = useCue(play, show, "stageAt") && shutter !== "CLOSED";
+  return (
+    <>
+      {/* Nobody has the time to read a title on it as well. */}
+      <ShutterDoor shutter={shutter} title="" />
+      {!isOver && (
+        <p className="finale-stop" aria-hidden="true">
+          Schluss!
+        </p>
+      )}
+    </>
+  );
+}
+
+function findShutter({ moment }: FinaleShow): Shutter {
+  if (!moment) return "OPEN";
+  const { seconds, plan } = moment;
+  const age = seconds - plan.stageAt;
+  if (age < -closingMs / 1000) return "OPEN";
+  if (age < 0) return "CLOSING";
+  if (age < closedSeconds) return "CLOSED";
+  return age < closedSeconds + openingMs / 1000 ? "OPENING" : "OPEN";
 }
 
 function Title({ play, show, contenders, minigame }: FinaleProps) {

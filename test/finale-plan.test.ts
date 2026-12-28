@@ -24,8 +24,10 @@ test.each(plans)("everything has its turn within $seconds seconds", (plan) => {
   expect(peltedAt).toBeGreaterThan(titleAt);
   // Nothing flies through the picture of the game.
   expect(peltedAt - missileSeconds).toBeGreaterThan(stageAt - 0.1);
-  expect(rankedAt).toBeGreaterThan(titleAt);
-  expect(paidAt).toBeGreaterThanOrEqual(rankedAt);
+  // First the name, then the money, and then everybody else.
+  expect(paidAt).toBeGreaterThan(titleAt);
+  expect(rankedAt).toBeGreaterThan(paidAt);
+  expect(rankedAt).toBeLessThan(plan.seconds - 0.8);
   // Whoever wants to know what it was worth can still read it afterwards.
   expect(paidAt + payingSeconds).toBeLessThan(plan.seconds - 0.4);
 });
