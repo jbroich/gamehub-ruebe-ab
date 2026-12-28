@@ -23,8 +23,6 @@ export function buildScrapyard(district: Object3D): void {
   addWreck(district, [18, 0, 13.6], -0.08, "#a8442a");
   addWreck(district, [18, 0.72, 13.55], 0.15, "#7a8a3f");
   addWreck(district, [18.1, 1.44, 13.6], -0.05, "#c48a2e");
-  addWreck(district, [22.4, 0, 13.5], 0.12, "#56708c");
-  addWreck(district, [22.3, 0.72, 13.5], -0.1, "#9a4a30");
   addWreck(district, [14.4, 0, 19.7], 0.25, "#6b7a5a");
   addTires(district, 11.5, 14, 4);
   addTires(district, 20.2, 13.5, 3);

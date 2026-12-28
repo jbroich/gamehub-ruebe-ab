@@ -1,9 +1,11 @@
-import { Box3, Frustum, Matrix4, Object3D, Vector3 } from "three";
+import { Box3, Frustum, Group, Matrix4, Object3D, Ray, Vector3 } from "three";
 import { beforeAll, expect, test } from "vitest";
 import {
   districtCellOf,
   standingPlaceOn,
 } from "../../src/client/scene/district-scene.ts";
+import { fillAreas } from "../../src/client/scene/district/inside.ts";
+import { InkMaterials } from "../../src/client/scene/ink/ink-materials.ts";
 import {
   buildDistrict,
   type District,
@@ -78,7 +80,7 @@ function countVisible(view: View): number {
 
 test("thousands of parts become few draw calls, and fewer close up", () => {
   expect(partsOf(district.root).length).toBeGreaterThan(2000);
-  expect(batches.length).toBeLessThan(175);
+  expect(batches.length).toBeLessThan(200);
   const view = new View();
   view.focusOn(standingPlaceOn(5));
   view.advance();
@@ -111,6 +113,9 @@ test("the numbers are enough for every thing on the board", () => {
     baker.bake(buildFigure(design));
   }
   for (const object of movableOf(district)) baker.bake(object);
+  for (const pieces of buildDistrict().crowd.pieces) {
+    pieces.bake(baker, new InkMaterials());
+  }
   // As much as six players need at most, see `BoardShow`.
   for (let player = 0; player < 6; player++) {
     baker.bake(buildFlag("#ffffff"));
@@ -221,4 +226,74 @@ test("nothing that moves gets in the way of anybody, at any time", () => {
     object.scale.copy(before.scale);
     object.visible = before.visible;
   });
+});
+
+/** The lines from every pad to the camera, close up and in the overview */
+function findSightLines(): Ray[] {
+  const overview = new View();
+  overview.advance();
+  return [...pads.entries()].flatMap(([number, { x, y, z }]) => {
+    const close = new View();
+    close.focusOn(standingPlaceOn(number));
+    close.advance();
+    const edge = Array.from({ length: 8 }, (_, corner) => {
+      const angle = (corner / 8) * Math.PI * 2;
+      return [Math.cos(angle) * 0.8, Math.sin(angle) * 0.8] as const;
+    });
+    return [[0, 0] as const, ...edge].flatMap(([across, along]) =>
+      [overview, close].map(({ camera }) => {
+        const from = new Vector3(x + across, y + 0.15, z + along);
+        return new Ray(from, camera.position.clone().sub(from).normalize());
+      }),
+    );
+  });
+}
+
+test("what the areas are full of hides no pad from the camera", () => {
+  const areas = new Group();
+  const movers = fillAreas(areas);
+  const parts = partsOf(areas).filter(({ isDecal }) => !isDecal);
+  const lines = findSightLines();
+  const ray = new Ray();
+  const hidden = parts.filter((part) => {
+    part.updateWorldMatrix(true, false);
+    part.geometry.computeBoundingBox();
+    const box = part.geometry.boundingBox ?? new Box3();
+    const toPart = part.matrixWorld.clone().invert();
+    return lines.some((line) =>
+      ray.copy(line).applyMatrix4(toPart).intersectsBox(box),
+    );
+  });
+  expect(movers.length).toBeGreaterThan(0);
+  const places = hidden.map((part) =>
+    part
+      .getWorldPosition(new Vector3())
+      .toArray()
+      .map((n) => n.toFixed(1))
+      .join(" "),
+  );
+  expect(places).toEqual([]);
+});
+
+test("the neighbors stay off the pads and never hide them", () => {
+  const { crowd } = district;
+  const lines = findSightLines();
+  const body = new Box3();
+  const ground = new Vector3();
+  expect(crowd.residents.length).toBeGreaterThanOrEqual(40);
+  expect(crowd.residents.length).toBeLessThanOrEqual(62);
+  for (let seconds = 0; seconds < 30; seconds += 1.7) {
+    crowd.advance(1.7);
+    for (const { place } of crowd.residents) {
+      for (const [number, { x, y, z }] of pads.entries()) {
+        if (Math.abs(y - place.y) > 0.8) continue;
+        const distance = ground.set(x, place.y, z).distanceTo(place);
+        expect(distance, `pad ${number}`).toBeGreaterThan(1.05);
+      }
+      body.min.set(place.x - 0.24, place.y, place.z - 0.24);
+      body.max.set(place.x + 0.24, place.y + 1, place.z + 0.24);
+      const isHiding = lines.some((line) => line.intersectsBox(body));
+      expect(isHiding, place.toArray().join(" ")).toBe(false);
+    }
+  }
 });

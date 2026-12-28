@@ -1,16 +1,9 @@
-import { type Object3D, Vector3 } from "three";
+import { type Group, type Object3D, Vector3 } from "three";
 import { district as pads } from "../../../shared/map.ts";
 import { addItem } from "../board/item-props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import {
-  addDecal,
-  addGroup,
-  addPart,
-  addRod,
-  addThing,
-  type Thing,
-} from "../ink/parts.ts";
+import { addDecal, addGroup, addPart, addRod, addThing } from "../ink/parts.ts";
 import {
   createBall,
   createBox,
@@ -49,21 +42,24 @@ const sign: Drawing = {
 
 /** One shady booth in every area, wherever the map has a pad for it. */
 export function buildKiosks(district: Object3D): void {
+  // They never touch each other, so they share the numbers for their outlines.
+  const booths = addThing(district);
+  const dealers = addThing(district);
   for (const [pad, { kind }] of pads.entries()) {
     if (kind !== "KIOSK") continue;
     const place = kioskPlaces.get(pad);
     if (!place) throw new Error(`The kiosk of pad ${pad} has no place`);
-    addKiosk(district, place.x, place.z, place.turn);
+    const [booth, dealer] = [booths, dealers].map((all) => {
+      const group = addGroup(all, [place.x, 0, place.z]);
+      group.rotation.y = place.turn;
+      return group;
+    });
+    if (booth) addKiosk(booth);
+    if (dealer) addDealer(dealer);
   }
 }
 
-function addKiosk(
-  district: Object3D,
-  x: number,
-  z: number,
-  turn: number,
-): void {
-  const kiosk = addThing(district, [x, 0, z], turn);
+function addKiosk(kiosk: Group): void {
   addPart(kiosk, createBox(1.7, 0.86, 0.6, 0.03), cel(green), [0, 0.43, 0.1]);
   for (const side of [-0.56, 0, 0.56]) {
     addPart(kiosk, createBox(0.46, 0.6, 0.03, 0.01), cel("#3f8a4d"), [
@@ -86,11 +82,10 @@ function addKiosk(
     addRod(kiosk, foot, top, 0.035, cel(palette.darkPlank));
   }
   addRoof(kiosk);
-  addDealer(kiosk);
   addGoods(kiosk);
 }
 
-function addRoof(kiosk: Thing): void {
+function addRoof(kiosk: Group): void {
   const roof = addGroup(kiosk, [0, 2.2, 0.02]);
   roof.rotation.x = 0.12;
   const stripes = 7;
@@ -114,8 +109,8 @@ function addRoof(kiosk: Thing): void {
 }
 
 /** A radish that nobody has ever seen without sunglasses. */
-function addDealer(kiosk: Thing): void {
-  const dealer = addThing(kiosk, [-0.1, 0, 0.02]);
+function addDealer(place: Group): void {
+  const dealer = addGroup(place, [-0.1, 0, 0.02]);
   dealer.scale.setScalar(1.12);
   dealer.position.y = -0.14;
   const coat = createCylinder(0.24, 0.4, 0.5, 20);
@@ -171,7 +166,7 @@ function addDealer(kiosk: Thing): void {
   }
 }
 
-function addGoods(kiosk: Thing): void {
+function addGoods(kiosk: Group): void {
   const places = [
     ["PADLOCK", 0.32, 0.95, 0.28, 0.55],
     ["GLUE", 0.68, 0.95, 0.12, 0.62],

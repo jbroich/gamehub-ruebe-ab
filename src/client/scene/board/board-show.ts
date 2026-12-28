@@ -4,6 +4,7 @@ import { district as pads } from "../../../shared/map.ts";
 import { panOf } from "../../sound/speaker.ts";
 import type { Show, Stage } from "../district-scene.ts";
 import type { Cover } from "../view.ts";
+import { readMood } from "./audience.ts";
 import { Cash } from "./cash.ts";
 import { Dice } from "./dice.ts";
 import { type Cue, Director } from "./director.ts";
@@ -94,7 +95,9 @@ export class BoardShow implements Show {
 
   /** Leaves the stage. Everybody stays where they are. */
   close(): void {
-    if (this.#scene.show === this) this.#scene.show = undefined;
+    if (this.#scene.show !== this) return;
+    this.#scene.show = undefined;
+    this.#scene.crowd.mood = {};
   }
 
   /** @param events What happened since the last time. */
@@ -215,6 +218,11 @@ export class BoardShow implements Show {
       this.#rings.show(this.#findShiningPads()),
       this.#rings.advance(seconds, isCalm),
     ];
+    this.#scene.crowd.mood = readMood(
+      director,
+      this.#board.phase === "FINISHED",
+      (figure) => gang.positionOf(figure),
+    );
     this.#aim();
     return changes.includes(true);
   }

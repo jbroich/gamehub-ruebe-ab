@@ -2,6 +2,7 @@ import { Group } from "three";
 import { buildBorders } from "./borders.ts";
 import { buildCanal } from "./canal.ts";
 import { buildColdStore } from "./cold-store.ts";
+import { Crowd } from "./crowd.ts";
 import { buildDetails } from "./details.ts";
 import { buildFoodAlley } from "./food-alley.ts";
 import { buildGreenhouse } from "./greenhouse.ts";
@@ -23,6 +24,8 @@ export interface District {
   readonly forklift: Group;
   /** Stand still as soon as somebody wants a calm picture. */
   readonly movers: readonly Mover[];
+  /** Not part of the root, because joints move it. */
+  readonly crowd: Crowd;
 }
 
 const lamps = [
@@ -55,5 +58,5 @@ export function buildDistrict(): District {
   buildKiosks(root);
   const movers = [cleaver, ...fans, ...buildDetails(root)];
   buildPads(root);
-  return { root, flames, forklift, movers };
+  return { root, flames, forklift, movers, crowd: new Crowd() };
 }
