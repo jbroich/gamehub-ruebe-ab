@@ -54,7 +54,7 @@ const longestBreakMs = 400;
 /** Everybody else is quieter, so that the own figure stands out. */
 const othersVolume = 0.55;
 /** There is music as well, which the board has less of. */
-const stepVolume = 1.4;
+const stepVolume = 0.8;
 /** In meters from the middle. Further away, it does not get more to the side. */
 const usualHalfWidth = 8;
 /** Below that, in meters per second, a pawn only comes to rest. */

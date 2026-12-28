@@ -76,6 +76,23 @@ test("every sound can be heard, and none of them clips or clicks", async ({
   expect(faults).toEqual([]);
 });
 
+test("steps are dull, because nothing is heard as often", async ({
+  page,
+  address,
+}) => {
+  await openSounds(page, address);
+  const names = await page.evaluate(() => window.sounds.names());
+  const steps = names.filter((name) => name.startsWith("step of "));
+  expect(steps).toHaveLength(6);
+  for (const name of steps) {
+    const { highest } = await page.evaluate(
+      (wanted) => window.sounds.measure(wanted),
+      name,
+    );
+    expect(highest, name).toBeLessThan(1000);
+  }
+});
+
 test("everything at once is loud, but does not clip", async ({
   page,
   address,

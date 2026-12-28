@@ -31,7 +31,7 @@ import * as throws from "./effects/throws.ts";
 import type { PlayOptions, Speaker } from "./speaker.ts";
 
 /** On the board, only one of them walks, and everybody watches. */
-const stepVolume = 1.7;
+const stepVolume = 0.9;
 /** Whatever happens to others is a bit quieter than the same for yourself. */
 const othersVolume = 0.7;
 /** A sound that comes later than this does not fit the picture any longer. */
