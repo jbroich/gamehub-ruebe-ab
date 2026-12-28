@@ -76,11 +76,21 @@ describe("what the page says", () => {
       pawns.map((_, position) =>
         game.describePawn(position, { ...moment, ...changes }),
       );
-    expect(describeAll()).toEqual([`3 von ${rules.goal}`, "voller Farbe"]);
+    expect(describeAll()).toEqual(["schaut genau hin", "voller Farbe"]);
+    expect(game.readScore?.(0, moment)).toEqual({ value: 3, goal: rules.goal });
     expect(describeAll({ phase: "RANKING", winners: [0] })).toEqual([
       "stinkreich",
-      "1 Schein",
+      "muss putzen gehen",
     ]);
+  });
+
+  test("tells once who got a bag of paint", () => {
+    const game = counterfeit.start(details, 2, { position: 0, note: first });
+    const calm = { ...moment, pawns: [waiting, waiting] };
+    expect(game.findHappenings?.(moment, calm)).toEqual([
+      { kind: "HIT", position: 1, text: "Daneben!" },
+    ]);
+    expect(game.findHappenings?.(moment, moment)).toEqual([]);
   });
 
   test("explains every mistake, but only to whoever made it", () => {

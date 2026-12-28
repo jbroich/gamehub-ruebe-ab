@@ -3,13 +3,16 @@ import {
   findGoalSide,
   findPlate,
   findSchedule,
+  floorHalfWidth,
   isAcross,
   shortCircuit as rules,
   type ShortCircuitDetails,
 } from "../../../shared/minigames/short-circuit.ts";
 import { hasFallen, stepsPerSecond } from "../../../shared/movement.ts";
-import type { Minigame } from "../minigame.ts";
+import type { Happening, Minigame, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { Outlived } from "../outlived.ts";
+import { demo } from "./demo.ts";
 import { createFlatShortCircuit } from "./flat-picture.ts";
 import { Floor } from "./floor.ts";
 import { createShortCircuitSounds } from "./sounds.ts";
@@ -17,14 +20,12 @@ import { createShortCircuitSounds } from "./sounds.ts";
 export const shortCircuit: Minigame = {
   title: "Kurzschluss",
   motto: "Merk dir, welche Platten unter Strom stehen",
-  explanation:
-    "Die heißen Platten leuchten kurz auf. Dann ist das Licht aus, die Schranke geht hoch und alle müssen rüber auf die andere Matte. Wer falsch tritt oder trödelt, ist gar.",
+  goal: "Lauf rüber, ohne auf eine heiße Platte zu treten.",
+  demo,
+  explanation: "Wer trödelt, ist auch gar. Der Letzte gewinnt.",
   keys: [
-    { keys: "WASD oder Pfeile", meaning: "Laufen. Springen hilft hier keinem" },
-    {
-      keys: "Umschalt oder J",
-      meaning: "Schubsen. Zum Beispiel auf eine heiße Platte",
-    },
+    { keys: "WASD oder Pfeile", meaning: "Laufen" },
+    { keys: "Umschalt oder J", meaning: "Andere wegschubsen" },
   ],
   verdicts: { winner: "Gut isoliert", others: "Gar" },
 
@@ -35,12 +36,16 @@ export const shortCircuit: Minigame = {
 
   start(details) {
     const floor = new Floor(details as ShortCircuitDetails);
+    const outlived = new Outlived();
     return {
       move: floor.move,
       waitingPawns: createWaitingPawns((details as ShortCircuitDetails).places),
       update: (news) => floor.update(news as ShortCircuitDetails),
       readMeter: (moment) => readMeter(floor, moment),
       describePawn: (position, moment) => describePawn(floor, position, moment),
+      readScore: (position, moment) => outlived.readScore(position, moment),
+      findHappenings: watchFloor(floor),
+      findTarget: (own, moment) => findOtherMat(floor, own, moment),
       async loadScenery() {
         const { buildShortCircuitScenery, fieldOfView } =
           await import("../../scene/short-circuit/short-circuit-scenery.ts");
@@ -61,6 +66,53 @@ function readMeter({ round, isOff }: Floor, { step, seenStep }: Moment) {
   if (step <= opensAt) return { value: "Merken!", caption };
   const left = (round.endsAt - step) / stepsPerSecond;
   return { value: left.toFixed(1).replace(".", ","), caption };
+}
+
+/** In steps. So long before the end, whoever is still there gets nervous. */
+const lastCall = 45;
+
+/** Everybody who gets across, and everybody who might not make it. */
+function watchFloor(floor: Floor) {
+  /** Up to which round somebody has been told. */
+  const arrived = new Map<number, number>();
+  const warned = new Map<number, number>();
+  return ({ pawns, step, phase }: Moment): Happening[] => {
+    const { round, isOff } = floor;
+    const { opensAt } = findSchedule(round);
+    if (phase !== "PLAYING" || isOff || step <= opensAt) return [];
+    if (step > round.endsAt) return [];
+    return pawns.flatMap((pawn, position): Happening[] => {
+      const isNew = (told: Map<number, number>) => {
+        if (told.get(position) === round.number) return false;
+        told.set(position, round.number);
+        return true;
+      };
+      if (hasFallen(pawn)) return [];
+      if (isAcross(pawn, round)) {
+        if (!isNew(arrived)) return [];
+        // Too late for a warning.
+        warned.set(position, round.number);
+        return [{ kind: "BRING", position, text: "Drüben!" }];
+      }
+      const isLate = step > round.endsAt - lastCall;
+      return isLate && isNew(warned)
+        ? [{ kind: "WARN", position, text: "Hopp!" }]
+        : [];
+    });
+  };
+}
+
+/** Only on which side it is, but not which way is safe. */
+function findOtherMat(
+  { round, isOff }: Floor,
+  own: number,
+  { pawns, step }: Moment,
+): ScenePlace | undefined {
+  const pawn = pawns[own];
+  const isWaiting = step <= findSchedule(round).opensAt;
+  if (!pawn || isOff || isWaiting || isAcross(pawn, round)) return undefined;
+  const x = findGoalSide(round) * (floorHalfWidth + rules.matWidth / 2);
+  return [x, 0, 0];
 }
 
 function describePawn(

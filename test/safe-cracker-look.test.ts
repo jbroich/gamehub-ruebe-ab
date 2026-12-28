@@ -83,6 +83,7 @@ test("the page tells how many bolts are open", () => {
     value: "1:2",
     caption: "bis 3 Bolzen",
   });
+  expect(game.readScore?.(1, moment)).toEqual({ value: 2, goal: 3 });
   expect(describeAll()).toEqual(["1 Bolzen auf", "2 Bolzen auf"]);
   expect(describeAll({ phase: "RANKING", winners: [1] })).toEqual([
     "hört die Sirene",
