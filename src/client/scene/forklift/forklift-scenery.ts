@@ -140,6 +140,9 @@ function createScenery(workshop: Workshop, yard: CrateYard): Scenery {
     framing: { center: new Vector3(0, 0.5, 0), extent: 14.5, lineScale: 0.95 },
     // Whoever sits on a forklift is easy to find.
     markerSize: 1.15,
+    // Below a forklift, only half of a ring would be visible.
+    hasOwnTeamRings: (position) =>
+      findRole(yard.details, position).role !== "GUARD",
 
     shotFor({ phase, pawns, winners }, own) {
       if (phase === "EXPLAINING") return { ...introShot, pace: 3 };

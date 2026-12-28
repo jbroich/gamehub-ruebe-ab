@@ -79,8 +79,12 @@ export interface Scenery {
    * who belongs to whom. Everybody else gets a scarf in the colors of the team.
    */
   readonly hasOwnTeamWear?: boolean;
-  /** The same for the rings below everybody, such as on the seats of a vehicle. */
-  readonly hasOwnTeamRings?: boolean;
+  /**
+   * The same for the rings below everybody. Nobody gets one anyway if there is no
+   * marker, such as on the seats of a van. If only some of them stand on the
+   * ground, it may depend on the position.
+   */
+  hasOwnTeamRings?(position: number): boolean;
   /** What somebody is covered in, such as soot. Usually, nobody is. */
   coatFor?(position: number, moment: Moment): Coat | undefined;
   /** Moves everything except the figures. Is called for every frame. */
@@ -222,12 +226,13 @@ export class MinigameScene implements StageScene {
     this.#marker.scale.set(markerSize, 1, markerSize);
     this.#answers = new Answers(workshop, ownColor);
     if (teams) {
-      const { hasOwnTeamWear, hasOwnTeamRings } = this.#scenery;
+      const { hasOwnTeamWear } = this.#scenery;
       const teamOf = (position: number) =>
         teams.findIndex(({ positions }) => positions.includes(position));
       this.#teamSigns = new TeamSigns(workshop, teamOf, {
         hasScarves: !hasOwnTeamWear,
-        hasRings: !hasOwnTeamRings,
+        ringSizeOf: (position) =>
+          this.#scenery.hasOwnTeamRings?.(position) ? 0 : markerSize,
       });
       this.#everything.add(this.#teamSigns.object);
     }
@@ -270,7 +275,12 @@ export class MinigameScene implements StageScene {
     this.figures.forEach((figure, position) =>
       this.#scenery.dress?.(figure, position, moment),
     );
-    this.#teamSigns?.advance(moment, this.figures, this.#footing, seconds);
+    this.#teamSigns?.advance(
+      moment,
+      this.figures,
+      (position) => this.#findGround(position, moment),
+      seconds,
+    );
     this.#moveMarker(moment);
     const shot = this.#scenery.shotFor(moment, own);
     this.camera.show(shot);
@@ -331,9 +341,16 @@ export class MinigameScene implements StageScene {
     const pawn = moment.pawns[own];
     this.#marker.visible = pawn !== undefined && !hasFallen(pawn);
     if (!pawn) return;
-    const ground =
-      this.#scenery.groundBelow?.(pawn, moment) ?? this.#footing.groundOf(own);
-    this.#marker.position.set(pawn.x, ground, pawn.z);
+    this.#marker.position.set(pawn.x, this.#findGround(own, moment), pawn.z);
+  }
+
+  /** How high whatever is painted below the feet of somebody lies. */
+  #findGround(position: number, moment: Moment): number {
+    const pawn = moment.pawns[position];
+    return (
+      (pawn && this.#scenery.groundBelow?.(pawn, moment)) ??
+      this.#footing.groundOf(position)
+    );
   }
 
   #placeTags(moment: Moment): void {
