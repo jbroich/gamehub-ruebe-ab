@@ -35,6 +35,21 @@ test("a slow computer gets fewer pixels step by step, but never too few", () => 
   expect(quality.isLeast).toBe(true);
 });
 
+test("the next scene begins about where the one before ended", () => {
+  const first = createQuality();
+  expect(first.usualHeight).toBeUndefined();
+  for (let round = 0; round < 3; round++) measure(first, 25);
+  const second = new QualityControl(first.usualHeight);
+  second.fit(1080, 1);
+  // One step higher, in case it is less work.
+  expect(second.height).toBe(Math.round(1728 * 0.84 * 0.84));
+  measure(second, 25);
+  expect(second.height).toBe(first.height);
+  // A window that changes its size must not begin from there again.
+  second.fit(1080, 1);
+  expect(second.height).toBe(first.height);
+});
+
 test("a very slow computer does not have to go through all steps", () => {
   const quality = createQuality();
   measure(quality, 200);
