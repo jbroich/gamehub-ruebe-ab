@@ -40,6 +40,8 @@ const views: Record<string, DistrictRequest> = {
   "scrap-four": { ...size, pads: [50, 48, 52, 24], focus: 0, hasFlags: true },
   "ramp-four": { ...size, pads: [28, 30, 33, 26], focus: 1, hasFlags: true },
   "bridge-four": { ...size, pads: [22, 20, 24, 45], focus: 0, hasFlags: true },
+  // Behind the menus, see `src/client/images/district.jpg`
+  background: { width: 1600, height: 900, pads: [5, 41, 58, 94] },
   // Large enough to see what the neighbors are up to
   "neighbors-alley": { ...large, pads: [58, 60, 101, 56], focus: 0 },
   "neighbors-market": { ...large, pads: [2, 5, 8, 4], focus: 1 },

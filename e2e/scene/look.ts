@@ -1,7 +1,7 @@
 import { DistrictScene } from "../../src/client/scene/district-scene.ts";
 import { compareImages, type Difference } from "./compare-images.ts";
 
-/** The two views the owner approved, see the prototype. */
+/** The two views the owner approved, see `render-district.ts`. */
 export type LookName = "market" | "overview";
 
 declare global {

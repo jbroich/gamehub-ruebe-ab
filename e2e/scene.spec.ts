@@ -57,7 +57,7 @@ test.describe.configure({ retries: process.env["CI"] ? 1 : 0 });
 
 /**
  * The approved look as numbers. The differences left today are a few outlines
- * that the prototype forgot, see `Baker`. Whoever changes the look on purpose
+ * that the first prototype forgot, see `Baker`. Whoever changes the look on purpose
  * needs the approval of the owner and a new reference image.
  */
 const tolerance = { share: 0.001, worstTileShare: 0.2, average: 0.15 };
@@ -86,7 +86,7 @@ async function expectSameLook(
 }
 
 for (const name of ["market", "overview"] satisfies LookName[]) {
-  test(`the ${name} looks like the approved prototype`, async ({
+  test(`the ${name} looks like the approved picture`, async ({
     page,
     address,
   }, testInfo) => {
