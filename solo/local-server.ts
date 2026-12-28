@@ -125,6 +125,7 @@ export class LocalServer {
       // A copy, as if it came over the network.
       view: structuredClone(view),
       events: [...this.#events],
+      history: this.#events,
       receivedAt: performance.now(),
       connected: true,
     });

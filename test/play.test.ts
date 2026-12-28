@@ -204,6 +204,12 @@ test("a page that opens between two updates misses nothing, either", async () =>
     const { received } = await join(1, { cookie: mia.cookie });
     expect(received[0]).toMatchObject({ type: "VIEW", events: [] });
   }
+  // What the others have seen meanwhile comes along, but only once.
+  const [first, ...others] = viewsOf(await join(1, { cookie: mia.cookie }));
+  const seen = viewsOf(mia).flatMap(({ events }) => events);
+  expect(seen.length).toBeGreaterThan(5);
+  expect(first?.past).toEqual(seen);
+  expect(others.every(({ past }) => past === undefined)).toBe(true);
   await playUntil([mia, jonas], () => mia.playing()?.board.round === 2);
   expect(checkEvents(mia).length).toBeGreaterThan(20);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
 import type { ClientMessage, PlayerView } from "../shared/messages.ts";
 import { BoardSigns } from "./BoardSigns.tsx";
@@ -28,6 +28,7 @@ export function BoardScreen({
   events,
   receivedAt,
   show,
+  host,
   send,
 }: {
   board: BoardView;
@@ -36,6 +37,8 @@ export function BoardScreen({
   receivedAt: number;
   /** Missing until the scene runs, or if it never does. */
   show: BoardShow | undefined;
+  /** Kresse, whenever she has something to say. */
+  host: ReactNode;
   send: (message: ClientMessage) => void;
 }) {
   const { decision, round, you, turn, figures } = board;
@@ -66,7 +69,9 @@ export function BoardScreen({
           </h1>
           <p>{areaOf(pad)}</p>
         </header>
-        <News events={events} players={players} />
+        <News events={events} players={players}>
+          {host}
+        </News>
         {show && <MapSwitch show={show} question={question} />}
         <Standings board={board} players={players} />
         {decision ? (

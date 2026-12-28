@@ -1,5 +1,6 @@
 import { useEffect, type CSSProperties } from "react";
 import type { ContestView } from "../../../shared/contest.ts";
+import { HostVerdict } from "../../host/HostSpeech.tsx";
 import type { Contender } from "../contender.ts";
 import { Ranking } from "../frame/Panels.tsx";
 import { ShutterDoor } from "../frame/ShutterDoor.tsx";
@@ -40,6 +41,7 @@ export function Finale(props: FinaleProps) {
   const { play, show, minigame, contest, contenders, isFlat } = props;
   const isOpen = useCue(play, show, "stageAt");
   const hasTitle = useCue(play, show, "titleAt");
+  const isJudged = useCue(play, show, "judgedAt");
   const isRanked = useCue(play, show, "rankedAt");
   const isPaid = useCue(play, show, "paidAt");
   const { teams } = play.round;
@@ -56,6 +58,9 @@ export function Finale(props: FinaleProps) {
           teams={teams}
           verdicts={minigame.verdicts}
         />
+      )}
+      {isJudged && (
+        <HostVerdict ranking={contest.ranking ?? []} isFlat={isFlat} />
       )}
       {isPaid && <CoinFlights {...props} />}
       <GoOn {...props} />

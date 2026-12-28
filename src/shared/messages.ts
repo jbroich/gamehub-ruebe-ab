@@ -98,9 +98,15 @@ export type ServerMessage =
   /**
    * What the page has to show from now on, and what happened since the previous
    * message to it. The view already contains the outcome of the events. The
-   * first view after a page was opened comes without any.
+   * first view after a page was opened comes without any. Instead, it brings
+   * everything from before in `past`, which is over and must not be shown again.
    */
-  | { type: "VIEW"; view: View; events: BoardEvent[] }
+  | {
+      type: "VIEW";
+      view: View;
+      events: BoardEvent[];
+      past?: readonly BoardEvent[];
+    }
   /** Browsers do not show the protocol's own pings to the page. */
   | { type: "ALIVE" }
   | Snapshot;

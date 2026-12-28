@@ -7,6 +7,7 @@ import { padHeight } from "./district/pads.ts";
 import { sky } from "./district/sky.ts";
 import { createFigure, type FigureName } from "./figures/cast.ts";
 import type { Figure } from "./figures/figure.ts";
+import { type HostAppearance, HostCorner } from "./host/host-corner.ts";
 import { Backdrop } from "./ink/backdrop.ts";
 import { Baker } from "./ink/baker.ts";
 import { InkMaterials } from "./ink/ink-materials.ts";
@@ -79,6 +80,8 @@ export class DistrictScene {
   readonly #baker = new Baker();
   readonly #flames: Group;
   readonly #moving: { readonly prop: Group; readonly mover: Mover }[];
+  /** Kresse, as soon as somebody has invited her. */
+  #corner: HostCorner | undefined;
   #time = 0;
 
   constructor(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
@@ -162,6 +165,19 @@ export class DistrictScene {
     this.#renderer.add(pieces.object);
   }
 
+  /** Builds Kresse, so that nobody has to wait once she wants to talk. */
+  inviteHost(): void {
+    if (this.#corner) return;
+    this.#corner = new HostCorner(this.#baker, this.#materials);
+    this.#renderer.add(this.#corner.host.object);
+  }
+
+  /** Lets her lean into the picture, or leave it. */
+  showHost(appearance: HostAppearance | undefined): void {
+    if (appearance) this.inviteHost();
+    this.#corner?.show(appearance);
+  }
+
   /** Loads the shaders, so that the first frame does not block the page. */
   async prepare(): Promise<void> {
     await this.#renderer.compile(this.view.camera);
@@ -181,6 +197,8 @@ export class DistrictScene {
       : this.#letGangWait(seconds);
     // A calm view jumps to its goal instead of gliding there.
     if (this.view.advance(this.isCalm ? undefined : seconds)) hasChanged = true;
+    const { camera } = this.view;
+    if (this.#corner?.advance(seconds, this.isCalm, camera)) hasChanged = true;
     this.show?.followCamera();
     if (this.isCalm) return hasChanged;
     this.#flicker();

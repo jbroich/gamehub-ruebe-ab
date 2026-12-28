@@ -1,6 +1,7 @@
 import type { BoardEvent } from "../shared/board.ts";
 import { areaNames, district } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
+import { awardTexts, itemTexts, kioskName } from "./items.ts";
 
 /** Puts what happened into the words of Kresse, one line after the other. */
 export function describeNews(
@@ -41,6 +42,7 @@ const refusals = {
   TURF: "lässt das Revier liegen. Geizkragen.",
   SWAP: "bleibt lieber stehen.",
   DUEL: "kneift. Heute keine Keile.",
+  KIOSK: `guckt bei ${kioskName} nur. Anfassen kostet.`,
 };
 
 /** Returns nothing for what is only worth looking at. */
@@ -80,6 +82,32 @@ function describeEvent(
       return `Falle! ${name(event.figure)} wird abtransportiert (${areaOf(event.to)}).`;
     case "PASSED":
       return `${name(event.figure)} ${refusals[event.kind]}`;
+    case "ITEM_BOUGHT":
+      return `${name(event.figure)} kauft bei ${kioskName}: ${itemTexts[event.item].name}, ${event.price} Kohle.`;
+    case "KIOSK_USELESS":
+      return event.reason === "BROKE"
+        ? `${name(event.figure)} steht am Kiosk und ist blank. Anschreiben is nich.`
+        : `${name(event.figure)} hat beide Hände voll. Mehr trägt keiner.`;
+    case "THIRD_DIE_USED":
+      return `${name(event.figure)} packt einen dritten Würfel aus.`;
+    case "TURF_LOCKED":
+      return `${name(event.figure)} sperrt ein Revier ab, bis Runde ${event.until} (${areaOf(event.pad)}).`;
+    case "CROWBAR_USED":
+      return event.hasBrokenLock
+        ? `${name(event.figure)} knackt das Schloss mit dem Brecheisen.`
+        : `${name(event.figure)} setzt das Brecheisen an und spart ${event.saved} Kohle.`;
+    case "CART_RIDDEN":
+      return `${name(event.figure)} lässt sich karren (${areaOf(event.to)}).`;
+    case "GLUE_SPILLED":
+      return `${name(event.figure)} klebt ${name(event.other)} die Füße fest.`;
+    case "GLUE_FELT":
+      return `${name(event.figure)} klebt fest. Ein Feld, mehr ist nicht drin.`;
+    case "TURF_BARRED":
+      return `Schloss dran! ${name(event.figure)} steht dumm vor dem Revier von ${name(event.owner)}.`;
+    case "AWARD_ANNOUNCED":
+      return `${awardTexts[event.award].title}! ${awardTexts[event.award].reason}. Das gibt ein Revier obendrauf.`;
+    case "AWARD_GIVEN":
+      return `${awardTexts[event.award].title}: ${event.figures.map(name).join(" und ")} (${event.count} ${awardTexts[event.award].unit}).`;
     case "DUEL_STARTED":
       return `${name(event.challenger)} legt sich mit ${name(event.opponent)} an.`;
     case "DUEL_WON":

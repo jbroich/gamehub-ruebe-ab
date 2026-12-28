@@ -1,5 +1,5 @@
 /** What happens to whoever stops there, see PLAN.md. */
-export type PadKind = "CASH" | "TURF" | "DUEL" | "SWAP" | "TRAP";
+export type PadKind = "CASH" | "TURF" | "DUEL" | "SWAP" | "TRAP" | "KIOSK";
 
 export type Area =
   | "MARKET"

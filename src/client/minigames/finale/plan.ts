@@ -9,6 +9,8 @@ export interface FinalePlan {
   readonly stageAt: number;
   /** Who won, in large letters. */
   readonly titleAt: number;
+  /** Kresse says what she thinks of it. */
+  readonly judgedAt: number;
   /** The first tomato hits whoever did not win. */
   readonly peltedAt: number;
   /** The coins begin to fly, and so long the numbers count. */
@@ -25,6 +27,7 @@ export interface FinalePlan {
 const shortest: FinalePlan = {
   stageAt: 0.8,
   titleAt: 1,
+  judgedAt: 1.4,
   peltedAt: 1.25,
   paidAt: 1.3,
   payingSeconds: 0.6,
@@ -35,6 +38,7 @@ const shortest: FinalePlan = {
 const longest: FinalePlan = {
   stageAt: 1.35,
   titleAt: 2.1,
+  judgedAt: 2.7,
   peltedAt: 2.75,
   paidAt: 3.4,
   payingSeconds: 1.3,
@@ -52,6 +56,7 @@ export function planFinale(seconds: number): FinalePlan {
   return {
     stageAt: mix("stageAt"),
     titleAt: mix("titleAt"),
+    judgedAt: mix("judgedAt"),
     peltedAt: mix("peltedAt"),
     paidAt: mix("paidAt"),
     payingSeconds: mix("payingSeconds"),

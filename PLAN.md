@@ -23,7 +23,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
 
-**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking. The name of the game is a pun on her and on what the gang does to each other. She does not take part.
+**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking. The name of the game is a pun on her and on what the gang does to each other. She does not take part. Everything she says is in `src/client/host/lines.ts`. Pages choose from it on their own, but only depending on the events of the session, so that everybody reads the same at the same time.
 
 **Players:** two to six, decided by the owner on 2026-12-27. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
 

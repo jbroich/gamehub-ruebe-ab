@@ -65,6 +65,12 @@ export function chooseForBot(
     }
     case "DUEL":
       return chooseOpponent(view, random);
+    case "KIOSK":
+    case "ITEM":
+    case "PADLOCK":
+    case "HAND_CART":
+    case "GLUE":
+      return "PASS";
   }
 }
 
