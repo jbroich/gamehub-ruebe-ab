@@ -270,6 +270,11 @@ export const lines = {
       "Zwei Hände, zwei Sachen. {name} kann also zählen.",
       "{name} hat die Hände voll und will trotzdem mehr.",
     ],
+    /** In the last round, nobody could use anything any more. */
+    CLOSED: [
+      "Rettich hat zu, {name}. Der zählt schon das Geld.",
+      "Kiosk dicht. {name} drückt sich die Nase platt.",
+    ],
   },
   thirdDie: [
     "Drei Würfel! {name} traut dem Glück wohl nicht.",
