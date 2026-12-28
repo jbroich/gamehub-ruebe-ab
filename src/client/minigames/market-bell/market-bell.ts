@@ -20,7 +20,11 @@ export const marketBell: Minigame = {
     { keys: "Leertaste", meaning: "Zuschlagen, aber nur bei DONG!" },
     { keys: "KLONK, TRÖT", meaning: "Pfanne und Hupe. Finger weg!" },
   ],
-  verdicts: { winner: "Hellwach", others: "Hat Beulen" },
+  verdicts: {
+    winner: "Hellwach",
+    others: "Hat Beulen",
+    draw: "Nehmen sich nichts",
+  },
 
   // Nobody ever is.
   describeExit: () => "",
@@ -101,6 +105,7 @@ function describePawn(
 ): string {
   if (phase === "EXPLAINING" || phase === "COUNTDOWN") return "lauscht";
   if (phase === "RANKING") {
+    if (winners.length !== 1) return "halb wach";
     return winners.includes(position) ? "hellwach" : "hört Glocken";
   }
   if ((pawns[position]?.staggerSteps ?? 0) > 0) return "kassiert eine";

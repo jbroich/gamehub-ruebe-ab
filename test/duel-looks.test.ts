@@ -114,6 +114,16 @@ describe("Marktglocke says", () => {
     expect(tell(200)).toBe("Tom zuckt ganz ohne Grund.");
   });
 
+  test("who was awake in the end", () => {
+    const round = marketBell.start({ log }, 2);
+    const pawns = [createPawn(-1, 0), createPawn(1, 0)];
+    const describeRanking = (winners: number[]) =>
+      describeBoth(round, pawns, { phase: "RANKING", winners });
+    expect(describeRanking([0])).toEqual(["hellwach", "hört Glocken"]);
+    expect(describeRanking([0, 1])).toEqual(["halb wach", "halb wach"]);
+    expect(marketBell.verdicts.draw).toBeTruthy();
+  });
+
   test("the score as it is on the screen, not as the server knows it", () => {
     const round = marketBell.start({ log }, 2);
     const readAt = (seenStep: number) =>

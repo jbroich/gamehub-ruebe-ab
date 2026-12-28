@@ -101,6 +101,8 @@ export function Ranking({
   const list = new Intl.ListFormat("de");
   const nameOf = (figure: number) =>
     contenders.find((contender) => contender.figure === figure)?.name ?? "";
+  const { winner, others, draw = winner } = verdicts;
+  const best = ranking.length > 1 ? winner : draw;
   return (
     <section className="minigame-panel">
       <h2>Ergebnis</h2>
@@ -118,7 +120,7 @@ export function Ranking({
               <b>
                 {placement}. {team?.name ?? names}
               </b>
-              <span>{isWinner ? verdicts.winner : verdicts.others}</span>
+              <span>{isWinner ? best : others}</span>
               {team && <p>{names}</p>}
             </li>
           );

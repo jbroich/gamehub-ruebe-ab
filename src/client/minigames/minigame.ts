@@ -16,8 +16,15 @@ export interface Minigame {
   readonly explanation: string;
   /** Empty if every team has its own. */
   readonly keys: readonly KeyHelp[];
-  /** What the ranking says about whoever won, and about everybody else. */
-  readonly verdicts: { readonly winner: string; readonly others: string };
+  /**
+   * What the ranking says about whoever won, and about everybody else. If all are
+   * equal, they count as winners unless there is a word for that.
+   */
+  readonly verdicts: {
+    readonly winner: string;
+    readonly others: string;
+    readonly draw?: string;
+  };
   /** What to say about those who are out from now on. */
   describeExit(names: readonly string[]): string;
   /**

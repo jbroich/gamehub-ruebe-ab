@@ -15,6 +15,7 @@ import {
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { range } from "./duel.ts";
+import { badConnection, World } from "./network.ts";
 
 function startDuel(seed = 1) {
   const rules = createPalletSumoRules({
@@ -289,6 +290,43 @@ test("the same pallet can be played on both sides of the network", () => {
       expect(pawns).toEqual([duel.pawnOf(0), duel.pawnOf(1)]);
     }
   }
+});
+
+test("over a slow connection, every page sees the same bath and the same return", () => {
+  const rules = createPalletSumoRules({
+    figureCount: 2,
+    random: createRandom(5),
+  });
+  const world = new World({
+    starts: rules.pawns.map(({ x, z }) => ({ x, z })),
+    arena: {
+      server: rules.step,
+      // Everything a page hears about the pallet comes long before it matters.
+      page: () => (pawns, inputs, step) => {
+        const page = new Pallet(rules.details as PalletSumoDetails);
+        return page.move(pawns, inputs, step);
+      },
+    },
+    conditions: badConnection,
+    // The first one runs into the water as soon as it can, the other one waits.
+    readInput: (player) => ({ ...idle, x: player === 0 ? -1 : 0 }),
+  });
+  const heights = [0, 1].map(() => new Set<string>());
+  world.onFrame = (player) => {
+    const y = world.shownBy(player)[0]?.y ?? 0;
+    const place = y < -2.4 ? "WATER" : y > 1.5 ? "HOOK" : "PALLET";
+    heights[player]?.add(place);
+  };
+  while (!rules.isOver) world.run(100);
+  world.readInput = () => idle;
+  world.run(1500);
+  for (const seen of heights) {
+    expect([...seen]).toEqual(["PALLET", "WATER", "HOOK"]);
+  }
+  for (const player of [0, 1]) {
+    expect(world.shownBy(player)).toEqual(world.room.pawns);
+  }
+  expect(rules.rank()).toEqual([[1], [0]]);
 });
 
 test("only two fit on it", () => {

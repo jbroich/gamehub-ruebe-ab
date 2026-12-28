@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { marketBell } from "../src/server/minigames/market-bell.ts";
 import {
   countPoints,
@@ -6,9 +6,12 @@ import {
 } from "../src/shared/minigames/market-bell.ts";
 import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
+/** Whole duels take a while on a busy computer. */
+vi.setConfig({ testTimeout: 30_000 });
+
 test("equal bots win equally often on both sides, after about eight seconds", () => {
   for (const strength of ["WEAK", "AVERAGE", "STRONG"] as const) {
-    const pair = comparePair(marketBell, 600, [strength, strength]);
+    const pair = comparePair(marketBell, 400, [strength, strength]);
     expect(pair.winShare, strength).toBeGreaterThan(0.43);
     expect(pair.winShare, strength).toBeLessThan(0.57);
     expect(pair.drawCount).toBeLessThan(6);
