@@ -3,26 +3,27 @@ import {
   crosscut,
   findCrew,
   findTop,
-  readJump,
+  readMallet,
   readSaw,
   type Saw,
   teamCount,
   teamOf,
 } from "../../../shared/minigames/crosscut.ts";
-import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import { followPawn } from "../figures/follow-pawn.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type { Scenery, Workshop } from "../minigame/minigame-scene.ts";
 import { Pieces } from "../minigame/pieces.ts";
 import { buildBarn } from "./barn.ts";
-import { stationOf } from "./measures.ts";
+import { bladeReach, stationOf } from "./measures.ts";
 import { buildFinishLine, buildLiftBase, Pumpkin } from "./pumpkin.ts";
+import { findBlowSeconds, Rammer } from "./rammer.ts";
 import { SawShow } from "./saw-show.ts";
+import { Sign } from "./signs.ts";
 
 export const fieldOfView = 32;
 
-/** Both teams, and whoever jumps on top of a pumpkin that is almost through. */
+/** Both teams, and whoever stands on top of a pumpkin that is almost through. */
 export function createGameShot(figureCount: number): Shot {
   return figureCount > 4
     ? { position: [0, 4.7, 12], target: [0, 1.98, -0.2] }
@@ -38,6 +39,9 @@ export const introShot: Shot = {
   target: [-3.25, 1.55, -0.2],
 };
 
+/** In seconds. By then, everybody has lifted their arms again. */
+const longAgo = 10;
+
 /** How long the one on top needs to get down between both halves, in seconds. */
 const dropSeconds = 0.45;
 
@@ -47,6 +51,7 @@ export function buildCrosscutScenery({
   materials,
   camera,
   cast,
+  own,
 }: Workshop): Scenery {
   const figureCount = cast.length;
   const crews = [0, 1].map((team) => findCrew(team, figureCount));
@@ -56,14 +61,19 @@ export function buildCrosscutScenery({
   const pieces = new Pieces();
   const stations = crews.map((crew, team) => {
     buildLiftBase(barn, team);
+    const { top } = crew;
+    const name = top === undefined ? undefined : cast[top];
     return {
       pumpkin: new Pumpkin(pieces, team, crew.top !== undefined),
       show: new SawShow(pieces, team),
+      rammer: name && new Rammer(pieces, team, name),
       pinch: 0,
       wasJammed: false,
       secondsApart: 0,
     };
   });
+  const ownCrew = own < 0 ? undefined : crews[teamOf(own, figureCount)];
+  const sign = ownCrew && new Sign(pieces, own, ownCrew);
   pieces.bake(baker, materials);
   const gameShot = createGameShot(figureCount);
   let time = 0;
@@ -103,9 +113,11 @@ export function buildCrosscutScenery({
       const crew = crews[team];
       if (!pawn || !crew) return undefined;
       if (position === crew.top) {
-        const isUp = readJump(pawn) > 0;
-        if (isUp) return { action: "JUMP", seconds: findAirSeconds(pawn) };
-        if (phase !== "RANKING") return { action: "STAND" };
+        const { step } = moment;
+        const blow = findBlowSeconds(readMallet(pawn), step - Math.floor(step));
+        if (phase !== "RANKING") {
+          return { action: "HAUL", seconds: Math.min(longAgo, blow) };
+        }
       }
       if (phase === "RANKING") {
         const action = isWinner(position, moment) ? "CHEER" : "SULK";
@@ -128,7 +140,9 @@ export function buildCrosscutScenery({
       const table = findTop(1) - crosscut.pumpkinHeight;
       const y = pawn.y + (table - pawn.y) * share * share;
       const action = share < 1 ? "SHOCK" : "CHEER";
-      followPawn(figure, { ...pawn, y }, 0, action);
+      // Between both halves, and not in the one that falls to the back.
+      const z = pawn.z * (1 - share);
+      followPawn(figure, { ...pawn, y, z }, 0, action);
       return true;
     },
 
@@ -162,6 +176,24 @@ export function buildCrosscutScenery({
           (saw.pinch - station.pinch) * Math.min(1, seconds * 14);
         station.show.show(saw, moment.step, seconds, isCalm);
         station.pumpkin.show(saw, station.pinch, seconds);
+        const crew = crews[team];
+        const top = moment.pawns[crew?.top ?? -1];
+        const { phase, step } = moment;
+        if (top) {
+          station.rammer?.show(readMallet(top), saw, station.pinch, {
+            fraction: step - Math.floor(step),
+            seconds,
+            isCalm,
+            isWorking: phase !== "RANKING",
+          });
+        }
+        if (crew && crew === ownCrew) {
+          const x = stationOf(team);
+          const bladeX = x + station.show.blade * bladeReach;
+          const place = { x, bladeX, topY: findTop(saw.depth) };
+          const isShown = phase === "PLAYING" || phase === "COUNTDOWN";
+          sign?.show(moment.pawns, saw, place, seconds, isShown);
+        }
         const isApart = saw.depth >= 1;
         if (isApart && station.secondsApart === 0) camera.shake(0.09);
         station.secondsApart = isApart ? station.secondsApart + seconds : 0;
@@ -171,9 +203,4 @@ export function buildCrosscutScenery({
       }
     },
   };
-}
-
-function findAirSeconds({ velocityY }: Pawn): number {
-  const { speed, gravity } = crosscut.jump;
-  return Math.max(1 / stepsPerSecond, (speed - velocityY) / gravity);
 }

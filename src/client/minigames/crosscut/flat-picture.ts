@@ -3,7 +3,7 @@ import {
   crosscut as rules,
   findTop,
   findTurn,
-  readJump,
+  readMallet,
   readSaw,
   type Saw,
 } from "../../../shared/minigames/crosscut.ts";
@@ -46,13 +46,16 @@ export function createFlatCrosscut(crews: readonly Crew[]): FlatPicture {
       drawLine(canvas, 20, finish, width - 20, finish);
       crews.forEach((crew, team) => {
         const x = (team === 0 ? -1 : 1) * rules.stationX;
-        drawStation(canvas, x, readSaw(pawns, crew));
+        const saw = readSaw(pawns, crew);
+        drawStation(canvas, x, saw);
+        const top = pawns[crew.top ?? -1];
+        if (top) drawWedge(canvas, x, saw, readMallet(top).litSteps > 0);
       });
       // Shown on the ground they stand on. What is below 0 would be out.
       const shown = pawns.map((pawn, position) => {
         const crew = crews.find(({ top }) => top === position);
         if (!crew) return { ...pawn, y: 0.4, ride: undefined };
-        const y = findTop(readSaw(pawns, crew).depth) + readJump(pawn);
+        const y = findTop(readSaw(pawns, crew).depth);
         return { ...pawn, y: y + 0.4, ride: undefined };
       });
       for (const position of pawns.keys()) {
@@ -91,4 +94,27 @@ function drawStation(
     const place = { x: middle, y: sawY - 40, size: 44, color: acid };
     writeFlat(canvas, "KLEMMT", place);
   }
+}
+
+/** What the third one hits, as soon as it is lit. */
+function drawWedge(
+  canvas: CanvasRenderingContext2D,
+  x: number,
+  { depth }: Saw,
+  isLit: boolean,
+): void {
+  const [middle, top] = [paper.toX(x + 0.42), paper.toY(0, findTop(depth))];
+  canvas.fillStyle = isLit ? acid : "#6d6a78";
+  canvas.strokeStyle = ink;
+  canvas.lineWidth = 4;
+  canvas.beginPath();
+  canvas.moveTo(middle - 18, top - 26);
+  canvas.lineTo(middle + 18, top - 26);
+  canvas.lineTo(middle, top + 30);
+  canvas.closePath();
+  canvas.fill();
+  canvas.stroke();
+  if (!isLit) return;
+  const place = { x: middle, y: top + 74, size: 36, color: acid };
+  writeFlat(canvas, "SCHLAG!", place);
 }

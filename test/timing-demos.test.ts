@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
+import { crosscut } from "../src/client/minigames/crosscut/crosscut.ts";
 import { floodlight } from "../src/client/minigames/floodlight/floodlight.ts";
 import { juicePress } from "../src/client/minigames/juice-press/juice-press.ts";
 import type { Demo } from "../src/client/minigames/minigame.ts";
+import {
+  type CrosscutDetails,
+  findCrew,
+  readMallet,
+  readSaw,
+  teamOf,
+} from "../src/shared/minigames/crosscut.ts";
 import {
   countGuards,
   type FloodlightDetails,
@@ -78,6 +86,31 @@ test("Flutlicht shows a crate that gets away, and somebody who does not", () => 
       if (!isGuard) {
         expect(story.slice(0, 4)).toEqual(["FREE", "LOADED", "FREE", "CAUGHT"]);
       }
+    }
+  }
+});
+
+test("Baumsäge shows how it works, and how it jams", () => {
+  for (const figureCount of [4, 6]) {
+    for (let own = 0; own < figureCount; own++) {
+      const demo = crosscut.demo as Demo;
+      const crew = findCrew(teamOf(own, figureCount), figureCount);
+      let jams = 0;
+      let stuckSteps = 0;
+      let last: readonly Pawn[] = [];
+      playDemo(demo, figureCount, own, (pawns, _, { details }) => {
+        expect((details as CrosscutDetails).figureCount).toBe(figureCount);
+        if (readSaw(pawns, crew).jamSteps > 0) jams++;
+        if (readMallet(pawns[own] as Pawn).isStuck) stuckSteps++;
+        last = pawns;
+      });
+      const isOnTop = own === crew.top;
+      expect(jams > 0).toBe(!isOnTop);
+      if (isOnTop) {
+        expect(stuckSteps).toBeGreaterThan(0);
+        expect(readMallet(last[own] as Pawn).hits).toBeGreaterThan(2);
+      }
+      expect(readSaw(last, crew).depth).toBeGreaterThan(0.25);
     }
   }
 });

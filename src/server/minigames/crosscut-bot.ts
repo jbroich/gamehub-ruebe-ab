@@ -1,13 +1,12 @@
 import {
-  crosscut,
   findCrew,
-  isTurning,
-  readJump,
+  type Mallet,
+  readMallet,
   readSaw,
   type Saw,
   teamOf,
 } from "../../shared/minigames/crosscut.ts";
-import { idle, stepsPerSecond } from "../../shared/movement.ts";
+import { idle } from "../../shared/movement.ts";
 import type { Random } from "../../shared/random.ts";
 import type { Autopilot } from "../room.ts";
 import type { BotOptions, BotStrength } from "./minigame.ts";
@@ -17,14 +16,16 @@ interface Weaknesses {
   /** How late it usually takes over and lets go. */
   delay: number;
   spread: number;
-  /** How often a jumper really looks at the saw before jumping. */
+  /** How late whoever has the mallet sees the light. */
+  reaction: number;
+  /** How often they really wait for it. */
   care: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
-  WEAK: { delay: 2.6, spread: 5.6, care: 0.6 },
-  AVERAGE: { delay: 2.1, spread: 4.6, care: 0.8 },
-  STRONG: { delay: 1.6, spread: 3.8, care: 0.95 },
+  WEAK: { delay: 6.6, spread: 7, reaction: 15, care: 0.75 },
+  AVERAGE: { delay: 5.2, spread: 6.4, reaction: 11, care: 0.87 },
+  STRONG: { delay: 3, spread: 4.8, reaction: 8, care: 0.97 },
 };
 
 /** So many steps before the end of a pull, everybody sees it coming. */
@@ -42,11 +43,10 @@ export function createCrosscutBot({
   const crew = findCrew(teamOf(position, figureCount), figureCount);
   const options = { ...weaknesses[strength], random };
   if (position === crew.top) {
-    const steer = createJumper(options);
+    const steer = createHammerer(options);
     return (pawns, step) => {
       const pawn = pawns[position];
-      const isUp = !pawn || readJump(pawn) > 0;
-      return { ...idle, jump: !isUp && steer(readSaw(pawns, crew), step) };
+      return { ...idle, jump: !!pawn && steer(readMallet(pawn), step) };
     };
   }
   const isLeft = position === crew.left;
@@ -106,41 +106,28 @@ function stepsUntil(distance: number, speed: number): number {
   return speed > 0 ? distance / speed : Infinity;
 }
 
-const jumpSteps =
-  (2 * crosscut.jump.speed * stepsPerSecond) / crosscut.jump.gravity;
-
-function createJumper({
-  care,
+/** Hits the wedge once it is lit, and now and then a bit too early. */
+function createHammerer({
+  reaction,
   spread,
+  care,
   random,
-}: Options): (saw: Saw, step: number) => boolean {
-  let jumpsAt = Infinity;
-  let restsUntil = 0;
+}: Options): (mallet: Mallet, step: number) => boolean {
+  let strikesAt = Infinity;
+  let known = -1;
 
-  return (saw, step) => {
-    if (step < restsUntil) return false;
-    if (jumpsAt === Infinity && saw.pinch > 0.16) {
-      jumpsAt = step + spread * random();
-      const stroke = 2 / Math.max(0.05, averageSpeed(saw));
-      if (random() < care) {
-        // The next turn that is still far enough away.
-        const next = isTurning(saw, 0.95)
-          ? stroke
-          : (1 - saw.blade * Math.sign(saw.speed || 1)) / averageSpeed(saw);
-        let turn = step + next;
-        while (turn < step + jumpSteps) turn += stroke;
-        jumpsAt = turn - jumpSteps + spread * drawAround(random);
-      }
+  return ({ litSteps, waitSteps, count, busySteps }, step) => {
+    if (count !== known && waitSteps <= 12 && busySteps === 0) {
+      // Everybody gets nervous when it has been dark for that long.
+      known = count;
+      const isPatient = random() < care;
+      strikesAt = isPatient ? Infinity : step + 9 * random();
     }
-    if (step < jumpsAt) return false;
-    jumpsAt = Infinity;
-    restsUntil = step + jumpSteps + 2 + 5 * random();
+    if (litSteps > 0 && strikesAt === Infinity) {
+      strikesAt = step + reaction + spread * drawAround(random);
+    }
+    if (step < strikesAt || busySteps > 0) return false;
+    strikesAt = Infinity;
     return true;
   };
-}
-
-/** Over a whole pull, with the way until it is up to speed. */
-function averageSpeed({ swing }: Saw): number {
-  const { slowest, fastest } = crosscut;
-  return 0.8 * (slowest + (fastest - slowest) * swing);
 }

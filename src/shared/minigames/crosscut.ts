@@ -3,9 +3,9 @@
 // the blade bends until it jams. Nobody gives a beat: a team that hands the saw
 // over well gets faster and faster, and with that, handing over gets harder.
 //
-// With three, the last one stands on top of the pumpkin and jumps onto a wedge.
-// Without that, the cut closes around the blade. But only a jump that lands
-// while the saw turns helps, all others shake the blade.
+// With three, the last one stands on top of the pumpkin with a mallet. Whenever
+// the wedge lights up, they hit it, or the cut closes around the blade. Whoever
+// hits it at any other time gets the mallet stuck, and the light comes later.
 //
 // How a slow connection stays fair
 //
@@ -36,8 +36,8 @@ export const crosscut = {
   /** After that, the deeper cut wins. */
   duration: 40 * stepsPerSecond,
   /** How fast a blade gets without any swing, and with all of it. */
-  slowest: 0.13,
-  fastest: 0.22,
+  slowest: 0.1,
+  fastest: 0.17,
   /** How quickly it gets there, and how quickly it stops without a pull. */
   acceleration: 0.055,
   friction: 0.03,
@@ -45,9 +45,9 @@ export const crosscut = {
   wholePull: 1.5,
   swing: {
     /** For taking over after a whole pull in the very moment it is over. */
-    gain: 0.16,
+    gain: 0.18,
     /** What every step costs in which the blade just lies there. */
-    loss: 0.04,
+    loss: 0.03,
     mostLoss: 0.2,
     /** For taking over before it was a whole one. */
     shortLoss: 0.12,
@@ -58,30 +58,39 @@ export const crosscut = {
   rhythm: 0.12,
   bend: {
     /** So many steps, both may pull at once until the blade jams. */
-    steps: 7,
+    steps: 9,
     /** What it costs to begin pulling against the other one. */
-    jerk: 0.24,
+    jerk: 0.18,
     /** So many steps, it takes to become straight again. */
     recovery: 20,
   },
   /** How long it takes to get a jammed blade out again. */
   jamSteps: 34,
   /** How much deeper the cut gets by a single way from one side to the other. */
-  cut: { pair: 0.018, trio: 0.021 },
+  cut: { pair: 0.027, trio: 0.031 },
   wedge: {
     /** How much a cut closes on the same way. */
     pinch: 0.085,
     /** How much slower a closed cut gets deeper. */
     drag: 0.68,
-    /** What a good jump opens. */
-    relief: 0.34,
-    /** The blade has to be this far on one side when somebody lands. */
-    turn: 0.75,
-    /** Any other jump hits the blade: it bends, and the team loses its swing. */
-    shake: 0.2,
-    dent: 0.55,
+    /** What a blow opens in the first step of the light, and in the last one. */
+    relief: 0.55,
+    lateRelief: 0.3,
   },
-  jump: { speed: 9, gravity: 30 },
+  mallet: {
+    /**
+     * How long it takes until the wedge lights up again, one after the other. So
+     * different that nobody gets far with a rhythm.
+     */
+    waits: [40, 78, 34, 62, 88, 30, 48, 70],
+    /** So long, it stays lit. */
+    litSteps: 25,
+    /** Until the next blow after a good one, and after one that got stuck. */
+    hitSteps: 12,
+    missSteps: 34,
+    /** After that one, the light takes longer by at least this. */
+    leastWait: 44,
+  },
   /** In meters. The saw stays where it is, and the pumpkin comes up from below. */
   sawY: 1.05,
   pumpkinHeight: 1.1,
@@ -89,6 +98,8 @@ export const crosscut = {
   sawyerX: 1.9,
   /** A bit behind the saw, so that everybody can turn to the camera. */
   sawyerZ: -0.26,
+  /** Behind the wedge, on top of the pumpkin. */
+  topZ: -0.4,
 } as const;
 
 export const teamCount = 2;
@@ -217,14 +228,121 @@ export function findTurn({ blade, speed, puller }: Saw): Side {
   return blade >= 0 ? "LEFT" : "RIGHT";
 }
 
+/** What somebody should do right now. */
+export type Order = "PULL" | "LET_GO" | "WAIT" | "STRIKE" | "STUCK";
+
+/** So close to the end of a pull, it is time to let go. */
+const almostThere = 0.85;
+
+/** What somebody should do right now, for the sign in front of them. */
+export function findOrder(
+  pawns: readonly Pawn[],
+  position: number,
+  { left, top }: Crew,
+  saw: Saw,
+): Order {
+  const pawn = pawns[position];
+  if (!pawn || saw.depth >= 1) return "WAIT";
+  if (position === top) {
+    const { litSteps, busySteps, isStuck } = readMallet(pawn);
+    if (busySteps > 0 && isStuck) return "STUCK";
+    return litSteps > 0 ? "STRIKE" : "WAIT";
+  }
+  if (saw.jamSteps > 0) return "STUCK";
+  const side: Side = position === left ? "LEFT" : "RIGHT";
+  const way = saw.blade * (side === "LEFT" ? -1 : 1);
+  const isOwn = isHolding(unpackKeys(pawn.ride?.marks[0] ?? 0));
+  // Everybody sees it a moment before the blade is there, because nobody lets
+  // go in the same moment.
+  const isDone = way > almostThere;
+  if (findTurn(saw) === side && !isDone) return "PULL";
+  return isOwn ? "LET_GO" : "WAIT";
+}
+
 /** How high whoever is on top of the pumpkin stands. */
 export function findTop(depth: number): number {
   return crosscut.sawY + depth * crosscut.pumpkinHeight;
 }
 
-/** How far somebody is above the pumpkin they stand on. */
-export function readJump({ ride }: Pawn): number {
-  return ride?.gauges[0] ?? 0;
+/** Everything about a mallet and the wedge that it is for. */
+export interface Mallet {
+  /** For how many more steps the wedge is lit. 0 if it is not. */
+  readonly litSteps: number;
+  /** How long that still takes, if nobody does anything wrong. */
+  readonly waitSteps: number;
+  /** How often it was lit. */
+  readonly count: number;
+  /** For how many more steps the last blow keeps somebody busy. */
+  readonly busySteps: number;
+  readonly isStuck: boolean;
+  /** How many blows have sunk the wedge. */
+  readonly hits: number;
+}
+
+export function readMallet({ ride }: Pawn): Mallet {
+  const marks = ride?.marks.slice(ownMarks) ?? [];
+  const [litSteps = 0, waitSteps = 0, count = 0] = marks;
+  const [busySteps = 0, stuck = 0, hits = 0] = marks.slice(3);
+  return { litSteps, waitSteps, count, busySteps, isStuck: stuck === 1, hits };
+}
+
+function writeMallet(pawn: Pawn, input: Input, mallet: Mallet): Pawn {
+  const { litSteps, waitSteps, count, busySteps, isStuck, hits } = mallet;
+  const own = [packKeys(input), hints.none];
+  const all = [litSteps, waitSteps, count, busySteps, isStuck ? 1 : 0, hits];
+  return { ...pawn, ride: { gauges: [], marks: [...own, ...all] } };
+}
+
+function findWait(count: number): number {
+  const { waits } = crosscut.mallet;
+  return waits[count % waits.length] ?? 50;
+}
+
+/** One step of whoever stands on top, and how much the wedge opens in it. */
+function swingMallet(pawn: Pawn, input: Input): { pawn: Pawn; relief: number } {
+  const { litSteps: whole, hitSteps, missSteps, leastWait } = crosscut.mallet;
+  const { relief, lateRelief } = crosscut.wedge;
+  const mallet = readMallet(pawn);
+  const wasHolding = isHolding(unpackKeys(pawn.ride?.marks[0] ?? 0));
+  const strikes = isHolding(input) && !wasHolding && mallet.busySteps === 0;
+  if (strikes && mallet.litSteps > 0) {
+    const share = mallet.litSteps / whole;
+    const count = mallet.count + 1;
+    return {
+      pawn: writeMallet(pawn, input, {
+        litSteps: 0,
+        waitSteps: findWait(count),
+        count,
+        busySteps: hitSteps,
+        isStuck: false,
+        hits: mallet.hits + 1,
+      }),
+      relief: lateRelief + (relief - lateRelief) * share,
+    };
+  }
+  let { litSteps, waitSteps, count } = mallet;
+  if (litSteps > 0) {
+    litSteps--;
+    if (litSteps === 0) waitSteps = findWait(++count);
+  } else {
+    waitSteps = Math.max(0, waitSteps - 1);
+    if (waitSteps === 0) litSteps = whole;
+  }
+  const next: Mallet = strikes
+    ? {
+        ...mallet,
+        waitSteps: leastWait + Math.round(findWait(count + 3) / 2),
+        busySteps: missSteps,
+        isStuck: true,
+      }
+    : {
+        ...mallet,
+        litSteps,
+        waitSteps,
+        count,
+        busySteps: Math.max(0, mallet.busySteps - 1),
+      };
+  return { pawn: writeMallet(pawn, input, next), relief: 0 };
 }
 
 /** There is only one thing to do, so every key of the game does it. */
@@ -253,19 +371,32 @@ function findHint({ blade, swing, jamSteps }: Saw, own: number): number {
   return blade * own <= -1 && isInRhythm ? hints.takesOver : hints.none;
 }
 
+const waiting: Mallet = {
+  litSteps: 0,
+  waitSteps: findWait(0),
+  count: 0,
+  busySteps: 0,
+  isStuck: false,
+  hits: 0,
+};
+
 export function createCrosscutPawns(figureCount: number): Pawn[] {
   const pawns = Array.from({ length: figureCount }, () => createPawn(0, 0));
   for (let team = 0; team < teamCount; team++) {
     const crew = findCrew(team, figureCount);
     const x = (team === 0 ? -1 : 1) * crosscut.stationX;
     const place = (position: number, away: number, facingX: number) => {
-      const pawn = createPawn(x + away, facingX === 0 ? 0 : crosscut.sawyerZ);
+      const isOnTop = facingX === 0;
+      const z = isOnTop ? crosscut.topZ : crosscut.sawyerZ;
+      const pawn = createPawn(x + away, z);
       pawns[position] = {
         ...pawn,
         facingX,
-        facingZ: facingX === 0 ? 1 : 0,
+        facingZ: isOnTop ? 1 : 0,
         ride: { gauges: [], marks: [packKeys(idle), 0] },
       };
+      if (isOnTop)
+        pawns[position] = writeMallet(pawns[position], idle, waiting);
     };
     place(crew.right, crosscut.sawyerX, -1);
     if (crew.top !== undefined) place(crew.top, 0, 0);
@@ -284,10 +415,7 @@ function writeTeams(pawns: readonly Pawn[], saws: readonly Saw[]): Pawn[] {
     written[crew.left] = { ...first, ride: writeSaw(saw, own) };
     const top = crew.top === undefined ? undefined : pawns[crew.top];
     if (crew.top === undefined || !top) return;
-    written[crew.top] = {
-      ...top,
-      y: round(findTop(saw.depth) + readJump(top)),
-    };
+    written[crew.top] = { ...top, y: round(findTop(saw.depth)) };
   });
   return written;
 }
@@ -311,10 +439,10 @@ export const moveAtSaw: MovePawns = (pawns, inputs) => {
     });
     const top = crew.top === undefined ? undefined : pawns[crew.top];
     if (crew.top === undefined || !top) return saw;
-    const input = inputs[crew.top] ?? idle;
-    const { pawn, isLanding } = jump(top, input);
+    if (saw.depth >= 1) return saw;
+    const { pawn, relief } = swingMallet(top, inputs[crew.top] ?? idle);
     moved[crew.top] = pawn;
-    return isLanding && saw.depth < 1 ? hitWedge(saw) : saw;
+    return { ...saw, pinch: Math.max(0, saw.pinch - relief) };
   });
   return writeTeams(moved, saws);
 };
@@ -381,42 +509,6 @@ function move(saw: Saw, direction: number, hasWedge: boolean): Saw {
     pinch: hasWedge ? Math.min(1, saw.pinch + (way / 2) * wedge.pinch) : 0,
     way: saw.way + way,
     restSteps: way > 0 ? 0 : saw.restSteps + 1,
-  };
-}
-
-function hitWedge(saw: Saw): Saw {
-  const { relief, turn, shake, dent } = crosscut.wedge;
-  if (isTurning(saw, turn)) {
-    return { ...saw, pinch: Math.max(0, saw.pinch - relief) };
-  }
-  return bendBlade({ ...saw, swing: Math.max(0, saw.swing - shake) }, dent);
-}
-
-/** Only while the blade is close to one side, the wedge can go in. */
-export function isTurning(
-  { blade, jamSteps }: Saw,
-  turn: number = crosscut.wedge.turn,
-): boolean {
-  return Math.abs(blade) >= turn || jamSteps > 0;
-}
-
-function jump(pawn: Pawn, input: Input): { pawn: Pawn; isLanding: boolean } {
-  const { speed, gravity } = crosscut.jump;
-  const height = readJump(pawn);
-  const isUp = height > 0 || pawn.velocityY > 0;
-  const starts = !isUp && isHolding(input);
-  const before = starts ? speed : isUp ? pawn.velocityY : 0;
-  const velocityY = starts || isUp ? before - gravity / stepsPerSecond : 0;
-  const next = round(Math.max(0, height + velocityY / stepsPerSecond));
-  const isLanding = isUp && next === 0;
-  const marks = [packKeys(input), 0];
-  return {
-    pawn: {
-      ...pawn,
-      velocityY: isLanding ? 0 : round(velocityY),
-      ride: { gauges: [next], marks },
-    },
-    isLanding,
   };
 }
 

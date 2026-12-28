@@ -1,12 +1,11 @@
 import {
   type Crew,
   crosscut as rules,
-  readJump,
+  readMallet,
   readSaw,
   type Saw,
   teamOf,
 } from "../../../shared/minigames/crosscut.ts";
-import type { Pawn } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
 import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
@@ -192,9 +191,9 @@ const wedgeSinks: SoundDesign = {
   },
 };
 
-/** The same boots on the blade, because nobody waited until it turned. */
-const bladeIsHit: SoundDesign = {
-  name: "Baumsäge boots on the blade",
+/** The rammer bounces off, because nobody waited for the light. */
+const bounces: SoundDesign = {
+  name: "Baumsäge rammer bounces",
   seconds: 0.5,
   level: "EVENT",
   build(studio) {
@@ -289,8 +288,6 @@ const pumpkinFalls: SoundDesign = {
 const pans = [-0.45, 0.45] as const;
 /** How deep a cut is when the pumpkin creaks. In the end, more often. */
 const creakDepths = [0.2, 0.4, 0.6, 0.75, 0.87, 0.95] as const;
-/** A blow bends the blade by more than two who pull ever do in one step. */
-const blow = (rules.wedge.dent + rules.bend.jerk) / 2;
 /** Bent more than this, the handles turn red. Everything else is just sloppy. */
 const leastBend = 0.25;
 /**
@@ -319,7 +316,7 @@ export function createCrosscutSounds(crews: readonly Crew[]): MinigameSounds {
       bladeJams,
       bladeComesFree,
       wedgeSinks,
-      bladeIsHit,
+      bounces,
       pumpkinCreaks,
       pumpkinFalls,
     ],
@@ -378,10 +375,13 @@ export function createCrosscutSounds(crews: readonly Crew[]): MinigameSounds {
         if (isJammed && last.jamSteps === 0) speaker.play(bladeJams, loud);
         if (!isJammed && last.jamSteps > 0) speaker.play(bladeComesFree, place);
 
-        if (hasLanded(crew, pawns, before.pawns)) {
-          const isBad =
-            saw.bend - last.bend > blow || saw.jamSteps > last.jamSteps;
-          speaker.play(isBad ? bladeIsHit : wedgeSinks, place);
+        const [top, topBefore] = [pawns, before.pawns].map(
+          (all) => all[crew.top ?? -1],
+        );
+        if (top && topBefore) {
+          const [blow, known] = [readMallet(top), readMallet(topBefore)];
+          if (blow.hits > known.hits) speaker.play(wedgeSinks, place);
+          if (blow.isStuck && !known.isStuck) speaker.play(bounces, place);
         }
 
         const creaks = creakDepths.filter((depth) => saw.depth >= depth).length;
@@ -402,15 +402,4 @@ export function createCrosscutSounds(crews: readonly Crew[]): MinigameSounds {
 /** Only whoever takes over in time makes the team faster. */
 function isCleanHandover(saw: Saw, last: Saw): boolean {
   return saw.puller !== last.puller && saw.swing > last.swing;
-}
-
-/** Whether somebody has come down on top of the pumpkin. */
-function hasLanded(
-  { top = -1 }: Crew,
-  pawns: readonly Pawn[],
-  before: readonly Pawn[],
-): boolean {
-  const [pawn, last] = [pawns[top], before[top]];
-  if (!pawn || !last) return false;
-  return readJump(last) > 0 && readJump(pawn) === 0;
 }
