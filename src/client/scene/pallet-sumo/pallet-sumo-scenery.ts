@@ -31,6 +31,12 @@ const introShot: Shot = { position: [-2, 1.9, 7.6], target: [-1.45, 0.95, 0] };
 
 /** Only heads are to be seen of whoever swims. */
 const swimmingY = waterY - 1.0;
+/** So far from the edge, so that nobody comes up below a plank. */
+const swimmingDistance = 1.1;
+/** Further away from the winner than this, the picture ends. */
+const farthestSwim = 3.3;
+/** Compared to the winner, whom the camera follows. Still above the cards. */
+const swimmingZ = -0.3;
 /** Under water, nobody sees where somebody comes up again. */
 const divingSeconds = 0.65;
 /** A pawn higher than any jump hangs on the hook, or has just been let go. */
@@ -61,8 +67,8 @@ function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
   let time = 0;
   /** Who has already hit the water since falling off. */
   const divers = new Set<number>();
-  /** Where the winner stands, for whoever swims next to the pallet. */
-  let winnerX = 0;
+  /** Where whoever has lost comes up again. */
+  const swimmingPlace = { x: 0, z: 0 };
 
   function moveHook(pawns: readonly Pawn[], seconds: number): void {
     const hooked = pawns.find(({ y }) => y > hookedFrom);
@@ -92,10 +98,11 @@ function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
       if (phase === "EXPLAINING") return { ...introShot, pace: 3 };
       const winner = pawns[winners[0] ?? -1];
       if (phase === "RANKING" && winner && !hasFallen(winner)) {
-        // The ranking covers the left side. The loser swims to the right.
+        // The ranking covers the left side. Below the winner, there has to be
+        // room for whoever swims.
         return {
-          position: [winner.x - 0.4, 2.3, winner.z + 8],
-          target: [winner.x - 1.1, 0.25, winner.z],
+          position: [winner.x - 0.4, 2.6, winner.z + 9],
+          target: [winner.x - 1.1, -0.15, winner.z],
           pace: 3.2,
         };
       }
@@ -112,7 +119,11 @@ function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
 
     advance({ step, pawns, winners }, seconds, isCalm) {
       time += seconds;
-      winnerX = pawns[winners[0] ?? -1]?.x ?? winnerX;
+      const winner = pawns[winners[0] ?? -1];
+      if (winner) {
+        swimmingPlace.x = findSwimmingX(winner.x, pallet.arenaAt(step));
+        swimmingPlace.z = winner.z + swimmingZ;
+      }
       planks.show(pallet, step, isCalm, (x, z, size) => {
         splashes.start(x, z, size);
         camera.shake(0.035);
@@ -143,15 +154,27 @@ function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
       );
       figure.object.visible = true;
       figure.position.set(
-        winnerX + 1.9,
+        swimmingPlace.x,
         swimmingY - 1.6 * (1 - rise) + Math.sin(time * 2.4) * 0.05,
-        palletSumo.halfLength + 1.5,
+        swimmingPlace.z,
       );
       figure.heading = -0.35;
       figure.speed = 0;
       figure.perform("SULK");
     },
   };
+}
+
+/** Next to the pallet, on the side that is still in the picture. */
+export function findSwimmingX(
+  winnerX: number,
+  { center, halfWidth }: ReturnType<Pallet["arenaAt"]>,
+): number {
+  const [left, right] = [-1, 1].map(
+    (side) => center.x + side * (halfWidth + swimmingDistance),
+  ) as [number, number];
+  const isRightVisible = right - winnerX <= farthestSwim;
+  return isRightVisible || right - winnerX <= winnerX - left ? right : left;
 }
 
 function mixShots(from: Shot, to: Shot, share: number, aside: number): Shot {

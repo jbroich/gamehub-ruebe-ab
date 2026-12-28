@@ -20,6 +20,7 @@ import { PalletScenery } from "../../src/client/scene/pallet-sumo/pallet.ts";
 import {
   closeShot,
   fieldOfView as sumoFieldOfView,
+  findSwimmingX,
   wideShot,
 } from "../../src/client/scene/pallet-sumo/pallet-sumo-scenery.ts";
 import { marketBell } from "../../src/shared/minigames/market-bell.ts";
@@ -77,6 +78,18 @@ describe("Palettensumo shows", () => {
       const height = placeOf(0, 0, 0).y - placeOf(0, 1.8, 0).y;
       expect(height).toBeGreaterThan(0.2);
     }
+  });
+
+  test("the loser in the water, close enough to the winner", () => {
+    const pallet = new Pallet({ breaks: [], baths: [0, 0] });
+    const wide = pallet.arenaAt(0);
+    const narrow = { ...wide, halfWidth: 1.35 };
+    // To the right if possible, because the ranking covers the left side.
+    expect(findSwimmingX(0, narrow)).toBeCloseTo(2.45);
+    expect(findSwimmingX(-0.8, narrow)).toBeCloseTo(2.45);
+    // From the left end of a wide pallet, the right one is out of the picture.
+    expect(findSwimmingX(-3.5, wide)).toBeLessThan(-4);
+    expect(findSwimmingX(3.5, wide)).toBeGreaterThan(4);
   });
 
   test("which plank breaks next, and then lets it fall into the water", () => {
