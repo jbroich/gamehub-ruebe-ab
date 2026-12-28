@@ -29,8 +29,9 @@ export const fieldOfView = 34;
 const lookAhead = 3.2;
 export function createGameShot(x: number): Shot {
   return {
-    position: [x + lookAhead, 7.1, 12.6],
-    target: [x + lookAhead, 0.45, -0.45],
+    // So far to the front that the cards of the players end below the water.
+    position: [x + lookAhead, 7.2, 13.9],
+    target: [x + lookAhead, 0.45, 0.75],
   };
 }
 /**
