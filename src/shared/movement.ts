@@ -102,6 +102,12 @@ export interface PawnExtras {
   heldSteps?: number;
   /** Since how many steps they have let go of it. Missing until then. */
   freeSteps?: number;
+  /** Only for whoever is on a chain: around what it bends on its way. */
+  leash?: readonly Bend[];
+  /** How many things it carries. */
+  loot?: number;
+  /** For how many steps it has been pulling at something. */
+  pullSteps?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */
@@ -120,6 +126,16 @@ export interface Hand {
   readonly slot: number;
   /** Which keys were down in the last step, because only new presses count. */
   readonly heldKeys: number;
+}
+
+/** Where a chain changes its direction, see `leash.ts`. */
+export interface Bend {
+  readonly x: number;
+  readonly z: number;
+  /** To which side it turns there, seen from above. 0 for a knot. */
+  readonly side: -1 | 0 | 1;
+  /** How many half turns it already lies around the post on top of that. */
+  readonly halfTurns: number;
 }
 
 export interface Arena {

@@ -10,6 +10,7 @@ import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { forklift } from "./forklift/forklift.ts";
 import { getaway } from "./getaway/getaway.ts";
+import { guardDog } from "./guard-dog/guard-dog.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
 import { nightWatchman } from "./night-watchman/night-watchman.ts";
 import { onionTears } from "./onion-tears/onion-tears.ts";
@@ -59,4 +60,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   getaway,
   "onion-tears": onionTears,
   crosscut,
+  "guard-dog": guardDog,
 };
