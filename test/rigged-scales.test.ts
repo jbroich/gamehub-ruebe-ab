@@ -4,6 +4,7 @@ import {
   createRiggedScalesRules,
   createScalesMove,
   distort,
+  type Fault,
   findError,
   findWeight,
   goodsKinds,
@@ -91,7 +92,7 @@ describe("a round", () => {
     }
   });
 
-  test("belongs to whoever is closest, and too much is worse", () => {
+  test("belongs to whoever is closest, above or below", () => {
     const shop = openShop({ seed: 4 });
     const { target } = shop.round();
     const { result } = shop.playRound((round, position) =>
@@ -100,12 +101,9 @@ describe("a round", () => {
     const [under = 0, over = 0] = result?.weights ?? [];
     expect(under).toBeLessThan(target);
     expect(over).toBeGreaterThan(target);
-    expect(findError(over, target)).toBe(2 * (over - target));
-    const winner = findError(under, target) < findError(over, target) ? 0 : 1;
-    expect(result?.winners).toEqual([winner]);
-    expect(findError(target - 50, target)).toBeLessThan(
-      findError(target + 30, target),
-    );
+    expect(result?.winners).toEqual([1]);
+    expect(findError(target - 50, target)).toBe(50);
+    expect(findError(target + 50, target)).toBe(50);
   });
 
   test("is over for whoever lets go, and nobody gets a second try", () => {
@@ -167,35 +165,62 @@ describe("the pointer", () => {
     goods: "SAND",
     fault: { kind: "NONE" },
   };
-  const hold = (steps: number, resting = 0): Pawn => ({
+  const hold = (steps: number): Pawn => ({
     ...(openShop().rules.pawns[0] as Pawn),
     heldSteps: steps,
-    freeSteps: resting,
+    freeSteps: 0,
   });
 
-  test("is always late, but tells the truth in the end", () => {
+  test("shows what is on the scale, and by how much it lies", () => {
     const pawn = hold(40);
     const weight = findWeight(pawn, round) ?? 0;
-    expect(readPointer(pawn, round)).toBeLessThan(weight - 100);
-    expect(readPointer(hold(40, 30), round)).toBe(weight);
-  });
-
-  test("lies in the way that everybody can see", () => {
-    expect(distort(500, { kind: "STONE", grams: 300 })).toBe(800);
+    expect(readPointer(pawn, round)).toBe(weight);
+    const stone: Fault = { kind: "STONE", grams: 300 };
+    expect(readPointer(pawn, { ...round, fault: stone })).toBe(weight + 300);
     expect(distort(500, { kind: "BALLOON", grams: 300 })).toBe(200);
-    expect(distort(100, { kind: "BALLOON", grams: 300 })).toBe(0);
-    expect(distort(740, { kind: "GUM", grams: 250 })).toBe(500);
+    // An empty scale already shows everybody what the balloon does.
+    expect(distort(0, { kind: "BALLOON", grams: 300 })).toBe(-300);
   });
 
-  test("shows every fault once in a game, after a round without any", () => {
-    for (const seed of range(10)) {
+  // The owner thought that all of it was only guessing.
+  test("is honest at first, and then lies in both ways", () => {
+    for (const seed of range(20)) {
       const shop = openShop({ seed });
       while (!shop.rules.isOver) shop.pass();
       const { rounds } = shop.details();
       const kinds = rounds.map(({ fault }) => fault.kind);
       expect(kinds[0]).toBe("NONE");
-      expect(kinds.toSorted()).toEqual(["BALLOON", "GUM", "NONE", "STONE"]);
-      expect(new Set(rounds.map(({ goods }) => goods)).size).toBe(3);
+      expect(rounds[0]?.goods).toBe("SAND");
+      expect(new Set(kinds)).toEqual(new Set(["NONE", "STONE", "BALLOON"]));
+      for (const { target, fault } of rounds) {
+        // Nobody can add up anything else in two seconds.
+        expect(target % 100).toBe(0);
+        if (fault.kind !== "NONE") expect(fault.grams % 100).toBe(0);
+        // Whoever forgets the balloon has far too much, but not always all of it.
+        expect(target + distort(0, fault)).toBeLessThan(riggedScales.fullDial);
+        expect(target + distort(0, fault)).toBeGreaterThan(300);
+      }
+    }
+  });
+
+  test("lets whoever adds up hit the target", () => {
+    const shop = openShop({ seed: 7, figureCount: 2 });
+    while (!shop.rules.isOver) {
+      if (shop.round().endsAt !== undefined) shop.pass();
+      else {
+        // The first one knows what to read, the second one what is wanted.
+        const { round: known, result } = shop.playRound((round, position) => {
+          const wanted = position === 0 ? 0 : -distort(0, round.fault);
+          return holdFor(round, round.target + wanted);
+        });
+        const errors = result?.weights.map((one) =>
+          findError(one, known.target),
+        );
+        expect(errors?.[0]).toBeLessThan(40);
+        if (known.fault.kind === "NONE") continue;
+        expect(errors?.[1]).toBeGreaterThan(150);
+        expect(result?.winners).toEqual([0]);
+      }
     }
   });
 });

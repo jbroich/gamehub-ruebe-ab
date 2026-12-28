@@ -3,6 +3,7 @@ import {
   type Fault,
   findRound,
   findWeight,
+  isRevealed,
   countHeld,
   readPointer,
   riggedScales as rules,
@@ -59,8 +60,7 @@ export function createFlatScales(
       places.forEach(({ x }, position) => {
         const pawn = moment.pawns[position];
         if (!pawn) return;
-        const isOver =
-          round.endsAt !== undefined && moment.seenStep >= round.endsAt;
+        const isOver = isRevealed(round, moment.seenStep);
         drawDial(canvas, paper.toX(x), pawn, round, isOver);
         drawFlatPawn(canvas, paper, moment, position, 0);
       });
@@ -83,15 +83,12 @@ function drawDial(
   canvas.fillStyle = weight === undefined ? "#e5341c" : bone;
   canvas.fill();
   canvas.stroke();
-  const goal = angleOf(round.target);
-  canvas.beginPath();
-  canvas.arc(x, dialY, dialRadius - 12, goal, goal + 0.6);
-  canvas.lineWidth = 16;
-  canvas.strokeStyle = "#e5341c";
-  canvas.stroke();
-  canvas.lineWidth = 9;
-  canvas.strokeStyle = "#2f7f3a";
-  drawHand(canvas, x, goal, dialRadius - 24, dialRadius);
+  if (isOver || round.fault.kind === "NONE") {
+    const goal = angleOf(round.target);
+    canvas.lineWidth = 9;
+    canvas.strokeStyle = "#2f7f3a";
+    drawHand(canvas, x, goal, dialRadius - 24, dialRadius);
+  }
   const shown = isOver ? (weight ?? rules.fullDial) : readPointer(pawn, round);
   canvas.lineWidth = 7;
   canvas.strokeStyle = ink;
@@ -103,6 +100,8 @@ function drawDial(
   }
   canvas.fillStyle = "#8fa3a8";
   canvas.fillRect(x - 52, groundY - 118, 104, 12);
+  const text = `${Math.round(shown)} g`;
+  writeFlat(canvas, text, { x, y: dialY - 96, size: 30, color: bone });
   if (!isOver) drawFault(canvas, x, round.fault);
 }
 
@@ -128,17 +127,10 @@ function drawFault(
   x: number,
   fault: Fault,
 ): void {
-  const texts: Readonly<Record<Fault["kind"], string>> = {
-    NONE: "",
-    STONE: "Stein",
-    BALLOON: "Ballon",
-    GUM: "Kaugummi",
-  };
-  const sign = fault.kind === "STONE" ? "+" : "\u2212";
+  if (fault.kind === "NONE") return;
   const text =
-    fault.kind === "STONE" || fault.kind === "BALLOON"
-      ? `${texts[fault.kind]} ${sign}${fault.grams}`
-      : texts[fault.kind];
-  if (!text) return;
+    fault.kind === "STONE"
+      ? `Stein +${fault.grams}`
+      : `Ballon \u2212${fault.grams}`;
   writeFlat(canvas, text, { x, y: dialY + 112, size: 26, color: acid });
 }

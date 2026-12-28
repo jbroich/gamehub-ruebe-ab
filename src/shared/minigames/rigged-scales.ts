@@ -1,7 +1,8 @@
 // Falsche Waage: everybody fills a scale of their own by holding a key, and has
-// to let go when the weight is right. The pointer lags behind, and in every
-// round something else is wrong with the scales. Whoever is closest gets the
-// point, and too much is twice as bad as too little.
+// to let go when it carries the wanted weight. Everybody reads what their scale
+// shows. But after the first round, a stone or a balloon hangs on it, and says on
+// it by how much it lies. So whoever can add up knows when to let go. Whoever is
+// closest gets the point.
 //
 // What counts is how long the key was down. A page counts that in its own steps,
 // so a slow connection changes nothing: everybody fills on their own screen
@@ -21,19 +22,21 @@ import type { MinigameRules, MinigameStart } from "./rules.ts";
 /** Every number of the rules. Weights are in grams, times in steps. */
 export const riggedScales = {
   roundCount: 4,
-  /** To read the target and see what is wrong with the scales. */
-  announcement: 1.7 * stepsPerSecond,
+  /** To read what is wanted, and what is wrong with the scales. */
+  announcement: 2.4 * stepsPerSecond,
   /** After that, nothing comes out anymore. */
-  opening: 5 * stepsPerSecond,
-  /** Until all pointers have come to rest and the truth comes out. */
-  reveal: 2.3 * stepsPerSecond,
+  opening: 7 * stepsPerSecond,
+  /** Long enough to read what everybody has on their scale. */
+  reveal: 3.7 * stepsPerSecond,
+  /** Between the last one who lets go and the truth. */
+  settling: 10,
   /** Nobody can fill by accident: a short tap does not count. */
   shortestHold: 5,
-  targets: { least: 700, most: 1500, step: 50 },
+  /** Only whole hundreds, because everybody has to add up in their head. */
+  targets: { least: 800, most: 1400, step: 100 },
+  faults: { least: 200, most: 400, step: 100 },
   /** With so much more than the target, a scale tips over. */
-  collapse: 1.3,
-  /** Too much is that much worse than too little. */
-  excess: 2,
+  collapse: 1.4,
   /** The largest weight a dial can show. */
   fullDial: 2000,
   /** Between two of them. */
@@ -44,16 +47,13 @@ export const riggedScales = {
 export const goodsKinds = ["SAND", "FISH", "SCREWS"] as const;
 export type GoodsKind = (typeof goodsKinds)[number];
 
-/** What is wrong with the scales. Everybody can see it. */
+/** What is wrong with the scales. Everybody can see it, and by how much. */
 export type Fault =
-  /** The pointer only lags, as always. */
   | { kind: "NONE" }
   /** Something heavy hangs on them, so they show too much. */
   | { kind: "STONE"; grams: number }
   /** Something pulls them up, so they show too little. */
-  | { kind: "BALLOON"; grams: number }
-  /** The pointer sticks and only moves in jumps. */
-  | { kind: "GUM"; grams: number };
+  | { kind: "BALLOON"; grams: number };
 
 export interface ScalesRound {
   /** When it is announced. */
@@ -80,9 +80,6 @@ export interface RiggedScalesDetails {
   results: readonly ScalesResult[];
 }
 
-/** So long the pointer is behind, in steps. */
-const pointerLag = 9;
-
 export function createScalesPawns(figureCount: number): Pawn[] {
   return Array.from({ length: figureCount }, (_, position) =>
     createPawn((position - (figureCount - 1) / 2) * riggedScales.distance, 0),
@@ -94,17 +91,17 @@ export function weigh(goods: GoodsKind, held: number): number {
   const steps = Math.max(0, held);
   switch (goods) {
     case "SAND":
-      return 15 * steps;
+      return 10 * steps;
     case "FISH": {
       // One after the other, and they are not equally fat.
-      const count = Math.floor(steps / 3);
+      const count = Math.floor(steps / 5);
       let grams = 0;
       for (let fish = 0; fish < count; fish++) grams += fishWeight(fish);
       return grams;
     }
     case "SCREWS":
       // First they get jammed, then they all come at once.
-      return Math.round(3 * steps + 0.21 * steps ** 2);
+      return Math.round(2 * steps + 0.08 * steps ** 2);
   }
 }
 
@@ -191,13 +188,9 @@ export function findWeight(
   return grams > target * riggedScales.collapse ? undefined : grams;
 }
 
-/** What the pointer shows, late and wrong. */
+/** What a scale shows. With a balloon, that can be less than nothing. */
 export function readPointer(pawn: Pawn, round: ScalesRound): number {
-  const [held, resting] = [countHeld(pawn), countResting(pawn)];
-  // While somebody holds the key, the pointer shows what was a moment ago.
-  const seen = Math.min(held, held - pointerLag + resting);
-  const grams = weigh(round.goods, seen);
-  return distort(grams, round.fault);
+  return distort(weigh(round.goods, countHeld(pawn)), round.fault);
 }
 
 export function distort(grams: number, fault: Fault): number {
@@ -207,17 +200,18 @@ export function distort(grams: number, fault: Fault): number {
     case "STONE":
       return grams + fault.grams;
     case "BALLOON":
-      return Math.max(0, grams - fault.grams);
-    case "GUM":
-      return Math.floor(grams / fault.grams) * fault.grams;
+      return grams - fault.grams;
   }
 }
 
-/** How bad a weight is. The smaller, the better. */
+/** Whether everybody may know what is really on the scales. */
+export function isRevealed({ endsAt }: ScalesRound, seenStep: number): boolean {
+  return endsAt !== undefined && seenStep >= endsAt;
+}
+
+/** How far away a weight is. Too much is as bad as too little. */
 export function findError(weight: number | undefined, target: number): number {
-  if (weight === undefined) return Infinity;
-  const difference = weight - target;
-  return difference > 0 ? difference * riggedScales.excess : -difference;
+  return weight === undefined ? Infinity : Math.abs(weight - target);
 }
 
 /** How often everybody was the closest one. */
@@ -232,11 +226,11 @@ export function countPoints(
   );
 }
 
-export function createRiggedScalesRules({
-  figureCount,
-  random,
-}: MinigameStart): MinigameRules & { readonly details: RiggedScalesDetails } {
-  const plans = planRounds(random);
+/** @param plans Only for whoever wants to know what comes, such as an example. */
+export function createRiggedScalesRules(
+  { figureCount, random }: MinigameStart,
+  plans: readonly ScalesRound[] = planRounds(random),
+): MinigameRules & { readonly details: RiggedScalesDetails } {
   let rounds: readonly ScalesRound[] = plans.slice(0, 1);
   let results: readonly ScalesResult[] = [];
   /** What everybody has missed the targets by so far, to break ties. */
@@ -271,7 +265,9 @@ export function createRiggedScalesRules({
       const round = rounds.at(-1);
       if (!round || isOver) return moved;
       if (round.endsAt === undefined) {
-        const isDone = moved.every((pawn) => countResting(pawn) > pointerLag);
+        const isDone = moved.every(
+          (pawn) => countResting(pawn) > riggedScales.settling,
+        );
         const isClosed =
           step > round.from + riggedScales.announcement && !isOpen(round, step);
         if (isDone || isClosed) finish(moved, round, step);
@@ -299,26 +295,21 @@ export function createRiggedScalesRules({
   };
 }
 
-/** The first round only has the slow pointer, so that everybody learns it. */
+/** The first round has honest scales, so that everybody learns to fill them. */
 function planRounds(random: Random): ScalesRound[] {
-  const { roundCount, targets } = riggedScales;
-  const faults: readonly Fault[] = [
-    { kind: "NONE" },
-    ...shuffle(random, [
-      { kind: "STONE", grams: 100 * drawInteger(random, 2, 4) },
-      { kind: "BALLOON", grams: 100 * drawInteger(random, 2, 4) },
-      { kind: "GUM", grams: 250 },
-    ] satisfies Fault[]),
-  ];
+  const { roundCount, targets, faults } = riggedScales;
+  const drawStep = ({ least, most, step }: typeof targets | typeof faults) =>
+    least + step * drawInteger(random, 0, Math.round((most - least) / step));
+  const kinds = shuffle(random, ["STONE", "BALLOON"] as const);
   const goods = shuffle(random, goodsKinds);
   return Array.from({ length: roundCount }, (_, round) => {
-    const { least, most, step } = targets;
-    const count = Math.round((most - least) / step);
+    const kind = kinds[(round - 1) % kinds.length] ?? "STONE";
     return {
       from: 0,
-      target: least + step * drawInteger(random, 0, count),
-      goods: goods[round % goods.length] ?? "SAND",
-      fault: faults[round] ?? { kind: "NONE" },
+      target: drawStep(targets),
+      // Sand runs evenly, so it is the easiest one to begin with.
+      goods: round === 0 ? "SAND" : (goods[round % goods.length] ?? "SAND"),
+      fault: round === 0 ? { kind: "NONE" } : { kind, grams: drawStep(faults) },
     };
   });
 }

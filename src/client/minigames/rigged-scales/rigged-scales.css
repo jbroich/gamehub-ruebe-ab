@@ -1,0 +1,98 @@
+/* A slip of paper in the middle, above all scales. Both numbers that have to be
+   compared are next to each other. */
+.scales-slip {
+  top: 1.2em;
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.35em;
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+.scales-slip p {
+  margin: 0;
+}
+.scales-slip .wanted,
+.scales-slip .own {
+  min-width: 15em;
+  padding: 0.5em 1.1em 0.65em;
+  background: var(--bone);
+  border: 0.25em solid var(--ink);
+  color: var(--ink);
+  text-align: center;
+}
+.scales-slip .own {
+  background: var(--ink);
+  color: var(--bone);
+}
+.scales-slip .own.filling {
+  color: var(--acid);
+}
+.scales-slip .own.done {
+  background: var(--acid);
+  color: var(--ink);
+}
+.scales-slip .own.tipped {
+  background: var(--red);
+  color: var(--bone);
+}
+.scales-slip p > span {
+  display: block;
+  font: 400 1.05em/1.1 var(--headline);
+}
+.scales-slip p > b {
+  display: block;
+  font: 900 3.4em/1 var(--headline);
+  white-space: nowrap;
+}
+.scales-slip .fault {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 0.25em 0.9em 0.35em;
+  background: var(--ink);
+  color: var(--bone);
+  font: 400 1.25em/1.1 var(--headline);
+}
+.scales-slip .fault.rigged {
+  background: var(--red);
+}
+.scales-slip .bill {
+  display: grid;
+  justify-items: center;
+  gap: 0.35em;
+}
+.scales-slip ol {
+  margin: 0;
+  padding: 0.35em 0;
+  list-style: none;
+  background: var(--bone);
+  border: 0.25em solid var(--ink);
+  color: var(--ink);
+}
+.scales-slip li {
+  display: grid;
+  grid-template-columns: 9em 4.5em 8em 5.4em;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.1em 1em 0.16em;
+  font: 400 1.25em/1.15 var(--headline);
+}
+.scales-slip li > b {
+  font-weight: 900;
+  text-align: right;
+}
+.scales-slip li > em {
+  font-style: normal;
+  font-weight: 900;
+}
+.scales-slip li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scales-slip .winner {
+  background: var(--acid);
+}
+.scales-slip .mine {
+  box-shadow: inset 0.35em 0 var(--red);
+}

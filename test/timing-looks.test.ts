@@ -14,10 +14,13 @@ import {
   peeler,
   tellNews as tellPeelerNews,
 } from "../src/client/minigames/peeler/peeler.ts";
+import { riggedScales } from "../src/client/minigames/rigged-scales/rigged-scales.ts";
 import {
-  riggedScales,
-  tellNews as tellScalesNews,
-} from "../src/client/minigames/rigged-scales/rigged-scales.ts";
+  describeError,
+  describeFault,
+  formatGrams,
+  sortResults,
+} from "../src/client/minigames/rigged-scales/words.ts";
 import {
   type Beat,
   cranePull as craneRules,
@@ -180,7 +183,7 @@ describe("Falsche Waage", () => {
     ],
     results: [{ weights: [900, 960, 600, undefined], winners: [0] }],
   };
-  const pawns: Pawn[] = [60, 64, 40, 200].map((heldSteps) => ({
+  const pawns: Pawn[] = [90, 96, 60, 200].map((heldSteps) => ({
     ...createPawn(0, 0),
     heldSteps,
     freeSteps: 20,
@@ -189,9 +192,9 @@ describe("Falsche Waage", () => {
   test("shows by how much everybody missed the target", () => {
     const round = riggedScales.start(details, 4);
     expect(readCards(round, { pawns })).toEqual([
-      "auf den Punkt",
-      "+60 g",
-      "−300 g",
+      "aufs Gramm",
+      "60 g zu viel",
+      "300 g zu wenig",
       "verkippt",
     ]);
     // Nobody learns it before the scales are at rest.
@@ -199,17 +202,50 @@ describe("Falsche Waage", () => {
       "hat losgelassen",
     );
     expect(round.readMeter(createMoment())).toEqual({
-      value: "900 g",
-      caption: "Runde 1 von 4",
+      value: "1/4",
+      caption: "Runde",
     });
   });
 
-  test("says what is wrong first, and then who did not care", () => {
-    expect(tellScalesNews(details, 20, names)).toBe(
-      "Stein drunter: zeigt 300 Gramm zu viel.",
-    );
-    expect(tellScalesNews(details, 89, names)).toBe("");
-    expect(tellScalesNews(details, 95, names)).toBe("Mia trifft aufs Gramm.");
+  test("shows numbers above everybody: first the lie, then the truth", () => {
+    const round = riggedScales.start(details, 4);
+    const readTags = (seenStep: number) =>
+      pawns.map((_, position) =>
+        round.describeTag?.(position, createMoment({ pawns, seenStep })),
+      );
+    expect(readTags(80)).toEqual(["1200 g", "1260 g", "900 g", "2300 g"]);
+    expect(readTags(96)).toEqual(["900 g", "960 g", "600 g", "verkippt"]);
+  });
+
+  test("gives points in the moment in which everybody sees the bill", () => {
+    const round = riggedScales.start(details, 4);
+    const [before, after] = [89, 90].map((seenStep) =>
+      createMoment({ pawns, seenStep }),
+    ) as [Moment, Moment];
+    const readPoints = (moment: Moment) =>
+      names.map((_, position) => round.readScore?.(position, moment)?.value);
+    expect(readPoints(before)).toEqual([0, 0, 0, 0]);
+    expect(readPoints(after)).toEqual([1, 0, 0, 0]);
+    expect(round.findHappenings?.(after, before)).toEqual([
+      { kind: "BRING", position: 0 },
+    ]);
+    expect(round.findHappenings?.(after, after)).toEqual([]);
+  });
+
+  test("lists the best one first, and says what was wrong", () => {
+    const [round] = details.rounds;
+    if (!round) throw new Error("There has to be a round");
+    const lines = sortResults(details, round);
+    expect(lines.map(({ position }) => position)).toEqual([0, 1, 2, 3]);
+    expect(lines.map(({ isWinner }) => isWinner)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(describeFault(round.fault)).toBe("Der Stein zeigt 300 g zu viel");
+    expect(describeError(930, 900)).toBe("30 g zu viel");
+    expect(formatGrams(-200)).toBe("−200 g");
   });
 });
 

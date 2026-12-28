@@ -4,6 +4,7 @@ import {
   createScalesPawns,
   findRound,
   isFilling,
+  isRevealed,
   type RiggedScalesDetails,
 } from "../../../shared/minigames/rigged-scales.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
@@ -114,7 +115,7 @@ function createScenery(
       const round = findRound(rounds, step) ?? rounds[0];
       if (!round) return;
       const number = rounds.indexOf(round);
-      const isOver = round.endsAt !== undefined && seenStep >= round.endsAt;
+      const isOver = isRevealed(round, seenStep);
       const known = results.slice(0, isOver ? number + 1 : number);
       const points = countPoints(known, figureCount);
       pawns.forEach((pawn, position) => {

@@ -4,7 +4,6 @@ import {
   findWeight,
   type GoodsKind,
   isFilling,
-  readPointer,
   riggedScales as rules,
   type RiggedScalesDetails,
 } from "../../../shared/minigames/rigged-scales.ts";
@@ -134,40 +133,6 @@ const balloonPulls: SoundDesign = {
   },
 };
 
-/** Somebody has parked their chewing gum in the pointer. */
-const gumSticks: SoundDesign = {
-  name: "Falsche Waage gum",
-  seconds: 0.35,
-  level: "EVENT",
-  build(studio) {
-    studio.tone({
-      pitch: [
-        [0, 330],
-        [0.12, 170],
-        [0.26, 540],
-      ],
-      volume: [
-        [0, 0.3],
-        [0.03, 1],
-        [0.2, 0.7],
-        [0.3, 0],
-      ],
-      into: studio.dirt(3, studio.filter("lowpass", 1800)),
-    });
-  },
-};
-
-/** The pointer tears itself loose, and is stuck again right away. */
-const pointerJumps: SoundDesign = {
-  name: "Falsche Waage pointer jumps",
-  seconds: 0.2,
-  level: "ACTION",
-  build(studio) {
-    studio.strike(materials.iron, { pitch: 760, force: 0.8, ringing: 0.25 });
-    studio.strike(materials.bone, { pitch: 1050, force: 1, ringing: 1.5 });
-  },
-};
-
 /** Too much of a good thing, and all of it lies on the floor. */
 const scaleTips: SoundDesign = {
   name: "Falsche Waage tips over",
@@ -210,17 +175,15 @@ const runningSounds: Readonly<Record<GoodsKind, SoundDesign>> = {
 const faultSounds: Readonly<Partial<Record<Fault["kind"], SoundDesign>>> = {
   STONE: stoneHangs,
   BALLOON: balloonPulls,
-  GUM: gumSticks,
 };
 /** The star comes up once every pointer has told the truth. */
-const truthSteps = 18;
+const truthSteps = 8;
 /** News that come later than this belong to another moment, in steps. */
 const longestDelay = 20;
 
 /**
  * Nobody hears what a scale really carries, only what the picture shows: that
- * something runs out, but not how much, and that the pointer jumps, but not how
- * wrong it is.
+ * something runs out, but not how much.
  */
 export function createRiggedScalesSounds(
   readDetails: () => RiggedScalesDetails,
@@ -236,8 +199,6 @@ export function createRiggedScalesSounds(
       ...Object.values(runningSounds),
       stoneHangs,
       balloonPulls,
-      gumSticks,
-      pointerJumps,
       scaleTips,
       counterBell,
     ],
@@ -275,10 +236,6 @@ export function createRiggedScalesSounds(
         const hasTipped = findWeight(pawn, round) === undefined;
         if (hasTipped && findWeight(last, round) !== undefined) {
           speaker.play(scaleTips, { pan, volume: Math.max(0.6, volume) });
-        }
-        const isStuck = round.fault.kind === "GUM" && !hasTipped;
-        if (isStuck && readPointer(pawn, round) > readPointer(last, round)) {
-          speaker.play(pointerJumps, place);
         }
       }
 

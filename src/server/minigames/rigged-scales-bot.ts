@@ -1,5 +1,7 @@
 import {
+  distort,
   findError,
+  type GoodsKind,
   countHeld,
   isOpen,
   countResting,
@@ -17,25 +19,22 @@ import type { BotOptions, BotStrength } from "./minigame.ts";
 interface Weaknesses {
   /** How much too early or too late it lets go. */
   spread: number;
-  /** How much worse that gets if the scales are rigged. */
-  confusion: number;
+  /** How often it forgets what hangs on the scales. */
+  oblivion: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
-  WEAK: { spread: 9, confusion: 1.5 },
-  AVERAGE: { spread: 6.5, confusion: 1.4 },
-  STRONG: { spread: 4.5, confusion: 1.25 },
+  WEAK: { spread: 11, oblivion: 0.3 },
+  AVERAGE: { spread: 8, oblivion: 0.16 },
+  STRONG: { spread: 5, oblivion: 0.05 },
 };
-
-/** Everybody rather stops too early, because too much is worse. */
-const caution = 1.2;
 
 /** Plays Falsche Waage. Knows nothing but what every page has been told. */
 export function createRiggedScalesBot(
   readDetails: () => RiggedScalesDetails,
   { position, strength, random }: BotOptions,
 ): Autopilot {
-  const { spread, confusion } = weaknesses[strength];
+  const { spread, oblivion } = weaknesses[strength];
   let known: number | undefined;
   let beginsAt = 0;
   let goal = 0;
@@ -45,9 +44,14 @@ export function createRiggedScalesBot(
     beginsAt = round.from + announcement + drawInteger(random, 6, 28);
     // The sum of three numbers is rarely close to the largest mistake.
     const mood = random() + random() + random() - 1.5;
-    const effort = round.fault.kind === "NONE" ? 1 : confusion;
-    const mistake = spread * effort * mood * 1.1 - caution;
-    goal = Math.max(riggedScales.shortestHold, findBest(round) + mistake);
+    const mistake = spread * mood;
+    const isForgetful = random() < oblivion;
+    const wanted = isForgetful
+      ? // Lets go when the scale shows what is wanted, like the first time.
+        round.target - distort(0, round.fault)
+      : round.target;
+    const best = findBest(round.goods, wanted);
+    goal = Math.max(riggedScales.shortestHold, best + mistake);
   }
 
   return (pawns, step) => {
@@ -68,12 +72,12 @@ export function createRiggedScalesBot(
 }
 
 /** For how many steps the key has to be down. */
-function findBest({ goods, target }: ScalesRound): number {
+function findBest(goods: GoodsKind, wanted: number): number {
   let best = 0;
   for (let held = 0; held <= riggedScales.opening; held++) {
     const isBetter =
-      findError(weigh(goods, held), target) <
-      findError(weigh(goods, best), target);
+      findError(weigh(goods, held), wanted) <
+      findError(weigh(goods, best), wanted);
     if (isBetter) best = held;
   }
   return best;
