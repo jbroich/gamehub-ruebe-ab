@@ -7,9 +7,13 @@ import {
   teamOf,
   type Verdict,
 } from "../../../shared/minigames/crane-pull.ts";
-import type { Meter, Minigame, Team } from "../minigame.ts";
+import { stepsPerSecond } from "../../../shared/movement.ts";
+import { anvilY, hammerZ } from "../../scene/crane-pull/measures.ts";
+import type { Happening, Minigame, ScenePlace, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { cranePullDemo } from "./demo.ts";
 import { createFlatCrane } from "./flat-picture.ts";
+import { findHammer } from "./hammer.ts";
 import { findTiming, freshSteps } from "./timings.ts";
 
 const teamNames = ["Frühschicht", "Spätschicht"] as const;
@@ -17,12 +21,11 @@ const teamNames = ["Frühschicht", "Spätschicht"] as const;
 export const cranePull: Minigame = {
   title: "Kranziehen",
   motto: "Zieht im Takt. Wer rauskommt, zieht die eigene Kiste runter",
+  goal: "Zieht eure Kiste vor dem anderen Team nach oben.",
+  demo: cranePullDemo,
   explanation:
-    "Zieht alle zugleich, genau wenn die Ramme aufschlägt. Zusammen hebt ihr viel mehr als jeder für sich. Wer danebenliegt, stolpert.",
-  keys: [
-    { keys: "Leertaste", meaning: "Ziehen, wenn die Ramme aufschlägt" },
-    { keys: "Rotes Kreuz", meaning: "Sie klemmt. Finger weg vom Seil!" },
-  ],
+    "Zieht alle zugleich, genau wenn die Ramme aufschlägt. Bei einem roten Kreuz klemmt sie, dann Finger weg vom Seil.",
+  keys: [{ keys: "Leertaste", meaning: "Am Seil ziehen" }],
   verdicts: { winner: "Oben ist oben", others: "Hängt noch" },
 
   // Nobody ever is.
@@ -46,8 +49,19 @@ export const cranePull: Minigame = {
       update(news) {
         known = news as CranePullDetails;
       },
-      readMeter: ({ seenStep }) =>
-        readMeter(findHeights(known.verdicts, seenStep)),
+      readMeter: ({ step }) => ({
+        value: `${secondsLeft(step)} s`,
+        caption: "bis Feierabend",
+      }),
+      readScore(position, { seenStep }) {
+        const heights = findHeights(known.verdicts, seenStep);
+        const value = toPercent(heights[teamOf(position, figureCount)]);
+        return { value, goal: 100, text: `${value} %` };
+      },
+      findHappenings: (moment, before) => findHappenings(known, moment, before),
+      // Nobody has to go anywhere, but everybody has to look at the hammer.
+      findTarget: (own, { step }) =>
+        own >= 0 && step < rules.prelude ? hammerPlace : undefined,
       describePawn: (position, moment) =>
         describePawn(known.verdicts, position, moment),
       tellNews: ({ seenStep }) => tellNews(known.verdicts, seenStep),
@@ -61,11 +75,35 @@ export const cranePull: Minigame = {
   },
 };
 
-/** Only the leading team, because two numbers next to each other are a clock. */
-function readMeter([left, right]: readonly [number, number]): Meter {
-  const value = `${toPercent(Math.max(left, right))} %`;
-  if (left === right) return { value, caption: "Gleichstand" };
-  return { value, caption: `${teamNames[left > right ? 0 : 1]} führt` };
+/** Above whatever the hammer hits. */
+const hammerPlace: ScenePlace = [0, anvilY + 0.4, hammerZ];
+
+function secondsLeft(step: number): number {
+  return Math.max(0, Math.ceil((rules.duration - step) / stepsPerSecond));
+}
+
+/** What came of every pull, and a warning before the hammer gets stuck. */
+function findHappenings(
+  { beats, verdicts }: CranePullDetails,
+  { seenStep }: Moment,
+  { seenStep: seenBefore }: Moment,
+): Happening[] {
+  const isNews = ({ step }: Verdict) => step > seenBefore && step <= seenStep;
+  const happenings = verdicts
+    .filter(isNews)
+    .flatMap(({ timings }) => Object.entries(timings))
+    .flatMap(([key, timing]): Happening[] => {
+      const position = Number(key);
+      // The sign at every rope says how well somebody pulled.
+      if (typeof timing === "number") return [{ kind: "BRING", position }];
+      if (timing === "MISSED") return [];
+      return [{ kind: "LOSE", position, text: "Stolpert!" }];
+    });
+  const [now, before] = [seenStep, seenBefore].map(
+    (step) => findHammer(beats, step).isStuck,
+  );
+  if (now && !before) happenings.push({ kind: "WARN", at: hammerPlace });
+  return happenings;
 }
 
 function toPercent(height: number): number {
