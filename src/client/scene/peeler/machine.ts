@@ -1,4 +1,5 @@
 import type { Bone, Object3D } from "three";
+import { worthPerLamp } from "../../minigames/peeler/lamps.ts";
 import { createHazardStripes } from "../district/props.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -29,8 +30,6 @@ const postWidth = 0.42;
 const postHeight = rollerY + rollerLift + 0.75;
 const bladeDistance = 0.42;
 const bladesPerRing = 3;
-/** One lamp for so much that is at stake. */
-export const worthPerLamp = 2.5;
 const mostLamps = 18;
 
 /** A steel table with a hollow for every hand, and two posts for the roller. */

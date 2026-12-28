@@ -12,6 +12,7 @@ import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatPeeler } from "./flat-picture.ts";
 import { findOwnImpact } from "./impact.ts";
+import { createPeelerSounds } from "./sounds.ts";
 
 export const peeler: Minigame = {
   title: "Schälmaschine",
@@ -45,6 +46,7 @@ export const peeler: Minigame = {
         return { build: buildPeelerScenery(readDetails), fieldOfView };
       },
       flatPicture: createFlatPeeler(readDetails),
+      sounds: createPeelerSounds(readDetails),
     };
   },
 };
