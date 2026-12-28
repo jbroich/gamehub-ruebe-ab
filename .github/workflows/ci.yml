@@ -73,22 +73,24 @@ jobs:
     permissions:
       contents: read
       packages: write
-    # Two runs at the same time could both find the version missing.
     concurrency: publish
     steps:
       - uses: actions/checkout@v7
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
-      - name: Publish the version of the manifest, unless it exists
+      # The hub starts every new session with this image. The commit is a second
+      # tag, so that there is a way back.
+      - name: Publish the newest image
         run: |
-          image=$(jq --raw-output .image manifest.json)
-          if answer=$(docker buildx imagetools inspect "$image" 2>&1); then
-            echo "$image already exists. A new version needs a new number in manifest.json."
+          # An older run may take longer than a newer one, or somebody repeats it.
+          newest=$(git ls-remote origin refs/heads/main | cut -f 1)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has moved on to $newest, so this image is not published"
             exit 0
           fi
-          # Any other problem must not lead to overwriting a version.
-          echo "$answer" | grep --quiet --ignore-case --extended-regexp 'not found|unknown|denied'
+          image=$(jq --raw-output .image manifest.json)
           docker buildx create --use
-          docker buildx build . --platform linux/amd64,linux/arm64 --tag "$image" --push \
+          docker buildx build . --platform linux/amd64,linux/arm64 --push \
+            --tag "$image" --tag "${image%:*}:$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"

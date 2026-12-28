@@ -65,4 +65,8 @@ The second image only sets `TEST_PACE`. Walking, bots and minigames then run fas
 
 ## Release
 
-Increase `version` and the tag of `image` in `manifest.json`. After the push to `main`, CI publishes the image for amd64 and arm64. A version that exists is never overwritten. The hub can only use the image once its package on GitHub is public.
+**Every push to `main` goes live.** Once all checks are green, CI publishes the image for amd64 and arm64 as `latest`. With automatic updates turned on in the hub, the next session uses it, and sessions that are already running keep theirs. So only what the owner has approved belongs on `main`.
+
+Every image also carries its commit as a tag. To go back, revert the commit and push.
+
+Only if something in `manifest.json` changes, such as the number of players, it needs a new `version` and has to be submitted in the hub again. The package on GitHub has to be public.

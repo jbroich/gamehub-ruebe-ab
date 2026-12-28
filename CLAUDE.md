@@ -30,5 +30,6 @@ Binding for all changes in this repository. Order and acceptance criteria: `PLAN
 
 ## Git
 
+- Every push to `main` goes live in the hub with the next session. Whatever the owner has to approve first stays on its branch until then.
 - Conventional Commits. The project owner is the author of every commit, Claude only appears as `Co-Authored-By`.
 - Criteria in `PLAN.md` are only ticked off once they have actually been verified.
