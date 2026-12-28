@@ -6,18 +6,20 @@ import {
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { palletSumoDemo } from "./demo.ts";
 import { createFlatPalletSumo } from "./flat-picture.ts";
 import { createPalletSumoSounds } from "./sounds.ts";
 
 export const palletSumo: Minigame = {
   title: "Palettensumo",
   motto: "Schubs die Konkurrenz ins Hafenbecken",
-  explanation:
-    "Wer zweimal baden geht, verliert. Und die Palette bröckelt von außen weg.",
+  goal: "Schubs die Konkurrenz zweimal ins Wasser!",
+  demo: palletSumoDemo,
+  explanation: "Beeil dich: Die Palette bröckelt von außen weg.",
   keys: [
-    { keys: "WASD oder Pfeile", meaning: "Laufen, am besten weg vom Rand" },
-    { keys: "Umschalt oder J", meaning: "Schubsen, wer vor dir steht" },
-    { keys: "Leertaste", meaning: "Springen, dann geht ein Schubs ins Leere" },
+    { keys: "WASD oder Pfeile", meaning: "Laufen" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
+    { keys: "Leertaste", meaning: "Springen" },
   ],
   verdicts: { winner: "Steht noch", others: "Säuft ab" },
 
