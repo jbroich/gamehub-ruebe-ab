@@ -151,7 +151,7 @@ export class FlameJet {
       const round = Math.floor(cycle) * 7 + index * 3;
       const reach = 0.12 + share * this.#reach;
       flame.position.copy(mouth).addScaledVector(direction, reach);
-      const wobble = share * 0.34;
+      const wobble = share * 0.34 * this.#scale;
       flame.position.x += wobble * Math.sin(round);
       flame.position.y += wobble * Math.cos(round * 1.7);
       flame.quaternion.copy(turn);

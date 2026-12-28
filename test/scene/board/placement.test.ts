@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { findLooks } from "../../../src/client/scene/board/looks.ts";
 import {
+  alone,
   arrangeDice,
   arrangeFigures,
   type Offset,
@@ -98,7 +99,7 @@ test.each(groups.map((group) => [group]))(
     const front = Math.max(...group.map((figure) => at(offsets, figure).z));
     for (const figure of group) {
       const own = at(offsets, figure);
-      const [one, other] = arrangeDice(street, own, false);
+      const [one = alone, other = alone] = arrangeDice(street, own, false);
       expect(other.x - one.x).toBeGreaterThan(0.72);
       // It is clear whose dice they are.
       expect((one.x + other.x) / 2).toBeCloseTo(own.x);
@@ -111,7 +112,8 @@ test("no die falls off a container, a ramp or a bridge", () => {
   for (const [pad, { y, area }] of district.entries()) {
     if (y < 0.5 && area !== "CANAL") continue;
     for (const x of [-1, 0, 1]) {
-      const [one, other] = arrangeDice(pad, { x, y: 0, z: 0 }, true);
+      const offset = { x, y: 0, z: 0 };
+      const [one = alone, other = alone] = arrangeDice(pad, offset, true);
       expect(other.x - one.x).toBeGreaterThan(0.72);
       for (const die of [one, other]) {
         expect(Math.hypot(die.x, die.z)).toBeLessThan(0.78);

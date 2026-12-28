@@ -14,7 +14,12 @@ import {
   watchMs,
 } from "../../src/shared/board.ts";
 import { district } from "../../src/shared/map.ts";
-import { createBoard, playMatch, TestStage } from "../scene/board/stage.ts";
+import {
+  createBoard,
+  findDice,
+  playMatch,
+  TestStage,
+} from "../scene/board/stage.ts";
 import { FakeSpeaker } from "./fake-audio.ts";
 
 const frameMs = 10;
@@ -85,11 +90,10 @@ describe("everything sounds in the moment in which it is to be seen", () => {
       { type: "ROLLED", figure: 0, dice: [2, 5] },
     ]);
     run(watchMs.TURN_STARTED);
-    // Behind the hole of the trap, they are the first props of the show.
-    const dice = stage.props.slice(1, 3);
+    const dice = findDice(stage);
     const heard: number[] = [];
     const heights = dice.map((): number[] => []);
-    for (let time = 0; time < 900; time += frameMs) {
+    for (let time = 0; time < watchMs.ROLLED; time += frameMs) {
       for (const name of run(frameMs)) if (name === "die") heard.push(time);
       for (const [index, { position }] of dice.entries()) {
         heights[index]?.push(position.y);

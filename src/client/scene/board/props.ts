@@ -67,7 +67,8 @@ const turnsToTop: readonly (readonly [aroundX: number, aroundZ: number])[] = [
   [0, quarter],
 ];
 /** Everybody sees two sides besides the one on top. */
-const dieTurn = new Quaternion().setFromEuler(new Euler(0, 0.45, 0));
+export const restingYaw = 0.45;
+const dieTurn = new Quaternion().setFromEuler(new Euler(0, restingYaw, 0));
 
 /** How the die lies on the ground when it shows this number, by the number. */
 export const restingDice: readonly Quaternion[] = turnsToTop.map(([x, z]) =>
@@ -77,11 +78,14 @@ export const restingDice: readonly Quaternion[] = turnsToTop.map(([x, z]) =>
     .multiply(new Quaternion().setFromEuler(new Euler(0, 0, z))),
 );
 
-/** Its origin is in the middle. */
-export function buildDie(): Thing {
+/**
+ * Its origin is in the middle.
+ * @param isShining Whether it is one that has just made up its mind.
+ */
+export function buildDie(isShining = false): Thing {
   const die = new Thing();
   const body = createBox(dieSize, dieSize, dieSize, 0.1);
-  addPart(die, body, cel(palette.bone));
+  addPart(die, body, isShining ? flat(palette.acid) : cel(palette.bone));
   for (const [index, places] of pips.entries()) {
     const turn = turnsToTop[index];
     if (!turn) continue;

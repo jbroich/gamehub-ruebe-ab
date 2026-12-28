@@ -3,6 +3,7 @@ import type { BoardEvent } from "../../../shared/board.ts";
 import { district } from "../../../shared/map.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
 import { padHeight } from "../district/pads.ts";
+import type { Action } from "../figures/animation.ts";
 import type { Figure } from "../figures/figure.ts";
 import { hop, hopSecondsBetween } from "../figures/hop.ts";
 import type { Cue, Director } from "./director.ts";
@@ -13,6 +14,7 @@ import {
   arrangeFigures,
   type Offset,
 } from "./placement.ts";
+import { judge, reactionMsOf, throwPlans, type Verdict } from "./throws.ts";
 import { trapTimes } from "./timing.ts";
 import { Trap } from "./trap.ts";
 
@@ -29,6 +31,11 @@ const lowestSwapPeak = 2.4;
 const swapPeakPerMeter = 0.13;
 const highestSwapPeak = 7;
 
+/** Until then, the Baron turns his back on the dice, by this angle. */
+const lookBackMs = 980;
+const backTurn = 1.75;
+
+type RollEvent = Extract<BoardEvent, { type: "ROLLED" }>;
 type MovingEvent = Extract<
   BoardEvent,
   { type: "STEPPED" | "SWAPPED" | "TRAPPED" }
@@ -52,6 +59,9 @@ class Actor {
   cue: Cue | undefined;
   /** Of the hop, because that has its own pace. */
   hopSeconds = 0;
+  /** The last throw, and how far it is */
+  roll: Cue | undefined;
+  rollSeconds = 0;
 
   constructor(figure: Figure) {
     this.figure = figure;
@@ -146,7 +156,7 @@ export class Gang {
           this.#trap.carry(actor.figure, progress, event, actor.from, actor.to);
         }
       } else {
-        this.#rest(director, figure, actor, isCalm ? Infinity : seconds);
+        elapsed = this.#rest(director, figure, actor, seconds, isCalm);
       }
       if (actor.figure.advance(elapsed, isCalm)) hasChanged = true;
     }
@@ -184,13 +194,17 @@ export class Gang {
     return pad < 0 ? undefined : pad;
   }
 
+  figureOf(figure: number): Figure | undefined {
+    return this.#actors[figure]?.figure;
+  }
+
   /** Where the dice of this figure lie, compared to the ground of its pad */
-  findPlacesForDice(figure: number): [Offset, Offset] {
+  findPlacesForDice(figure: number, count: number): Offset[] {
     const pad = this.#pads[figure] ?? 0;
     const isAlone = this.#pads.every(
       (other, index) => index === figure || other !== pad,
     );
-    return arrangeDice(pad, this.#offsets[figure] ?? alone, isAlone);
+    return arrangeDice(pad, this.#offsets[figure] ?? alone, isAlone, count);
   }
 
   #arrange(pads: readonly number[], turn?: number): void {
@@ -253,26 +267,56 @@ export class Gang {
     figure.perform(isWanted ? "CHEER" : "FALL");
   }
 
+  /** @returns how much time passes for the figure. */
   #rest(
     director: Director,
     figure: number,
     actor: Actor,
     seconds: number,
-  ): void {
+    isCalm: boolean,
+  ): number {
     const { position } = actor.figure;
     const before = actor.from.copy(actor.offset);
-    const speed = this.#shuffle(figure, actor, seconds);
+    const speed = this.#shuffle(figure, actor, isCalm ? Infinity : seconds);
     position.copy(this.#standOn(director.pads[figure] ?? 0, actor));
     if (speed > 0) {
       const goal = actor.to.copy(this.#offsets[figure] ?? alone);
       actor.figure.heading = headingTowards(before, goal);
       actor.figure.speed = speed;
       actor.figure.perform("WALK");
-      return;
+      return seconds;
     }
     actor.figure.heading = actor.heading;
     actor.figure.speed = 0;
+    const roll = isCalm ? undefined : findRoll(director.running, figure);
+    const elapsed = roll && this.#roll(figure, actor, roll, director);
+    if (elapsed !== undefined) return elapsed;
     actor.figure.perform(moodOf(director.running, figure));
+    return seconds;
+  }
+
+  /** @returns how much time passes for it, unless it is over. */
+  #roll(
+    figure: number,
+    actor: Actor,
+    cue: Cue<RollEvent>,
+    director: Director,
+  ): number | undefined {
+    const { name } = this.#looks[figure] ?? {};
+    const age = director.ageOf(cue);
+    const { length } = cue.event.dice;
+    if (!name || age >= reactionMsOf(throwPlans[name], length)) return;
+    // The dice follow the show, which may be in a hurry, and so does the figure.
+    const seconds = age / 1000;
+    const before = actor.roll === cue ? actor.rollSeconds : 0;
+    actor.roll = cue;
+    actor.rollSeconds = seconds;
+    actor.figure.perform("ROLL", before);
+    // Only one of them does not even look.
+    if (name === "BARON" && age < lookBackMs) {
+      actor.figure.heading += backTurn;
+    }
+    return Math.max(0, seconds - before);
   }
 
   #standInLine(
@@ -325,16 +369,40 @@ function waysOf(event: MovingEvent, figure: number): [number, number] {
   return isMovedAway ? [event.to, event.from] : [event.from, event.to];
 }
 
+/** The throw of this figure, as long as it has not chosen a die yet. */
+export function findRoll(
+  running: readonly Cue[],
+  figure?: number,
+): Cue<RollEvent> | undefined {
+  const isPicked = running.some(({ event }) => event.type === "PICKED");
+  if (isPicked) return undefined;
+  return running.findLast(
+    (cue): cue is Cue<RollEvent> =>
+      cue.event.type === "ROLLED" &&
+      (figure === undefined || cue.event.figure === figure),
+  );
+}
+
+const reactions = {
+  HIGH: "CHEER",
+  LOW: "SULK",
+  DOUBLE: "DOUBLE_TAKE",
+  FAIR: "STAND",
+} as const satisfies Record<Verdict, Action>;
+
 /** How somebody takes the news who does not move. */
 export function moodOf(
   running: readonly Cue[],
   figure: number,
-): "STAND" | "CHEER" | "SULK" | "SHOVE" {
+): "STAND" | "CHEER" | "SULK" | "SHOVE" | "DOUBLE_TAKE" {
   let mood: ReturnType<typeof moodOf> = "STAND";
   for (const { event } of running) {
     switch (event.type) {
       case "ROLLED":
-        // It looks like throwing the dice.
+        if (event.figure === figure) mood = reactions[judge(event.dice)];
+        break;
+      case "PICKED":
+        // Away with the others.
         if (event.figure === figure) mood = "SHOVE";
         break;
       case "CASH_FOUND":

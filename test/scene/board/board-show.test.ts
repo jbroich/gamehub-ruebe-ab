@@ -1,7 +1,6 @@
 import { Mesh } from "three";
 import { describe, expect, test } from "vitest";
 import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
-import { restingDice } from "../../../src/client/scene/board/props.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
 import {
   rules,
@@ -9,7 +8,13 @@ import {
   type BoardView,
   type TurnView,
 } from "../../../src/shared/board.ts";
-import { createBoard, playMatch, TestStage } from "./stage.ts";
+import {
+  createBoard,
+  findDice,
+  playMatch,
+  readDie,
+  TestStage,
+} from "./stage.ts";
 
 const frameMs = 20;
 
@@ -157,16 +162,11 @@ describe("the figures", () => {
 });
 
 describe("the dice", () => {
-  const size = 0.72;
-  /** The numbers of those that lie still, and where they are. */
-  const findDice = ({ props }: TestStage) =>
-    props.flatMap(({ visible, scale, quaternion, position }) => {
-      const number =
-        1 +
-        restingDice.findIndex((resting) => resting.angleTo(quaternion) < 0.01);
-      const isDie = visible && Math.abs(scale.x - size) < 0.001 && number > 0;
-      return isDie ? [{ number, position }] : [];
-    });
+  /** Those that somebody can read, and where they are. */
+  const readDice = (stage: TestStage) =>
+    findDice(stage)
+      .filter(({ visible }) => visible)
+      .map((die) => ({ number: readDie(stage, die), position: die.position }));
   const dice = [3, 5] as const;
   const boardOf = (pad: number, turn: Partial<TurnView>) =>
     createBoard([30, pad], { turn: { figure: 1, stepsLeft: 0, ...turn } });
@@ -175,10 +175,11 @@ describe("the dice", () => {
     const game = open(createBoard([30, 5]));
     game.show.receive(boardOf(5, {}), [{ type: "TURN_STARTED", figure: 1 }]);
     game.run(watchMs.TURN_STARTED, isCalm);
-    expect(findDice(game.stage)).toEqual([]);
+    expect(readDice(game.stage)).toEqual([]);
     const event = { type: "ROLLED", figure: 1, dice } as const;
     game.show.receive(boardOf(5, { dice }), [event]);
-    game.run(watchMs.ROLLED, isCalm);
+    // They rise as soon as somebody may choose.
+    game.run(watchMs.ROLLED + 300, isCalm);
     return game;
   }
 
@@ -187,7 +188,7 @@ describe("the dice", () => {
     (isCalm) => {
       const { stage, run } = roll(isCalm);
       const check = () => {
-        const lying = findDice(stage);
+        const lying = readDice(stage);
         expect(lying.map(({ number }) => number)).toEqual([...dice]);
         for (const { position } of lying) {
           expect(position.distanceTo(standingPlaceOn(5))).toBeLessThan(1.7);
@@ -209,15 +210,15 @@ describe("the dice", () => {
       show.receive(boardOf(5, { ...picked, stepsLeft: 3 }), [
         { type: "PICKED", figure: 1, die: 3 },
       ]);
-      run(watchMs.PICKED, isCalm);
-      expect(findDice(stage).map(({ number }) => number)).toEqual([3]);
+      run(watchMs.PICKED + 350, isCalm);
+      expect(readDice(stage).map(({ number }) => number)).toEqual([3]);
       for (const [index, stepsLeft] of [2, 1].entries()) {
         const from = 5 + index;
         show.receive(boardOf(from + 1, { ...picked, stepsLeft }), [
           { type: "STEPPED", figure: 1, from, to: from + 1 },
         ]);
         run(watchMs.STEPPED, isCalm);
-        const [die, ...others] = findDice(stage);
+        const [die, ...others] = readDice(stage);
         expect(others).toEqual([]);
         expect(die?.number).toBe(stepsLeft);
         const place = standingPlaceOn(from + 1);
@@ -227,17 +228,17 @@ describe("the dice", () => {
         { type: "STEPPED", figure: 1, from: 7, to: 8 },
       ]);
       run(watchMs.STEPPED, isCalm);
-      expect(findDice(stage)).toEqual([]);
+      expect(readDice(stage)).toEqual([]);
     },
   );
 
   test("are still there after a reload", () => {
     const { stage, run } = open(boardOf(5, { dice }));
     run(500);
-    expect(findDice(stage).map(({ number }) => number)).toEqual([...dice]);
+    expect(readDice(stage).map(({ number }) => number)).toEqual([...dice]);
     const walking = open(boardOf(6, { dice, picked: 5, stepsLeft: 4 }));
     walking.run(500);
-    expect(findDice(walking.stage).map(({ number }) => number)).toEqual([4]);
+    expect(readDice(walking.stage).map(({ number }) => number)).toEqual([4]);
   });
 });
 

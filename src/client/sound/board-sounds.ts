@@ -13,15 +13,21 @@ import {
   countBundles,
   flagDropMs,
   flagRemovalMs,
-  secondThrowMs,
-  throwBounces,
-  throwMs,
   trapTimes,
 } from "../scene/board/timing.ts";
+import {
+  crateLandsMs,
+  judge,
+  reactionMsOf,
+  throwPlans,
+  touchesOf,
+} from "../scene/board/throws.ts";
+import type { FigureName } from "../scene/figures/cast.ts";
 import type { SoundDesign } from "./design.ts";
 import * as board from "./effects/board.ts";
 import * as house from "./effects/house.ts";
 import { steps } from "./effects/steps.ts";
+import * as throws from "./effects/throws.ts";
 import type { PlayOptions, Speaker } from "./speaker.ts";
 
 /** On the board, only one of them walks, and everybody watches. */
@@ -44,6 +50,7 @@ export const boardDesigns: readonly SoundDesign[] = [
   ...Object.values(house),
   ...Object.values(steps),
   ...Object.values(board),
+  ...Object.values(throws),
 ];
 
 /** Who listens, and who of the gang everybody is. */
@@ -54,19 +61,68 @@ export interface Seats {
   readonly characters: readonly number[];
 }
 
-/** When a thrown die touches the ground, and how hard. */
-function listDieHits(delayMs: number, pitch: number): PlannedSound[] {
-  const bounces = Array.from(
-    { length: Math.floor(throwBounces) },
-    (_, index) => (index + 1) / throwBounces,
-  );
-  // At the end, it lies there, and that can be heard as well.
-  return [...bounces, 1].map((share, index) => ({
-    at: delayMs + share * throwMs,
-    design: board.dieHit,
-    volume: 0.95 * 0.6 ** index,
-    pitch: pitch * (1 + index * 0.07),
-  }));
+/** What belongs to each throw, compared to when the first die leaves. */
+const throwSounds: Readonly<
+  Record<FigureName, readonly Omit<PlannedSound, "figure">[]>
+> = {
+  KNARZ: [
+    {
+      at: crateLandsMs - throwPlans.KNARZ.releaseMs,
+      design: throws.crateLands,
+    },
+    { at: 0, design: throws.crateSmashed },
+  ],
+  ZUNDER: [
+    { at: -400, design: throws.deepBreath },
+    { at: -40, design: throws.diceSpat },
+  ],
+  BARON: [
+    { at: -330, design: throws.sleeveShaken },
+    { at: 0, design: throws.diceFlicked },
+  ],
+  SPLITTER: [{ at: 0, design: throws.diceKicked }],
+  LOCKE: [
+    { at: -300, design: throws.bagTurned },
+    { at: 0, design: throws.bagEmptied },
+  ],
+  KOLBEN: [
+    { at: -400, design: throws.cornSizzles },
+    { at: 0, design: throws.cornBursts },
+  ],
+};
+
+/** What the dice are worth, in case somebody does not look. */
+const verdicts = {
+  HIGH: throws.highNumber,
+  LOW: throws.lowNumber,
+  DOUBLE: throws.sameNumber,
+} as const;
+
+/** The throw, every die that touches the ground, and what it is worth. */
+function planThrow(
+  figure: number,
+  name: FigureName,
+  dice: readonly number[],
+): PlannedSound[] {
+  const plan = throwPlans[name];
+  const verdict = judge(dice);
+  const at = reactionMsOf(plan, dice.length);
+  return [
+    ...throwSounds[name].map((sound) => ({
+      ...sound,
+      at: Math.max(0, plan.releaseMs + sound.at),
+      figure,
+    })),
+    ...dice.flatMap((_, die) =>
+      touchesOf(plan, die).map((touch, index) => ({
+        at: touch,
+        design: board.dieHit,
+        volume: 0.95 * 0.65 ** index,
+        pitch: (1 + die * 0.13) * (1 + index * 0.07),
+      })),
+    ),
+    ...(verdict === "FAIR" ? [] : [{ at, design: verdicts[verdict] }]),
+  ];
 }
 
 /** Somebody gets cash, bundle by bundle. */
@@ -94,11 +150,17 @@ export function planSounds(
       return [{ at: 0, design: isOwn ? board.ownTurn : board.otherTurn }];
     }
     case "ROLLED":
-      return [...listDieHits(0, 1), ...listDieHits(secondThrowMs, 1.13)];
+      return planThrow(
+        event.figure,
+        characterNameOf(characters[event.figure] ?? 0),
+        event.dice,
+      );
     case "PICKED":
       return [
         { at: 0, design: board.diePicked },
         { at: 60, design: board.dieRejected },
+        // The chosen one comes down in front of the feet.
+        { at: 330, design: board.dieHit, volume: 0.8, pitch: 1.2 },
       ];
     case "STEPPED": {
       const name = characterNameOf(characters[event.figure] ?? 0);

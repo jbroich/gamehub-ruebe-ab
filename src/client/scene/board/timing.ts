@@ -1,13 +1,6 @@
 // When something happens in the scene of the board. The sounds follow the same
 // numbers, so that everybody hears it in the moment in which they see it.
 
-/** From the air to the ground, with everything the dice still bounce */
-export const throwMs = 640;
-/** The second one lands a little later. */
-export const secondThrowMs = 90;
-/** How many half waves the way of a thrown die has. */
-export const throwBounces = 2.5;
-
 /** From the sky into the pad */
 export const flagDropMs = 260;
 /** A flag that has to go flies away before the next one lands. */

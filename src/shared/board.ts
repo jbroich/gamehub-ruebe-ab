@@ -189,7 +189,8 @@ export type BoardEvent =
 export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   ROUND_STARTED: 0,
   TURN_STARTED: 700,
-  ROLLED: 750,
+  // Everybody has a throw of their own, see `throws.ts`.
+  ROLLED: 1350,
   PICKED: 400,
   STEPPED: 380,
   // Whoever walks on pays on the way.

@@ -105,7 +105,7 @@ const scenes: readonly { title: string; events: readonly BoardEvent[] }[] = [
 /** Until the next event may begin, for those that follow each other. */
 const holdMs: Partial<Record<BoardEvent["type"], number>> = {
   TURN_STARTED: 700,
-  ROLLED: 750,
+  ROLLED: 1350,
   PICKED: 400,
   STEPPED: 380,
 };

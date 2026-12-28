@@ -121,7 +121,7 @@ const dieDistance = 0.9;
 const crampedDieDistance = 0.76;
 
 /**
- * Finds a place for both dice in front of whoever throws them, compared to the
+ * Finds a place for all dice in front of whoever throws them, compared to the
  * ground of the pad.
  * @param offset Where the figure stands on this pad
  * @param isAlone Whether nobody else is on the pad who would hide the dice.
@@ -130,16 +130,17 @@ export function arrangeDice(
   pad: number,
   offset: Offset,
   isAlone: boolean,
-): [Offset, Offset] {
+  count = 2,
+): Offset[] {
   const place = district[pad];
   // On containers and ramps, and next to the canal, there is little room.
   const isCramped = !place || place.y > 0 || (place.z > 5.8 && place.z < 13);
-  const reach = (isCramped ? crampedDieDistance : dieDistance) / 2;
+  const distance = isCramped ? crampedDieDistance : dieDistance;
   const middle = isCramped
     ? { x: MathUtils.clamp(offset.x, -0.1, 0.1), y: padHeight, z: 0.6 }
     : { x: offset.x, y: 0, z: isAlone ? 1.35 : 1.75 };
-  return [
-    { ...middle, x: middle.x - reach },
-    { ...middle, x: middle.x + reach },
-  ];
+  return Array.from({ length: count }, (_, index) => ({
+    ...middle,
+    x: middle.x + (index - (count - 1) / 2) * distance,
+  }));
 }

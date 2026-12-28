@@ -1,6 +1,7 @@
-import { Group, type Object3D } from "three";
+import { Group, type Object3D, Vector3 } from "three";
 import { chooseForBot } from "../../../src/server/bot.ts";
 import { Board } from "../../../src/server/board.ts";
+import { restingDice } from "../../../src/client/scene/board/props.ts";
 import type { Show, Stage } from "../../../src/client/scene/district-scene.ts";
 import {
   figureDesigns,
@@ -59,6 +60,26 @@ export class TestStage implements Stage {
     this.show?.followCamera();
     return hasChanged || hasMoved;
   }
+}
+
+/** Every die has a shining twin inside, and nothing else has. */
+export function findDice({ props }: TestStage): Group[] {
+  return props.filter(({ children }) =>
+    children.some((child) => child instanceof Group),
+  );
+}
+
+const upwards = new Vector3(0, 1, 0);
+
+/** The number that looks at the camera, unless none of them really does. */
+export function readDie({ view }: TestStage, die: Group): number | undefined {
+  const { position, quaternion } = die;
+  const camera = view.camera.position.clone().sub(position).normalize();
+  const facing = restingDice.findIndex((resting) => {
+    const side = upwards.clone().applyQuaternion(resting.clone().invert());
+    return side.applyQuaternion(quaternion).dot(camera) > 0.9;
+  });
+  return facing < 0 ? undefined : facing + 1;
 }
 
 /** A board with everybody on the given pads. Nobody has the turn. */

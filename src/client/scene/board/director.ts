@@ -25,6 +25,10 @@ export type ShownTurn = Omit<TurnView, "deciding">;
 const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   // The name is still there when the dice fall.
   TURN_STARTED: 1300,
+  // Whoever has rolled may show what they think of it, unless it goes on.
+  ROLLED: 2900,
+  // The die that nobody wants is still on its way.
+  PICKED: 720,
   TOLL_PAID: 1300,
   CASH_FOUND: 1300,
   TURF_CLAIMED: 1700,
