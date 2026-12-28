@@ -8,6 +8,7 @@ import { listenClip } from "./listen.ts";
 import { paddleClip } from "./paddle.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
 import type { Riding } from "./rides/riding.ts";
+import { pushClip } from "./push.ts";
 import { shockClip } from "./shock.ts";
 import { stareClip, weepClip } from "./tears.ts";
 import type { Tugging } from "./tugging/tugging.ts";
@@ -36,6 +37,7 @@ export const actions = [
   "LISTEN",
   "STARE",
   "WEEP",
+  "PUSH",
   "SNEAK",
   "BRACE",
   "READY",
@@ -105,6 +107,7 @@ export class Animation {
     | "listen"
     | "stare"
     | "weep"
+    | "push"
     | "brace"
     | "ready"
     | "carry"
@@ -153,6 +156,7 @@ export class Animation {
       listen: createClip(listenClip),
       stare: createClip(stareClip),
       weep: createClip(weepClip),
+      push: createClip(pushClip),
       brace: createClip(temperament.handling.brace),
       ready: createClip(temperament.handling.ready),
       carry: createClip(temperament.handling.carry),
@@ -192,6 +196,9 @@ export class Animation {
       case "SHOCK":
         this.#clips.shock.sample(target, moment.isCalm ? 0 : moment.seconds);
         return;
+      case "PUSH":
+        this.#repeat(target, this.#clips.push, moment);
+        break;
       case "LISTEN":
         this.#repeat(target, this.#clips.listen, moment);
         break;

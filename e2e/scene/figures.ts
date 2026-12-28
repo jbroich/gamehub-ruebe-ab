@@ -197,6 +197,8 @@ function momentsOf(name: FigureName, action: Action): number[] {
       return spread(0.02, 0.5);
     case "STARE":
     case "WEEP":
+    case "PUSH":
+      return spread(0.2, 1.2);
     case "LISTEN":
       return spread(0.3, 1.7);
     case "SHOCK":

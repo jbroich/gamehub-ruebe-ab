@@ -20,6 +20,7 @@ import { onionTears } from "./onion-tears.ts";
 import { palletSumo } from "./pallet-sumo.ts";
 import { peeler } from "./peeler.ts";
 import { pickleJar } from "./pickle-jar.ts";
+import { pipeBurst } from "./pipe-burst.ts";
 import { potatoCannon } from "./potato-cannon.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
@@ -68,4 +69,5 @@ export const minigames: readonly Minigame[] = [
   wreckingBall,
   bottleHunt,
   fryingPan,
+  pipeBurst,
 ];
