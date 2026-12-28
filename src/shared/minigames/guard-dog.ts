@@ -86,13 +86,11 @@ export interface YardPlan {
   readonly goal: number;
 }
 
-const anchorZ = -3;
-
 const plans: Readonly<Record<number, YardPlan>> = {
   4: {
     halfWidth: 6.3,
     halfDepth: 3.5,
-    anchors: [{ x: 0, z: anchorZ }],
+    anchors: [{ x: 0, z: -3 }],
     chainLength: 5.3,
     trees: [
       { x: -2.8, z: -0.3 },
@@ -107,26 +105,27 @@ const plans: Readonly<Record<number, YardPlan>> = {
     goal: 24,
   },
   6: {
-    halfWidth: 7.8,
-    halfDepth: 3.5,
+    // As much larger as in every other game, see `growField`.
+    halfWidth: 8.44,
+    halfDepth: 3.92,
     anchors: [
-      { x: -2.3, z: anchorZ },
-      { x: 2.3, z: anchorZ },
+      { x: -2.5, z: -3.4 },
+      { x: 2.5, z: -3.4 },
     ],
-    chainLength: 5,
+    chainLength: 5.3,
     trees: [
-      { x: -4.7, z: -0.6 },
-      { x: -1.6, z: 0.5 },
-      { x: 1.6, z: 0.5 },
-      { x: 4.7, z: -0.6 },
+      { x: -5.1, z: -0.8 },
+      { x: -1.75, z: 0.5 },
+      { x: 1.75, z: 0.5 },
+      { x: 5.1, z: -0.8 },
     ],
     hydrants: [],
     sausagesPerTree: 6,
     barrows: [
-      { x: -6.8, z: 2.4 },
-      { x: 6.8, z: 2.4 },
+      { x: -7.3, z: 2.75 },
+      { x: 7.3, z: 2.75 },
     ],
-    goal: 16,
+    goal: 15,
   },
 };
 
@@ -147,6 +146,8 @@ export interface GuardDogDetails {
   /** How many are in every barrow. */
   barrows: readonly number[];
   loose: readonly LooseSausage[];
+  /** How often a dog has caught somebody, by the dog. */
+  bites: readonly number[];
 }
 
 export const lastStep = guardDog.seconds * stepsPerSecond;
@@ -173,6 +174,7 @@ export class Yard {
       trees: plan.trees.map(() => plan.sausagesPerTree),
       barrows: plan.barrows.map(() => 0),
       loose: [],
+      bites: plan.anchors.map(() => 0),
     };
     const { trunkHalfWidth: halfWidth } = guardDog;
     this.#arena = {
@@ -408,6 +410,20 @@ export function createGuardDogRules({
     change({ loose: [...yard.details.loose, ...lost] });
   }
 
+  /** It was whichever dog is closest, because nobody else bites. */
+  function noticeBite(before: Pawn, pawn: Pawn, pawns: readonly Pawn[]): void {
+    const isBitten =
+      pawn.staggerSteps === guardDog.biteSteps &&
+      before.staggerSteps < guardDog.biteSteps;
+    if (!isBitten) return;
+    const [dog] = dogs.toSorted(
+      (one, other) =>
+        distanceBetween(pawns[one] as Pawn, pawn) -
+        distanceBetween(pawns[other] as Pawn, pawn),
+    );
+    change({ bites: addTo(yard.details.bites, dog, 1) });
+  }
+
   /** What changes because of what one thief did in this step. */
   function settle(before: Pawn, pawn: Pawn, step: number): Pawn {
     const { loot: had = 0 } = before;
@@ -476,6 +492,7 @@ export function createGuardDogRules({
       if (isOver()) return moved;
       for (const position of thieves) {
         const pawn = moved[position] as Pawn;
+        noticeBite(pawns[position] as Pawn, pawn, moved);
         moved[position] = settle(pawns[position] as Pawn, pawn, step);
       }
       pickUp(moved, step);

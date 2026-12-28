@@ -1,11 +1,13 @@
-import { type Bone, MathUtils, Vector3 } from "three";
+import { type Bone, MathUtils, Matrix4, Vector3 } from "three";
 import {
   guardDog,
   type LooseSausage,
   type Yard,
 } from "../../../shared/minigames/guard-dog.ts";
 import type { Pawn } from "../../../shared/movement.ts";
+import type { FigureName } from "../figures/cast.ts";
 import type { Figure } from "../figures/figure.ts";
+import { neckOf, placeOn } from "../figures/wear.ts";
 import { cel } from "../ink/paint.ts";
 import { addPart, type Thing } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
@@ -14,8 +16,11 @@ import { crownRadius, crownY } from "./measures.ts";
 
 const { clamp, lerp } = MathUtils;
 
-/** From tip to tip, and the string between two of them. */
-export const sausageLength = 0.46;
+/** From tip to tip. As large as an arm, because the evening is about them. */
+const sausageLength = 0.74;
+const sausageRadius = 0.165;
+/** The string between two of them. */
+const knot = 0.03;
 const colors = ["#dd5a34", "#c8472b", "#e9764a"];
 /** How far below the crown of its tree a sausage hangs. */
 const stringLength = 0.16;
@@ -26,11 +31,17 @@ const mostLoose = 24;
 /** So long, what a dog has brought back flies to its tree. */
 const returnSeconds = 0.4;
 /** Behind whoever runs, the string never touches the ground quite like this. */
-const trailY = 0.12;
+const trailY = 0.18;
+/** So many of them fit next to each other in a barrow. */
+const rowLength = 4;
 
 interface Trail {
+  readonly name: FigureName;
   readonly joints: readonly Bone[];
-  /** From the hand to the last one, where each of them begins and ends. */
+  /**
+   * Where each of them begins and ends: from the chest over the shoulder, and
+   * from there down the back to the last one.
+   */
   readonly points: readonly Vector3[];
   isLying: boolean;
 }
@@ -53,11 +64,12 @@ export class Sausages {
     to: Vector3;
     age: number;
   }[];
-  readonly #hand = new Vector3();
+  readonly #body = new Matrix4();
   readonly #way = new Vector3();
   #time = 0;
 
-  constructor(pieces: Pieces, yard: Yard) {
+  /** @param thieves Who carries them, in the order of their pawns. */
+  constructor(pieces: Pieces, yard: Yard, thieves: readonly FigureName[]) {
     this.#yard = yard;
     const { trees, barrows, sausagesPerTree, goal } = yard.plan;
     let count = 0;
@@ -74,8 +86,8 @@ export class Sausages {
       joint,
       sausage: undefined,
     }));
-    const { figureCount } = yard.details;
-    this.#trails = Array.from({ length: figureCount - yard.dogCount }, () => ({
+    this.#trails = thieves.map((name) => ({
+      name,
       joints: addSome(guardDog.mostLoot),
       points: Array.from(
         { length: guardDog.mostLoot + 1 },
@@ -145,17 +157,21 @@ export class Sausages {
       const count = this.#yard.details.barrows[index] ?? 0;
       joints.forEach((joint, number) => {
         if (number >= count) return hidePiece(joint);
-        const layer = Math.floor(number / 5);
-        const across = ((number % 5) - 2) * 0.19;
+        // Stacked crosswise, so that everybody sees from afar how much it is.
+        const layer = Math.floor(number / rowLength);
+        const beside = ((number % rowLength) - (rowLength - 1) / 2) * 0.31;
+        const isTurned = layer % 2 === 1;
+        const shift = 0.05 * Math.sin(number * 2.3);
         joint.position.set(
-          barrow.x + across * 0.9,
-          0.74 + layer * 0.15,
-          barrow.z + ((number * 7) % 3) * 0.05 - 0.05,
+          barrow.x + (isTurned ? shift : beside),
+          0.66 + layer * 0.25,
+          barrow.z + (isTurned ? beside * 0.8 : shift),
         );
         joint.rotation.order = "YXZ";
+        const turn = isTurned ? Math.PI / 2 : 0;
         joint.rotation.set(
-          Math.PI / 2 + 0.2 * Math.sin(number * 2.3),
-          (layer % 2 ? Math.PI / 2 : 0) + 0.3 * Math.sin(number * 1.3),
+          Math.PI / 2,
+          turn + 0.16 * Math.sin(number * 1.3),
           0,
         );
         joint.scale.setScalar(1);
@@ -183,7 +199,7 @@ export class Sausages {
       const arc = 4 * age * (1 - age);
       joint.position.set(
         lerp(from.x, x, age),
-        0.1 + 0.8 * (1 - age) + 1.1 * arc,
+        0.18 + 0.8 * (1 - age) + 1.1 * arc,
         lerp(from.z, z, age),
       );
       joint.rotation.order = "YXZ";
@@ -229,37 +245,36 @@ export class Sausages {
   }
 
   /**
-   * Whoever has something drags it along, like a snake that does not know yet
-   * that it is dead. Only for the looks, so nobody else has to know where it is.
+   * Whoever has something wears it over the shoulder, and the more it is, the
+   * further it drags behind. Only for the looks, so nobody else has to know
+   * where it is.
    */
   dress(figure: Figure, thief: number, pawn: Pawn, seconds: number): void {
     const trail = this.#trails[thief];
     if (!trail) return;
     const { loot = 0 } = pawn;
-    figure.placeOf("rightHand", this.#hand);
-    const { points, joints } = trail;
-    points[0]?.copy(this.#hand);
+    const { points, joints, name } = trail;
+    this.#findShoulder(figure, name, points[0], points[1]);
     const isFresh = !trail.isLying;
     trail.isLying = loot > 0;
-    for (let index = 1; index < points.length; index++) {
+    const length = sausageLength + knot;
+    for (let index = 2; index < points.length; index++) {
       const point = points[index] as Vector3;
       const before = points[index - 1] as Vector3;
       if (isFresh) {
-        point.set(before.x, before.y - sausageLength, before.z);
+        point.set(before.x, before.y - length, before.z);
         if (point.y < trailY) point.set(before.x, trailY, before.z + 0.3);
       }
       point.y = Math.max(trailY, point.y - gravity * seconds * 0.35);
       this.#way.subVectors(point, before);
       if (this.#way.lengthSq() < 0.0001) this.#way.set(0, -1, 0);
-      this.#way.setLength(sausageLength + 0.04);
+      this.#way.setLength(length);
       point.copy(before).add(this.#way);
       if (point.y < trailY) {
         // Along the ground as far as it does not fit in between.
         point.y = trailY;
         const drop = before.y - trailY;
-        const reach = Math.sqrt(
-          Math.max(0.01, (sausageLength + 0.04) ** 2 - drop ** 2),
-        );
+        const reach = Math.sqrt(Math.max(0.01, length ** 2 - drop ** 2));
         const flat = Math.hypot(this.#way.x, this.#way.z) || 1;
         const [wayX, wayZ] =
           flat === 1 && this.#way.x === 0
@@ -273,6 +288,24 @@ export class Sausages {
       if (index >= loot) return hidePiece(joint);
       layAlong(joint, points[index] as Vector3, points[index + 1] as Vector3);
     });
+  }
+
+  /** The first one hangs in front of the chest, and the string goes on behind. */
+  #findShoulder(
+    figure: Figure,
+    name: FigureName,
+    front: Vector3 | undefined,
+    shoulder: Vector3 | undefined,
+  ): void {
+    if (!front || !shoulder) return;
+    const { at, radius, depth } = neckOf(name);
+    placeOn(figure, "chest", this.#body);
+    shoulder.set(at[0] + radius * 0.7, at[1] + 0.12, at[2]);
+    front.set(shoulder.x, at[1] - 0.8, at[2] + radius * depth + 0.25);
+    shoulder.applyMatrix4(this.#body);
+    front.applyMatrix4(this.#body);
+    this.#way.subVectors(front, shoulder).setLength(sausageLength);
+    front.copy(shoulder).add(this.#way);
   }
 }
 
@@ -291,18 +324,19 @@ function layAlong(joint: Bone, from: Vector3, to: Vector3): void {
 /** Upright, a bit bent, and tied off at both ends. */
 export function buildSausage(sausage: Thing, color: string): void {
   const half = sausageLength / 2;
-  const bend = [-0.86, -0.45, 0, 0.45, 0.86].map(
-    (at) => new Vector3(0.055 * (1 - at ** 2) * 1.6 - 0.04, at * half, 0),
+  const bend = [-0.8, -0.42, 0, 0.42, 0.8].map(
+    (at) => new Vector3(0.13 * (1 - at ** 2) - 0.06, at * half, 0),
   );
-  const shape = { radius: 0.098, segments: 10, sides: 10 };
+  const shape = { radius: sausageRadius, segments: 10, sides: 12 };
   const skin = cel(color);
   addPart(sausage, createTube(bend, shape), skin);
   for (const side of [-1, 1]) {
     const end = bend[side < 0 ? 0 : 4] as Vector3;
-    addPart(sausage, createBall(0.097, 10, 7), skin, end.toArray());
-    addPart(sausage, createBall(0.04, 7, 5), cel("#ecd9a8"), [
+    const tip = createBall(sausageRadius * 0.99, 12, 8);
+    addPart(sausage, tip, skin, end.toArray());
+    addPart(sausage, createBall(0.055, 7, 5), cel("#ecd9a8"), [
       end.x,
-      end.y + side * 0.115,
+      end.y + side * 0.18,
       0,
     ]);
   }

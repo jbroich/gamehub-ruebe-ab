@@ -1,11 +1,12 @@
 import { Group, Vector3 } from "three";
 import { guardDog, type Yard } from "../../../shared/minigames/guard-dog.ts";
+import { findGrowth } from "../../../shared/minigames/field-size.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import { actionOf } from "../figures/follow-pawn.ts";
 import { palette } from "../ink/palette.ts";
 import { chip, cloud, Debris } from "../minigame/debris.ts";
-import type { Shot } from "../minigame/minigame-camera.ts";
+import { type Shot, stepBack } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
   Scenery,
@@ -21,12 +22,10 @@ import { Sausages } from "./sausages.ts";
 export const fieldOfView = 34;
 
 /** From above the front, so that every tree has a side that everybody sees. */
-export function createGameShot(dogCount: number): Shot {
-  const isWide = dogCount > 1;
-  return {
-    position: isWide ? [0, 9.6, 13.9] : [0, 7.9, 11.7],
-    target: isWide ? [0, 0.7, 0.2] : [0, 0.65, 0.35],
-  };
+export function createGameShot(figureCount: number): Shot {
+  const { width } = findGrowth(figureCount);
+  const shot: Shot = { position: [0, 7.9, 11.7], target: [0, 0.65, 0.35] };
+  return stepBack(shot, 1 + 0.95 * (width - 1));
 }
 
 /** The explanation covers the left side, so everything else is on the right. */
@@ -53,12 +52,12 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
   const { baker, materials, camera, cast } = workshop;
   const { dogCount, plan } = yard;
   const introShot = createIntroShot(yard);
-  const gameShot = createGameShot(dogCount);
+  const gameShot = createGameShot(cast.length);
   const place = new Group();
   buildButchersYard(place, plan);
 
   const goods = new Pieces();
-  const sausages = new Sausages(goods, yard);
+  const sausages = new Sausages(goods, yard, cast.slice(dogCount));
   goods.bake(baker, materials);
   const pieces = new Pieces();
   const chains = new Chains(pieces, yard);
@@ -128,7 +127,7 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
     ],
     framing: {
       center: new Vector3(0, 0, -0.5),
-      extent: dogCount > 1 ? 13 : 11,
+      extent: plan.halfWidth + 4.8,
       lineScale: 1.05,
     },
 

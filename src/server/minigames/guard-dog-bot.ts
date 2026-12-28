@@ -35,7 +35,7 @@ interface DogWeaknesses {
 
 const dogWeaknesses: Record<BotStrength, DogWeaknesses> = {
   WEAK: { reaction: 12, aggression: 0.1, foresight: 0.3, appetite: 1.2 },
-  AVERAGE: { reaction: 9, aggression: 0.18, foresight: 0.65, appetite: 1.8 },
+  AVERAGE: { reaction: 10, aggression: 0.18, foresight: 0.65, appetite: 1.8 },
   STRONG: { reaction: 6, aggression: 0.32, foresight: 0.95, appetite: 2.2 },
 };
 
@@ -206,7 +206,7 @@ const thiefWeaknesses: Record<BotStrength, ThiefWeaknesses> = {
     whim: 4,
   },
   AVERAGE: {
-    reaction: 9,
+    reaction: 10,
     agility: 0.08,
     caution: 2,
     fewestSausages: 2,

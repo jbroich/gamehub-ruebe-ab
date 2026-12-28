@@ -12,9 +12,9 @@ import { bodyRadius } from "../../src/shared/movement.ts";
 const cardsBegin = 0.86;
 
 describe.each([4, 6])("with %i figures", (figureCount) => {
-  const { plan, dogCount } = new Yard(figureCount);
+  const { plan } = new Yard(figureCount);
   const camera = new MinigameCamera(fieldOfView);
-  camera.show(createGameShot(dogCount));
+  camera.show(createGameShot(figureCount));
   camera.advance(0, Infinity);
   const placeOf = (x: number, y: number, z: number) => {
     const place = { x: 0, y: 0 };

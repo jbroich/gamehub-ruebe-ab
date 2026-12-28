@@ -1,5 +1,6 @@
 import {
   createGuardDogPawns,
+  distanceBetween,
   guardDog as rules,
   type GuardDogDetails,
   lastStep,
@@ -7,30 +8,29 @@ import {
 } from "../../../shared/minigames/guard-dog.ts";
 import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import { formatTime } from "../frame/numbers.ts";
-import type { KeyHelp, Minigame, Team } from "../minigame.ts";
+import type { KeyHelp, Minigame, ScenePlace, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { guardDogDemo } from "./demo.ts";
 import { createFlatGuardDog } from "./flat-picture.ts";
+import { createHappeningFinder } from "./happenings.ts";
 import { createGuardDogSounds } from "./sounds.ts";
 
 const dogKeys: readonly KeyHelp[] = [
-  { keys: "WASD oder Pfeile", meaning: "Rennen, so weit die Kette reicht" },
-  { keys: "Umschalt oder J", meaning: "Zuschnappen, dann fliegt die Wurst" },
-  { keys: "Leertaste", meaning: "Springen und in der Luft zuschnappen" },
+  { keys: "WASD oder Pfeile", meaning: "Jagen" },
+  { keys: "Umschalt oder J", meaning: "Zuschnappen" },
 ];
 const thiefKeys: readonly KeyHelp[] = [
-  { keys: "WASD oder Pfeile", meaning: "Rein, raus, ab zur Schubkarre" },
-  {
-    keys: "Am Wurstbaum bleiben",
-    meaning: `Zieht Würste runter, höchstens ${rules.mostLoot}`,
-  },
-  { keys: "Leertaste", meaning: "Springen, über Zähne und Kette" },
+  { keys: "WASD oder Pfeile", meaning: "Zum Baum, dann zur Karre" },
+  { keys: "Leertaste", meaning: "Springen, dann beißt nix" },
 ];
 
 export const guardDog: Minigame = {
   title: "Kettenhund",
   motto: "Die Kette ist kurz, die Wurst ist lang",
+  goal: "Genug Wurst in den Schubkarren, oder der Hund gewinnt",
+  demo: guardDogDemo,
   explanation:
-    "Die gestrichelte Linie zeigt, wie weit der Hund kommt. Wickelt sich die Kette um einen Baum, wird das weniger.",
+    "Die gestrichelte Linie zeigt, wie weit der Hund kommt. Um Bäume gewickelt wird die Kette kürzer.",
   keys: [],
   verdicts: { winner: "Pappsatt", others: "Der Magen knurrt" },
 
@@ -54,6 +54,12 @@ export const guardDog: Minigame = {
       }),
       teams: createTeams(yard),
       describePawn: (position, moment) => describePawn(position, moment, yard),
+      readScore: (position) =>
+        yard.isDog(position)
+          ? { value: yard.details.bites.reduce((sum, count) => sum + count, 0) }
+          : { value: yard.stolen, goal: yard.plan.goal },
+      findHappenings: createHappeningFinder(yard),
+      findTarget: (own, { pawns }) => findTarget(own, pawns, yard),
       async loadScenery() {
         const { buildGuardDogScenery, fieldOfView } =
           await import("../../scene/guard-dog/guard-dog-scenery.ts");
@@ -64,6 +70,34 @@ export const guardDog: Minigame = {
     };
   },
 };
+
+/** So many are worth the way to the barrow. */
+const enoughLoot = 2;
+
+/** To the closest tree with something on it, to a barrow, or to a thief. */
+function findTarget(
+  own: number,
+  pawns: readonly Pawn[],
+  yard: Yard,
+): ScenePlace | undefined {
+  const me = pawns[own];
+  if (!me) return undefined;
+  const { trees, barrows } = yard.plan;
+  const goals = yard.isDog(own)
+    ? pawns.slice(yard.dogCount).filter((thief) => {
+        const range = yard.rangeOf(own, me);
+        return distanceBetween(range, thief) < range.radius + 1;
+      })
+    : (me.loot ?? 0) >= enoughLoot
+      ? barrows
+      : trees.filter((_, tree) => (yard.details.trees[tree] ?? 0) > 0);
+  const [closest] = goals
+    .map(({ x, z }) => ({ x, z }))
+    .toSorted(
+      (one, other) => distanceBetween(me, one) - distanceBetween(me, other),
+    );
+  return closest && [closest.x, 0, closest.z];
+}
 
 function describeLeft(count: number): string {
   if (count <= 0) return "alles weg";

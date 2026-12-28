@@ -116,3 +116,79 @@ describe("what the cards say", () => {
     expect(describeWith(1, {}, over)).toBe("geht leer aus");
   });
 });
+
+describe("what happens", () => {
+  test("is told while it happens, and points once they count", () => {
+    const { round, details, pawns } = startRound(4);
+    const change = (position: number, news: Partial<Pawn>) =>
+      createMoment(
+        pawns.map((pawn, index) =>
+          index === position ? { ...pawn, ...news } : pawn,
+        ),
+      );
+    const nothing = createMoment(pawns);
+    const loaded = change(2, { loot: 2 });
+    expect(round.findHappenings?.(loaded, change(2, { loot: 1 }))).toEqual([
+      { kind: "TAKE", position: 2, text: "2× Wurst" },
+    ]);
+    const bitten = change(2, { staggerSteps: rules.biteSteps });
+    expect(round.findHappenings?.(bitten, loaded)).toEqual([
+      { kind: "LOSE", position: 2, text: "Happs!" },
+    ]);
+    round.update({ ...details, bites: [1] });
+    expect(round.findHappenings?.(nothing, nothing)).toEqual([
+      { kind: "BRING", position: 0 },
+    ]);
+    expect(round.readScore?.(0, nothing)).toEqual({ value: 1 });
+    // Into the barrow, but the server has not counted yet.
+    expect(round.findHappenings?.(nothing, loaded)).toEqual([]);
+    round.update({ ...details, bites: [1], barrows: [2, 0] });
+    expect(round.findHappenings?.(nothing, nothing)).toEqual([
+      { kind: "BRING", position: 2 },
+    ]);
+    expect(round.readScore?.(1, nothing)?.value).toBe(2);
+    expect(round.findHappenings?.(nothing, nothing)).toEqual([]);
+  });
+
+  test("the arrow points at a tree first, and then at a barrow", () => {
+    const { round, pawns } = startRound(4);
+    const { trees, barrows } = new Yard(4).plan;
+    const [tree, barrow] = [trees[0], barrows[0]];
+    expect(round.findTarget?.(1, createMoment(pawns))).toEqual([
+      tree?.x,
+      0,
+      tree?.z,
+    ]);
+    const loaded = pawns.map((pawn) => ({ ...pawn, loot: 2 }));
+    expect(round.findTarget?.(1, createMoment(loaded))).toEqual([
+      barrow?.x,
+      0,
+      barrow?.z,
+    ]);
+  });
+});
+
+test.each([4, 6])("the example tells everybody the same story (%i)", (n) => {
+  const { dogCount } = new Yard(n);
+  for (let own = 0; own < n; own++) {
+    const demo = guardDog.demo?.start(n, own);
+    if (!demo) throw new Error("There is no example");
+    expect(demo.star).toBe(own);
+    expect(demo.captions).toHaveLength(5);
+    demo.captions.forEach(({ from, text }, index) => {
+      const next = demo.captions[index + 1]?.from ?? demo.length;
+      expect(next - from).toBeGreaterThan(30);
+      expect(text.length).toBeLessThanOrEqual(45);
+    });
+    let { pawns } = demo.rules;
+    let wasBitten = false;
+    for (let step = 1; step <= demo.length; step++) {
+      pawns = demo.rules.step(pawns, demo.steer(pawns, step), step);
+      wasBitten ||= pawns[own]?.staggerSteps === rules.biteSteps;
+    }
+    const { barrows, bites } = demo.rules.details as GuardDogDetails;
+    expect(Math.max(...barrows)).toBe(2);
+    if (own < dogCount) expect(bites[own]).toBe(1);
+    else expect(wasBitten).toBe(true);
+  }
+});
