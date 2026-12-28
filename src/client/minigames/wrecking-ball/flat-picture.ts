@@ -40,10 +40,7 @@ export function createFlatWreckingBall(ball: Ball): FlatPicture {
       height * 0.52 + (z * depthScale - up * heightScale) * pixelsPerMeter,
   };
   const [left, right] = [paper.toX(-ball.halfWidth), paper.toX(ball.halfWidth)];
-  const [top, bottom] = [
-    paper.toY(-rules.roofHalfDepth),
-    paper.toY(rules.roofHalfDepth),
-  ];
+  const [top, bottom] = [paper.toY(-ball.halfDepth), paper.toY(ball.halfDepth)];
 
   function drawRoof(canvas: CanvasRenderingContext2D): void {
     canvas.fillStyle = "#2a2036";
@@ -97,9 +94,12 @@ export function createFlatWreckingBall(ball: Ball): FlatPicture {
   }
 
   /** Falls down to a cross, so that everybody knows where to be. */
-  function drawPacket(canvas: CanvasRenderingContext2D, step: number): void {
-    const { packet } = ball.details;
-    if (!packet || packet.taken || step >= packet.smashedAt) return;
+  function drawPacket(
+    canvas: CanvasRenderingContext2D,
+    packet: Packet,
+    step: number,
+  ): void {
+    if (packet.taken || step >= packet.smashedAt) return;
     const [x, y] = [paper.toX(packet.x), paper.toY(packet.z)];
     canvas.strokeStyle = acid;
     canvas.lineWidth = 8;
@@ -145,7 +145,9 @@ export function createFlatWreckingBall(ball: Ball): FlatPicture {
       const { step, pawns } = moment;
       drawRoof(canvas);
       drawShadow(canvas, step);
-      drawPacket(canvas, step);
+      for (const packet of ball.details.packets) {
+        drawPacket(canvas, packet, step);
+      }
       const { z } = ball.placeAt(step);
       const inOrder = [...pawns.keys()].toSorted(
         (one, other) => (pawns[one]?.z ?? 0) - (pawns[other]?.z ?? 0),

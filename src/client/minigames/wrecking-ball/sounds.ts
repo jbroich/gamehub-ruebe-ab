@@ -162,8 +162,8 @@ const fastestBall =
 const longestDelay = 0.5 * stepsPerSecond;
 
 export function createWreckingBallSounds(ball: Ball): MinigameSounds {
-  /** The packet whose end was heard, by its swing. */
-  let goneSwing = -1;
+  /** The packets whose end was heard, by their swings and places. */
+  const gone = new Set<string>();
 
   function findEnd({ taken, smashedAt }: Packet, step: number) {
     if (taken) return { at: taken.step, by: taken.by };
@@ -200,20 +200,21 @@ export function createWreckingBallSounds(ball: Ball): MinigameSounds {
         pitch: 0.6 + 0.8 * speed,
       });
 
-      const { packet } = ball.details;
-      if (!packet) return;
-      const pan = panOf(packet.x, halfWidth);
-      if (hasPassed(packet.landsAt, before.step, step)) {
-        speaker.play(packetLands, { pan });
-      }
-      const end = findEnd(packet, step);
-      if (!end || packet.swing === goneSwing) return;
-      goneSwing = packet.swing;
-      if (step - end.at > longestDelay) return;
-      if (end.by === undefined) speaker.play(packetBursts, { pan });
-      else {
-        const volume = end.by === own || own < 0 ? 1 : 0.6;
-        speaker.play(cashCaught, { pan, volume });
+      for (const packet of ball.details.packets) {
+        const pan = panOf(packet.x, halfWidth);
+        if (hasPassed(packet.landsAt, before.step, step)) {
+          speaker.play(packetLands, { pan });
+        }
+        const end = findEnd(packet, step);
+        const name = `${packet.swing} ${packet.x}`;
+        if (!end || gone.has(name)) continue;
+        gone.add(name);
+        if (step - end.at > longestDelay) continue;
+        if (end.by === undefined) speaker.play(packetBursts, { pan });
+        else {
+          const volume = end.by === own || own < 0 ? 1 : 0.6;
+          speaker.play(cashCaught, { pan, volume });
+        }
       }
     },
   };

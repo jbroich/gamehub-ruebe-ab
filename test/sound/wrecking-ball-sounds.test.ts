@@ -58,7 +58,7 @@ test("it says DONG in the moment somebody is hit, and only once", () => {
   const { ball } = startGame();
   const hit = startGame({ 2: { x: 0, z: findLaneZ(ball, 0) } });
   let hitAt: number | undefined;
-  for (let count = 0; count < 85; count++) {
+  for (let count = 0; count < (swings[0]?.to ?? 0); count++) {
     const { pawns, step } = hit.pass();
     if (hasFallen(pawns[2] as Pawn)) hitAt ??= step;
   }
@@ -68,7 +68,9 @@ test("it says DONG in the moment somebody is hit, and only once", () => {
 
 test("the ball is loudest where it is fastest, and silent at the turn", () => {
   const { pass } = startGame();
-  const volumes = Array.from({ length: swings[0]?.to ?? 0 }, () => {
+  const { from = 0, to = 0 } = swings[0] ?? {};
+  while (pass().step < from);
+  const volumes = Array.from({ length: to - from }, () => {
     const [swing] = pass().kept;
     return swing?.options.volume ?? 0;
   });
@@ -80,14 +82,19 @@ test("the ball is loudest where it is fastest, and silent at the turn", () => {
 
 test("the packet is heard when it lands, not when the page knows of it", () => {
   const { ball, pass, stepsOf } = startGame();
-  const { landsAt = 0, smashedAt = 0 } = ball.details.packet ?? {};
-  while (pass().step < smashedAt);
-  expect(stepsOf("Abrissbirne pay packet")).toEqual([landsAt]);
-  expect(stepsOf("Abrissbirne packet bursts")).toEqual([smashedAt]);
+  const { packets } = ball.details;
+  const last = Math.max(...packets.map(({ smashedAt }) => smashedAt));
+  while (pass().step < last);
+  expect(stepsOf("Abrissbirne pay packet")).toEqual(
+    packets.map(({ landsAt }) => landsAt),
+  );
+  expect(stepsOf("Abrissbirne packet bursts")).toEqual(
+    packets.map(({ smashedAt }) => smashedAt),
+  );
 });
 
 test("whoever grabs it hears cash instead", () => {
-  const { packet } = startGame().ball.details;
+  const [packet] = startGame().ball.details.packets;
   if (!packet) throw new Error("There is no packet");
   const { x, z, landsAt, smashedAt } = packet;
   const game = startGame({ 1: { x, z } });
