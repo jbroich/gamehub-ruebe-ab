@@ -46,6 +46,29 @@ function watch(director: Director, from: number, until: number): BoardEvent[] {
   return [...seen].map(({ event }) => event);
 }
 
+test("the audience sees a watchtower once it is built, and it stays", () => {
+  const pad = 7;
+  const owned = (owner: number, isExtended?: true) =>
+    createBoard([7, 7], {
+      turfs: [
+        { pad, owner, takeoverPrice: 12, ...(isExtended && { isExtended }) },
+      ],
+    });
+  const director = direct(
+    owned(0),
+    [
+      { type: "TURF_EXTENDED", figure: 0, pad, price: 10 },
+      { type: "TURF_TAKEN_OVER", figure: 1, previousOwner: 0, pad, price: 22 },
+    ],
+    owned(1, true),
+  );
+  expect([...director.towers]).toEqual([pad]);
+  expect(director.owners.get(pad)).toBe(0);
+  director.advance(watchMs.TURF_EXTENDED + 1);
+  expect(director.owners.get(pad)).toBe(1);
+  expect([...director.towers]).toEqual([pad]);
+});
+
 describe("the order of the show", () => {
   test("is the one in which it happened, one after the other", () => {
     const dice = [2, 5] as const;

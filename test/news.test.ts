@@ -142,6 +142,56 @@ describe("a question", () => {
     expect(free.options[1]).toEqual({ choice: "PASS", label: "Lass stecken" });
   });
 
+  test("on the way is short, and says what a watchtower brings", () => {
+    const free = {
+      kind: "TURF",
+      options: [7, "WITH_TOWER", "PASS"],
+      fallback: "PASS",
+      price: 8,
+    } as const;
+    expect(ask(free, 7, 3)).toEqual({
+      title: "Das Revier ist frei. Krallen?",
+      options: [
+        { choice: 7, label: "Her damit für 8 Kohle" },
+        {
+          choice: "WITH_TOWER",
+          label: "Mit Turm, 18 Kohle",
+          detail: "Zählt doppelt, Wegzoll auch",
+        },
+        { choice: "PASS", label: "Weiter" },
+      ],
+      warning: "Wer pennt, läuft weiter.",
+    });
+    const own = {
+      kind: "EXTEND",
+      options: [7, "PASS"],
+      fallback: "PASS",
+      price: 10,
+    } as const;
+    const { options, warning } = ask(own, 7, 3);
+    expect(options[0]?.label).toBe("Ausbauen für 10 Kohle");
+    expect(warning).toBe("Wer pennt, läuft weiter.");
+    expect(ask(own, 7).warning).toBe("Wer pennt, baut nichts.");
+  });
+
+  test("says where the toll of a moment ago has gone", () => {
+    const { options } = ask(
+      {
+        kind: "TURF",
+        options: [50, "PASS"],
+        fallback: "PASS",
+        price: 10,
+        credit: 2,
+      },
+      50,
+      3,
+    );
+    expect(options[0]).toMatchObject({
+      label: "Weg da, 10 Kohle!",
+      detail: "2 Wegzoll schon abgezogen",
+    });
+  });
+
   test("about someone else shows their name and what counts", () => {
     const options = [1, 2, 3, "PASS"] as const;
     const swap = ask({ kind: "SWAP", options, fallback: "PASS" }, 4);
@@ -173,7 +223,7 @@ describe("whoever has to wait", () => {
 
   test("sees what the others think about", () => {
     const turn = { figure: 2, dice: [3, 5], stepsLeft: 0 } as const;
-    const kinds = ["DIE", "WAY", "TURF", "SWAP", "DUEL"] as const;
+    const kinds = ["DIE", "WAY", "TURF", "EXTEND", "SWAP", "DUEL"] as const;
     const texts = kinds.map(
       (deciding) => describeFor({ turn: { ...turn, deciding } })?.now,
     );

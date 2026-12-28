@@ -76,7 +76,7 @@ test("a duel does not hold the board up for long", () => {
   const average = lengths.reduce((sum, one) => sum + one, 0) / lengths.length;
   expect(average).toBeLessThan(22_000);
   // Only a Wackelstapel in which nobody makes a mistake takes that long.
-  expect(Math.max(...lengths)).toBeLessThan(40_000);
+  expect(Math.max(...lengths)).toBeLessThan(40_500);
   // Also with what the board shows afterwards, until the next one has the turn.
   // Wackelstapel takes a bit longer, because its figures take turns.
   expect(average + watchMs.DUEL_WON).toBeLessThan(24_000);

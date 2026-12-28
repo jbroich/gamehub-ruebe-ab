@@ -1,7 +1,12 @@
 import { expect, test, vi } from "vitest";
 import { Board } from "../src/server/board.ts";
 import { chooseForBot } from "../src/server/bot.ts";
-import { type ItemKind, itemKinds, rules } from "../src/shared/board.ts";
+import {
+  countTurfs,
+  type ItemKind,
+  itemKinds,
+  rules,
+} from "../src/shared/board.ts";
 import { createRandom, drawFrom } from "../src/shared/random.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -47,8 +52,7 @@ function playMany(plan?: "NEVER" | "ALWAYS") {
     }
     const { figures, turfs } = board.viewFor(0);
     const scores = figures.map(
-      ({ cash }, figure) =>
-        turfs.filter(({ owner }) => owner === figure).length * 1000 + cash,
+      ({ cash }, figure) => countTurfs(turfs, figure) * 1000 + cash,
     );
     const best = Math.max(...scores);
     const winners = (list: readonly number[], value: number) =>

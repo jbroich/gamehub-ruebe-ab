@@ -1,9 +1,12 @@
 import {
   awardKinds,
+  countTurfs,
   districtMap,
   itemKinds,
   rules,
+  tollOf,
   watchMs,
+  watchMsOf,
   type AwardKind,
   type AwardView,
   type BoardEvent,
@@ -54,9 +57,19 @@ interface Turn {
 
 interface Turf {
   owner: Figure;
+  /** All that its owner has put into it, including the watchtower. */
   paid: number;
+  isExtended: boolean;
   /** The last round in which nobody may take it over. 0 without a padlock. */
   lockedUntil: number;
+}
+
+/** What happens after somebody was asked about the turf they stand on. */
+interface Offer {
+  /** Whether there are steps left to walk afterwards. */
+  isPassing: boolean;
+  refuse: () => void;
+  end: (event: BoardEvent) => void;
 }
 
 /**
@@ -80,6 +93,8 @@ export class Board {
   /** Who still has to wait for their turn in this round. */
   #upcoming: Figure[] = [];
   #turn: Turn | undefined;
+  /** The toll for the pad on which whoever has the turn stands right now. */
+  #paidToll = 0;
   /** Only whoever has the turn ever has to decide something. */
   #open: OpenDecision | undefined;
   #game:
@@ -216,7 +231,7 @@ export class Board {
         pad,
         owner: turf.owner.number,
         takeoverPrice: turf.paid + rules.takeoverSurcharge,
-        ...(this.#isLocked(turf) && { lockedUntil: turf.lockedUntil }),
+        ...this.#stateOf(turf),
       })),
       ...(this.#awarding && { awarding: this.#awarding }),
       ...(this.#awards.length > 0 && { awards: [...this.#awards] }),
@@ -238,7 +253,7 @@ export class Board {
   /** Goes on as soon as everybody has seen what happened. */
   #show(event: BoardEvent, proceed: () => void): void {
     this.#events.push(event);
-    this.#schedule.after(watchMs[event.type], proceed);
+    this.#schedule.after(watchMsOf(event), proceed);
   }
 
   #startRound(): void {
@@ -267,6 +282,7 @@ export class Board {
       return;
     }
     this.#phase = "ROLL";
+    this.#paidToll = 0;
     const turn: Turn = {
       figure,
       dice: undefined,
@@ -389,7 +405,7 @@ export class Board {
     );
   }
 
-  /** Everything nearby that the figure may take, and at least one free turf. */
+  /** All it may take or extend nearby, and at least one free turf. */
   #findRides(figure: Figure): number[] {
     const rides: number[] = [];
     const known = new Set([figure.pad]);
@@ -405,9 +421,10 @@ export class Board {
         const turf = this.#turfs.get(pad);
         const isInReach = distance <= rules.handCartReach;
         const canGetIt =
-          turf?.owner !== figure &&
-          !this.#isBarred(figure, turf) &&
-          this.#priceFor(figure, turf) <= figure.cash;
+          turf?.owner === figure
+            ? this.#canExtend(figure, turf)
+            : !this.#isBarred(figure, turf) &&
+              this.#priceFor(figure, turf) <= figure.cash;
         if (canGetIt && (isInReach || !turf)) rides.push(pad);
       }
       if (
@@ -503,20 +520,35 @@ export class Board {
     figure.tally.STEPS++;
     this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
       if (turn.stepsLeft === 0) this.#arrive(figure);
-      else if (this.#padAt(to).kind !== "KIOSK") this.#walkOn(turn);
-      // Nobody has to hear about it if there is nothing to buy.
-      else if (this.#findKioskTrouble(figure)) this.#walkOn(turn);
-      else this.#offerItems(figure, () => this.#walkOn(turn));
+      else this.#passPad(figure, () => this.#walkOn(turn));
     });
     this.#collectToll(figure);
   }
 
+  /** Nobody has to hear about it if there is nothing to buy on the way. */
+  #passPad(figure: Figure, proceed: () => void): void {
+    const { kind } = this.#padAt(figure.pad);
+    if (kind === "KIOSK" && !this.#findKioskTrouble(figure)) {
+      this.#offerItems(figure, proceed);
+    } else if (kind === "TURF" && !this.#findTurfTrouble(figure)) {
+      this.#offerTurf(figure, {
+        isPassing: true,
+        refuse: proceed,
+        end: (event) => this.#show(event, proceed),
+      });
+    } else {
+      proceed();
+    }
+  }
+
   #collectToll(figure: Figure): void {
+    this.#paidToll = 0;
     const turf = this.#turfs.get(figure.pad);
     if (!turf || turf.owner === figure) return;
     const { owner } = turf;
-    const toll = this.#isLocked(turf) ? rules.lockedToll : rules.toll;
+    const toll = tollOf(this.#stateOf(turf));
     const amount = transferCash(figure, owner, toll);
+    this.#paidToll = amount;
     figure.tally.TOLL_PAID += amount;
     this.#events.push({
       type: "TOLL_PAID",
@@ -537,7 +569,7 @@ export class Board {
       case "CASH":
         return this.#findCash(figure);
       case "TURF":
-        return this.#offerTurf(figure);
+        return this.#stopAtTurf(figure);
       case "SWAP":
         return this.#offerSwap(figure);
       case "DUEL":
@@ -611,37 +643,113 @@ export class Board {
     this.#endTurn({ type: "CASH_FOUND", figure: number, pad, amount });
   }
 
-  #offerTurf(figure: Figure): void {
-    const { number, pad } = figure;
-    const turf = this.#turfs.get(pad);
-    const price = this.#priceFor(figure, turf);
-    if (turf?.owner === figure) {
-      this.#endTurn({ type: "OWN_TURF_VISITED", figure: number, pad });
+  #stopAtTurf(figure: Figure): void {
+    const trouble = this.#findTurfTrouble(figure);
+    if (trouble) {
+      this.#endTurn(trouble);
       return;
+    }
+    const { number, pad } = figure;
+    const isOwn = this.#turfs.get(pad)?.owner === figure;
+    this.#offerTurf(figure, {
+      isPassing: false,
+      refuse: () =>
+        this.#endTurn(
+          isOwn
+            ? { type: "OWN_TURF_VISITED", figure: number, pad }
+            : { type: "PASSED", figure: number, kind: "TURF" },
+        ),
+      end: (event) => this.#endTurn(event),
+    });
+  }
+
+  /** Why the figure can neither buy nor extend the turf it stands on. */
+  #findTurfTrouble(figure: Figure): BoardEvent | undefined {
+    const { number, pad, cash } = figure;
+    const turf = this.#turfs.get(pad);
+    if (turf?.owner === figure) {
+      return this.#canExtend(figure, turf)
+        ? undefined
+        : { type: "OWN_TURF_VISITED", figure: number, pad };
     }
     if (turf && this.#isBarred(figure, turf)) {
       const { owner, lockedUntil: until } = turf;
-      this.#endTurn({
+      return {
         type: "TURF_BARRED",
         figure: number,
         owner: owner.number,
         pad,
         until,
-      });
+      };
+    }
+    const price = this.#priceFor(figure, turf) - this.#paidToll;
+    return cash < price
+      ? { type: "TURF_TOO_EXPENSIVE", figure: number, pad, price }
+      : undefined;
+  }
+
+  /** Only for whoever has no trouble with it. */
+  #offerTurf(figure: Figure, offer: Offer): void {
+    const { pad } = figure;
+    const turf = this.#turfs.get(pad);
+    if (turf?.owner === figure) {
+      this.#ask(
+        figure,
+        {
+          kind: "EXTEND",
+          options: [pad, "PASS"],
+          fallback: "PASS",
+          price: rules.extensionPrice,
+        },
+        (choice) => {
+          if (choice === "PASS") offer.refuse();
+          else this.#extendTurf(pad, offer);
+        },
+      );
       return;
     }
-    if (figure.cash < price) {
-      this.#endTurn({ type: "TURF_TOO_EXPENSIVE", figure: number, pad, price });
-      return;
-    }
+    const credit = this.#paidToll;
+    const price = this.#priceFor(figure, turf) - credit;
+    const canExtend =
+      !turf?.isExtended && figure.cash >= price + rules.extensionPrice;
     this.#ask(
       figure,
-      { kind: "TURF", options: [pad, "PASS"], fallback: "PASS", price },
+      {
+        kind: "TURF",
+        options: [pad, ...(canExtend ? ["WITH_TOWER" as const] : []), "PASS"],
+        fallback: "PASS",
+        price,
+        ...(credit > 0 && { credit }),
+      },
       (choice) => {
-        if (choice !== "PASS") this.#takeTurf(figure, pad, price);
-        else this.#endTurn({ type: "PASSED", figure: number, kind: "TURF" });
+        if (choice === "PASS") offer.refuse();
+        else if (choice !== "WITH_TOWER") {
+          this.#takeTurf(figure, pad, price, offer);
+        } else {
+          const extend = () => this.#extendTurf(pad, offer);
+          this.#takeTurf(figure, pad, price, {
+            ...offer,
+            end: (event) => this.#show(event, extend),
+          });
+        }
       },
     );
+  }
+
+  #extendTurf(pad: number, { isPassing, end }: Offer): void {
+    const turf = this.#turfs.get(pad);
+    if (!turf) throw new Error(`Nobody owns pad ${pad}`);
+    const price = rules.extensionPrice;
+    turf.owner.cash -= price;
+    turf.paid += price;
+    turf.isExtended = true;
+    end({
+      type: "TURF_EXTENDED",
+      figure: turf.owner.number,
+      pad,
+      price,
+      ...(isPassing && { isPassing }),
+    });
   }
 
   /** What a turf costs this figure, whether somebody else owns it or not. */
@@ -649,6 +757,18 @@ export class Board {
     if (!turf) return rules.turfPrice;
     const hasCrowbar = figure.items.has("CROWBAR");
     return turf.paid + (hasCrowbar ? 0 : rules.takeoverSurcharge);
+  }
+
+  #canExtend({ cash }: Figure, { isExtended }: Turf): boolean {
+    return !isExtended && cash >= rules.extensionPrice;
+  }
+
+  /** What everybody may know about it, besides owner and price. */
+  #stateOf(turf: Turf) {
+    return {
+      ...(turf.isExtended && { isExtended: true as const }),
+      ...(this.#isLocked(turf) && { lockedUntil: turf.lockedUntil }),
+    };
   }
 
   #isLocked({ lockedUntil }: Turf): boolean {
@@ -660,26 +780,47 @@ export class Board {
     return this.#isLocked(turf);
   }
 
-  #takeTurf(figure: Figure, pad: number, price: number): void {
+  /** @param price Without the toll that the figure has already paid. */
+  #takeTurf(
+    figure: Figure,
+    pad: number,
+    price: number,
+    { isPassing, end }: Offer,
+  ): void {
     const { number } = figure;
     const turf = this.#turfs.get(pad);
+    const isExtended = turf?.isExtended ?? false;
+    const paid = price + this.#paidToll;
     const take = () => {
       figure.cash -= price;
-      this.#turfs.set(pad, { owner: figure, paid: price, lockedUntil: 0 });
+      this.#turfs.set(pad, {
+        owner: figure,
+        paid,
+        isExtended,
+        lockedUntil: 0,
+      });
     };
     if (!turf) {
       take();
-      this.#endTurn({ type: "TURF_CLAIMED", figure: number, pad, price });
+      end({
+        type: "TURF_CLAIMED",
+        figure: number,
+        pad,
+        price,
+        ...(isPassing && { isPassing }),
+      });
       return;
     }
     const takeOver = () => {
       take();
-      this.#endTurn({
+      end({
         type: "TURF_TAKEN_OVER",
         figure: number,
         pad,
         price,
         previousOwner: turf.owner.number,
+        ...(isPassing && { isPassing }),
+        ...(isExtended && { isExtended }),
       });
     };
     if (!figure.items.delete("CROWBAR")) {
@@ -836,10 +977,12 @@ export class Board {
 
   #finish(): void {
     this.#phase = "FINISHED";
+    const turfs = Array.from(this.#turfs.values(), (turf) => ({
+      isExtended: turf.isExtended,
+      owner: turf.owner.number,
+    }));
     const scores = this.#figures.map((figure) => {
-      const { length: ownCount } = Array.from(this.#turfs.values()).filter(
-        ({ owner }) => owner === figure,
-      );
+      const ownCount = countTurfs(turfs, figure.number);
       const { length: awardCount } = this.#awards.filter(({ figures }) =>
         figures.includes(figure.number),
       );

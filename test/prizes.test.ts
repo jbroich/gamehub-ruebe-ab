@@ -5,19 +5,19 @@ const amountsOf = (prizes: Map<number, number>) => Object.fromEntries(prizes);
 
 test("everybody gets less than whoever was better", () => {
   const prizes = findPrizes("MINIGAME", [[3], [0], [2], [1]], false);
-  expect(amountsOf(prizes)).toEqual({ 3: 10, 0: 6, 2: 3, 1: 1 });
+  expect(amountsOf(prizes)).toEqual({ 3: 8, 0: 5, 2: 3, 1: 1 });
 });
 
 test("whoever is equal gets the same, and the place behind stays empty", () => {
   const prizes = findPrizes("MINIGAME", [[0, 1], [2], [3]], false);
-  expect(amountsOf(prizes)).toEqual({ 0: 10, 1: 10, 2: 3, 3: 1 });
+  expect(amountsOf(prizes)).toEqual({ 0: 8, 1: 8, 2: 3, 3: 1 });
 });
 
 test("a team shares its result, and a draw is worth the average", () => {
   const won = findPrizes("MINIGAME", [[1], [0, 2, 3]], true);
-  expect(amountsOf(won)).toEqual({ 1: 8, 0: 2, 2: 2, 3: 2 });
+  expect(amountsOf(won)).toEqual({ 1: 6, 0: 2, 2: 2, 3: 2 });
   const drawn = findPrizes("MINIGAME", [[0, 1, 2, 3]], true);
-  expect(amountsOf(drawn)).toEqual({ 0: 5, 1: 5, 2: 5, 3: 5 });
+  expect(amountsOf(drawn)).toEqual({ 0: 4, 1: 4, 2: 4, 3: 4 });
 });
 
 test("in a duel, the loser pays the winner", () => {

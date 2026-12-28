@@ -13,6 +13,7 @@ import {
   countBundles,
   flagDropMs,
   flagRemovalMs,
+  towerBlowsMs,
   trapTimes,
 } from "../scene/board/timing.ts";
 import {
@@ -206,6 +207,19 @@ export function planSounds(
         { at: flagRemovalMs, design: board.flagFalls, figure },
         { at: flagRemovalMs + flagDropMs, design: board.flagSticks, figure },
         { at: flagRemovalMs + flagDropMs + 170, design: board.takeover },
+      ];
+    }
+    case "TURF_EXTENDED": {
+      const { figure } = event;
+      return [
+        { at: 0, design: board.cashPaid, figure, volume: 0.6 },
+        ...towerBlowsMs.map((at, blow) => ({
+          at,
+          design: board.flagSticks,
+          figure,
+          pitch: 0.8 + blow * 0.15,
+        })),
+        { at: (towerBlowsMs.at(-1) ?? 0) + 120, design: board.ownTurf, figure },
       ];
     }
     case "OWN_TURF_VISITED":

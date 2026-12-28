@@ -151,6 +151,31 @@ describe("a whole session", () => {
   });
 });
 
+test("she does not talk about everything somebody buys on the way", () => {
+  let boughtCount = 0;
+  let heardCount = 0;
+  let stoleTowerCount = 0;
+  for (const { events, cast } of sessions) {
+    const { remarks } = writeScript(events, cast);
+    for (const event of events) {
+      const isPurchase =
+        event.type === "TURF_CLAIMED" || event.type === "TURF_TAKEN_OVER";
+      if (!isPurchase || !event.isPassing) continue;
+      if (event.type === "TURF_TAKEN_OVER" && event.isExtended) {
+        // Nobody may miss that, wherever it happens.
+        expect(remarks.has(event)).toBe(true);
+        stoleTowerCount++;
+        continue;
+      }
+      boughtCount++;
+      if (remarks.has(event)) heardCount++;
+    }
+  }
+  expect(heardCount).toBeGreaterThan(0);
+  expect(heardCount).toBeLessThan(boughtCount / 3);
+  expect(stoleTowerCount).toBeGreaterThan(0);
+});
+
 describe("single remarks", () => {
   const cast = { names: names.slice(0, 4), rounds: 5 };
   const tell = (...events: BoardEvent[]) => {

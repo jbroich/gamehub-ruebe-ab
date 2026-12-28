@@ -77,8 +77,10 @@ function describeEvent(
       return `${name(event.figure)} findet ${event.amount} Kohle im Dreck.`;
     case "TURF_CLAIMED":
       return `${name(event.figure)} krallt sich ein Revier für ${event.price} Kohle (${areaOf(event.pad)}).`;
+    case "TURF_EXTENDED":
+      return `${name(event.figure)} stellt einen Wachturm auf, für ${event.price} Kohle (${areaOf(event.pad)}). Zählt doppelt.`;
     case "TURF_TAKEN_OVER":
-      return `${name(event.figure)} nimmt ${name(event.previousOwner)} ein Revier ab, für ${event.price} Kohle (${areaOf(event.pad)}).`;
+      return `${name(event.figure)} nimmt ${name(event.previousOwner)} ein Revier${event.isExtended ? " samt Wachturm" : ""} ab, für ${event.price} Kohle (${areaOf(event.pad)}).`;
     case "OWN_TURF_VISITED":
       return `${name(event.figure)} schaut im eigenen Revier vorbei. Steht noch.`;
     case "TURF_TOO_EXPENSIVE":

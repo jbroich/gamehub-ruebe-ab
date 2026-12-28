@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { Board, type Ranking } from "../src/server/board.ts";
 import {
+  countTurfs,
   decisionKinds,
   districtMap,
   rules,
   watchMs,
+  watchMsOf,
   type AwardKind,
   type BoardEvent,
   type BoardMap,
@@ -106,6 +108,12 @@ function startBoard({
         ),
     untilAsked: (figure: number, kind: DecisionKind) =>
       passUntil(() => board.decisionOf(figure)?.kind === kind),
+    /** On the way or at the end of it. Refuses everything before. */
+    untilOffered: (figure: number, pad: number) =>
+      passUntil(() => {
+        const decision = board.decisionOf(figure);
+        return decision?.kind === "TURF" && decision.options.includes(pad);
+      }),
     untilPhase: (phase: string) => passUntil(() => view().phase === phase),
     untilGame: (kind: string) =>
       passUntil(() => board.requestedGame?.kind === kind),
@@ -421,29 +429,29 @@ describe("a turf", () => {
     const { board, untilAsked, untilPhase, playMinigame, cash, seen } = game;
     untilAsked(0, "TURF");
     board.decide(0, "TURF", 1);
-    // Figure 1 has to pay the toll right away. 12 cash are more than it has
-    // left, so it is not even asked.
+    // Figure 1 has to pay the toll right away. The other 10 cash are more than
+    // it has left, so it is not even asked.
     untilPhase("MINIGAME");
     expect(cash()).toEqual([10 - 8 + 2, 10 - 2]);
     playMinigame([[0], [1]]);
-    expect(cash()).toEqual([4 + 10, 8 + 6]);
+    expect(cash()).toEqual([4 + 8, 8 + 5]);
 
-    // Now Figure 1 comes first. It pays the toll before it takes over.
+    // Now Figure 1 comes first. The toll it has just paid is a part of the 12.
     untilAsked(1, "TURF");
-    expect(board.decisionOf(1)?.price).toBe(12);
+    expect(board.decisionOf(1)).toMatchObject({ price: 10, credit: 2 });
     board.decide(1, "TURF", 1);
-    expect(cash()).toEqual([14 + 2, 14 - 2 - 12]);
+    expect(cash()).toEqual([12 + 2, 13 - 12]);
     // Then Figure 0 pays on what was its own turf, and cannot afford 16 cash.
     playMinigame([[0], [1]]);
-    expect(cash()).toEqual([16 - 2 + 10, 0 + 2 + 6]);
+    expect(cash()).toEqual([14 - 2 + 8, 1 + 2 + 5]);
 
     untilAsked(0, "TURF");
-    expect(board.decisionOf(0)?.price).toBe(16);
+    expect(board.decisionOf(0)).toMatchObject({ price: 14, credit: 2 });
     board.decide(0, "TURF", 1);
     expect(game.view().turfs).toEqual([
       { pad: 1, owner: 0, takeoverPrice: 20 },
     ]);
-    expect(cash()).toEqual([24 - 2 - 16, 8 + 2]);
+    expect(cash()).toEqual([20 - 16, 8 + 2]);
     game.pass(0);
     expect(seen("TURF_CLAIMED", "TURF_TAKEN_OVER")).toEqual([
       { type: "TURF_CLAIMED", figure: 0, pad: 1, price: 8 },
@@ -452,14 +460,14 @@ describe("a turf", () => {
         figure: 1,
         previousOwner: 0,
         pad: 1,
-        price: 12,
+        price: 10,
       },
       {
         type: "TURF_TAKEN_OVER",
         figure: 0,
         previousOwner: 1,
         pad: 1,
-        price: 16,
+        price: 14,
       },
     ]);
   });
@@ -492,7 +500,7 @@ describe("a turf", () => {
     expect(exact.cash()).toEqual([4, 0]);
   });
 
-  test("costs its owner nothing, neither toll nor another decision", () => {
+  test("costs its owner nothing once there is no tower left to build", () => {
     const { board, untilAsked, untilPhase, playMinigame, cash, seen, view } =
       startBoard({
         pads,
@@ -503,33 +511,35 @@ describe("a turf", () => {
       });
     untilAsked(0, "TURF");
     board.decide(0, "TURF", 1);
-    playMinigame([[0], [1]]);
+    playMinigame([[1], [0]]);
     untilPhase("ROLL");
-    expect(cash()[0]).toBe(10 - 8 + 2 + 10);
+    // Not enough for a watchtower.
+    expect(cash()[0]).toBe(10 - 8 + 2 + 5);
     seen();
     playMinigame([[0], [1]]);
     expect(seen("TOLL_PAID", "PASSED", "OWN_TURF_VISITED")).toEqual([
       { type: "OWN_TURF_VISITED", figure: 0, pad: 1 },
     ]);
     expect(view().figures[0]?.pad).toBe(1);
-    expect(cash()[0]).toBe(14 + 10);
+    expect(cash()[0]).toBe(9 + 8);
   });
 
   test("nobody pays more toll than they have", () => {
-    const { board, untilAsked, playMinigame, cash, seen } = startBoard({
+    const game = startBoard({
       pads: ["CASH", ...fill(4, "TURF"), "CASH"],
       dice: [
         [4, 3, 2, 1],
         [1, 2, 4, 3],
       ],
     });
+    const { board, untilAsked, untilOffered, playMinigame, cash, seen } = game;
     // The first one walks furthest, so nobody has to pay yet.
     for (const [figure, pad] of [4, 3, 2, 1].entries()) {
-      untilAsked(figure, "TURF");
+      untilOffered(figure, pad);
       board.decide(figure, "TURF", pad);
     }
     playMinigame([[0], [1], [2], [3]]);
-    expect(cash()).toEqual([12, 8, 5, 3]);
+    expect(cash()).toEqual([10, 7, 5, 3]);
 
     // Figure 3 passes two foreign turfs and stops on the third one.
     untilAsked(3, "DIE");
@@ -549,6 +559,160 @@ describe("a turf", () => {
   });
 });
 
+describe("a turf on the way", () => {
+  const pads: PadKind[] = ["CASH", "TURF", "CASH", "CASH", "TURF", "CASH"];
+
+  test("is for sale, and then the walk goes on at once", () => {
+    const game = startBoard({ pads, dice: [[3, 3]] });
+    const { board, untilAsked, untilPhase, view, pass } = game;
+    untilAsked(0, "TURF");
+    expect(view()).toMatchObject({ phase: "WALK", turn: { stepsLeft: 2 } });
+    expect(game.positions()).toEqual([1, 0]);
+    board.decide(0, "TURF", 1);
+    expect(game.cash()).toEqual([2, 10]);
+    const claim = {
+      type: "TURF_CLAIMED",
+      figure: 0,
+      pad: 1,
+      price: 8,
+    } as const;
+    pass(0);
+    expect(game.seen("TURF_CLAIMED")).toEqual([{ ...claim, isPassing: true }]);
+    // Everybody else has to wait less than for a stop.
+    const waitMs = watchMsOf({ ...claim, isPassing: true });
+    expect(waitMs).toBeLessThan(watchMsOf(claim) / 2);
+    pass(waitMs);
+    expect(game.positions()).toEqual([2, 0]);
+    untilPhase("PAD");
+    expect(game.positions()).toEqual([3, 0]);
+  });
+
+  test("nobody hears about it who refuses, cannot pay or meets a tower", () => {
+    const game = startBoard({ pads, dice: [[3, 3]] });
+    const { board, untilAsked, untilPhase, seen, pass } = game;
+    untilAsked(0, "TURF");
+    board.decide(0, "TURF", "PASS");
+    expect(game.positions()).toEqual([2, 0]);
+    untilAsked(1, "TURF");
+    // Whoever says nothing goes on as well.
+    pass(10_000);
+    expect(game.positions()).toEqual([3, 2]);
+    untilPhase("MINIGAME");
+    expect(seen("PASSED", "TURF_TOO_EXPENSIVE")).toEqual([]);
+  });
+
+  test("can be taken over, and the toll counts towards the price", () => {
+    const game = startBoard({
+      pads,
+      dice: [
+        [3, 5],
+        [6, 2],
+      ],
+    });
+    const { board, untilAsked, playMinigame, cash, seen, view } = game;
+    untilAsked(0, "TURF");
+    board.decide(0, "TURF", 1);
+    playMinigame([[1], [0]]);
+    // Round two begins with figure 1 on pad 5, which walks past the start.
+    const before = cash();
+    untilAsked(1, "TURF");
+    expect(board.decisionOf(1)).toEqual({
+      kind: "TURF",
+      options: [1, "PASS"],
+      fallback: "PASS",
+      price: 10,
+      credit: 2,
+    });
+    board.decide(1, "TURF", 1);
+    expect(cash()).toEqual([before[0]! + 2, before[1]! - 12]);
+    expect(view().turfs).toEqual([{ pad: 1, owner: 1, takeoverPrice: 16 }]);
+    game.pass(0);
+    expect(seen("TURF_TAKEN_OVER")).toMatchObject([
+      { figure: 1, previousOwner: 0, price: 10 },
+    ]);
+  });
+});
+
+describe("a watchtower", () => {
+  const pads: PadKind[] = ["CASH", "TURF", ...fill(4)];
+
+  /** Figure 0 has a turf and stands on it again, with this much cash. */
+  function ownTurf() {
+    const game = startBoard({
+      pads,
+      dice: [
+        [1, 2],
+        [6, 6],
+        [6, 6],
+        [6, 6],
+      ],
+    });
+    game.untilAsked(0, "TURF");
+    game.board.decide(0, "TURF", 1);
+    game.playMinigame([[0], [1]]);
+    return game;
+  }
+
+  test("costs its owner 10, once, and counts and takes twice as much", () => {
+    const { board, untilAsked, playMinigame, cash, seen, view, ...game } =
+      ownTurf();
+    untilAsked(0, "EXTEND");
+    expect(board.decisionOf(0)).toEqual({
+      kind: "EXTEND",
+      options: [1, "PASS"],
+      fallback: "PASS",
+      price: 10,
+    });
+    const [before = 0] = cash();
+    seen();
+    board.decide(0, "EXTEND", 1);
+    expect(cash()[0]).toBe(before - 10);
+    expect(view().turfs).toEqual([
+      // 8 and 10 that figure 0 has paid, and the 4 on top.
+      { pad: 1, owner: 0, takeoverPrice: 22, isExtended: true },
+    ]);
+    expect(countTurfs(view().turfs, 0)).toBe(2);
+    expect(countTurfs(view().turfs, 1)).toBe(0);
+    playMinigame([[0], [1]]);
+    expect(seen("TURF_EXTENDED", "OWN_TURF_VISITED")).toEqual([
+      { type: "TURF_EXTENDED", figure: 0, pad: 1, price: 10 },
+    ]);
+    playMinigame([[0], [1]]);
+    // Figure 0 has nothing left to build, and figure 1 walks past it.
+    expect(seen("TOLL_PAID", "OWN_TURF_VISITED")).toEqual([
+      { type: "OWN_TURF_VISITED", figure: 0, pad: 1 },
+      { type: "TOLL_PAID", figure: 1, owner: 0, pad: 1, amount: 4 },
+    ]);
+    expect(game.positions()[0]).toBe(1);
+  });
+
+  test("can be bought together with a turf", () => {
+    const { board, untilAsked, playMinigame, cash, seen, view, pass } =
+      startBoard({
+        pads: ["CASH", "CASH", "TURF", ...fill(3)],
+        dice: [
+          [1, 1],
+          [1, 1],
+        ],
+      });
+    playMinigame([[0], [1]]);
+    untilAsked(0, "TURF");
+    expect(board.decisionOf(0)?.options).toEqual([2, "WITH_TOWER", "PASS"]);
+    const [before = 0] = cash();
+    seen();
+    expect(board.decide(0, "TURF", "WITH_TOWER")).toBe(true);
+    pass(watchMs.TURF_CLAIMED);
+    expect(cash()[0]).toBe(before - 18);
+    expect(view().turfs).toEqual([
+      { pad: 2, owner: 0, takeoverPrice: 22, isExtended: true },
+    ]);
+    expect(seen("TURF_CLAIMED", "TURF_EXTENDED")).toEqual([
+      { type: "TURF_CLAIMED", figure: 0, pad: 2, price: 8 },
+      { type: "TURF_EXTENDED", figure: 0, pad: 2, price: 10 },
+    ]);
+  });
+});
+
 describe("the other pads", () => {
   test("a cash pad brings 3 cash, in an order that rotates", () => {
     const { playMinigame, cash, seen } = startBoard({
@@ -559,7 +723,7 @@ describe("the other pads", () => {
       ],
     });
     playMinigame([[0, 1, 2]]);
-    expect(cash()).toEqual([23, 23, 23]);
+    expect(cash()).toEqual([21, 21, 21]);
     expect(seen("CASH_FOUND")).toEqual([
       { type: "CASH_FOUND", figure: 0, pad: 1, amount: 3 },
       { type: "CASH_FOUND", figure: 1, pad: 2, amount: 3 },
@@ -692,15 +856,15 @@ describe("the other pads", () => {
 
 describe("the minigame", () => {
   test.each([
-    { ranking: [[2], [0], [3], [1]], payouts: [6, 1, 10, 3] },
-    { ranking: [[2, 0], [3], [1]], payouts: [10, 1, 10, 3] },
-    { ranking: [[1], [0, 2, 3]], payouts: [6, 10, 6, 6] },
-    { ranking: [[0, 1, 2, 3]], payouts: [10, 10, 10, 10] },
-    { ranking: [[1], [0]], payouts: [6, 10] },
-    { ranking: [[1], [0], [2]], payouts: [6, 10, 3] },
-    { ranking: [[4], [3], [2], [1], [0]], payouts: [1, 2, 4, 7, 10] },
-    { ranking: [[5], [0], [4], [1], [3], [2]], payouts: [7, 3, 1, 2, 5, 10] },
-    { ranking: [[5], [0, 4], [1, 2, 3]], payouts: [7, 3, 3, 3, 7, 10] },
+    { ranking: [[2], [0], [3], [1]], payouts: [5, 1, 8, 3] },
+    { ranking: [[2, 0], [3], [1]], payouts: [8, 1, 8, 3] },
+    { ranking: [[1], [0, 2, 3]], payouts: [5, 8, 5, 5] },
+    { ranking: [[0, 1, 2, 3]], payouts: [8, 8, 8, 8] },
+    { ranking: [[1], [0]], payouts: [5, 8] },
+    { ranking: [[1], [0], [2]], payouts: [5, 8, 3] },
+    { ranking: [[4], [3], [2], [1], [0]], payouts: [1, 2, 4, 6, 8] },
+    { ranking: [[5], [0], [4], [1], [3], [2]], payouts: [6, 3, 1, 2, 4, 8] },
+    { ranking: [[5], [0, 4], [1, 2, 3]], payouts: [6, 3, 3, 3, 6, 8] },
   ])("$ranking pays $payouts", ({ ranking, payouts }) => {
     const { playMinigame, cash, view, pass } = startBoard({
       pads: fill(6),
@@ -716,38 +880,38 @@ describe("the minigame", () => {
   });
 
   test.each([
-    { ranking: [[2], [0, 1, 3]], cash: [2, 2, 8, 2] },
-    { ranking: [[0, 1, 3], [2]], cash: [8, 8, 2, 8] },
+    { ranking: [[2], [0, 1, 3]], cash: [2, 2, 6, 2] },
+    { ranking: [[0, 1, 3], [2]], cash: [6, 6, 2, 6] },
     {
       ranking: [
         [0, 3],
         [1, 2],
       ],
-      cash: [8, 2, 2, 8],
+      cash: [6, 2, 2, 6],
     },
     {
       ranking: [
         [1, 4],
         [0, 2, 3, 5],
       ],
-      cash: [2, 8, 2, 2, 8, 2],
+      cash: [2, 6, 2, 2, 6, 2],
     },
     {
       ranking: [
         [0, 2, 3, 5],
         [1, 4],
       ],
-      cash: [8, 2, 8, 8, 2, 8],
+      cash: [6, 2, 6, 6, 2, 6],
     },
     {
       ranking: [
         [0, 1, 2],
         [3, 4, 5],
       ],
-      cash: [8, 8, 8, 2, 2, 2],
+      cash: [6, 6, 6, 2, 2, 2],
     },
     // Nobody won, so both sides share what there is.
-    { ranking: [[0, 1, 2, 3]], cash: [5, 5, 5, 5] },
+    { ranking: [[0, 1, 2, 3]], cash: [4, 4, 4, 4] },
   ])("the teams $ranking get $cash", ({ ranking, cash: payouts }) => {
     const { board, untilGame, cash, seen, pass } = startBoard({
       pads: fill(6),
@@ -811,7 +975,7 @@ test("the payouts fit every number of figures", () => {
 describe("the final ranking", () => {
   /** Figures 0 and 1 may claim a turf in the first round. */
   function finish({ claims, last }: { claims: number[]; last: Ranking }) {
-    const { board, untilAsked, untilPhase, playMinigame, view, seen } =
+    const { board, untilOffered, untilPhase, playMinigame, view, seen } =
       startBoard({
         pads: ["CASH", "TURF", "TURF", ...fill(3)],
         dice: [[1, 2, 3], ...Array.from({ length: 4 }, () => [6, 6, 6])],
@@ -821,7 +985,7 @@ describe("the final ranking", () => {
       expect(board.placements).toBeUndefined();
       if (round === 1) {
         for (const figure of claims) {
-          untilAsked(figure, "TURF");
+          untilOffered(figure, figure + 1);
           board.decide(figure, "TURF", figure + 1);
         }
       }
@@ -986,6 +1150,7 @@ function createReplay(figureCount: number) {
   const pads = Array.from({ length: figureCount }, () => 0);
   const cash = Array.from({ length: figureCount }, () => 10);
   const owners = new Map<number, number>();
+  const towers = new Set<number>();
   const tallies = pads.map(() => ({
     MINIGAMES_WON: 0,
     TRAPS: 0,
@@ -1065,6 +1230,11 @@ function createReplay(figureCount: number) {
         return pay(event.winner, event.amount);
       case "ITEM_BOUGHT":
         return pay(event.figure, -event.price);
+      case "TURF_EXTENDED":
+        expect(owners.get(event.pad)).toBe(event.figure);
+        expect(towers.has(event.pad)).toBe(false);
+        towers.add(event.pad);
+        return pay(event.figure, -event.price);
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":
         expect(owners.get(event.pad)).toBe(
@@ -1075,7 +1245,7 @@ function createReplay(figureCount: number) {
     }
   }
 
-  return { pads, cash, owners, tallies, apply };
+  return { pads, cash, owners, towers, tallies, apply };
 }
 
 describe("whole games", () => {
@@ -1138,8 +1308,9 @@ describe("whole games", () => {
               turfs.length === replay.owners.size &&
               new Set(turfs.map(({ pad }) => pad)).size === turfs.length &&
               turfs.every(
-                ({ pad, owner }) =>
+                ({ pad, owner, isExtended = false }) =>
                   replay.owners.get(pad) === owner &&
+                  replay.towers.has(pad) === isExtended &&
                   districtMap.pads[pad]?.kind === "TURF",
               );
             if (!isExplained) {
@@ -1166,7 +1337,9 @@ describe("whole games", () => {
           );
         }
         const score = (figure: number) => {
-          const ownCount = turfs.filter(({ owner }) => owner === figure).length;
+          const own = turfs.filter(({ owner }) => owner === figure);
+          const towers = own.filter(({ isExtended }) => isExtended);
+          const ownCount = own.length + towers.length;
           const awardCount = awards.filter(({ figures }) =>
             figures.includes(figure),
           ).length;

@@ -57,6 +57,8 @@ function describeOther(
         ? `${name} überlegt: ${nameOf(players, turf.owner)} das Revier abknöpfen?`
         : `${name} überlegt: das Revier krallen?`;
     }
+    case "EXTEND":
+      return `${name} überlegt: Wachturm aufs Revier?`;
     case "SWAP":
       return `${name} überlegt, wer den Platz räumen muss …`;
     case "DUEL":

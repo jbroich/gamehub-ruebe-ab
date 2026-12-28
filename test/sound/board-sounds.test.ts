@@ -13,6 +13,7 @@ import {
   rules,
   watchMs,
 } from "../../src/shared/board.ts";
+import { towerBlowsMs } from "../../src/client/scene/board/timing.ts";
 import { district } from "../../src/shared/map.ts";
 import {
   createBoard,
@@ -134,6 +135,16 @@ describe("everything sounds in the moment in which it is to be seen", () => {
     runUntil("flag is torn out");
     runUntil("flag sticks");
     expect(flag?.position.y).toBeCloseTo(ground, 1);
+  });
+
+  test("a watchtower, with every blow of the hammer", () => {
+    const event = { type: "TURF_EXTENDED", figure: 0, pad: 7, price: 10 };
+    const sounds = planSounds(event as BoardEvent, {
+      you: 0,
+      characters: [0, 1],
+    });
+    const blows = sounds.filter(({ design }) => design.name === "flag sticks");
+    expect(blows.map(({ at }) => at)).toEqual(towerBlowsMs);
   });
 
   test.each([

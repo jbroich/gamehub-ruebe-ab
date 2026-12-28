@@ -31,7 +31,9 @@ function readBoard(game: ReturnType<typeof startGame>, playerId: string) {
   const awards = (board.awards ?? []).filter(({ figures }) =>
     figures.includes(board.you),
   );
-  const ownCount = turfs.length;
+  // A watchtower makes two out of one.
+  const towers = turfs.filter(({ isExtended }) => isExtended);
+  const ownCount = turfs.length + towers.length;
   return { cash, ownCount, turfCount: ownCount + awards.length };
 }
 

@@ -142,7 +142,9 @@ describe("a bot with an item", () => {
 
 describe("a bot", () => {
   test("picks the die that leads to a turf it can pay", () => {
-    expect(choose(die(2, 3))).toEqual([2]);
+    expect(choose(die(1, 2))).toEqual([2]);
+    // It buys the same one on the way, and finds cash behind it.
+    expect(choose(die(2, 3))).toEqual([3]);
     expect(choose(die(2, 3), { cash: [7, 0, 0, 0] })).toEqual([3]);
     expect(choose(die(4, 1))).toEqual([4]);
   });
@@ -164,14 +166,43 @@ describe("a bot", () => {
     expect(choose(way, { stepsLeft: 1 })).toEqual([6]);
   });
 
-  test("buys every free turf, but no expensive one that ruins it", () => {
-    expect(choose(turf(2, 8), { cash: [8, 0, 0, 0] })).toEqual([2]);
-    expect(choose(turf(2, 12), { cash: [14, 0, 0, 0] })).toEqual(["PASS"]);
-    expect(choose(turf(2, 12), { cash: [20, 0, 0, 0] })).toEqual([2]);
+  test("buys every turf it can pay, with a tower if the cash is there", () => {
+    const pads = [2, 0, 0, 0];
+    expect(choose(turf(2, 8), { pads, cash: [8, 0, 0, 0] })).toEqual([2]);
+    const turfs = [{ pad: 2, owner: 1, takeoverPrice: 12 }];
+    const takeover = { pads, turfs, cash: [12, 0, 0, 0] };
+    expect(choose(turf(2, 12), takeover)).toEqual([2]);
+    const both = {
+      ...turf(2, 8),
+      options: [2, "WITH_TOWER", "PASS"],
+    } as const;
+    expect(choose(both, { pads, cash: [18, 0, 0, 0] })).toEqual(["WITH_TOWER"]);
+  });
+
+  test("rather keeps the cash for something better on the same way", () => {
+    // Two steps ahead, another turf is free.
+    const pads = [2, 0, 0, 0];
+    const turfs = [{ pad: 2, owner: 0, takeoverPrice: 12 }];
+    const extend = {
+      kind: "EXTEND",
+      options: [2, "PASS"],
+      fallback: "PASS",
+      price: 10,
+    } as const;
+    const near = { pads, turfs, cash: [10, 0, 0, 0] };
+    expect(choose(extend, { ...near, stepsLeft: 2 })).toEqual(["PASS"]);
+    expect(choose(extend, { ...near, stepsLeft: 1 })).toEqual([2]);
+    expect(
+      choose(extend, { ...near, cash: [18, 0, 0, 0], stepsLeft: 2 }),
+    ).toEqual([2]);
   });
 
   test("spends everything in the last round", () => {
-    expect(choose(turf(2, 12), { cash: [12, 0, 0, 0], round: 5 })).toEqual([2]);
+    const turfs = [{ pad: 2, owner: 1, takeoverPrice: 22 }];
+    const pads = [2, 0, 0, 0];
+    expect(
+      choose(turf(2, 22), { pads, turfs, cash: [22, 0, 0, 0], round: 5 }),
+    ).toEqual([2]);
   });
 
   test("only swaps with someone who has a better place", () => {
@@ -227,6 +258,7 @@ test.each([4, 6])("a bot beats players without a plan (%i)", (figureCount) => {
     }
     if (board.placements[bot] === 1) winCount++;
   }
-  // Luck alone would be a quarter at most.
-  expect(winCount).toBeGreaterThan(65);
+  // Everybody may buy on the way, so there is less to do wrong than before.
+  // Still, luck alone would only be half of that.
+  expect(winCount).toBeGreaterThan(200 / figureCount);
 });

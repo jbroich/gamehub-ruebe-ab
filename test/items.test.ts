@@ -9,6 +9,7 @@ import {
   type ItemKind,
   itemKinds,
   rules,
+  tollOf,
   watchMs,
 } from "../src/shared/board.ts";
 import type { PadKind } from "../src/shared/map.ts";
@@ -193,6 +194,8 @@ describe("an item", () => {
     answers.set("0 PADLOCK", takeFirst);
     const locked = until("TURF_LOCKED");
     if (locked.type !== "TURF_LOCKED") throw new Error("That is no padlock");
+    // Otherwise, it would soon hang there again.
+    answers.delete("0 PADLOCK");
     const { round, turfs } = view();
     expect(locked.until).toBe(round + rules.padlockRounds - 1);
     expect(turfs.find(({ pad }) => pad === locked.pad)?.lockedUntil).toBe(
@@ -230,7 +233,10 @@ describe("an item", () => {
     answers.set("0 TURF", takeFirst);
     const used = until("CROWBAR_USED");
     expect(used).toMatchObject({ figure: 0, saved: rules.takeoverSurcharge });
-    expect(until("TURF_TAKEN_OVER")).toMatchObject({ price: rules.turfPrice });
+    // The toll is a part of the price, as always.
+    expect(until("TURF_TAKEN_OVER")).toMatchObject({
+      price: rules.turfPrice - rules.toll,
+    });
     // Nobody is ever asked about it before the dice.
     expect(asked.some(({ kind }) => kind === "ITEM")).toBe(false);
     expect(events.at(-1)?.type).toBe("TURF_TAKEN_OVER");
@@ -281,6 +287,54 @@ describe("an item", () => {
 });
 
 const isCash = ({ type }: BoardEvent) => type === "CASH_FOUND";
+
+describe("a watchtower", () => {
+  const pads: PadKind[] = ["CASH", "TURF", "CASH"];
+  /** Figure 0 has one, and nobody else has anything. */
+  function build(kinds = pads) {
+    const game = startBoard(kinds, { rounds: 12 });
+    game.answers.set("0 TURF", takeFirst);
+    game.answers.set("0 EXTEND", takeFirst);
+    const { pad } = game.until("TURF_EXTENDED") as { pad: number };
+    game.answers.delete("0 TURF");
+    game.answers.set("EXTEND", takeFirst);
+    return { ...game, pad };
+  }
+
+  test("goes to whoever takes the turf over, and is never built twice", () => {
+    const { answers, asked, events, until, view, pad } = build();
+    answers.set("1 TURF", takeFirst);
+    // All that was paid for it and 4 on top, but not the toll once more.
+    expect(until("TURF_TAKEN_OVER")).toMatchObject({
+      price: 22 - 4,
+      isExtended: true,
+    });
+    expect(view().turfs).toEqual([
+      { pad, owner: 1, takeoverPrice: 26, isExtended: true },
+    ]);
+    asked.length = 0;
+    until("ROUND_STARTED", view().round + 2);
+    expect(asked.some(({ kind }) => kind === "EXTEND")).toBe(false);
+    const built = events.filter(({ type }) => type === "TURF_EXTENDED");
+    expect(built).toHaveLength(1);
+  });
+
+  test("doubles the toll of a padlock, and a crowbar gets both", () => {
+    const toll = { isExtended: true, lockedUntil: 3 };
+    expect(tollOf({})).toBe(2);
+    expect(tollOf({ isExtended: true })).toBe(4);
+    expect(tollOf({ lockedUntil: 3 })).toBe(4);
+    expect(tollOf(toll)).toBe(8);
+
+    const { answers, until, view } = build(["KIOSK", "TURF", "CASH"]);
+    answers.set("1 KIOSK", pick("CROWBAR"));
+    until("ITEM_BOUGHT");
+    answers.set("1 TURF", takeFirst);
+    until("CROWBAR_USED");
+    expect(until("TURF_TAKEN_OVER")).toMatchObject({ price: 18 - 4 });
+    expect(view().turfs[0]).toMatchObject({ owner: 1, takeoverPrice: 22 });
+  });
+});
 
 describe("the awards", () => {
   test("are announced, given and count as a turf", () => {

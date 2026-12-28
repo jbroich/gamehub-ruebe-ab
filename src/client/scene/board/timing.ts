@@ -6,6 +6,9 @@ export const flagDropMs = 260;
 /** A flag that has to go flies away before the next one lands. */
 export const flagRemovalMs = 420;
 
+/** A watchtower grows out of the ground with every blow, and stands with the last. */
+export const towerBlowsMs = [40, 220, 400] as const;
+
 /** A padlock comes down like a flag, and flies away once it is broken. */
 export const lockDropMs = 260;
 export const lockRemovalMs = 400;
