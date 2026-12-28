@@ -202,6 +202,9 @@ export class Animation {
       case "SNEAK":
         this.#sneak(target, moment);
         break;
+      case "BRACE":
+        this.#repeat(target, this.#clips.brace, moment);
+        break;
       case "READY":
         this.#repeat(target, this.#clips.ready, moment);
         break;
