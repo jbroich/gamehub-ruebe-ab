@@ -1,6 +1,7 @@
 import type { Example } from "./example.ts";
 import { marketBell } from "./market-bell.ts";
 import { palletSumo } from "./pallet-sumo.ts";
+import { sewer } from "./sewer.ts";
 import { shredder } from "./shredder.ts";
 
 /**
@@ -11,4 +12,5 @@ export const examples: Readonly<Record<string, Example>> = {
   shredder,
   "pallet-sumo": palletSumo,
   "market-bell": marketBell,
+  sewer,
 };

@@ -52,7 +52,9 @@ export function drawFlatPawn(
   if (hasFallen(pawn)) return drawChips(paper, projection, pawn, color);
   const x = projection.toX(pawn.x);
   const y = projection.toY(pawn.z, pawn.y);
-  const radius = bodyRadius * projection.pixelsPerMeter;
+  // Whoever ducks makes themselves small.
+  const size = pawn.isDucking ? 0.7 : 1;
+  const radius = size * bodyRadius * projection.pixelsPerMeter;
   // The shadow shows where a jump ends.
   drawCircle(paper, x, projection.toY(pawn.z, ground), radius, "#0007");
   if (pawn.shoveCoolDownSteps > shoveCoolDown - visibleShove) {
