@@ -1,9 +1,9 @@
 import {
   bellStep,
-  hatches,
-  isComplete,
+  type Deed,
   lastOrder as rules,
   type LastOrderDetails,
+  planKitchen,
 } from "../../../shared/minigames/last-order.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { SoundDesign } from "../../sound/design.ts";
@@ -11,7 +11,7 @@ import { materials } from "../../sound/materials.ts";
 import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 
-/** Onto the plate with it. */
+/** Out of the crate with it. */
 const grabs: SoundDesign = {
   name: "Letzte Bestellung grab",
   seconds: 0.28,
@@ -22,7 +22,7 @@ const grabs: SoundDesign = {
   },
 };
 
-/** Off somebody else's plate. The fork leaves a scratch. */
+/** Off somebody else's counter. The fork leaves a scratch. */
 const steals: SoundDesign = {
   name: "Letzte Bestellung theft",
   seconds: 0.5,
@@ -65,23 +65,23 @@ const fallsDown: SoundDesign = {
   },
 };
 
-/** Everything is there. Now run. */
-const orderIsComplete: SoundDesign = {
-  name: "Letzte Bestellung complete",
-  seconds: 0.7,
+/** Onto the own counter, and it rings a little. */
+const brings: SoundDesign = {
+  name: "Letzte Bestellung delivery",
+  seconds: 0.6,
   level: "EVENT",
   build(studio) {
-    for (const [at, pitch] of [
-      [0, 784],
-      [0.09, 1175],
-    ] as const) {
-      studio.strike(materials.glass, { at, pitch, force: 0.9, ringing: 0.9 });
-      studio.strike(materials.bone, { at, pitch: pitch / 1.5, force: 0.4 });
-    }
+    studio.strike(materials.wood, { pitch: 190, force: 1 });
+    studio.strike(materials.glass, {
+      at: 0.05,
+      pitch: 784,
+      force: 0.9,
+      ringing: 0.8,
+    });
   },
 };
 
-/** Through the hatch, and one more slip on the nail. */
+/** Off to the guests, and one more slip on the nail. */
 const serves: SoundDesign = {
   name: "Letzte Bestellung served",
   seconds: 0.95,
@@ -118,75 +118,57 @@ const lastBell: SoundDesign = {
   },
 };
 
-/** In meters, from the middle to the edge of the picture. */
-const halfWidth = 7;
 /** News that come later than this belong to another moment, in steps. */
 const longestDelay = stepsPerSecond / 2;
 
 /** What the news say is to be seen at once, so it can be heard at once. */
 export function createLastOrderSounds(
   readDetails: () => LastOrderDetails,
+  figureCount: number,
 ): MinigameSounds {
-  let known = readDetails();
+  const { halfWidth, counters } = planKitchen(figureCount);
+  let latest = readDetails().deeds.at(-1)?.id ?? -1;
 
   return {
-    designs: [grabs, steals, fallsDown, orderIsComplete, serves, lastBell],
+    designs: [grabs, steals, fallsDown, brings, serves, lastBell],
 
     play(speaker, { now, before, own }) {
       const { phase, step, pawns } = now;
-      const [details, last] = [readDetails(), known];
-      known = details;
+      const details = readDetails();
+      const news = details.deeds.filter(({ id }) => id > latest);
+      latest = news.at(-1)?.id ?? latest;
       if (phase !== "PLAYING") return;
-      const placeOf = (position: number) => ({
-        pan: panOf(pawns[position]?.x ?? 0, halfWidth),
-        volume: position === own || own < 0 ? 1 : 0.5,
-      });
-      const isFresh = (at: number) => step - at < longestDelay;
-      const countOn = ({ plates }: LastOrderDetails, position: number) =>
-        plates[position]?.length ?? 0;
 
-      const knownFlight = last.flights.at(-1)?.id ?? -1;
-      const served = new Set<number>();
-      for (const { id, step: at, from, to } of details.flights) {
-        if (id <= knownFlight) continue;
-        served.add(to);
-        if (!isFresh(at)) continue;
-        if ("pawn" in from) {
-          // Whoever was robbed hears it as loudly as whoever did it.
-          speaker.play(steals, placeOf(from.pawn === own ? own : to));
-        } else {
-          // The fuller the plate, the higher.
-          const pitch = 0.85 + 0.13 * countOn(details, to);
-          speaker.play(grabs, { ...placeOf(to), pitch });
+      const playDeed = ({ what, by, victim, kind }: Deed) => {
+        // Whoever was robbed hears it as loudly as whoever did it.
+        const isOwn = own < 0 || own === by || own === victim;
+        const volume = isOwn ? 1 : 0.4;
+        const pan = panOf(pawns[by]?.x ?? 0, halfWidth);
+        const atCounter = {
+          pan: panOf(counters[by]?.x ?? 0, halfWidth),
+          volume,
+        };
+        if (what === "TAKE" || what === "PICK") {
+          speaker.play(grabs, { pan, volume, pitch: 0.9 + kind * 0.05 });
+        } else if (what === "STEAL") {
+          speaker.play(steals, { pan, volume });
+        } else if (what === "BRING") {
+          // The fuller the counter, the higher.
+          const count = details.served[by]?.length ?? 0;
+          speaker.play(brings, { ...atCounter, pitch: 0.9 + 0.14 * count });
+        } else if (what === "FINISH") {
+          speaker.play(serves, { ...atCounter, delay: 0.1 });
         }
+      };
+      for (const deed of news) {
+        if (step - deed.step < longestDelay) playDeed(deed);
       }
       for (const { step: lostAt, x } of details.loose) {
         const landsAt = lostAt + rules.landingSteps;
         if (!hasPassed(landsAt, before.step, step)) continue;
         speaker.play(fallsDown, { pan: panOf(x, halfWidth) });
       }
-      for (const position of details.plates.keys()) {
-        const hasMore = countOn(details, position) > countOn(last, position);
-        // What was picked up from the floor does not fly.
-        if (hasMore && !served.has(position)) {
-          speaker.play(grabs, { ...placeOf(position), pitch: 0.75 });
-        }
-        if (isComplete(details, position) && !isComplete(last, position)) {
-          speaker.play(orderIsComplete, { ...placeOf(position), delay: 0.12 });
-        }
-      }
-      for (const { by, hatch, step: at } of details.services.slice(
-        last.services.length,
-      )) {
-        if (!isFresh(at)) continue;
-        speaker.play(serves, {
-          pan: panOf(hatches[hatch]?.x ?? 0, halfWidth),
-          volume: by === own || own < 0 ? 1 : 0.6,
-        });
-      }
-      if (details.isLast && !last.isLast && isFresh(bellStep)) {
-        speaker.play(lastBell);
-      }
+      if (hasPassed(bellStep, before.step, step)) speaker.play(lastBell);
     },
   };
 }

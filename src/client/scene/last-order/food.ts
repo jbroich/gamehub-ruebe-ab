@@ -1,6 +1,6 @@
 import { type Object3D, Vector3 } from "three";
 import type { Ingredient } from "../../../shared/minigames/last-order.ts";
-import { cel, type Paint } from "../ink/paint.ts";
+import { cel, flat, type Paint } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, addThing } from "../ink/parts.ts";
 import {
@@ -133,19 +133,23 @@ export const foodBuilders: Readonly<Record<Ingredient, BuildFood>> = {
   BOTTLE: buildBottle,
 };
 
+/** How large the boards above the crates are. */
+const signSize = { width: 1.5, height: 1 } as const;
+
 /** A board with a picture of what lies below it. */
-export function addFoodSign(
-  parent: Object3D,
-  kind: Ingredient,
-  place: readonly [number, number, number],
-  tilt = 0,
-): void {
-  const sign = addThing(parent, place);
-  sign.rotation.x = tilt;
-  addPart(sign, createBox(1.05, 0.72, 0.08, 0.03), cel(palette.ink));
-  const board = createBox(0.95, 0.62, 0.04, 0.02);
+export function buildFoodSign(sign: Object3D, kind: Ingredient): void {
+  const { width, height } = signSize;
+  addPart(sign, createBox(width, height, 0.08, 0.03), cel(palette.ink));
+  const board = createBox(width - 0.12, height - 0.12, 0.04, 0.02);
   addPart(sign, board, cel(palette.bone), [0, 0, 0.04]);
   const food = addThing(sign, [0, 0, 0.1]);
-  food.scale.set(1, 1, 0.4);
+  food.scale.set(1.5, 1.5, 0.5);
   foodBuilders[kind](food);
+}
+
+/** Around the boards of whatever the own player still needs. */
+export function buildSignGlow(glow: Object3D): void {
+  const { width, height } = signSize;
+  const frame = createBox(width + 0.3, height + 0.3, 0.05, 0.05);
+  addPart(glow, frame, flat(palette.acid), [0, 0, -0.06]);
 }

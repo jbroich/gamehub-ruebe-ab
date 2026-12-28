@@ -1,12 +1,11 @@
 import {
-  counters,
   distanceBetween,
-  hatches,
-  isComplete,
+  hasLid,
   lastOrder,
   type LastOrderDetails,
   listMissing,
   type Place,
+  planKitchen,
 } from "../../shared/minigames/last-order.ts";
 import {
   bodyRadius,
@@ -21,47 +20,50 @@ import type { BotOptions, BotStrength } from "./minigame.ts";
 
 /** What makes a cook human. Times are in steps. */
 interface Weaknesses {
-  /** So late, it sees where everybody is. */
+  /** So late, it sees where everybody is and what they have. */
   reaction: number;
-  /** So long, it reads the slip before it runs somewhere else. */
+  /** So long, it looks at its slip before it runs somewhere else. */
   shortestThought: number;
   longestThought: number;
-  /** How likely it shoves in every step in which that brings something. */
-  greed: number;
-  /** The same if it only hurts somebody else. */
-  malice: number;
+  /** How many meters further away something may be without it noticing. */
+  whim: number;
+  /** How likely it helps itself to somebody else's order, if that is closer. */
+  nerve: number;
+  /** How likely it shoves in every step in which somebody is close enough. */
+  temper: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
-    reaction: 12,
-    shortestThought: 12,
-    longestThought: 34,
-    greed: 0.05,
-    malice: 0.01,
+    reaction: 13,
+    shortestThought: 14,
+    longestThought: 36,
+    whim: 4,
+    nerve: 0.15,
+    temper: 0.01,
   },
   AVERAGE: {
-    reaction: 9,
-    shortestThought: 6,
-    longestThought: 20,
-    greed: 0.12,
-    malice: 0.02,
+    reaction: 10,
+    shortestThought: 10,
+    longestThought: 26,
+    whim: 2.5,
+    nerve: 0.25,
+    temper: 0.03,
   },
   STRONG: {
     reaction: 6,
     shortestThought: 2,
-    longestThought: 9,
-    greed: 0.28,
-    malice: 0.03,
+    longestThought: 10,
+    whim: 0.8,
+    nerve: 0.6,
+    temper: 0.08,
   },
 };
 
 /** A bit less than a shove reaches, because nobody estimates that perfectly. */
 const shoveRange = 1.7;
-/** Compared to a counter, somebody else is a bit further away: they run. */
-const chaseCost = 1.6;
 /** Nobody chases the same idea forever. */
-const longestPlan = 1.6 * stepsPerSecond;
+const longestPlan = 2.5 * stepsPerSecond;
 const tolerance = 0.12;
 
 /** Plays Letzte Bestellung with nothing but the keys a player has. */
@@ -70,116 +72,102 @@ export function createLastOrderBot(
   { position, strength, random }: BotOptions,
 ): Autopilot {
   const weakness = weaknesses[strength];
-  const memory: (readonly Pawn[])[] = [];
-  let plan: { goal: Place; victim?: number; until: number } | undefined;
-  let wasMissing = "";
+  const memory: { pawns: readonly Pawn[]; details: LastOrderDetails }[] = [];
+  const kitchen = planKitchen(read().figureCount);
+  let plan: { goal: Place; until: number } | undefined;
+  let known = "";
   let thinksUntil = 0;
 
   /** Everything it could go for now, and how far away that is. */
-  function listOptions(me: Pawn, seen: readonly Pawn[]) {
-    const details = read();
+  function listOptions(me: Pawn, details: LastOrderDetails, step: number) {
     const missing = listMissing(details, position);
-    const whim = () => 1.4 * random();
-    if (isComplete(details, position)) {
-      return hatches.map((goal) => ({
-        goal,
-        victim: undefined,
-        cost: distanceBetween(me, goal) + whim(),
-      }));
-    }
-    const fromCounters = missing
-      .filter((kind) => (details.stock[kind] ?? 0) > 0)
-      .map((kind) => {
-        const goal = standBefore(counters[kind] as Place, me);
-        const cost = distanceBetween(me, goal) + whim();
-        return { goal, victim: undefined, cost };
-      });
-    const fromFloor = details.loose
-      .filter(({ kind }) => missing.includes(kind))
-      .map((goal) => ({
-        goal,
-        victim: undefined,
-        cost: distanceBetween(me, goal) + whim(),
-      }));
-    const fromOthers = seen.flatMap((other, victim) => {
-      const plate = details.plates[victim] ?? [];
+    const costOf = (goal: Place) =>
+      distanceBetween(me, goal) + weakness.whim * random();
+    const fromCrates = missing.map((kind) => standAtCrate(kind, me));
+    const fromFloor = details.loose.filter(({ kind }) =>
+      missing.includes(kind),
+    );
+    const fromOthers = kitchen.counters.flatMap(({ x }, victim) => {
+      const plate = details.served[victim] ?? [];
       const isWorthIt =
-        victim !== position && plate.some((kind) => missing.includes(kind));
-      const cost = distanceBetween(me, other) * chaseCost + 1 + whim();
-      return isWorthIt ? [{ goal: other, victim, cost }] : [];
+        victim !== position &&
+        !hasLid(details, victim, step) &&
+        plate.some((kind) => missing.includes(kind));
+      if (!isWorthIt || random() > weakness.nerve) return [];
+      return [{ x, z: kitchen.halfDepth - bodyRadius }];
     });
-    return [...fromCounters, ...fromFloor, ...fromOthers];
+    return [...fromCrates, ...fromFloor, ...fromOthers].map((goal) => ({
+      goal: { x: goal.x, z: goal.z },
+      cost: costOf(goal),
+    }));
   }
 
-  /** Whoever stands there right now and has something. */
-  function findVictim(me: Pawn, seen: readonly Pawn[]): Pawn | undefined {
+  function standAtCrate(kind: number, me: Place): Place {
+    const crate = kitchen.crates[kind];
+    if (!crate) return me;
+    const aside = lastOrder.crate.halfWidth * 0.8;
+    const near = (value: number, middle: number) =>
+      Math.min(middle + aside, Math.max(middle - aside, value));
+    if (crate.wall === "BACK") {
+      return { x: near(me.x, crate.x), z: bodyRadius - kitchen.halfDepth };
+    }
+    const side = crate.wall === "LEFT" ? -1 : 1;
+    return {
+      x: side * (kitchen.halfWidth - bodyRadius),
+      z: near(me.z, crate.z),
+    };
+  }
+
+  /** Whoever carries something and is right there. */
+  function findVictim(
+    me: Pawn,
+    pawns: readonly Pawn[],
+    { carried }: LastOrderDetails,
+  ): Pawn | undefined {
     if (me.shoveCoolDownSteps > 0) return undefined;
-    const details = read();
-    const missing = listMissing(details, position);
-    return seen.find((other, victim) => {
-      const plate = details.plates[victim] ?? [];
-      if (victim === position || plate.length === 0) return false;
-      if (distanceBetween(me, other) > shoveRange) return false;
-      const isUseful = plate.some((kind) => missing.includes(kind));
-      return random() < (isUseful ? weakness.greed : weakness.malice);
-    });
+    return pawns.find(
+      (other, victim) =>
+        victim !== position &&
+        (carried[victim] ?? null) !== null &&
+        distanceBetween(me, other) < shoveRange &&
+        random() < weakness.temper,
+    );
   }
 
   return (pawns, step) => {
-    memory.push(pawns);
+    memory.push({ pawns, details: read() });
     if (memory.length > weakness.reaction + 1) memory.shift();
     const me = pawns[position];
     const seen = memory[0];
     if (!me || !seen || me.staggerSteps > 0) return idle;
-    const victim = findVictim(me, seen);
+    const victim = findVictim(me, seen.pawns, seen.details);
     if (victim) return { ...steer(me, victim, 0), shove: true };
-    const missing = listMissing(read(), position).join();
-    if (missing !== wasMissing) {
+    const kind = seen.details.carried[position] ?? null;
+    const news = `${kind}/${listMissing(seen.details, position).join()}`;
+    if (news !== known) {
       // Something changed, and that takes a moment to sink in.
-      wasMissing = missing;
+      known = news;
       plan = undefined;
       const { shortestThought, longestThought } = weakness;
-      thinksUntil = step + drawInteger(random, shortestThought, longestThought);
+      const thought = drawInteger(random, shortestThought, longestThought);
+      // With something in their hands, everybody knows where to go.
+      thinksUntil = step + (kind === null ? thought : Math.round(thought / 4));
     }
+    if (step < thinksUntil) return idle;
     if (plan && step > plan.until) plan = undefined;
-    if (!plan && step >= thinksUntil) {
-      const [best] = listOptions(me, seen).toSorted(
+    if (!plan && kind !== null) {
+      const { x } = kitchen.counters[position] ?? me;
+      const goal = { x, z: kitchen.halfDepth - bodyRadius };
+      plan = { goal, until: step + longestPlan };
+    }
+    if (!plan) {
+      const [best] = listOptions(me, seen.details, step).toSorted(
         (one, other) => one.cost - other.cost,
       );
-      if (best) plan = { ...best, until: step + longestPlan };
+      if (best) plan = { goal: best.goal, until: step + longestPlan };
     }
-    if (!plan) return idle;
-    const goal =
-      plan.victim === undefined ? plan.goal : (seen[plan.victim] as Pawn);
-    return walkAround(me, goal);
+    return plan ? { ...idle, ...steer(me, plan.goal, tolerance) } : idle;
   };
-}
-
-/** In front of a counter, or behind it if that is closer. */
-function standBefore({ x, z }: Place, me: Place): Place {
-  const { halfDepth } = lastOrder.counter;
-  const isBehind = me.z < z && z > 0;
-  const side = isBehind ? -1 : 1;
-  const besides = Math.min(x + 0.6, Math.max(x - 0.6, me.x));
-  return { x: besides, z: z + side * (halfDepth + bodyRadius + 0.1) };
-}
-
-/** Both counters in the middle of the room are in everybody's way. */
-function walkAround(me: Pawn, goal: Place): Input {
-  const { halfWidth, halfDepth } = lastOrder.counter;
-  const wide = halfWidth + bodyRadius + 0.05;
-  const deep = halfDepth + bodyRadius;
-  for (const { x, z } of counters.slice(4)) {
-    const isAcross = (me.z - z) * (goal.z - z) < 0;
-    const isBeside = Math.abs(me.x - x) < wide && Math.abs(goal.x - x) < 1.6;
-    if (!isAcross || !isBeside || Math.abs(me.z - z) > deep + 0.8) continue;
-    const side = goal.x > x ? 1 : -1;
-    return {
-      ...idle,
-      ...steer(me, { x: x + side * (wide + 0.3), z: me.z }, 0),
-    };
-  }
-  return { ...idle, ...steer(me, goal, tolerance) };
 }
 
 /** The keys that lead closest to a goal, which are one of eight directions. */

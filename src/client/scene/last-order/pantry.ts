@@ -4,8 +4,8 @@ import { cel } from "../ink/paint.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import { foodBuilders } from "./food.ts";
 
-/** Slips, counters, the floor, the air: nobody ever sees more of one kind. */
-const foodCount = 17;
+/** Counters, heads, the floor, the air: nobody ever sees more of one kind. */
+const foodCount = 16;
 const ghostCount = 6;
 
 /**

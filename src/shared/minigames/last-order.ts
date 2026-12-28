@@ -1,21 +1,20 @@
-// Letzte Bestellung: a kitchen shortly before it closes. Everybody has an order
-// of their own, and everybody can read all of them. What is missing comes from
-// the counters, or from somebody else's plate. In the end, all of them get the
-// same order, and there is not enough for everybody.
+// Letzte Bestellung: a kitchen shortly before it closes. Everybody has a counter
+// of their own with a slip on it. What is on the slip lies in the crates on the
+// other side of the kitchen, and nobody can carry more than one thing. Whoever
+// is short of something may also help themselves at somebody else's counter.
 
 import {
   bodyRadius,
   createPawn,
   movePawns,
   round,
-  shoveCoolDown,
   stepsPerSecond,
   type Arena,
   type MovePawns,
-  type Obstacle,
   type Pawn,
 } from "../movement.ts";
 import { drawInteger, type Random } from "../random.ts";
+import { growField } from "./field-size.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { brakeLanding } from "./track.ts";
 
@@ -32,33 +31,29 @@ export type Ingredient = (typeof ingredients)[number];
 /** Every number of the rules. Lengths are in meters. */
 export const lastOrder = {
   seconds: 40,
-  /** From then on, everybody has the same order, and it is the last one. */
-  bellSeconds: 27,
+  /** From then on, every order counts twice. */
+  bellSeconds: 30,
   orderSize: 3,
-  halfWidth: 6,
-  halfDepth: 3.3,
-  counter: { halfWidth: 0.75, halfDepth: 0.45, height: 0.95 },
-  /** This close to a counter, somebody takes what they need. */
-  grabReach: 0.35,
-  /** This close to a hatch, somebody gets rid of a complete order. */
-  serveReach: 1.15,
-  /** Every counter only has this much at the same time. */
-  mostStock: 2,
-  /** One of all counters gets something new after so many steps, per player. */
-  restockSteps: 72,
-  /** Nobody is hit from further away, not even with a slow connection. */
-  shoveReach: 3,
-  /** Whoever was robbed has some peace for so many steps. */
-  peaceSteps: 30,
-  /** What the last order brings, for the first one who serves it and so on. */
-  lastPoints: [3, 2, 1],
+  counter: { halfWidth: 1.15, halfDepth: 0.45, height: 0.55 },
+  crate: { halfWidth: 0.95, halfDepth: 0.55, height: 0.8 },
+  /**
+   * How far somebody may be away from what they touch. More for whatever helps
+   * them, and hardly anything to steal, so that nobody does that by accident.
+   */
+  grabReach: 0.55,
+  serveReach: 0.6,
+  stealReach: 0.2,
+  /** After a theft, somebody puts a lid on what is left for so long. */
+  lidSteps: 5 * stepsPerSecond,
+  /** Whoever has just lost something holds on more tightly for so long. */
+  gripSteps: 3 * stepsPerSecond,
   /** In the air, before somebody can pick it up. */
   landingSteps: 10,
-  pickUpReach: 0.75,
-  /** If more lies around, somebody has swept away the oldest. */
-  mostLoose: 8,
-  /** Pages only have to know what has just flown somewhere. */
-  rememberedFlights: 12,
+  pickUpReach: 0.85,
+  /** Nobody eats from the floor for longer than that. */
+  looseSteps: 7 * stepsPerSecond,
+  /** Pages only have to know what has just happened. */
+  rememberedDeeds: 16,
 } as const;
 
 export const bellStep = lastOrder.bellSeconds * stepsPerSecond;
@@ -69,20 +64,47 @@ export interface Place {
   readonly z: number;
 }
 
-/** Four along the wall, two in the middle, one for every ingredient. */
-export const counters: readonly Place[] = [
-  { x: -3.75, z: -2.8 },
-  { x: -1.25, z: -2.8 },
-  { x: 1.25, z: -2.8 },
-  { x: 3.75, z: -2.8 },
-  { x: -2, z: 1.15 },
-  { x: 2, z: 1.15 },
-];
-/** On the left and on the right, where the waiters wait. */
-export const hatches: readonly Place[] = [
-  { x: -lastOrder.halfWidth, z: -0.4 },
-  { x: lastOrder.halfWidth, z: -0.4 },
-];
+export interface CratePlace extends Place {
+  /** Which wall it stands at. */
+  readonly wall: "BACK" | "LEFT" | "RIGHT";
+}
+
+/** Where everything is. Nothing stands in the room, only along its edges. */
+export interface Kitchen {
+  readonly halfWidth: number;
+  readonly halfDepth: number;
+  /** One for every ingredient. */
+  readonly crates: readonly CratePlace[];
+  /** One for everybody, in the same order as their cards. */
+  readonly counters: readonly Place[];
+}
+
+export function planKitchen(figureCount: number): Kitchen {
+  const room = growField({ halfWidth: 6.4, halfDepth: 3.1 }, figureCount);
+  const { halfWidth, halfDepth } = room;
+  const { counter, crate } = lastOrder;
+  const back = round(-halfDepth - crate.halfDepth);
+  const side = round(halfWidth + crate.halfDepth);
+  const [near, far] = [round(halfWidth * 0.24), round(halfWidth * 0.72)];
+  const besides = round(halfDepth * -0.12);
+  const gap = (2 * halfWidth) / figureCount;
+  return {
+    halfWidth,
+    halfDepth,
+    crates: [
+      { x: -side, z: besides, wall: "LEFT" },
+      { x: -far, z: back, wall: "BACK" },
+      { x: -near, z: back, wall: "BACK" },
+      { x: near, z: back, wall: "BACK" },
+      { x: far, z: back, wall: "BACK" },
+      { x: side, z: besides, wall: "RIGHT" },
+    ],
+    counters: Array.from({ length: figureCount }, (_, position) => ({
+      x: round((position - (figureCount - 1) / 2) * gap),
+      z: round(halfDepth + counter.halfDepth),
+    })),
+  };
+}
 
 /** Something that nobody holds anymore. */
 export interface LooseIngredient extends Place {
@@ -92,118 +114,114 @@ export interface LooseIngredient extends Place {
   readonly from: Place;
 }
 
-/** Something that has gone from one place to another. */
-export interface Flight {
+/**
+ * Whatever changes who has what. TAKE is out of a crate, PICK off the floor,
+ * STEAL off somebody else's counter, DROP when somebody was shoved, BRING onto
+ * the own counter, and FINISH if nothing is missing there anymore.
+ */
+export interface Deed {
   readonly id: number;
-  readonly kind: number;
   readonly step: number;
-  /** Which counter, or which figure it comes from. */
-  readonly from: { readonly counter: number } | { readonly pawn: number };
-  readonly to: number;
-}
-
-/** An order that somebody got rid of. */
-export interface Service {
-  readonly step: number;
+  readonly what: "TAKE" | "PICK" | "STEAL" | "DROP" | "BRING" | "FINISH";
   readonly by: number;
-  readonly hatch: number;
-  readonly points: number;
+  readonly kind: number;
+  /** Whose counter it was. */
+  readonly victim?: number;
+  /** What an order brought, and what was on the slip. */
+  readonly points?: number;
+  readonly order?: readonly number[];
 }
 
 /** What pages have to know. Nothing in here is a secret. */
 export interface LastOrderDetails {
   figureCount: number;
-  /** What everybody needs, by the positions of the ingredients. */
+  /** What is on everybody's slip, by the positions of the ingredients. */
   orders: readonly (readonly number[])[];
-  /** What everybody already has of it. */
-  plates: readonly (readonly number[])[];
+  /** What already lies on everybody's counter. */
+  served: readonly (readonly number[])[];
+  /** What everybody holds above their head right now. */
+  carried: readonly (number | null)[];
   points: readonly number[];
-  /** How much of everything is left on the counters. */
-  stock: readonly number[];
+  /** Until which step there is a lid on what lies on a counter. */
+  lidUntil: readonly number[];
   loose: readonly LooseIngredient[];
-  flights: readonly Flight[];
-  services: readonly Service[];
-  /** Whether the bell has rung. */
-  isLast: boolean;
+  deeds: readonly Deed[];
 }
-
-const arena: Arena = {
-  halfWidth: lastOrder.halfWidth,
-  halfDepth: lastOrder.halfDepth,
-  edge: "WALL",
-  obstacles: counters.map(({ x, z }): Obstacle => ({
-    x,
-    z,
-    ...lastOrder.counter,
-  })),
-};
 
 /**
  * Everybody just walks, jumps and shoves. The server knows the rest. With a
- * plate on the head, nobody lands at full speed: otherwise, holding the key
+ * fish above the head, nobody lands at full speed: otherwise, holding the key
  * would be the best way to get past everybody.
  */
-export const moveCooks: MovePawns = (pawns, inputs) =>
-  movePawns(pawns, inputs, arena).map((pawn, position) =>
-    brakeLanding(pawns[position], pawn),
-  );
-
-export function hasServedLast(
-  { isLast, services }: LastOrderDetails,
-  position: number,
-): boolean {
-  return (
-    isLast &&
-    services.some(({ by, step }) => by === position && step > bellStep)
-  );
+export function createCookMovement(figureCount: number): MovePawns {
+  const { halfWidth, halfDepth } = planKitchen(figureCount);
+  const arena: Arena = { halfWidth, halfDepth, edge: "WALL" };
+  return (pawns, inputs) =>
+    movePawns(pawns, inputs, arena).map((pawn, position) =>
+      brakeLanding(pawns[position], pawn),
+    );
 }
 
-/** What somebody still needs. Nothing after the last order. */
+/** What is still missing on somebody's counter, wherever it is right now. */
 export function listMissing(
-  details: LastOrderDetails,
+  { orders, served }: LastOrderDetails,
   position: number,
 ): readonly number[] {
-  if (hasServedLast(details, position)) return [];
-  const plate = details.plates[position] ?? [];
-  const order = details.orders[position] ?? [];
-  return order.filter((kind) => !plate.includes(kind));
+  const done = served[position] ?? [];
+  return (orders[position] ?? []).filter((kind) => !done.includes(kind));
 }
 
-export function isComplete(
-  details: LastOrderDetails,
+/** Nobody can steal from somebody who has just been robbed. */
+export function hasLid(
+  { lidUntil }: LastOrderDetails,
   position: number,
+  step: number,
 ): boolean {
-  return (
-    !hasServedLast(details, position) &&
-    listMissing(details, position).length === 0
-  );
+  return step < (lidUntil[position] ?? 0);
 }
 
-/** The counter somebody can reach from here, on the ground or on top of it. */
-export function findCounter({ x, z }: Place): number | undefined {
-  const { counter, grabReach } = lastOrder;
-  const index = counters.findIndex(
-    (one) =>
-      Math.abs(x - one.x) <= counter.halfWidth + bodyRadius + grabReach &&
-      Math.abs(z - one.z) <= counter.halfDepth + bodyRadius + grabReach,
-  );
-  return index < 0 ? undefined : index;
-}
-
-export function findHatch(place: Place): number | undefined {
-  const index = hatches.findIndex(
-    (hatch) => distanceBetween(hatch, place) <= lastOrder.serveReach,
-  );
-  return index < 0 ? undefined : index;
-}
-
-/** In the free space between the counters, around its middle. */
-export function createLastOrderPawns(figureCount: number): Pawn[] {
-  return Array.from({ length: figureCount }, (_, position) => {
-    const share = figureCount === 1 ? 0 : position / (figureCount - 1) - 0.5;
-    const pawn = createPawn(share * 1.35 * (figureCount - 1), -0.7);
-    return { ...pawn, facingX: 0, facingZ: 1 };
+/** Which crate somebody can reach into from here. */
+export function findCrate(
+  { crates, halfWidth, halfDepth }: Kitchen,
+  { x, z }: Place,
+): number | undefined {
+  const { crate, grabReach } = lastOrder;
+  const aside = crate.halfWidth + 0.3;
+  const index = crates.findIndex((one) => {
+    if (one.wall === "BACK") {
+      return (
+        z + halfDepth <= bodyRadius + grabReach && Math.abs(x - one.x) <= aside
+      );
+    }
+    const side = one.wall === "LEFT" ? -1 : 1;
+    return (
+      halfWidth - side * x <= bodyRadius + grabReach &&
+      Math.abs(z - one.z) <= aside
+    );
   });
+  return index < 0 ? undefined : index;
+}
+
+/** Whether somebody stands at this counter. */
+function isAtCounter(
+  { counters, halfDepth }: Kitchen,
+  { x, z }: Place,
+  owner: number,
+  isOwn: boolean,
+): boolean {
+  const { counter, serveReach, stealReach } = lastOrder;
+  const reach = isOwn ? serveReach : stealReach;
+  const aside = counter.halfWidth + (isOwn ? 0.3 : 0);
+  return (
+    halfDepth - z <= bodyRadius + reach &&
+    Math.abs(x - (counters[owner]?.x ?? Infinity)) <= aside
+  );
+}
+
+/** Everybody behind their own counter, with a look at the guests. */
+export function createLastOrderPawns(figureCount: number): Pawn[] {
+  const { counters, halfDepth } = planKitchen(figureCount);
+  return counters.map(({ x }) => createPawn(x, halfDepth - 1.5));
 }
 
 export function createLastOrderRules({
@@ -211,189 +229,131 @@ export function createLastOrderRules({
   random,
 }: MinigameStart): MinigameRules & { readonly details: LastOrderDetails } {
   const everybody = Array.from({ length: figureCount }, (_, index) => index);
-  const { mostStock, orderSize } = lastOrder;
+  const kitchen = planKitchen(figureCount);
+  const move = createCookMovement(figureCount);
+  const choices = kitchen.counters.map((counter) =>
+    listFairOrders(kitchen, counter),
+  );
   let details: LastOrderDetails = {
     figureCount,
-    orders: everybody.map(() => drawOrder(random)),
-    plates: everybody.map(() => []),
+    orders: everybody.map((position) => drawOrder(position)),
+    served: everybody.map(() => []),
+    carried: everybody.map(() => null),
     points: everybody.map(() => 0),
-    stock: ingredients.map(() => mostStock),
+    lidUntil: everybody.map(() => 0),
     loose: [],
-    flights: [],
-    services: [],
-    isLast: false,
+    deeds: [],
   };
-  /** Until when nobody can take anything from somebody. */
-  const peaceUntil = everybody.map(() => 0);
+  /** Until when nobody can knock anything out of somebody's hands. */
+  const gripUntil = everybody.map(() => 0);
   let nextId = 0;
-  let isTimeUp = false;
+  let isOver = false;
 
   const change = (news: Partial<LastOrderDetails>) => {
     details = { ...details, ...news };
   };
-  const setPlate = (position: number, plate: readonly number[]) =>
-    change({ plates: replace(details.plates, position, plate) });
-  const needs = (position: number, kind: number) =>
-    listMissing(details, position).includes(kind);
+  const hold = (position: number, kind: number | null) =>
+    change({ carried: replace(details.carried, position, kind) });
+  const tell = (deed: Omit<Deed, "id">) => {
+    const deeds = [...details.deeds, { id: nextId++, ...deed }];
+    change({ deeds: deeds.slice(-lastOrder.rememberedDeeds) });
+  };
 
-  function give(
-    kind: number,
-    from: Flight["from"],
-    to: number,
-    step: number,
-  ): void {
-    setPlate(to, [...(details.plates[to] ?? []), kind]);
-    const flight: Flight = { id: nextId++, kind, step, from, to };
-    const flights = [...details.flights, flight];
-    change({ flights: flights.slice(-lastOrder.rememberedFlights) });
+  /** Always a different one than before. */
+  function drawOrder(
+    position: number,
+    before: readonly number[] = [],
+  ): readonly number[] {
+    const news = (choices[position] ?? []).filter(
+      (order) => order.join() !== before.join(),
+    );
+    return shuffle(news[drawInteger(random, 0, news.length - 1)] ?? [], random);
   }
 
-  /** Whoever shoves somebody gets what they need, or it falls on the floor. */
-  function rob(
+  /** Whoever is shoved needs both hands for something else. */
+  function dropWhatFalls(
     before: readonly Pawn[],
     pawns: readonly Pawn[],
     step: number,
   ): void {
-    const robbers = everybody.filter(
-      (position) =>
-        pawns[position]?.shoveCoolDownSteps === shoveCoolDown &&
-        (before[position]?.shoveCoolDownSteps ?? 0) < shoveCoolDown,
-    );
-    const isHit = (position: number) =>
-      (pawns[position]?.staggerSteps ?? 0) >
-      (before[position]?.staggerSteps ?? 0);
-    for (const robber of robbers) {
-      const pawn = pawns[robber] as Pawn;
-      const hasMissed = !everybody.some(
-        (other) =>
-          other !== robber &&
-          isHit(other) &&
-          distanceBetween(pawns[other] as Pawn, pawn) < lastOrder.shoveReach,
+    for (const position of everybody) {
+      const [last, pawn] = [before[position], pawns[position]];
+      const kind = details.carried[position] ?? null;
+      if (!last || !pawn || kind === null) continue;
+      if (pawn.staggerSteps <= last.staggerSteps) continue;
+      if (step < (gripUntil[position] ?? 0)) continue;
+      gripUntil[position] = step + lastOrder.gripSteps;
+      hold(position, null);
+      const angle = random() * 2 * Math.PI;
+      const spot = findFloor(
+        kitchen,
+        pawn.x + Math.cos(angle),
+        pawn.z + Math.sin(angle),
       );
-      const plate = details.plates[robber] ?? [];
-      if (!hasMissed || plate.length === 0) continue;
-      // A plate on the head does not forgive a blow into thin air.
-      setPlate(robber, plate.slice(0, -1));
-      drop(plate.at(-1) as number, pawn, step);
+      const from = { x: pawn.x, z: pawn.z };
+      const lost = { id: nextId++, kind, step, from, ...spot };
+      change({ loose: [...details.loose, lost] });
+      tell({ step, what: "DROP", by: position, kind });
+    }
+  }
+
+  /** With empty hands, whatever is missing on the own counter. */
+  function takeSomething(position: number, pawn: Pawn, step: number): void {
+    const missing = listMissing(details, position);
+    const found = details.loose.find(
+      (one) =>
+        step - one.step >= lastOrder.landingSteps &&
+        missing.includes(one.kind) &&
+        distanceBetween(one, pawn) <= lastOrder.pickUpReach,
+    );
+    if (found) {
+      change({ loose: details.loose.filter((one) => one !== found) });
+      hold(position, found.kind);
+      tell({ step, what: "PICK", by: position, kind: found.kind });
+      return;
+    }
+    const crate = findCrate(kitchen, pawn);
+    if (crate !== undefined && missing.includes(crate)) {
+      hold(position, crate);
+      tell({ step, what: "TAKE", by: position, kind: crate });
+      return;
     }
     for (const victim of everybody) {
-      const pawn = pawns[victim] as Pawn;
-      const plate = details.plates[victim] ?? [];
-      if (
-        !isHit(victim) ||
-        plate.length === 0 ||
-        step < (peaceUntil[victim] ?? 0)
-      ) {
-        continue;
-      }
-      const [robber] = robbers
-        .filter((position) => position !== victim)
-        .toSorted(
-          (one, other) =>
-            distanceBetween(pawns[one] as Pawn, pawn) -
-            distanceBetween(pawns[other] as Pawn, pawn),
-        );
-      if (robber === undefined) continue;
-      peaceUntil[victim] = step + lastOrder.peaceSteps;
-      const wanted = plate.find((kind) => needs(robber, kind));
-      const kind = wanted ?? (plate.at(-1) as number);
-      setPlate(
-        victim,
-        plate.filter((one) => one !== kind),
-      );
-      if (wanted === undefined) drop(kind, pawn, step);
-      else give(kind, { pawn: victim }, robber, step);
-    }
-  }
-
-  function drop(kind: number, { x, z }: Pawn, step: number): void {
-    const angle = random() * 2 * Math.PI;
-    const from = { x, z };
-    const spot = findFloor(x + Math.cos(angle), z + Math.sin(angle));
-    const lost: LooseIngredient = { id: nextId++, kind, step, from, ...spot };
-    const loose = [...details.loose, lost].slice(-lastOrder.mostLoose);
-    change({ loose });
-  }
-
-  /** From the floor and from the counters, if nobody else was faster. */
-  function grab(pawns: readonly Pawn[], step: number): void {
-    // Nobody is always the first one.
-    const inTurn = everybody.map((position) => (position + step) % figureCount);
-    for (const position of inTurn) {
-      const pawn = pawns[position] as Pawn;
-      if (pawn.staggerSteps > 0) continue;
-      const found = details.loose.find(
-        (one) =>
-          step - one.step >= lastOrder.landingSteps &&
-          distanceBetween(one, pawn) < lastOrder.pickUpReach &&
-          needs(position, one.kind),
-      );
-      if (found) {
-        change({ loose: details.loose.filter((one) => one !== found) });
-        setPlate(position, [...(details.plates[position] ?? []), found.kind]);
-      }
-      const counter = findCounter(pawn);
-      if (counter === undefined || !needs(position, counter)) continue;
-      const left = details.stock[counter] ?? 0;
-      if (left === 0) continue;
-      change({ stock: replace(details.stock, counter, left - 1) });
-      give(counter, { counter }, position, step);
-    }
-  }
-
-  function serve(pawns: readonly Pawn[], step: number): void {
-    for (const position of everybody) {
-      const pawn = pawns[position] as Pawn;
-      const hatch = findHatch(pawn);
-      if (hatch === undefined || pawn.staggerSteps > 0) continue;
-      if (!isComplete(details, position)) continue;
-      const { services, isLast } = details;
-      const before = services.filter((one) => one.step > bellStep).length;
-      const points = isLast ? (lastOrder.lastPoints[before] ?? 0) : 1;
-      const known = details.points[position] ?? 0;
+      if (victim === position || hasLid(details, victim, step)) continue;
+      if (!isAtCounter(kitchen, pawn, victim, false)) continue;
+      const plate = details.served[victim] ?? [];
+      const kind = plate.find((one) => missing.includes(one));
+      if (kind === undefined) continue;
+      const rest = plate.filter((one) => one !== kind);
+      const until = step + lastOrder.lidSteps;
       change({
-        points: replace(details.points, position, known + points),
-        services: [...services, { step, by: position, hatch, points }],
-        plates: replace(details.plates, position, []),
-        ...(!isLast && {
-          orders: replace(details.orders, position, drawOrder(random)),
-        }),
+        served: replace(details.served, victim, rest),
+        lidUntil: replace(details.lidUntil, victim, until),
       });
+      hold(position, kind);
+      tell({ step, what: "STEAL", by: position, kind, victim });
+      return;
     }
   }
 
-  /** The same slip for everybody. Whatever is still on a plate may help. */
-  function ringBell(): void {
-    const order = drawOrder(random);
+  function bring(position: number, kind: number, step: number): void {
+    const plate = [...(details.served[position] ?? []), kind];
+    const order = details.orders[position] ?? [];
+    hold(position, null);
+    tell({ step, what: "BRING", by: position, kind });
+    if (plate.length < order.length) {
+      change({ served: replace(details.served, position, plate) });
+      return;
+    }
+    const points = step > bellStep ? 2 : 1;
+    const known = details.points[position] ?? 0;
     change({
-      isLast: true,
-      orders: everybody.map(() => order),
-      plates: details.plates.map((plate) =>
-        plate.filter((kind) => order.includes(kind)),
-      ),
+      points: replace(details.points, position, known + points),
+      served: replace(details.served, position, []),
+      orders: replace(details.orders, position, drawOrder(position, order)),
     });
+    tell({ step, what: "FINISH", by: position, kind, points, order });
   }
-
-  function restock(step: number): void {
-    const pause = Math.round(lastOrder.restockSteps / figureCount);
-    if (step % pause > 0) return;
-    const lowest = Math.min(...details.stock);
-    if (lowest >= mostStock) return;
-    // Whatever is needed most urgently, or anything of what is missing.
-    const empty = details.stock.flatMap((left, kind) =>
-      left === lowest ? [kind] : [],
-    );
-    const kind = empty[drawInteger(random, 0, empty.length - 1)] as number;
-    change({ stock: replace(details.stock, kind, lowest + 1) });
-  }
-
-  const isOver = () => {
-    if (isTimeUp) return true;
-    // After that, there is nothing left to win.
-    const paid = Math.min(figureCount, lastOrder.lastPoints.length);
-    const served = details.services.filter(({ step }) => step > bellStep);
-    return details.isLast && served.length >= paid;
-  };
 
   return {
     pawns: createLastOrderPawns(figureCount),
@@ -401,59 +361,138 @@ export function createLastOrderRules({
       return details;
     },
     get isOver() {
-      return isOver();
+      return isOver;
     },
     step(pawns, inputs, step) {
-      const moved = moveCooks(pawns, inputs, step);
-      if (isOver()) return moved;
-      if (step === bellStep) ringBell();
-      rob(pawns, moved, step);
-      serve(moved, step);
-      grab(moved, step);
-      restock(step);
-      isTimeUp = step >= lastStep;
+      const moved = move(pawns, inputs, step);
+      if (isOver) return moved;
+      dropWhatFalls(pawns, moved, step);
+      // Nobody is always the first one.
+      for (const index of everybody) {
+        const position = (index + step) % figureCount;
+        const pawn = moved[position];
+        if (!pawn || pawn.staggerSteps > 0) continue;
+        const kind = details.carried[position] ?? null;
+        if (kind === null) takeSomething(position, pawn, step);
+        else if (isAtCounter(kitchen, pawn, position, true)) {
+          bring(position, kind, step);
+        }
+      }
+      const isStale = (one: LooseIngredient) =>
+        step - one.step > lastOrder.looseSteps;
+      if (details.loose.some(isStale)) {
+        change({ loose: details.loose.filter((one) => !isStale(one)) });
+      }
+      isOver = step >= lastStep;
       return moved;
     },
+    /** If two have served equally much, it counts what lies on the counter. */
     rank() {
-      const { points } = details;
-      const levels = [...new Set(points)].toSorted((one, other) => other - one);
+      const { points, served } = details;
+      const results = everybody.map(
+        (position) =>
+          (points[position] ?? 0) * (lastOrder.orderSize + 1) +
+          (served[position]?.length ?? 0),
+      );
+      const levels = [...new Set(results)].toSorted(
+        (one, other) => other - one,
+      );
       return levels.map((level) =>
-        everybody.filter((position) => points[position] === level),
+        everybody.filter((position) => results[position] === level),
       );
     },
   };
+}
 
-  /** Always something different, but nothing twice on one slip. */
-  function drawOrder(random: Random): readonly number[] {
-    const left = ingredients.map((_, kind) => kind);
-    return Array.from({ length: orderSize }, () => {
-      const [kind = 0] = left.splice(
-        drawInteger(random, 0, left.length - 1),
-        1,
-      );
-      return kind;
-    });
+/**
+ * Some counters are closer to the crates than others. So everybody only gets
+ * orders that are about equally far to run for.
+ */
+function listFairOrders(
+  kitchen: Kitchen,
+  counter: Place,
+): readonly (readonly number[])[] {
+  const all = ingredients.flatMap((_, first) =>
+    ingredients.flatMap((_, second) =>
+      ingredients.flatMap((_, third) =>
+        first < second && second < third ? [[first, second, third]] : [],
+      ),
+    ),
+  );
+  const measureWay = (from: Place, order: readonly number[]) =>
+    order.reduce((sum, kind) => sum + measureRun(kitchen, from, kind), 0);
+  const ways = kitchen.counters.flatMap((from) =>
+    all.map((order) => measureWay(from, order)),
+  );
+  const usual = ways.reduce((sum, way) => sum + way, 0) / ways.length;
+  const { counters } = kitchen;
+  const isAtEdge = counter === counters[0] || counter === counters.at(-1);
+  const extra = edgeShares[counters.length] ?? 0;
+  const goal = usual * (isAtEdge ? 1 + extra : 1 - extra);
+  const missBy = (order: readonly number[]) =>
+    Math.abs(measureWay(counter, order) - goal);
+  return all
+    .toSorted((one, other) => missBy(one) - missBy(other))
+    .slice(0, fairOrders);
+}
+
+/** Out of twenty that are possible. */
+const fairOrders = 8;
+
+/**
+ * So much further, those at both ends have to run than those in the middle,
+ * where everybody comes along and helps themselves.
+ */
+const edgeShares: Readonly<Record<number, number>> = {
+  3: 0.06,
+  4: 0.09,
+  5: 0.07,
+  6: 0.12,
+};
+
+/** From where somebody reaches a counter to where they reach into a crate. */
+function measureRun(
+  { crates, halfWidth, halfDepth }: Kitchen,
+  counter: Place,
+  kind: number,
+): number {
+  const crate = crates[kind];
+  if (!crate) return 0;
+  const { grabReach, serveReach } = lastOrder;
+  const aside = lastOrder.crate.halfWidth + 0.3;
+  const front = halfDepth - bodyRadius - serveReach;
+  const across = Math.abs(crate.x - counter.x);
+  const half = lastOrder.counter.halfWidth + 0.3;
+  if (crate.wall === "BACK") {
+    const x = Math.max(0, across - aside - half);
+    const z = front + halfDepth - bodyRadius - grabReach;
+    return Math.sqrt(x * x + z * z);
   }
+  const inside = halfWidth - bodyRadius - grabReach;
+  const side = crate.wall === "LEFT" ? -1 : 1;
+  const x = Math.max(0, inside - side * counter.x - half);
+  const z = Math.max(0, front - crate.z - aside);
+  return Math.sqrt(x * x + z * z);
+}
+
+function shuffle(items: readonly number[], random: Random): readonly number[] {
+  const left = [...items];
+  return items.map(() => {
+    const [item = 0] = left.splice(drawInteger(random, 0, left.length - 1), 1);
+    return item;
+  });
 }
 
 /** Where something can lie, so that everybody gets to it. */
-function findFloor(x: number, z: number): Place {
-  const { halfWidth, halfDepth, counter } = lastOrder;
-  const margin = 0.45;
+function findFloor(
+  { halfWidth, halfDepth }: Kitchen,
+  x: number,
+  z: number,
+): Place {
+  const margin = 0.6;
   const limit = (value: number, reach: number) =>
-    Math.min(reach - margin, Math.max(margin - reach, value));
-  const place = {
-    x: round(limit(x, halfWidth)),
-    z: round(limit(z, halfDepth)),
-  };
-  const above = counters.find(
-    (one) =>
-      Math.abs(place.x - one.x) < counter.halfWidth + 0.2 &&
-      Math.abs(place.z - one.z) < counter.halfDepth + 0.2,
-  );
-  if (!above) return place;
-  // In front of the counter, there is always room.
-  return { x: place.x, z: round(above.z + counter.halfDepth + 0.6) };
+    round(Math.min(reach - margin, Math.max(margin - reach, value)));
+  return { x: limit(x, halfWidth), z: limit(z, halfDepth) };
 }
 
 function replace<Item>(

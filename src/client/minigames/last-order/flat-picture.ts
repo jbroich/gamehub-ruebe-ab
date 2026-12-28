@@ -1,15 +1,12 @@
 import {
-  counters,
-  hasServedLast,
-  hatches,
-  isComplete,
+  hasLid,
+  type Kitchen,
   lastOrder,
   type LastOrderDetails,
-  listMissing,
+  planKitchen,
 } from "../../../shared/minigames/last-order.ts";
 import {
   drawFlatPawn,
-  flatAcid as acid,
   flatBone as bone,
   type FlatPicture,
   flatInk as ink,
@@ -22,16 +19,7 @@ const height = 640;
 /** Seen from above at an angle, so depth and height look shorter than width. */
 const depthScale = 0.88;
 const heightScale = 0.5;
-const { halfWidth, halfDepth, counter } = lastOrder;
-const pixelsPerMeter = width / (2 * halfWidth + 1.4);
-
-const paper: Projection = {
-  pixelsPerMeter,
-  toX: (x) => width / 2 + x * pixelsPerMeter,
-  toY: (z, up = 0) =>
-    height * 0.57 + (z * depthScale - up * heightScale) * pixelsPerMeter,
-};
-const { toX, toY } = paper;
+const { counter, crate } = lastOrder;
 
 /** Color and letter, because color alone says nothing to some. */
 const foods = [
@@ -46,34 +34,54 @@ const foods = [
 type Canvas = CanvasRenderingContext2D;
 
 /** Letzte Bestellung seen from above. */
-export function createFlatLastOrder(read: () => LastOrderDetails): FlatPicture {
+export function createFlatLastOrder(
+  read: () => LastOrderDetails,
+  figureCount: number,
+): FlatPicture {
+  const kitchen = planKitchen(figureCount);
+  const pixelsPerMeter =
+    width / (2 * (kitchen.halfWidth + 2 * crate.halfDepth) + 0.3);
+  const paper: Projection = {
+    pixelsPerMeter,
+    toX: (x) => width / 2 + x * pixelsPerMeter,
+    toY: (z, up = 0) =>
+      height * 0.5 + (z * depthScale - up * heightScale) * pixelsPerMeter,
+  };
+  const { toX, toY } = paper;
+  const size = 0.62 * pixelsPerMeter;
   return {
     width,
     height,
     draw(canvas, moment) {
       const details = read();
-      drawKitchen(canvas, details);
+      drawKitchen(canvas, kitchen, paper);
       for (const { kind, x, z } of details.loose) {
-        drawFood(canvas, kind, toX(x), toY(z), 34);
+        drawFood(canvas, kind, toX(x), toY(z), size * 0.8);
       }
+      kitchen.counters.forEach((place, position) =>
+        drawCounter(canvas, details, position, place, paper, moment.step),
+      );
       const { pawns } = moment;
       const inOrder = [...pawns.keys()].toSorted(
         (one, other) => (pawns[one]?.z ?? 0) - (pawns[other]?.z ?? 0),
       );
       for (const position of inOrder) {
         drawFlatPawn(canvas, paper, moment, position, 0);
-      }
-      for (const position of inOrder) {
         const pawn = pawns[position];
-        if (!pawn || hasServedLast(details, position)) continue;
-        const y = toY(pawn.z, pawn.y) - 92;
-        drawSlip(canvas, details, position, toX(pawn.x), y);
+        const kind = details.carried[position] ?? null;
+        if (!pawn || kind === null) continue;
+        const y = toY(pawn.z, pawn.y) - 1.25 * pixelsPerMeter;
+        drawFood(canvas, kind, toX(pawn.x), y, size);
       }
     },
   };
 }
 
-function drawKitchen(canvas: Canvas, { stock }: LastOrderDetails): void {
+function drawKitchen(
+  canvas: Canvas,
+  { crates, halfDepth }: Kitchen,
+  { toX, toY, pixelsPerMeter }: Projection,
+): void {
   const tile = pixelsPerMeter / 1.5;
   for (let x = 0; x < width / tile; x++) {
     for (let y = 0; y < height / tile; y++) {
@@ -82,32 +90,57 @@ function drawKitchen(canvas: Canvas, { stock }: LastOrderDetails): void {
     }
   }
   canvas.fillStyle = "#b9cdbf";
-  canvas.fillRect(0, 0, width, toY(-halfDepth) - 6);
-  for (const { x, z } of hatches) {
-    canvas.beginPath();
-    const reach = lastOrder.serveReach * pixelsPerMeter;
-    canvas.ellipse(toX(x), toY(z), reach, reach * depthScale, 0, 0, 7);
-    canvas.fillStyle = "#f4d01c88";
-    canvas.fill();
-    canvas.lineWidth = 6;
-    canvas.strokeStyle = acid;
-    canvas.stroke();
-  }
-  counters.forEach(({ x, z }, kind) => {
-    const left = toX(x - counter.halfWidth);
-    const top = toY(z - counter.halfDepth, counter.height / 2);
-    const wide = 2 * counter.halfWidth * pixelsPerMeter;
-    const deep = 2 * counter.halfDepth * depthScale * pixelsPerMeter + 14;
-    canvas.fillStyle = "#c48a4a";
-    canvas.fillRect(left, top, wide, deep);
-    canvas.lineWidth = 5;
-    canvas.strokeStyle = ink;
-    canvas.strokeRect(left, top, wide, deep);
-    for (let item = 0; item < (stock[kind] ?? 0); item++) {
-      const across = left + wide * (item === 0 ? 0.3 : 0.7);
-      drawFood(canvas, kind, across, top + deep / 2, 42);
-    }
+  canvas.fillRect(0, 0, width, toY(-halfDepth - 1));
+  crates.forEach(({ x, z, wall }, kind) => {
+    const isAtSide = wall !== "BACK";
+    const across = isAtSide ? crate.halfDepth : crate.halfWidth;
+    const deep = isAtSide ? crate.halfWidth : crate.halfDepth;
+    const [left, top] = [toX(x - across), toY(z - deep)];
+    const wide = 2 * across * pixelsPerMeter;
+    const high = 2 * deep * depthScale * pixelsPerMeter;
+    drawBox(canvas, "#c48a4a", left, top, wide, high);
+    const size = 0.95 * pixelsPerMeter;
+    drawFood(canvas, kind, left + wide / 2, top + high / 2, size);
   });
+}
+
+/** Three places on a slip. Gray is what is still missing. */
+function drawCounter(
+  canvas: Canvas,
+  details: LastOrderDetails,
+  position: number,
+  { x, z }: { x: number; z: number },
+  { toX, toY, pixelsPerMeter }: Projection,
+  step: number,
+): void {
+  const wide = 2 * counter.halfWidth * pixelsPerMeter;
+  const high = 2 * counter.halfDepth * pixelsPerMeter;
+  const left = toX(x) - wide / 2;
+  const top = toY(z) - high / 2;
+  const isLocked = hasLid(details, position, step);
+  drawBox(canvas, isLocked ? "#8f9aa0" : bone, left, top, wide, high);
+  const served = details.served[position] ?? [];
+  const slot = 0.72 * pixelsPerMeter;
+  (details.orders[position] ?? []).forEach((kind, index) => {
+    const across = toX(x) + (index - 1) * slot;
+    const isMissing = !served.includes(kind);
+    drawFood(canvas, kind, across, top + high / 2, slot * 0.86, isMissing);
+  });
+}
+
+function drawBox(
+  canvas: Canvas,
+  color: string,
+  left: number,
+  top: number,
+  wide: number,
+  high: number,
+): void {
+  canvas.fillStyle = color;
+  canvas.fillRect(left, top, wide, high);
+  canvas.lineWidth = 5;
+  canvas.strokeStyle = ink;
+  canvas.strokeRect(left, top, wide, high);
 }
 
 function drawFood(
@@ -121,36 +154,15 @@ function drawFood(
   const { color, letter } = foods[kind] ?? foods[0];
   canvas.beginPath();
   canvas.arc(x, y, size / 2, 0, 2 * Math.PI);
-  canvas.fillStyle = isMissing ? "#b5a98a" : color;
+  canvas.fillStyle = isMissing ? "#d8cba8" : color;
   canvas.fill();
   canvas.lineWidth = 4;
-  canvas.strokeStyle = isMissing ? "#8a7d60" : ink;
+  canvas.strokeStyle = isMissing ? "#a8977a" : ink;
   canvas.stroke();
   writeFlat(canvas, letter, {
     x,
     y: y + size * 0.27,
     size: size * 0.72,
-    color: isMissing ? "#d9cfb2" : bone,
-  });
-}
-
-function drawSlip(
-  canvas: Canvas,
-  details: LastOrderDetails,
-  position: number,
-  x: number,
-  y: number,
-): void {
-  const order = details.orders[position] ?? [];
-  const missing = listMissing(details, position);
-  const [wide, high] = [132, 46];
-  canvas.fillStyle = isComplete(details, position) ? acid : bone;
-  canvas.fillRect(x - wide / 2, y - high / 2, wide, high);
-  canvas.lineWidth = 5;
-  canvas.strokeStyle = ink;
-  canvas.strokeRect(x - wide / 2, y - high / 2, wide, high);
-  order.forEach((kind, slot) => {
-    const across = x + (slot - 1) * 42;
-    drawFood(canvas, kind, across, y, 36, missing.includes(kind));
+    color: isMissing ? "#a8977a" : bone,
   });
 }

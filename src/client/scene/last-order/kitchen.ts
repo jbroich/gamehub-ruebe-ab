@@ -1,11 +1,12 @@
 import { type Object3D, Vector3 } from "three";
 import {
-  counters,
-  hatches,
   ingredients,
+  type CratePlace,
+  type Kitchen,
   lastOrder,
   type Place,
 } from "../../../shared/minigames/last-order.ts";
+import { bodyRadius } from "../../../shared/movement.ts";
 import { addCrate } from "../district/props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -16,13 +17,13 @@ import {
   createCylinder,
   createDisc,
   createPanel,
-  createRing,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
-import { addFoodSign } from "./food.ts";
+import { foodBuilders } from "./food.ts";
 
-const { halfWidth, halfDepth, counter } = lastOrder;
-export const wallZ = -4.1;
+const { counter, crate } = lastOrder;
+/** Between the crates and the wall behind them. */
+const wallGap = 0.12;
 const tileSize = 1;
 
 const floorTiles: Drawing = {
@@ -72,146 +73,162 @@ const wallTiles: Drawing = {
   },
 };
 
-/** Where whoever rings the bell looks. The bells swing, so they are pieces. */
-export function findBellPlace({ x, z }: Place): Vector3 {
-  return new Vector3(x + Math.sign(x) * 0.35, 3.1, z);
+export function findWall({ halfDepth }: Kitchen): number {
+  return -halfDepth - 2 * crate.halfDepth - wallGap;
+}
+
+export interface SignPlace {
+  readonly at: Vector3;
+  /** Around the vertical axis. Those at the sides look into the room. */
+  readonly turn: number;
+}
+
+/** Above every crate, there is a board with a picture of what is in it. */
+export function findSign(kitchen: Kitchen, place: CratePlace): SignPlace {
+  if (place.wall === "BACK") {
+    const at = new Vector3(place.x, 2.35, findWall(kitchen) + 0.14);
+    return { at, turn: 0 };
+  }
+  const side = Math.sign(place.x);
+  const at = new Vector3(place.x + side * 0.25, 2.05, place.z - 0.75);
+  return { at, turn: -side * 0.45 };
 }
 
 /** The kitchen of the night canteen, five minutes before closing time. */
-export function buildKitchen(kitchen: Object3D): void {
-  addShell(kitchen);
-  counters.forEach((place, kind) => {
-    const isAtWall = place.z < -2;
-    addCounter(kitchen, place, isAtWall);
-    const ingredient = ingredients[kind];
-    if (!ingredient) return;
-    const back = wallZ + 0.12;
-    if (isAtWall) addFoodSign(kitchen, ingredient, [place.x, 2.35, back]);
-    else {
-      const front = place.z + counter.halfDepth + 0.06;
-      addFoodSign(kitchen, ingredient, [place.x, 0.46, front]);
-    }
-  });
-  for (const hatch of hatches) addHatch(kitchen, hatch);
-  for (const x of [-2.5, 0, 2.5]) addPans(kitchen, x);
-  for (const x of [-2.6, 2.6]) {
-    addHangingLamp(kitchen, [x, 5.6, -1.6], 0).castShadow = false;
+export function buildKitchen(
+  parent: Object3D,
+  kitchen: Kitchen,
+  /** Of everybody, in the order of their counters. */
+  colors: readonly string[],
+): void {
+  const { halfWidth, halfDepth } = kitchen;
+  addShell(parent, kitchen);
+  kitchen.crates.forEach((place, kind) => addFoodCrate(parent, place, kind));
+  kitchen.counters.forEach((place, position) =>
+    addCounter(parent, kitchen, place, colors[position] ?? palette.red),
+  );
+  const wall = findWall(kitchen);
+  for (const x of [-0.5, 0.5]) addPans(parent, x * halfWidth * 0.98, wall);
+  for (const x of [-0.42, 0.42]) {
+    addHangingLamp(parent, [x * halfWidth, 5.8, -1.4], 0).castShadow = false;
   }
-  addStove(kitchen, -halfWidth - 2);
-  addStove(kitchen, halfWidth + 2);
-  addCrate(kitchen, [-halfWidth - 1.6, 0, 2.7], 1.15, 0.2);
-  addCrate(kitchen, [-halfWidth - 1.5, 1.15, 2.6], 0.85, -0.2);
-  addStandingBarrel(kitchen, [halfWidth + 1.4, 0, 2.6]);
-  addStandingBarrel(kitchen, [halfWidth + 2.3, 0, 2.1]);
+  addStove(parent, -halfWidth - 2.4, wall + 1);
+  addStove(parent, halfWidth + 2.4, wall + 1);
+  addCrate(parent, [-halfWidth - 1.8, 0, halfDepth - 0.6], 1.15, 0.2);
+  addCrate(parent, [-halfWidth - 1.7, 1.15, halfDepth - 0.7], 0.85, -0.2);
+  addStandingBarrel(parent, [halfWidth + 1.6, 0, halfDepth - 0.7]);
+  addStandingBarrel(parent, [halfWidth + 2.5, 0, halfDepth - 1.2]);
 }
 
-function addShell(kitchen: Object3D): void {
-  const floor = createPanel(28 * tileSize, 14 * tileSize);
+function addShell(
+  parent: Object3D,
+  { halfWidth, halfDepth, crates }: Kitchen,
+): void {
+  const wallZ = findWall({ halfWidth, halfDepth, crates, counters: [] });
+  const [columns, rows] = [28, 14];
+  const floor = createPanel(columns * tileSize, rows * tileSize);
   const tiles = cel("#ffffff", { drawing: floorTiles });
-  layDown(addPart(kitchen, floor, tiles, [0, 0, 2.6]));
+  layDown(addPart(parent, floor, tiles, [0, 0, wallZ + rows / 2]));
   const wall = createPanel(32, 8);
   const pattern = cel("#ffffff", { drawing: wallTiles });
-  addPart(kitchen, wall, pattern, [0, 4, wallZ]);
+  addPart(parent, wall, pattern, [0, 4, wallZ]);
   const skirting = createBox(32, 0.36, 0.16, 0.02);
-  addPart(kitchen, skirting, cel("#4a3038"), [0, 0.18, wallZ + 0.06]);
+  addPart(parent, skirting, cel("#4a3038"), [0, 0.18, wallZ + 0.06]);
   const { between } = createRandom(5);
   // Nobody has cleaned up yet, and nobody will.
   for (let stain = 0; stain < 13; stain++) {
     const place = [
       between(-halfWidth, halfWidth),
       0.006,
-      between(-halfDepth + 1, halfDepth),
+      between(-halfDepth + 0.6, halfDepth - 1.4),
     ] as const;
     const shape = createDisc(between(0.08, 0.28), 9, between(0, 3));
     const paint = cel(stain % 3 ? "#8a7a55" : "#7a4a34");
-    layDown(addDecal(kitchen, shape, paint, place)).scale.y = 0.55;
+    layDown(addDecal(parent, shape, paint, place)).scale.y = 0.55;
   }
-  const edge = createBox(2 * halfWidth + 0.6, 0.16, 0.22, 0.03);
-  addPart(kitchen, edge, cel(palette.red), [0, 0.06, halfDepth + 0.14]);
 }
 
-function addCounter(
-  kitchen: Object3D,
-  { x, z }: Place,
-  isAtWall: boolean,
+/** Full to the brim. Nobody ever stands here for nothing. */
+function addFoodCrate(
+  parent: Object3D,
+  { x, z, wall }: CratePlace,
+  kind: number,
 ): void {
-  const table = addThing(kitchen, [x, 0, z]);
+  const box = addThing(parent, [x, 0, z]);
+  box.rotation.y =
+    wall === "BACK" ? 0 : wall === "LEFT" ? Math.PI / 2 : -Math.PI / 2;
+  const [width, depth] = [2 * crate.halfWidth, 2 * crate.halfDepth];
+  const { height } = crate;
+  const wood = cel(palette.palePlank);
+  const dark = cel(palette.darkPlank);
+  const inside = createBox(width - 0.1, height - 0.12, depth - 0.1, 0.02);
+  addPart(box, inside, dark, [0, height / 2 - 0.06, 0]);
+  for (const level of [0, 1, 2]) {
+    const y = 0.14 + level * 0.27;
+    const plank = createBox(width + 0.04, 0.21, 0.07, 0.015);
+    addPart(box, plank, wood, [0, y, depth / 2]);
+    for (const side of [-1, 1]) {
+      const end = createBox(0.07, 0.21, depth, 0.015);
+      addPart(box, end, wood, [(side * width) / 2, y, 0]);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const post = createBox(0.13, height + 0.04, 0.09, 0.015);
+    addPart(box, post, dark, [side * (width / 2 - 0.1), height / 2, depth / 2]);
+  }
+  const { between } = createRandom(70 + kind);
+  const build = foodBuilders[ingredients[kind] ?? "FISH"];
+  const across = new Vector3();
+  for (const row of [0, 1]) {
+    for (let item = 0; item < 3 + row; item++) {
+      const along = (item - (2 + row) / 2) * (row ? 0.46 : 0.52);
+      across.set(along, 0, row ? 0.2 : -0.2);
+      across.applyAxisAngle(up, box.rotation.y);
+      // Always with its better side to whoever is looking.
+      const food = addThing(parent, [
+        x + across.x,
+        height + (row ? 0.1 : 0.24),
+        z + across.z,
+      ]);
+      const lean = kind === 5 ? -0.12 : -0.7;
+      food.rotation.set(lean + between(-0.1, 0.1), 0, between(-0.35, 0.35));
+      food.scale.setScalar(1.12);
+      build(food);
+    }
+  }
+}
+
+const up = new Vector3(0, 1, 0);
+
+/** In the color of whoever it belongs to, with a mat in front of it. */
+function addCounter(
+  parent: Object3D,
+  { halfDepth }: Kitchen,
+  { x, z }: Place,
+  color: string,
+): void {
+  const table = addThing(parent, [x, 0, z]);
   const [width, depth] = [2 * counter.halfWidth, 2 * counter.halfDepth];
-  const body = createBox(width - 0.1, counter.height - 0.1, depth - 0.1, 0.03);
-  const color = isAtWall ? "#3f7f8c" : "#8c4a35";
+  const body = createBox(width - 0.08, counter.height - 0.1, depth - 0.1, 0.03);
   addPart(table, body, cel(color), [0, counter.height / 2 - 0.05, 0]);
   const top = createBox(width + 0.08, 0.12, depth + 0.08, 0.03);
   addPart(table, top, cel(palette.palePlank), [0, counter.height - 0.06, 0]);
-  if (!isAtWall) return;
-  for (const side of [-1, 1]) {
-    const door = createBox(width / 2 - 0.16, 0.56, 0.04, 0.02);
-    const front = depth / 2 - 0.04;
-    const place = [(side * width) / 4, 0.42, front] as const;
-    addPart(table, door, cel("#326873"), place);
-    const knob = createCylinder(0.035, 0.035, 0.06, 10);
-    addPart(table, knob, cel(palette.acid), [
-      side * 0.1,
-      0.52,
-      front + 0.04,
-    ]).rotation.x = Math.PI / 2;
+  const reach = lastOrder.serveReach + bodyRadius;
+  const edge = createPanel(width + 0.16, reach + 0.16);
+  const middle = halfDepth - reach / 2;
+  layDown(addDecal(parent, edge, flat(palette.ink), [x, 0.008, middle]));
+  const mat = createPanel(width, reach);
+  layDown(addDecal(parent, mat, cel(color), [x, 0.012, middle]));
+  for (const stripe of [-1, 0, 1]) {
+    const line = createPanel(0.1, reach - 0.24);
+    const place = [x + stripe * 0.7, 0.016, middle] as const;
+    layDown(addDecal(parent, line, flat(palette.bone), place));
   }
-}
-
-/** Light, a shelf and a bell. On the other side, somebody taps their foot. */
-function addHatch(kitchen: Object3D, { x, z }: Place): void {
-  const side = Math.sign(x);
-  const hatch = addThing(kitchen, [x + side * 0.42, 0, z]);
-  const wood = cel(palette.red);
-  const [height, width] = [2.5, 2.3];
-  for (const end of [-1, 1]) {
-    const post = createBox(0.3, height, 0.24, 0.03);
-    addPart(hatch, post, wood, [0, height / 2, (end * width) / 2]);
-  }
-  addPart(hatch, createBox(0.42, 0.34, width + 0.5, 0.04), wood, [
-    0,
-    height,
-    0,
-  ]);
-  const shelf = createBox(0.6, 0.12, width - 0.1, 0.03);
-  addPart(hatch, shelf, cel(palette.palePlank), [0, 0.95, 0]);
-  const below = createBox(0.24, 0.95, width - 0.1, 0.03);
-  addPart(hatch, below, cel("#9a2f1e"), [0, 0.47, 0]);
-  const light = createPanel(width - 0.2, height - 1.1);
-  const pane = addPart(hatch, light, flat(palette.windowLight), [
-    side * 0.13,
-    1.66,
-    0,
-  ]);
-  pane.rotation.y = -side * (Math.PI / 2);
-  pane.castShadow = false;
-  // Two of the waiters, who have had better nights.
-  for (const [offset, size] of [
-    [-0.45, 1],
-    [0.42, 0.82],
-  ] as const) {
-    const shadow = createDisc(0.27 * size, 18);
-    const head = addDecal(hatch, shadow, flat("#8a4a1c"), [
-      side * 0.12,
-      1.5 + 0.2 * size,
-      offset,
-    ]);
-    head.rotation.y = -side * (Math.PI / 2);
-    const body = createPanel(0.7 * size, 0.62 * size);
-    const chest = addDecal(hatch, body, flat("#8a4a1c"), [
-      side * 0.12,
-      1.28,
-      offset,
-    ]);
-    chest.rotation.y = -side * (Math.PI / 2);
-  }
-  const ring = createRing(lastOrder.serveReach, 0.05, 4, 40);
-  const paint = flat(palette.acid);
-  layDown(addDecal(kitchen, ring, paint, [x, 0.012, z])).scale.z = 0.05;
 }
 
 /** They hang there because nobody has ever washed them. */
-function addPans(kitchen: Object3D, x: number): void {
-  const rack = addThing(kitchen, [x, 3.75, wallZ + 0.35]);
+function addPans(kitchen: Object3D, x: number, wallZ: number): void {
+  const rack = addThing(kitchen, [x, 4.1, wallZ + 0.35]);
   const iron = cel(palette.iron);
   addPart(rack, createBox(1.9, 0.07, 0.07, 0.01), iron);
   for (let pan = 0; pan < 3; pan++) {
@@ -225,9 +242,9 @@ function addPans(kitchen: Object3D, x: number): void {
   }
 }
 
-/** Behind the hatches, something still boils over. */
-function addStove(kitchen: Object3D, x: number): void {
-  const stove = addThing(kitchen, [x, 0, -3.1]);
+/** Out of the way, something still boils over. */
+function addStove(kitchen: Object3D, x: number, z: number): void {
+  const stove = addThing(kitchen, [x, 0, z]);
   addPart(stove, createBox(1.8, 1.05, 1.1, 0.04), cel("#d9dccb"), [0, 0.52, 0]);
   addPart(
     stove,

@@ -1,19 +1,18 @@
 import { describe, expect, test } from "vitest";
 import {
   bellStep,
-  counters,
+  createCookMovement,
   createLastOrderPawns,
   createLastOrderRules,
   distanceBetween,
-  hatches,
+  findCrate,
   ingredients,
-  isComplete,
   lastOrder,
   type LastOrderDetails,
   lastStep,
   listMissing,
-  moveCooks,
   type Place,
+  planKitchen,
 } from "../src/shared/minigames/last-order.ts";
 import { packPawn, unpackPawn } from "../src/shared/messages.ts";
 import {
@@ -35,15 +34,17 @@ function startRound(figureCount = 4, seed = 1) {
     figureCount,
     random: createRandom(seed),
   });
+  const kitchen = planKitchen(figureCount);
   // The frame only knows the function, not the object it belongs to.
   const { step: play } = rules;
   let pawns = rules.pawns;
   let step = 0;
   return {
     rules,
+    kitchen,
     details: () => rules.details,
-    pawns: () => pawns,
     pawn: (position: number) => pawns[position] as Pawn,
+    deeds: () => rules.details.deeds.map(({ what }) => what),
     place(places: Places) {
       pawns = pawns.map((pawn, position) => ({ ...pawn, ...places[position] }));
     },
@@ -65,276 +66,326 @@ function startRound(figureCount = 4, seed = 1) {
 
 type Round = ReturnType<typeof startRound>;
 
-const besideCounter = (kind: number): Place => {
-  const { x, z } = counters[kind] as Place;
-  return { x, z: z + (z > 0 ? -1 : 1) * 1.05 };
-};
+/** Where somebody bumps into a crate. */
+function atCrate({ kitchen }: Round, kind: number): Place {
+  const { x, z } = kitchen.crates[kind] as Place;
+  const [farX, farZ] = [
+    kitchen.halfWidth - bodyRadius,
+    kitchen.halfDepth - bodyRadius,
+  ];
+  return {
+    x: Math.max(-farX, Math.min(farX, x)),
+    z: Math.max(-farZ, Math.min(farZ, z)),
+  };
+}
+
+function atCounter({ kitchen }: Round, position: number): Place {
+  const { x } = kitchen.counters[position] as Place;
+  return { x, z: kitchen.halfDepth - bodyRadius };
+}
 
 /** In the middle of the room, where nobody reaches anything. */
-const middle = { x: 0, z: -0.6 };
+const middle = { x: 0, z: -0.4 };
 
-/** Brings somebody everything that is on the slip. */
-function fillPlate(round: Round, position: number, spare = 0): void {
-  while (listMissing(round.details(), position).length > spare) {
-    const [next = 0] = listMissing(round.details(), position);
-    round.place({ [position]: besideCounter(next) });
-    round.pass(1);
+function take(round: Round, position: number, kind: number): void {
+  round.place({ [position]: atCrate(round, kind) });
+  round.pass(1);
+}
+
+function bring(round: Round, position: number): void {
+  round.place({ [position]: atCounter(round, position) });
+  round.pass(1);
+}
+
+/** Brings somebody whatever is missing, except for the last few. */
+function fill(round: Round, position: number, spare = 0): void {
+  const missing = listMissing(round.details(), position);
+  for (const kind of missing.slice(0, missing.length - spare)) {
+    take(round, position, kind);
+    bring(round, position);
+  }
+}
+
+/** A round in which two who stand next to each other need the same thing. */
+function findSharedRound() {
+  for (let seed = 1; ; seed++) {
+    const round = startRound(4, seed);
+    const [first = [], second = []] = round.details().orders;
+    const shared = first.filter((kind) => second.includes(kind));
+    const [kind] = shared;
+    if (shared.length === 1 && kind !== undefined) return { round, kind };
   }
 }
 
 describe("the kitchen", () => {
   test.each(figureCounts)("is ready for %i cooks", (figureCount) => {
-    const { rules, details } = startRound(figureCount);
+    const { rules, details, kitchen } = startRound(figureCount);
     const pawns = createLastOrderPawns(figureCount);
     expect(rules.pawns).toEqual(pawns);
-    pawns.forEach((pawn, index) => {
-      for (const other of pawns.slice(index + 1)) {
-        expect(distanceBetween(pawn, other)).toBeGreaterThan(2 * bodyRadius);
+    expect(kitchen.crates).toHaveLength(ingredients.length);
+    expect(kitchen.counters).toHaveLength(figureCount);
+    pawns.forEach((pawn, position) => {
+      // Everybody starts right where their own counter is.
+      expect(pawn.x).toBe(kitchen.counters[position]?.x);
+      for (const other of pawns.slice(position + 1)) {
+        expect(distanceBetween(pawn, other)).toBeGreaterThan(2);
       }
-      expect(Math.abs(pawn.x)).toBeLessThan(lastOrder.halfWidth - bodyRadius);
     });
-    expect(details().orders).toHaveLength(figureCount);
     for (const order of details().orders) {
       expect(new Set(order).size).toBe(lastOrder.orderSize);
       for (const kind of order) expect(ingredients[kind]).toBeDefined();
     }
   });
 
-  test("has room between everything", () => {
-    counters.forEach((counter, index) => {
-      for (const other of counters.slice(index + 1)) {
-        const { halfWidth, halfDepth } = lastOrder.counter;
-        const besides = Math.abs(counter.x - other.x) - 2 * halfWidth;
-        const before = Math.abs(counter.z - other.z) - 2 * halfDepth;
-        expect(Math.max(besides, before)).toBeGreaterThan(0.95);
-      }
-      for (const hatch of hatches) {
-        expect(distanceBetween(counter, hatch)).toBeGreaterThan(2);
+  test("is larger for more cooks", () => {
+    const measure = (count: number) => {
+      const { halfWidth, halfDepth } = planKitchen(count);
+      return halfWidth * halfDepth;
+    };
+    expect(measure(6) / measure(4)).toBeGreaterThan(1.4);
+    expect(measure(5)).toBeGreaterThan(measure(4));
+  });
+
+  test.each(figureCounts)("nobody stands at two things at once (%i)", (n) => {
+    const kitchen = planKitchen(n);
+    const { crates, counters, halfWidth, halfDepth } = kitchen;
+    const { counter, crate } = lastOrder;
+    counters.slice(1).forEach(({ x }, position) => {
+      const before = counters[position]?.x ?? 0;
+      expect(x - before).toBeGreaterThan(2 * counter.halfWidth + 0.3);
+    });
+    const farX = halfWidth - bodyRadius;
+    const farZ = halfDepth - bodyRadius;
+    crates.forEach(({ x, z, wall }, kind) => {
+      for (const along of [-crate.halfWidth, 0, crate.halfWidth]) {
+        const place =
+          wall === "BACK"
+            ? { x: x + along, z: -farZ }
+            : { x: Math.sign(x) * farX, z: z + along };
+        expect(findCrate(kitchen, place)).toBe(kind);
       }
     });
-    expect(counters).toHaveLength(ingredients.length);
+    expect(findCrate(kitchen, middle)).toBeUndefined();
   });
 });
 
 describe("a cook", () => {
-  test("only takes what is on the slip, and only once", () => {
+  test("only takes what is missing, and only one at a time", () => {
     const round = startRound();
-    const [order = []] = round.details().orders;
-    const [first = 0] = order;
-    round.place({ 0: besideCounter(first) });
-    round.pass(3);
-    expect(round.details().plates[0]).toEqual([first]);
-    expect(round.details().stock[first]).toBe(lastOrder.mostStock - 1);
-    const useless = ingredients.findIndex((_, kind) => !order.includes(kind));
-    round.place({ 0: besideCounter(useless) });
-    round.pass(3);
-    expect(round.details().plates[0]).toEqual([first]);
-    expect(listMissing(round.details(), 0)).toHaveLength(2);
+    const order = round.details().orders[0] ?? [];
+    const other = ingredients.findIndex((_, kind) => !order.includes(kind));
+    take(round, 0, other);
+    expect(round.details().carried[0]).toBeNull();
+    const [first, second] = order as [number, number];
+    take(round, 0, first);
+    expect(round.details().carried[0]).toBe(first);
+    take(round, 0, second);
+    expect(round.details().carried[0]).toBe(first);
+    expect(round.deeds()).toEqual(["TAKE"]);
   });
 
-  test("gets nothing from an empty counter until it is filled again", () => {
-    const round = startRound(2);
-    const [first = 0] = round.details().orders[0] ?? [];
-    const all = round.details();
-    // Only the counter that matters is empty.
-    Object.assign(all, {
-      stock: all.stock.map((count, kind) => (kind === first ? 0 : count)),
-    });
-    round.place({ 0: besideCounter(first), 1: middle });
-    round.pass(5);
-    expect(round.details().plates[0]).toEqual([]);
-    round.pass(lastOrder.restockSteps / 2);
-    expect(round.details().plates[0]).toEqual([first]);
+  test("puts it onto their own counter, and onto no other", () => {
+    const round = startRound();
+    const [first] = round.details().orders[0] as [number];
+    take(round, 0, first);
+    round.place({ 0: atCounter(round, 1), 1: middle });
+    round.pass(3);
+    expect(round.details().carried[0]).toBe(first);
+    bring(round, 0);
+    expect(round.details().carried[0]).toBeNull();
+    expect(round.details().served[0]).toEqual([first]);
+    expect(round.deeds()).toEqual(["TAKE", "BRING"]);
   });
 
-  test("serves a complete order and gets the next one", () => {
+  test("gets a point and another slip once everything is there", () => {
     const round = startRound();
-    fillPlate(round, 0);
-    expect(isComplete(round.details(), 0)).toBe(true);
     const before = round.details().orders[0];
-    const { x, z } = hatches[1] as Place;
-    round.place({ 0: { x: x - 0.6, z } });
-    round.pass(1);
+    fill(round, 0, 1);
+    expect(round.details().points[0]).toBe(0);
+    fill(round, 0);
     expect(round.details().points).toEqual([1, 0, 0, 0]);
-    expect(round.details().plates[0]).toEqual([]);
-    expect(round.details().orders[0]).not.toBe(before);
-    expect(round.details().services).toEqual([
-      { step: expect.any(Number) as number, by: 0, hatch: 1, points: 1 },
-    ]);
+    expect(round.details().served[0]).toEqual([]);
+    expect(round.details().orders[0]).not.toEqual(before);
+    const finish = round.details().deeds.at(-1);
+    expect(finish).toMatchObject({ what: "FINISH", by: 0, order: before });
   });
 
-  test("cannot serve half of it", () => {
+  test("gets twice as much in the last seconds", () => {
     const round = startRound();
-    fillPlate(round, 0, 1);
-    const { x, z } = hatches[0] as Place;
-    round.place({ 0: { x: x + 0.6, z } });
+    fill(round, 0, 1);
+    round.skipTo(bellStep - 2);
+    fill(round, 0);
+    expect(round.details().points[0]).toBe(1);
+    fill(round, 0);
+    expect(round.details().points[0]).toBe(3);
+  });
+
+  test("reacts to nothing while they stagger", () => {
+    const round = startRound();
+    const [first] = round.details().orders[0] as [number];
+    round.place({ 0: { ...atCrate(round, first), staggerSteps: 5 } });
     round.pass(3);
-    expect(round.details().points).toEqual([0, 0, 0, 0]);
-    expect(round.details().plates[0]).toHaveLength(2);
+    expect(round.details().carried[0]).toBeNull();
+    round.pass(3);
+    expect(round.details().carried[0]).toBe(first);
+  });
+});
+
+describe("somebody else's counter", () => {
+  test("is good for whatever both need, but only once", () => {
+    const { round, kind } = findSharedRound();
+    take(round, 1, kind);
+    bring(round, 1);
+    round.place({ 0: atCounter(round, 1), 1: middle });
+    round.pass(1);
+    expect(round.details().carried[0]).toBe(kind);
+    expect(round.details().served[1]).toEqual([]);
+    const theft = { what: "STEAL", by: 0, victim: 1 };
+    expect(round.details().deeds.at(-1)).toMatchObject(theft);
+    // From now on, there are bars around it for a while.
+    round.place({ 0: middle });
+    take(round, 1, kind);
+    bring(round, 1);
+    expect(round.details().lidUntil[1]).toBe(lastOrder.lidSteps + 3);
+  });
+
+  test("offers nothing that is not on the own slip", () => {
+    const { round, kind } = findSharedRound();
+    const other = round.details().orders[1]?.find((one) => one !== kind);
+    take(round, 1, other as number);
+    bring(round, 1);
+    round.place({ 0: atCounter(round, 1), 1: middle });
+    round.pass(5);
+    expect(round.details().carried[0]).toBeNull();
+    expect(round.details().served[1]).toEqual([other]);
+  });
+
+  test("is never robbed by somebody who just runs past it", () => {
+    const { round, kind } = findSharedRound();
+    take(round, 1, kind);
+    bring(round, 1);
+    const { x, z } = atCounter(round, 1);
+    round.place({ 0: { x, z: z - 0.35 }, 1: middle });
+    round.pass(1);
+    expect(round.details().carried[0]).toBeNull();
+  });
+
+  test("is safe behind bars", () => {
+    const { round, kind } = findSharedRound();
+    const steal = () => {
+      round.place({ 0: atCounter(round, 1), 1: middle });
+      round.pass(1);
+      return round.details().carried[0];
+    };
+    take(round, 1, kind);
+    bring(round, 1);
+    expect(steal()).toBe(kind);
+    // The same slip once more, because nothing was served yet.
+    round.place({ 0: { x: -5, z: 0.4 } });
+    take(round, 1, kind);
+    bring(round, 1);
+    expect(round.details().served[1]).toEqual([kind]);
   });
 });
 
 describe("a shove", () => {
-  /** The second cook has everything, and the first one stands next to them. */
-  function meet(seed: number) {
-    const round = startRound(3, seed);
-    fillPlate(round, 1);
+  function shoveFirst(round: Round) {
+    const [first] = round.details().orders[0] as [number];
+    take(round, 0, first);
     round.place({
-      0: { ...middle, x: -0.6, facingX: 1, facingZ: 0 },
-      1: { ...middle, x: 0.6 },
-      2: { x: -5, z: 2.6 },
+      0: middle,
+      1: { x: middle.x + 1.3, z: middle.z, facingX: -1, facingZ: 0 },
+      2: { x: -4, z: 1 },
+      3: { x: 4, z: 1 },
     });
-    return round;
+    round.pass(1, { 1: { ...idle, shove: true } });
+    return first;
   }
-  const shove: Input = { ...idle, x: 0.1, shove: true };
-  const seeds = Array.from({ length: 30 }, (_, seed) => seed);
-  const sharesSomething = (seed: number) => {
-    const { orders } = startRound(3, seed).details();
-    return orders[0]?.some((kind) => orders[1]?.includes(kind)) ?? false;
-  };
 
-  test("takes what is missing out of the hands of others", () => {
-    const seed = seeds.find(sharesSomething) as number;
-    const round = meet(seed);
-    round.pass(1, { 0: shove });
-    const { plates, orders, flights, loose } = round.details();
-    expect(plates[0]).toHaveLength(1);
-    expect(plates[1]).toHaveLength(2);
-    expect(orders[0]).toContain(plates[0]?.[0]);
-    expect(flights.at(-1)).toMatchObject({ from: { pawn: 1 }, to: 0 });
-    expect(loose).toEqual([]);
-    // Right after that, nobody can take the next one.
-    round.pass(24);
-    round.place({ 1: { ...round.pawn(0), x: round.pawn(0).x + 1.2 } });
-    round.pass(1, { 0: shove });
-    expect(round.details().plates[1]).toHaveLength(2);
+  test("knocks out of the hands what somebody carries", () => {
+    const round = startRound();
+    const kind = shoveFirst(round);
+    expect(round.details().carried[0]).toBeNull();
+    const [lost] = round.details().loose;
+    expect(lost).toMatchObject({ kind });
+    const { halfWidth, halfDepth } = round.kitchen;
+    expect(Math.abs(lost?.x ?? 99)).toBeLessThan(halfWidth - bodyRadius);
+    expect(Math.abs(lost?.z ?? 99)).toBeLessThan(halfDepth - bodyRadius);
   });
 
-  test("without any use for it throws something on the floor", () => {
-    const seed = seeds.find((one) => !sharesSomething(one)) as number;
-    const round = meet(seed);
-    round.pass(1, { 0: shove });
-    const { plates, loose } = round.details();
-    expect(plates[0]).toEqual([]);
-    expect(plates[1]).toHaveLength(2);
-    expect(loose).toHaveLength(1);
-    const [lost] = loose;
-    if (!lost) return;
-    // Whoever needs it may have it, once it has landed.
-    round.place({
-      0: { x: -5, z: 1 },
-      1: { x: lost.x, z: lost.z, velocityX: 0, staggerSteps: 0 },
-    });
-    round.pass(lastOrder.landingSteps + 5);
+  test("does not work twice in a row", () => {
+    const round = startRound();
+    const kind = shoveFirst(round);
+    const [{ x = 0, z = 0 } = {}] = round.details().loose;
+    round.place({ 1: { x: 4, z: -1 }, 3: { x: -4, z: -1 } });
+    round.pass(30);
+    round.place({ 0: { x, z } });
+    round.pass(1);
+    expect(round.details().carried[0]).toBe(kind);
     expect(round.details().loose).toEqual([]);
-    expect(round.details().plates[1]).toHaveLength(3);
+    round.place({ 1: { x: x + 1.3, z, facingX: -1, facingZ: 0 } });
+    round.pass(1, { 1: { ...idle, shove: true } });
+    expect(round.pawn(0).staggerSteps).toBeGreaterThan(0);
+    expect(round.details().carried[0]).toBe(kind);
   });
 
-  test("into thin air costs something from the own plate", () => {
-    const round = startRound(2);
-    fillPlate(round, 0);
-    round.place({ 0: middle, 1: { x: -5, z: 2.6 } });
-    round.pass(1, { 0: shove });
-    expect(round.details().plates[0]).toHaveLength(2);
-    expect(round.details().loose).toHaveLength(1);
-  });
-
-  test("misses whoever jumps", () => {
-    const round = meet(3);
-    round.place({ 1: { y: 1.2, velocityY: 1 } });
-    round.pass(1, { 0: shove });
-    expect(round.details().plates[1]).toHaveLength(3);
+  test("leaves nothing on the floor forever", () => {
+    const round = startRound();
+    shoveFirst(round);
+    const [{ x = 0 } = {}] = round.details().loose;
+    const away = { x: x > 0 ? -5 : 5, z: 2 };
+    round.place({ 0: away, 1: away, 2: away, 3: away });
+    round.pass(lastOrder.looseSteps + 2);
+    expect(round.details().loose).toEqual([]);
   });
 });
 
-describe("the bell", () => {
-  test("gives everybody the same slip", () => {
-    const round = startRound(5);
-    fillPlate(round, 0, 1);
-    round.place({ 0: middle });
-    round.skipTo(bellStep - 1);
+describe("the end", () => {
+  test("comes when the time is up", () => {
+    const round = startRound();
+    round.skipTo(lastStep - 2);
     round.pass(1);
-    const { isLast, orders, plates } = round.details();
-    expect(isLast).toBe(true);
-    expect(new Set(orders.map((order) => order.join())).size).toBe(1);
-    // Whatever does not belong to it anymore is gone.
-    for (const kind of plates[0] ?? []) expect(orders[0]).toContain(kind);
-  });
-
-  test("pays the first ones, and then the kitchen closes", () => {
-    const round = startRound(4);
-    round.skipTo(bellStep - 1);
-    round.pass(1);
-    const { x, z } = hatches[0] as Place;
-    for (const position of [2, 0, 3]) {
-      expect(round.rules.isOver).toBe(false);
-      Object.assign(round.details(), {
-        stock: ingredients.map(() => lastOrder.mostStock),
-      });
-      fillPlate(round, position);
-      round.place({ [position]: { x: x + 0.6, z } });
-      round.pass(1);
-      expect(listMissing(round.details(), position)).toEqual([]);
-      expect(isComplete(round.details(), position)).toBe(false);
-      round.place({ [position]: { x: position, z: 2.7 } });
-    }
-    expect(round.details().points).toEqual([2, 0, 3, 1]);
-    expect(round.rules.isOver).toBe(true);
-    expect(round.rules.rank()).toEqual([[2], [0], [3], [1]]);
-  });
-
-  test("does not wait for anybody forever", () => {
-    const round = startRound(3);
-    round.skipTo(lastStep - 1);
     expect(round.rules.isOver).toBe(false);
     round.pass(1);
     expect(round.rules.isOver).toBe(true);
-    expect(round.rules.rank()).toEqual([[0, 1, 2]]);
+    const before = round.details();
+    round.pass(5);
+    expect(round.details()).toBe(before);
+  });
+
+  test("counts orders first, and then what is on the counter", () => {
+    const round = startRound();
+    // Nobody is in the way or gets anything on the side.
+    round.place({ 0: { x: -2, z: 0.4 } });
+    fill(round, 2);
+    round.place({ 2: { x: 2, z: 0.4 } });
+    fill(round, 1, 1);
+    round.place({ 1: { x: 0.5, z: 0.4 } });
+    fill(round, 3, 2);
+    expect(round.rules.rank()).toEqual([[2], [1], [3], [0]]);
   });
 });
 
-test.each(figureCounts)("no plate ever holds a wrong thing (%i)", (count) => {
-  const round = startRound(count, 7);
-  const wander = createWanderers(2, { shoveShare: 0.5, jumpShare: 0.2 });
-  for (let step = 1; step <= lastStep; step++) {
-    const inputs = Object.fromEntries(
-      Array.from({ length: count }, (_, player) => [
-        player,
-        wander(player, step * 33),
-      ]),
-    );
-    round.pass(1, inputs);
-    const { plates, orders, stock, loose, flights } = round.details();
-    plates.forEach((plate, position) => {
-      expect(new Set(plate).size).toBe(plate.length);
-      for (const kind of plate) expect(orders[position]).toContain(kind);
-    });
-    for (const left of stock) {
-      expect(left).toBeGreaterThanOrEqual(0);
-      expect(left).toBeLessThanOrEqual(lastOrder.mostStock);
-    }
-    expect(loose.length).toBeLessThanOrEqual(lastOrder.mostLoose);
-    expect(flights.length).toBeLessThanOrEqual(lastOrder.rememberedFlights);
-  }
-});
-
-test("pages move everybody the same way as the server", () => {
-  const rules = createLastOrderRules({
-    figureCount: 6,
-    random: createRandom(2),
-  });
+test("a page predicts the same as the server", () => {
+  const move = createCookMovement(4);
+  const { halfWidth, halfDepth } = planKitchen(4);
+  let pawns = createLastOrderPawns(4) as Pawn[];
   const wander = createWanderers(5, { shoveShare: 0.3, jumpShare: 0.4 });
-  let here: readonly Pawn[] = rules.pawns;
-  let there: readonly Pawn[] = rules.pawns;
-  for (let step = 1; step <= 600; step++) {
-    const inputs = here.map((_, player) => wander(player, step * 33));
-    here = rules.step(here, inputs, step);
-    const packed = JSON.stringify(moveCooks(there, inputs, step).map(packPawn));
-    there = (JSON.parse(packed) as ReturnType<typeof packPawn>[]).map(
-      unpackPawn,
-    );
-    expect(there).toEqual(here);
+  for (let step = 1; step < 400; step++) {
+    const inputs = pawns.map((_, position) => wander(position, step * 33));
+    const sent = pawns.map((pawn) => unpackPawn(packPawn(pawn)));
+    pawns = move(pawns, inputs, step);
+    expect(move(sent, inputs, step)).toEqual(pawns);
+    for (const { x, z } of pawns) {
+      expect(Math.abs(x)).toBeLessThanOrEqual(halfWidth - bodyRadius);
+      expect(Math.abs(z)).toBeLessThanOrEqual(halfDepth - bodyRadius);
+    }
   }
-  const text = JSON.stringify(rules.details);
-  expect(JSON.parse(text) as LastOrderDetails).toEqual(rules.details);
+});
+
+test("details are nothing but data", () => {
+  const round = startRound();
+  fill(round, 0);
+  const details: LastOrderDetails = round.details();
+  expect(JSON.parse(JSON.stringify(details))).toEqual(details);
 });

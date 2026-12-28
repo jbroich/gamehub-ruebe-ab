@@ -3,6 +3,7 @@ import { createLastOrderSounds } from "../../src/client/minigames/last-order/sou
 import {
   bellStep,
   createLastOrderPawns,
+  type Deed,
   lastOrder,
   type LastOrderDetails,
 } from "../../src/shared/minigames/last-order.ts";
@@ -15,20 +16,19 @@ const quiet: LastOrderDetails = {
     [1, 2, 3],
     [2, 3, 4],
   ],
-  plates: [[], [1], []],
+  served: [[], [1], []],
+  carried: [null, null, null],
   points: [0, 0, 0],
-  stock: [2, 2, 2, 2, 2, 2],
+  lidUntil: [0, 0, 0],
   loose: [],
-  flights: [],
-  services: [],
-  isLast: false,
+  deeds: [],
 };
 
 function open(first: Partial<LastOrderDetails> = {}) {
   let details: LastOrderDetails = { ...quiet, ...first };
   const pawns = createLastOrderPawns(3);
   const show = listenToGame(
-    createLastOrderSounds(() => details),
+    createLastOrderSounds(() => details, 3),
     pawns,
   );
   show({ step: 100 });
@@ -40,56 +40,39 @@ function open(first: Partial<LastOrderDetails> = {}) {
   };
 }
 
-const flight = { id: 0, kind: 1, step: 101, to: 0 } as const;
+const deed: Deed = { id: 0, step: 101, what: "TAKE", by: 0, kind: 1 };
 
-test("something from a counter is no theft", () => {
-  const plates = [[1], [1], []];
-  const flights = [{ ...flight, from: { counter: 1 } }];
+test("everything that changes hands is heard once", () => {
   const learn = open();
-  expect(learn(101, { plates, flights })).toEqual(["grab"]);
+  expect(learn(101, { deeds: [deed] })).toEqual(["grab"]);
   expect(learn(102)).toEqual([]);
-  const robbed = open();
-  const stolen = [{ ...flight, from: { pawn: 1 } }];
-  const news = { plates: [[1], [], []], flights: stolen };
-  expect(robbed(101, news)).toEqual(["theft"]);
+  const theft: Deed = { ...deed, id: 1, step: 103, what: "STEAL", victim: 1 };
+  expect(learn(103, { deeds: [deed, theft] })).toEqual(["theft"]);
+  const bring: Deed = { ...deed, id: 2, step: 104, what: "BRING" };
+  const finish: Deed = { ...deed, id: 3, step: 104, what: "FINISH", points: 1 };
+  const deeds = [theft, bring, finish];
+  expect(learn(104, { deeds })).toEqual(["delivery", "served"]);
+  expect(learn(105)).toEqual([]);
 });
 
-test("what falls is heard when it lands, and when somebody picks it up", () => {
+test("what falls is heard when it lands", () => {
   const learn = open();
   const lost = { id: 1, kind: 1, step: 101, from: { x: 0, z: 0 }, x: 1, z: 0 };
-  expect(learn(101, { plates: [[], [], []], loose: [lost] })).toEqual([]);
+  expect(learn(101, { loose: [lost] })).toEqual([]);
   const landsAt = 101 + lastOrder.landingSteps;
   expect(learn(landsAt - 1)).toEqual([]);
   expect(learn(landsAt)).toEqual(["on the floor"]);
-  expect(learn(landsAt + 1, { plates: [[1], [], []], loose: [] })).toEqual([
-    "grab",
-  ]);
+  expect(learn(landsAt + 1)).toEqual([]);
 });
 
-test("a complete order rings once, and once more when it is served", () => {
-  const learn = open({ plates: [[0, 1], [1], []] });
-  const flights = [{ ...flight, kind: 2, from: { counter: 2 } }];
-  expect(learn(101, { plates: [[0, 1, 2], [1], []], flights })).toEqual([
-    "grab",
-    "complete",
-  ]);
-  expect(learn(102)).toEqual([]);
-  const services = [{ step: 103, by: 0, hatch: 1, points: 1 }];
-  expect(learn(103, { plates: [[], [1], []], services })).toEqual(["served"]);
-  expect(learn(104)).toEqual([]);
+test("nobody hears what is long over", () => {
+  const learn = open();
+  expect(learn(200, { deeds: [deed] })).toEqual([]);
 });
 
-test("the large bell only rings for whoever is there", () => {
+test("the large bell rings once", () => {
   const learn = open();
   learn(bellStep - 1);
-  const orders = [
-    [0, 1, 2],
-    [0, 1, 2],
-    [0, 1, 2],
-  ];
-  expect(learn(bellStep, { isLast: true, orders })).toEqual(["the bell"]);
+  expect(learn(bellStep)).toEqual(["the bell"]);
   expect(learn(bellStep + 1)).toEqual([]);
-  const late = open();
-  late(bellStep + 99);
-  expect(late(bellStep + 100, { isLast: true, orders })).toEqual([]);
 });
