@@ -4,6 +4,7 @@ import { kolbenHandling } from "../handling/kolben.ts";
 import { kolbenHaul } from "../hauls/kolben.ts";
 import type { LimbPose } from "../pose.ts";
 import { kolbenReach } from "../reaches/kolben.ts";
+import { kolbenSaw } from "../saws/kolben.ts";
 import { kolbenSneak } from "../sneaks/kolben.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -901,4 +902,5 @@ export const kolbenTemperament: Temperament = {
   handling: kolbenHandling,
   haul: kolbenHaul,
   reach: kolbenReach,
+  saw: kolbenSaw,
 };

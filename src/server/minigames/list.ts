@@ -5,6 +5,7 @@ import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
 import { crateChain } from "./crate-chain.ts";
 import { crateCraze } from "./crate-craze.ts";
+import { crosscut } from "./crosscut.ts";
 import { feint } from "./feint.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
@@ -54,4 +55,5 @@ export const minigames: readonly Minigame[] = [
   getaway,
   blackMarket,
   onionTears,
+  crosscut,
 ];

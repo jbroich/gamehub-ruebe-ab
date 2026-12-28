@@ -5,6 +5,7 @@ import { counterfeit } from "./counterfeit/counterfeit.ts";
 import { cranePull } from "./crane-pull/crane-pull.ts";
 import { crateChain } from "./crate-chain/crate-chain.ts";
 import { crateCraze } from "./crate-craze/crate-craze.ts";
+import { crosscut } from "./crosscut/crosscut.ts";
 import { feint } from "./feint/feint.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { forklift } from "./forklift/forklift.ts";
@@ -57,4 +58,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "smuggler-boat": smugglerBoat,
   getaway,
   "onion-tears": onionTears,
+  crosscut,
 };

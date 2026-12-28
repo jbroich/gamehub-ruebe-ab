@@ -1,0 +1,173 @@
+import { Group, Vector3 } from "three";
+import {
+  crosscut,
+  findCrew,
+  findTop,
+  readJump,
+  readSaw,
+  type Saw,
+  teamCount,
+  teamOf,
+} from "../../../shared/minigames/crosscut.ts";
+import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
+import type { Moment } from "../../minigames/moment.ts";
+import { followPawn } from "../figures/follow-pawn.ts";
+import type { Shot } from "../minigame/minigame-camera.ts";
+import type { Scenery, Workshop } from "../minigame/minigame-scene.ts";
+import { Pieces } from "../minigame/pieces.ts";
+import { buildBarn } from "./barn.ts";
+import { stationOf } from "./measures.ts";
+import { buildFinishLine, buildLiftBase, Pumpkin } from "./pumpkin.ts";
+import { SawShow } from "./saw-show.ts";
+
+export const fieldOfView = 32;
+
+/** Both teams, and whoever jumps on top of a pumpkin that is almost through. */
+export function createGameShot(figureCount: number): Shot {
+  return figureCount > 4
+    ? { position: [0, 4.7, 12], target: [0, 1.98, -0.2] }
+    : { position: [0, 4.3, 10.9], target: [0, 1.42, -0.2] };
+}
+
+/** How long the one on top needs to get down between both halves, in seconds. */
+const dropSeconds = 0.45;
+
+/** Baumsäge: two pumpkins, two saws, and four hands at each of them. */
+export function buildCrosscutScenery({
+  baker,
+  materials,
+  camera,
+  cast,
+}: Workshop): Scenery {
+  const figureCount = cast.length;
+  const crews = [0, 1].map((team) => findCrew(team, figureCount));
+  const barn = new Group();
+  buildBarn(barn);
+  buildFinishLine(barn);
+  const pieces = new Pieces();
+  const stations = crews.map((crew, team) => {
+    buildLiftBase(barn, team);
+    return {
+      pumpkin: new Pumpkin(pieces, team, crew.top !== undefined),
+      show: new SawShow(pieces, team),
+      pinch: 0,
+      wasJammed: false,
+      secondsApart: 0,
+    };
+  });
+  pieces.bake(baker, materials);
+  const gameShot = createGameShot(figureCount);
+  let time = 0;
+
+  /** While it is explained, everybody sees how the saw goes back and forth. */
+  function findSaw(team: number, { phase, pawns }: Moment): Saw {
+    const crew = crews[team];
+    if (!crew) throw new Error("There are only two teams");
+    const saw = readSaw(pawns, crew);
+    if (phase !== "EXPLAINING") return saw;
+    const angle = time * 3.4 + team;
+    return {
+      ...saw,
+      blade: Math.max(-1, Math.min(1, 1.15 * Math.cos(angle))),
+      puller: Math.sin(angle) > 0 ? "LEFT" : "RIGHT",
+      speed: 0,
+    };
+  }
+
+  function isWinner(position: number, { winners }: Moment): boolean {
+    return winners.includes(position);
+  }
+
+  return {
+    objects: [materials.createGroup(baker.bake(barn)), pieces.object],
+    framing: {
+      center: new Vector3(0, 2, -0.4),
+      extent: 10.5,
+      lineScale: 1.05,
+    },
+    turnToCamera: 0.4,
+
+    performFor(position, moment) {
+      const { phase, pawns } = moment;
+      const pawn = pawns[position];
+      const team = teamOf(position, figureCount);
+      const crew = crews[team];
+      if (!pawn || !crew) return undefined;
+      if (position === crew.top) {
+        const isUp = readJump(pawn) > 0;
+        if (isUp) return { action: "JUMP", seconds: findAirSeconds(pawn) };
+        if (phase !== "RANKING") return { action: "STAND" };
+      }
+      if (phase === "RANKING") {
+        const action = isWinner(position, moment) ? "CHEER" : "SULK";
+        return { action, heading: 0 };
+      }
+      const blade = stations[team]?.show.blade ?? 1;
+      const reach = position === crew.left ? 1 + blade : 1 - blade;
+      return { action: "SAW", seconds: reach / 2 };
+    },
+
+    /** Whoever stood on a pumpkin stands in it, once it has fallen apart. */
+    direct(figure, position, moment) {
+      const pawn = moment.pawns[position];
+      const team = teamOf(position, figureCount);
+      const { secondsApart = 0 } = stations[team] ?? {};
+      if (!pawn || position !== crews[team]?.top || secondsApart === 0) {
+        return false;
+      }
+      const share = Math.min(1, secondsApart / dropSeconds);
+      const table = findTop(1) - crosscut.pumpkinHeight;
+      const y = pawn.y + (table - pawn.y) * share * share;
+      const action = share < 1 ? "SHOCK" : "CHEER";
+      followPawn(figure, { ...pawn, y }, 0, action);
+      return true;
+    },
+
+    groundBelow(pawn, { pawns }) {
+      const position = pawns.indexOf(pawn);
+      const crew = crews.find(({ top }) => top === position);
+      if (!crew || position < 0) return 0;
+      return findTop(readSaw(pawns, crew).depth);
+    },
+
+    shotFor({ phase, winners }) {
+      if (phase === "EXPLAINING") {
+        // The explanation covers the left side, so the right team shows it.
+        return { position: [1.3, 3.2, 9.4], target: [0.9, 1.5, 0], pace: 3 };
+      }
+      const isDecided = winners.length > 0 && winners.length < figureCount;
+      if (phase !== "RANKING" || !isDecided) return { ...gameShot, pace: 2.6 };
+      // The ranking covers the left side, so the winners stand on the right.
+      const x = stationOf(teamOf(winners[0] ?? 0, figureCount));
+      return {
+        position: [x - 1, 3.1, 8.6],
+        target: [x - 1.7, 1.5, 0],
+        pace: 2.8,
+      };
+    },
+
+    advance(moment, seconds, isCalm) {
+      time += seconds;
+      for (let team = 0; team < teamCount; team++) {
+        const station = stations[team];
+        if (!station) continue;
+        const saw = findSaw(team, moment);
+        station.pinch +=
+          (saw.pinch - station.pinch) * Math.min(1, seconds * 14);
+        station.show.show(saw, moment.step, seconds, isCalm);
+        station.pumpkin.show(saw, station.pinch, seconds);
+        const isApart = saw.depth >= 1;
+        if (isApart && station.secondsApart === 0) camera.shake(0.09);
+        station.secondsApart = isApart ? station.secondsApart + seconds : 0;
+        const isJammed = saw.jamSteps > 0;
+        if (isJammed && !station.wasJammed) camera.shake(0.04);
+        station.wasJammed = isJammed;
+      }
+    },
+  };
+}
+
+function findAirSeconds({ velocityY }: Pawn): number {
+  const { speed, gravity } = crosscut.jump;
+  return Math.max(1 / stepsPerSecond, (speed - velocityY) / gravity);
+}

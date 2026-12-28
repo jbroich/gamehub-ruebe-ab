@@ -51,4 +51,9 @@ export interface Temperament {
   readonly haul: ClipPlan;
   /** With one hand in something that it had better not be in. */
   readonly reach: ClipPlan;
+  /**
+   * On a handle that moves back and forth, see `sawReach`. Not a matter of time:
+   * the handle is close at 0 and as far away as it gets at 1.
+   */
+  readonly saw: ClipPlan;
 }

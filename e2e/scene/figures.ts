@@ -160,6 +160,8 @@ function momentsOf(name: FigureName, action: Action): number[] {
     case "REACH":
     case "HAUL":
       return spread(0, 0.48);
+    case "SAW":
+      return spread(0, 1);
     case "SNEAK": {
       const gait = new Gait(sneak, sneak, size);
       return spread(1, 1 + 1 / gait.turnsPerSecond(sneak.speed, 1));

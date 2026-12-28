@@ -40,6 +40,7 @@ export const actions = [
   "THROW",
   "HAUL",
   "REACH",
+  "SAW",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -103,7 +104,8 @@ export class Animation {
     | "carry"
     | "throwOn"
     | "haul"
-    | "reach",
+    | "reach"
+    | "saw",
     Clip
   > &
     Record<keyof Brawl | keyof Riding, Clip>;
@@ -130,6 +132,7 @@ export class Animation {
       duck: createClip(temperament.duck),
       haul: createClip(temperament.haul),
       reach: createClip(temperament.reach),
+      saw: createClip(temperament.saw),
       shock: createClip(shockClip),
       guard: createClip(temperament.brawl.guard),
       block: createClip(temperament.brawl.block),
@@ -221,6 +224,9 @@ export class Animation {
       case "REACH":
         this.#repeat(target, this.#clips.reach, moment);
         break;
+      case "SAW":
+        this.#clips.saw.sample(target, moment.seconds);
+        return;
       case "HAUL":
         this.#clips.haul.sample(target, moment.seconds);
         if (!moment.isCalm) this.#breathe(target, moment.seconds);

@@ -4,6 +4,7 @@ import { knarzHandling } from "../handling/knarz.ts";
 import { knarzHaul } from "../hauls/knarz.ts";
 import type { LimbPose } from "../pose.ts";
 import { knarzReach } from "../reaches/knarz.ts";
+import { knarzSaw } from "../saws/knarz.ts";
 import { knarzSneak } from "../sneaks/knarz.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -721,4 +722,5 @@ export const knarzTemperament: Temperament = {
   handling: knarzHandling,
   haul: knarzHaul,
   reach: knarzReach,
+  saw: knarzSaw,
 };
