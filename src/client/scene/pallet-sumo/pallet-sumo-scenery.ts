@@ -1,0 +1,165 @@
+import { Group, MathUtils, Vector3 } from "three";
+import {
+  type Pallet,
+  palletSumo,
+} from "../../../shared/minigames/pallet-sumo.ts";
+import { hasFallen, type Pawn } from "../../../shared/movement.ts";
+import type { Shot } from "../minigame/minigame-camera.ts";
+import type {
+  BuildScenery,
+  Exit,
+  Scenery,
+  Workshop,
+} from "../minigame/minigame-scene.ts";
+import { Pieces } from "../minigame/pieces.ts";
+import { buildBuoy, buildHarbor, buildHook } from "./harbor.ts";
+import { waterY } from "./measures.ts";
+import { buildPile, PalletScenery } from "./pallet.ts";
+import { buildBasin, Splashes, Waves } from "./water.ts";
+
+export const fieldOfView = 34;
+
+/** The whole pallet, with water on all sides of it. */
+const wideShot: Shot = { position: [0, 3.9, 10.9], target: [0, 0.55, 0] };
+/** What is left of it in the end. */
+const closeShot: Shot = { position: [0, 3, 8.2], target: [0, 0.7, 0] };
+/** The explanation covers the left side, so everything else is on the right. */
+const introShot: Shot = { position: [-2, 1.9, 7.6], target: [-1.45, 0.95, 0] };
+
+/** Only heads are to be seen of whoever swims. */
+const swimmingY = waterY - 1.0;
+/** Under water, nobody sees where somebody comes up again. */
+const divingSeconds = 0.65;
+/** A pawn higher than any jump hangs on the hook, or has just been let go. */
+const hookedFrom = 1.5;
+const hookRestY = 9;
+
+/** Palettensumo: a pallet on a pile, and a harbor that has seen everything. */
+export function buildPalletSumoScenery(pallet: Pallet): BuildScenery {
+  return (workshop) => createScenery(workshop, pallet);
+}
+
+function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
+  const { baker, materials, camera } = workshop;
+  const harbor = new Group();
+  buildHarbor(harbor);
+  buildBasin(harbor);
+  buildPile(harbor);
+  const pieces = new Pieces();
+  const planks = new PalletScenery(pieces);
+  const waves = new Waves(pieces);
+  const splashes = new Splashes(pieces);
+  const hook = pieces.add(buildHook);
+  const buoy = pieces.add(buildBuoy);
+  pieces.bake(baker, materials);
+
+  const hookGoal = new Vector3(0, hookRestY, 0);
+  hook.position.copy(hookGoal);
+  let time = 0;
+  /** Who has already hit the water since falling off. */
+  const divers = new Set<number>();
+  /** Where the winner stands, for whoever swims next to the pallet. */
+  let winnerX = 0;
+
+  function moveHook(pawns: readonly Pawn[], seconds: number): void {
+    const hooked = pawns.find(({ y }) => y > hookedFrom);
+    if (hooked) hookGoal.set(hooked.x, 5.1, hooked.z);
+    else hookGoal.y = hookRestY;
+    const share = 1 - Math.exp(-(hooked ? 40 : 5) * seconds);
+    hook.position.lerp(hookGoal, share);
+    hook.rotation.z = Math.sin(time * 2.1) * 0.05;
+  }
+
+  function moveBuoy(isCalm: boolean): void {
+    const beat = isCalm ? 0 : time;
+    buoy.position.set(-6.4, waterY + 0.1 + Math.sin(beat * 1.7) * 0.07, 3.1);
+    buoy.rotation.set(
+      Math.sin(beat * 1.3) * 0.12,
+      0,
+      Math.sin(beat * 1.1) * 0.16,
+    );
+  }
+
+  return {
+    objects: [materials.createGroup(baker.bake(harbor)), pieces.object],
+    turnToCamera: 0.6,
+    framing: { center: new Vector3(0, -0.8, -1), extent: 11.5, lineScale: 1.1 },
+
+    shotFor({ phase, step, pawns, winners }) {
+      if (phase === "EXPLAINING") return { ...introShot, pace: 3 };
+      const winner = pawns[winners[0] ?? -1];
+      if (phase === "RANKING" && winner && !hasFallen(winner)) {
+        // The ranking covers the left side. The loser swims to the right.
+        return {
+          position: [winner.x - 0.4, 2.3, winner.z + 8],
+          target: [winner.x - 1.1, 0.25, winner.z],
+          pace: 3.2,
+        };
+      }
+      const standing = pawns.filter((pawn) => !hasFallen(pawn));
+      const sum = standing.reduce((total, { x }) => total + x, 0);
+      const middle = standing.length > 0 ? sum / standing.length : 0;
+      const broken = palletSumo.plankCount - pallet.countPlanks(step);
+      const share = broken / (palletSumo.plankCount - 1);
+      return {
+        ...mixShots(wideShot, closeShot, share, middle * 0.45),
+        pace: 2,
+      };
+    },
+
+    advance({ step, pawns, winners }, seconds, isCalm) {
+      time += seconds;
+      winnerX = pawns[winners[0] ?? -1]?.x ?? winnerX;
+      planks.show(pallet, step, isCalm, (x, z, size) => {
+        splashes.start(x, z, size);
+        camera.shake(0.035);
+      });
+      waves.show(time, isCalm);
+      splashes.advance(seconds);
+      moveHook(pawns, seconds);
+      moveBuoy(isCalm);
+    },
+
+    takeOut({ figure, position, pawn, seconds }: Exit) {
+      const isUnderWater = pawn.y < waterY - 0.6;
+      if (seconds === 0) divers.delete(position);
+      if (isUnderWater && !divers.has(position)) {
+        divers.add(position);
+        if (seconds < divingSeconds) {
+          splashes.start(pawn.x, pawn.z, 1.35);
+          camera.shake(0.07);
+        }
+      }
+      figure.object.visible = !isUnderWater;
+      if (position !== pallet.details.loser || seconds < divingSeconds) return;
+      // Comes up again where everybody can enjoy it.
+      const rise = MathUtils.smoothstep(
+        seconds,
+        divingSeconds,
+        divingSeconds + 0.35,
+      );
+      figure.object.visible = true;
+      figure.position.set(
+        winnerX + 1.9,
+        swimmingY - 1.6 * (1 - rise) + Math.sin(time * 2.4) * 0.05,
+        palletSumo.halfLength + 1.5,
+      );
+      figure.heading = -0.35;
+      figure.speed = 0;
+      figure.perform("SULK");
+    },
+  };
+}
+
+function mixShots(from: Shot, to: Shot, share: number, aside: number): Shot {
+  const mix = (one: Shot["position"], other: Shot["position"]) =>
+    [
+      aside,
+      MathUtils.lerp(one[1], other[1], share),
+      MathUtils.lerp(one[2], other[2], share),
+    ] as const;
+  return {
+    position: mix(from.position, to.position),
+    target: mix(from.target, to.target),
+  };
+}

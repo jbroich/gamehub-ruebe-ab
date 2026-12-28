@@ -1,8 +1,12 @@
 import type { Minigame } from "./minigame.ts";
+import { palletSumo } from "./pallet-sumo/pallet-sumo.ts";
 import { shredder } from "./shredder/shredder.ts";
 
 /**
  * By the same names as on the server. A new minigame needs one more line here,
  * and nothing else in the browser.
  */
-export const minigames: Readonly<Record<string, Minigame>> = { shredder };
+export const minigames: Readonly<Record<string, Minigame>> = {
+  shredder,
+  "pallet-sumo": palletSumo,
+};

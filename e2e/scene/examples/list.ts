@@ -1,8 +1,12 @@
 import type { Example } from "./example.ts";
+import { palletSumo } from "./pallet-sumo.ts";
 import { shredder } from "./shredder.ts";
 
 /**
  * By the same names as on the server. A new minigame needs one more line here
  * and a reference image, see `render-minigame.ts`.
  */
-export const examples: Readonly<Record<string, Example>> = { shredder };
+export const examples: Readonly<Record<string, Example>> = {
+  shredder,
+  "pallet-sumo": palletSumo,
+};
