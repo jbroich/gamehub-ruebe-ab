@@ -3,7 +3,7 @@
 // somebody has not done for a while hits harder. Both see how hard, so everybody
 // knows what the other one would like to do, and what that one expects.
 
-import { createPawn, stepsPerSecond, type Input } from "../movement.ts";
+import { createPawn, idle, stepsPerSecond, type Input } from "../movement.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Times are in steps. */
@@ -95,11 +95,34 @@ export function createFeintPawns() {
   }));
 }
 
-/** The keys lie next to each other in the same order as the moves on the page. */
-export function readMove({ x, z }: Input): FeintMove | undefined {
-  if (z > 0) return "BLOCK";
+/** Where the other one stands: 1 for the right, -1 for the left. */
+function sideOfRival(position: number): number {
+  return position === 0 ? 1 : -1;
+}
+
+/**
+ * The key that points at the other one strikes, the one that points away blocks,
+ * whichever side somebody stands on.
+ */
+export function readMove(
+  { x, z }: Input,
+  position: number,
+): FeintMove | undefined {
+  if (z > 0) return "FEINT";
   if (x === 0) return undefined;
-  return x < 0 ? "STRIKE" : "FEINT";
+  return Math.sign(x) === sideOfRival(position) ? "STRIKE" : "BLOCK";
+}
+
+/** What somebody presses for a move, for bots and for examples. */
+export function pressMove(move: FeintMove, position: number): Input {
+  switch (move) {
+    case "STRIKE":
+      return { ...idle, x: sideOfRival(position) };
+    case "BLOCK":
+      return { ...idle, x: -sideOfRival(position) };
+    default:
+      return { ...idle, z: 1 };
+  }
 }
 
 /** Whether the first move hits somebody who does the second one. */
@@ -170,7 +193,7 @@ export function createFeintRules({ figureCount }: MinigameStart): FeintRules {
   function listen(position: 0 | 1, input: Input | undefined, step: number) {
     if (step < opensAt - feint.headStartSteps) return;
     // Whoever has decided has decided.
-    choices[position] ??= input && readMove(input);
+    choices[position] ??= input && readMove(input, position);
     if (!choices[0] || !choices[1]) return;
     const hushedAt = Math.max(opensAt, step) + feint.hushSteps;
     closesAt = Math.min(closesAt, hushedAt);

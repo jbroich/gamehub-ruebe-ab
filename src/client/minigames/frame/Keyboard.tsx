@@ -13,7 +13,9 @@ export function findKeyHelp(
     positions.includes(position);
   const team = teams.find(isPart);
   const job = team?.jobs?.find(isPart);
-  return [...(job?.keys ?? team?.keys ?? []), ...keys];
+  return [...(job?.keys ?? team?.keys ?? []), ...keys].filter(
+    ({ positions }) => !positions || positions.includes(position),
+  );
 }
 
 /** The keys as they lie on the desk. They go down when the star presses them. */

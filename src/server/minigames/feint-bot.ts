@@ -4,10 +4,11 @@ import {
   type FeintMove,
   feintMoves,
   type FeintPrivateDetails,
+  pressMove,
   readStandings,
   type Strengths,
 } from "../../shared/minigames/feint.ts";
-import { idle, stepsPerSecond, type Input } from "../../shared/movement.ts";
+import { idle, stepsPerSecond } from "../../shared/movement.ts";
 import { drawInteger, type Random } from "../../shared/random.ts";
 import type { Autopilot } from "../room.ts";
 import type { BotOptions, BotStrength } from "./minigame.ts";
@@ -36,12 +37,6 @@ const shortestThought = 0.4 * stepsPerSecond;
 const longestThought = 1.1 * stepsPerSecond;
 /** Enough that the habits hardly change anymore. */
 const rehearsals = 300;
-
-const keys: Readonly<Record<FeintMove, Input>> = {
-  STRIKE: { ...idle, x: -1 },
-  BLOCK: { ...idle, z: 1 },
-  FEINT: { ...idle, x: 1 },
-};
 
 /**
  * Decides with nothing but what both can see: how strong every move of both is.
@@ -82,7 +77,7 @@ export function createFeintBot(
     const { details, privateDetails } = observe();
     if (details.opensAt !== opensAt) think(details);
     const isDue = step >= decidesAt && !privateDetails.choice;
-    return isDue ? keys[move] : idle;
+    return isDue ? pressMove(move, position) : idle;
   };
 }
 

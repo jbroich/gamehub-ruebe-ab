@@ -1,13 +1,10 @@
-import type { FeintMove } from "../../../src/shared/minigames/feint.ts";
+import {
+  type FeintMove,
+  pressMove,
+} from "../../../src/shared/minigames/feint.ts";
 import { idle, type Input } from "../../../src/shared/movement.ts";
 import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
-
-const keys: Readonly<Record<FeintMove, Input>> = {
-  STRIKE: { ...idle, x: -1 },
-  BLOCK: { ...idle, z: 1 },
-  FEINT: { ...idle, x: 1 },
-};
 
 /** What both do, one exchange after the other. */
 const plan: readonly (readonly [FeintMove, FeintMove])[] = [
@@ -34,7 +31,7 @@ export const feint: Example = {
       const exchange = Math.floor((step - 20) / 60);
       const isPressing = step >= 20 && (step - 20) % 60 < 4;
       const move = plan[exchange]?.[position];
-      return isPressing && move ? keys[move] : idle;
+      return isPressing && move ? pressMove(move, position) : idle;
     };
     return () => {
       step++;

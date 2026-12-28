@@ -3,6 +3,7 @@ import {
   feint,
   type FeintMove,
   feintMoves,
+  type Pair,
 } from "../../../shared/minigames/feint.ts";
 import type { Play } from "../frame/play.ts";
 import { useMoment } from "../frame/use-play.ts";
@@ -11,11 +12,11 @@ import type { FeintWatch } from "./feint-watch.ts";
 import "./feint.css";
 import { moveWords } from "./words.ts";
 
-const keyOf: Readonly<Record<FeintMove, string>> = {
-  STRIKE: "←",
-  BLOCK: "↓",
-  FEINT: "→",
-};
+/** For each side, because the key towards the other one strikes. */
+const keysOf: Pair<Readonly<Record<FeintMove, string>>> = [
+  { STRIKE: "→", BLOCK: "←", FEINT: "↓" },
+  { STRIKE: "←", BLOCK: "→", FEINT: "↓" },
+];
 
 /** Teeth and moves of both, and what the player has to do right now. */
 export function createFeintOverlay(
@@ -113,7 +114,7 @@ function MoveCard({
   });
   return (
     <li className={state} data-strength={strength}>
-      {isOwn && <kbd>{keyOf[move]}</kbd>}
+      {isOwn && <kbd>{keysOf[position][move]}</kbd>}
       <Icon move={move} />
       <b>{moveWords[move].name}</b>
       <span className="strength" aria-label={`Stärke ${strength}`}>

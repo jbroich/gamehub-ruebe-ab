@@ -111,6 +111,20 @@ describe("what a page shows", () => {
     expect(watch.findScene(momentAt(100 + feint.showSteps))).toBeUndefined();
   });
 
+  test("a blow is told once, right when the number changes", () => {
+    const round = look.start(watch.details, 2, {});
+    const moments = Array.from({ length: 60 }, (_, i) => momentAt(96 + i));
+    const scores = moments.map((one) => round.readScore?.(1, one)?.value);
+    const hits = moments.flatMap((one, index) =>
+      (round.findHappenings?.(one, moments[index - 1] ?? one) ?? []).map(
+        ({ kind, position }) => ({ kind, position, index }),
+      ),
+    );
+    expect(hits).toEqual([
+      { kind: "HIT", position: 1, index: scores.indexOf(1) },
+    ]);
+  });
+
   test("the own choice is marked until everybody can see it", () => {
     const own = new FeintWatch({ ...watch.details, log }, {});
     // The page already has the news, and nothing is chosen for the next one.
