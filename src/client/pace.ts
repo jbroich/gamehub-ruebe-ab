@@ -4,8 +4,8 @@ import { stepMs } from "../shared/movement.ts";
 const largestChange = 0.1;
 /** With a larger difference than half a second, catching up takes too long. */
 const largestDrift = 15;
-/** About five seconds, because the server sends 15 snapshots per second. */
-const rememberedDelays = 75;
+/** About five seconds, because the server sends a snapshot after every step. */
+const rememberedDelays = 150;
 /** Being prepared for the very slowest messages would cost more than it helps. */
 const ignoredShare = 0.05;
 

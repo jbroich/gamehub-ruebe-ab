@@ -19,7 +19,9 @@ import { Prediction, type GuessInput } from "./prediction.ts";
 /** A guess that counts until the server says when the first input arrived. */
 const firstLead = 5;
 /** Inputs have to arrive before their step begins, with a little to spare. */
-const spareSteps = 1.5;
+const spareSteps = 1;
+/** Compared to two bodies. The rules round, so nobody touches perfectly. */
+const touching = 0.98;
 /** After so many steps without news, the server has long stopped the pawn. */
 const longestPrediction = 45;
 /** After a break, nobody needs the inputs from in between. */
@@ -181,7 +183,7 @@ function makeWay(pawn: Pawn, own: Pawn): Pawn {
   const x = pawn.x - own.x;
   const z = pawn.z - own.z;
   const distance = Math.hypot(x, z) / (2 * bodyRadius);
-  if (distance >= 1) return pawn;
-  const scale = 2 - distance;
+  if (distance >= touching) return pawn;
+  const scale = 1 + touching - distance;
   return { ...pawn, x: own.x + x * scale, z: own.z + z * scale };
 }

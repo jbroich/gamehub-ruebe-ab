@@ -12,8 +12,6 @@ import {
 } from "../shared/movement.ts";
 import { Eyesight } from "./eyesight.ts";
 
-/** Every second step, so 15 times per second. */
-const stepsPerSnapshot = 2;
 /** Pages have no reason to be further ahead, not even on a slow connection. */
 const furthestAhead = 30;
 /**
@@ -138,7 +136,7 @@ export class Controls {
   /** Up to which step the page already decided. */
   #newestStep = 0;
   #arrival: Snapshot["arrival"];
-  #sentStep = -stepsPerSnapshot;
+  #sentStep: number | undefined;
 
   constructor(room: Room, close: () => void) {
     this.room = room;
@@ -188,10 +186,10 @@ export class Controls {
     };
   }
 
-  /** Returns nothing if the page already knows a recent one. */
+  /** Returns nothing if the page already knows the latest step. */
   takeSnapshot(): Snapshot | undefined {
     const { step, pawns } = this.room;
-    if (step - this.#sentStep < stepsPerSnapshot) return undefined;
+    if (step === this.#sentStep) return undefined;
     this.#sentStep = step;
     const arrival = this.#arrival;
     this.#arrival = undefined;

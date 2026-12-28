@@ -7,8 +7,8 @@ export const longestLag = 15;
 const tolerance = 6;
 /**
  * How much more than the round trip an honest page may be behind. It shows the
- * others two steps late, so that there always is a next one to move towards, and
- * a bit more if messages arrive unevenly.
+ * others a step late, so that there always is a next one to move towards, and more
+ * if messages arrive unevenly.
  */
 const longestBuffer = 8;
 /** One and a half seconds, because pages send one input for every step. */

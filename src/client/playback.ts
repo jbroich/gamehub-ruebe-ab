@@ -1,8 +1,12 @@
 import { stepMs, type Pawn } from "../shared/movement.ts";
 import { Delays, Pace } from "./pace.ts";
 
-/** Between two snapshots, there has to be a next one to move towards. */
-const stepsBetweenSnapshots = 2;
+/**
+ * Between two snapshots, there has to be a next one to move towards. The server
+ * sends one after every step: with every second one, the others were shown so
+ * much further in the past that hits did not fit to the picture.
+ */
+const stepsBetweenSnapshots = 1;
 
 /**
  * Shows the other pawns about 100 ms in the past, where they really were. That

@@ -256,17 +256,17 @@ test("a bot takes over from a player, and the other way around", () => {
 });
 
 describe("snapshots", () => {
-  test("are taken 15 times per second", () => {
+  test("are taken once after every step", () => {
     const { room, pass } = openRoom();
     const mia = room.open("Mia");
     const steps: number[] = [];
     for (let step = 0; step < 30; step++) {
-      const snapshot = mia.takeSnapshot();
-      if (snapshot) steps.push(snapshot.step);
+      for (const snapshot of [mia.takeSnapshot(), mia.takeSnapshot()]) {
+        if (snapshot) steps.push(snapshot.step);
+      }
       pass(1);
     }
-    expect(steps).toHaveLength(15);
-    expect(steps.slice(0, 3)).toEqual([0, 2, 4]);
+    expect(steps).toEqual(Array.from({ length: 30 }, (_, step) => step));
   });
 
   test("tell a page which of its inputs was the latest", () => {
