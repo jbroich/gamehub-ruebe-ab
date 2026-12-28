@@ -9,7 +9,7 @@
  *     wild              everybody hits the keys like a monkey, and so ends up on
  *                       crates and edges where no script would lead them
  */
-import type { Object3D } from "three";
+import { type Object3D, Vector3 } from "three";
 import { characterNameOf } from "../../src/client/characters.ts";
 import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { Moment } from "../../src/client/minigames/moment.ts";
@@ -49,6 +49,8 @@ declare global {
 const allowedGap = 0.07;
 /** Whoever just landed or stopped still moves the legs. */
 const settlingSteps = 12;
+/** In meters. Whoever is further below the ground has fallen through it. */
+const deepest = 1;
 const stepsBetweenSamples = 24;
 /** Longer than any game takes, together with the end of it. */
 const mostSteps = 60 * stepsPerSecond;
@@ -99,6 +101,13 @@ const root = findRoot(figures[0]?.object);
 const bodies = new Set<Object3D>(figures.map(({ object }) => object));
 const ground = new Ground((object) => !bodies.has(object));
 
+/** With nothing below the feet, but the ground right above them. */
+function isInTheGround(places: readonly Vector3[]): boolean {
+  if (Math.min(...ground.gapsBelow(places)) < Infinity) return false;
+  const above = places.map(({ x, y, z }) => new Vector3(x, y + deepest, z));
+  return Math.min(...ground.gapsBelow(above)) < deepest;
+}
+
 function findRoot(object?: Object3D): Object3D {
   if (!object) throw new Error("Nobody takes part");
   return object.parent ? findRoot(object.parent) : object;
@@ -134,7 +143,9 @@ function measure(): Stay[] {
       if (!pawn || hasFallen(pawn) || !figure.object.visible) return;
       if ((resting[position] ?? 0) < settlingSteps) return;
       const places = (soles[position] ?? []).map((findPlace) => findPlace());
-      const gap = Math.min(...ground.gapsBelow(places));
+      // A mole that was caught is stuck in the earth, with its feet below it.
+      const isStuck = isInTheGround(places);
+      const gap = isStuck ? 0 : Math.min(...ground.gapsBelow(places));
       const { phase } = moment;
       const { action } = figure;
       const name = characterNameOf(position);
