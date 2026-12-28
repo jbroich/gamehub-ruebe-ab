@@ -4,6 +4,7 @@ import { Clip, type ClipPlan } from "./clip.ts";
 import type { FigureDesign } from "./design.ts";
 import { Gait } from "./gait.ts";
 import { copyPose, createPose, mixArm, mixLeg, type Pose } from "./pose.ts";
+import type { Riding } from "./rides/riding.ts";
 import { shockClip } from "./shock.ts";
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -24,6 +25,9 @@ export const actions = [
   "GUARD",
   "BLOCK",
   "FEINT",
+  "RIDE",
+  "DRIVE",
+  "ROW",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -78,7 +82,7 @@ export class Animation {
     | "shock",
     Clip
   > &
-    Record<keyof Brawl, Clip>;
+    Record<keyof Brawl | keyof Riding, Clip>;
   /** Legs that go on walking while the arms do something else. */
   readonly #walking = createPose();
 
@@ -102,6 +106,9 @@ export class Animation {
       guard: createClip(temperament.brawl.guard),
       block: createClip(temperament.brawl.block),
       feint: createClip(temperament.brawl.feint),
+      ride: createClip(temperament.riding.ride),
+      drive: createClip(temperament.riding.drive),
+      row: createClip(temperament.riding.row),
     };
   }
 
@@ -141,6 +148,15 @@ export class Animation {
         this.#repeat(target, this.#clips.surf, moment);
         this.#leanIntoTurn(target, moment);
         break;
+      case "RIDE":
+        this.#repeat(target, this.#clips.ride, moment);
+        return;
+      case "DRIVE":
+        this.#repeat(target, this.#clips.drive, moment);
+        return;
+      case "ROW":
+        this.#clips.row.sample(target, moment.seconds);
+        return;
       case "DUCK":
         this.#clips.duck.sample(target, moment.seconds);
         return;

@@ -1,12 +1,14 @@
 import type { Brawl } from "./brawls/brawl.ts";
 import type { ClipPlan } from "./clip.ts";
 import type { GaitPlan } from "./gait.ts";
+import type { Riding } from "./rides/riding.ts";
 
 /** How a figure moves. Its design says how it looks. */
 export interface Temperament {
   readonly walk: GaitPlan;
   readonly run: GaitPlan;
   readonly brawl: Brawl;
+  readonly riding: Riding;
   readonly breath: { readonly depth: number; readonly seconds: number };
   /** Some cannot even stand still. */
   readonly bounce?: {

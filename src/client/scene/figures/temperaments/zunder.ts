@@ -1,4 +1,5 @@
 import { zunderBrawl } from "../brawls/zunder.ts";
+import { zunderRiding } from "../rides/zunder.ts";
 import type { LimbPose } from "../pose.ts";
 import type { Temperament } from "../temperament.ts";
 
@@ -130,6 +131,7 @@ export const zunderTemperament: Temperament = {
     },
   },
   brawl: zunderBrawl,
+  riding: zunderRiding,
   breath: { depth: 0.012, seconds: 1.9 },
   bounce: { height: 0.075, perSecond: 1.9, sway: 0.05 },
   landing: { depth: 0.2, seconds: 0.05, squash: 0.012 },

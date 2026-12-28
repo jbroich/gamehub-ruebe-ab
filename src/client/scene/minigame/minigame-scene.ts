@@ -65,6 +65,8 @@ export interface Scenery {
    * just walks, jumps and shoves. Is called for every frame.
    */
   performFor?(position: number, moment: Moment): Performance | undefined;
+  /** How large the marker of the own pawn is, compared to a body. */
+  readonly markerSize?: number;
   /** Moves everything except the figures. Is called for every frame. */
   advance(moment: Moment, seconds: number, isCalm: boolean): void;
   /**
@@ -155,6 +157,8 @@ export class MinigameScene implements StageScene {
       colorOf(options.characters[options.own] ?? 0),
     );
     this.#marker.visible = false;
+    const { markerSize = 1 } = this.#scenery;
+    this.#marker.scale.set(markerSize, 1, markerSize);
     this.#renderer.add(
       ...this.#scenery.objects,
       ...this.figures.map(({ object }) => object),

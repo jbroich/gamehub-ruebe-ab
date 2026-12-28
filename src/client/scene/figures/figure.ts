@@ -36,6 +36,9 @@ const transitionSeconds: Record<Action, number> = {
   GUARD: 0.22,
   BLOCK: 0.08,
   FEINT: 0.12,
+  RIDE: 0.18,
+  DRIVE: 0.25,
+  ROW: 0.2,
 };
 
 /** Nobody gets up faster than that, not even if somebody shoves them. */
@@ -191,6 +194,8 @@ export class Figure {
   perform(action: Action, seconds?: number): void {
     const moment = this.#moment;
     if (action === moment.action) {
+      // How far an oar is pulled does not depend on the time.
+      if (action === "ROW") moment.seconds = seconds ?? moment.seconds;
       const drift = (seconds ?? moment.seconds) - moment.seconds;
       // On a slow computer, time jumps ahead. Only whoever goes back in time
       // begins once more.

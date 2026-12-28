@@ -134,6 +134,7 @@ const columns = 8;
 function momentsOf(name: FigureName, action: Action): number[] {
   const { temperament, size } = figureDesigns[name];
   const { habits, cheer, sulk, surf, walk, run, brawl } = temperament;
+  const { ride, drive } = temperament.riding;
   const spread = (from: number, to: number) =>
     Array.from(
       { length: columns },
@@ -171,6 +172,12 @@ function momentsOf(name: FigureName, action: Action): number[] {
       return spread(0.3, 0.3 + (surf.loopSeconds ?? 0));
     case "GUARD":
       return spread(0.3, 0.3 + (brawl.guard.loopSeconds ?? 0));
+    case "RIDE":
+      return spread(0.3, 0.3 + (ride.loopSeconds ?? 0));
+    case "DRIVE":
+      return spread(0.3, 0.3 + (drive.loopSeconds ?? 0));
+    case "ROW":
+      return spread(0, 1);
     case "DUCK":
     case "BLOCK":
     case "FEINT":

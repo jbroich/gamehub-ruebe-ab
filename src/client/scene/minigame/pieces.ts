@@ -23,15 +23,35 @@ export class Pieces {
    * whatever moves the joint afterwards moves the piece.
    */
   add(build: (piece: Thing) => void): Bone {
+    const jointed = this.#createJointed();
+    build(addThing(jointed));
+    this.#plan.add(jointed);
+    return this.#joints.at(-1) as Bone;
+  }
+
+  /**
+   * One thing with several joints, such as an animal and its legs. It gets one
+   * outline all around, however its parts move.
+   * @param builders One for each joint, relative to it. If one joint belongs to
+   * another, add it there before all of them are baked.
+   */
+  addLinked(builders: readonly ((part: Group) => void)[]): Bone[] {
+    const thing = addThing(this.#plan);
+    return builders.map((build) => {
+      const jointed = this.#createJointed();
+      build(jointed);
+      thing.add(jointed);
+      return this.#joints.at(-1) as Bone;
+    });
+  }
+
+  /** Something that follows the next joint. */
+  #createJointed(): Jointed {
     const number = this.#joints.length;
     if (number >= mostPieces) throw new Error("There are too many pieces");
     const pulls = [[number, 1]] as const;
-    const jointed = new Jointed(() => pulls);
-    build(addThing(jointed));
-    this.#plan.add(jointed);
-    const joint = new Bone();
-    this.#joints.push(joint);
-    return joint;
+    this.#joints.push(new Bone());
+    return new Jointed(() => pulls);
   }
 
   /** Has to be called once, after the last piece was added. */
@@ -45,7 +65,8 @@ export class Pieces {
     );
     // Three.js would have to look at every piece to find out how large it is.
     for (const mesh of surface.children) mesh.frustumCulled = false;
-    this.object.add(surface, ...this.#joints);
+    const loose = this.#joints.filter(({ parent }) => !parent);
+    this.object.add(surface, ...loose);
   }
 }
 
