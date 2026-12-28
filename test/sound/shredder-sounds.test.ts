@@ -43,7 +43,7 @@ function listen({ stopsAt = Infinity, frames = 2 } = {}) {
         heard.push({ step: time, name, pan: options.pan ?? 0 });
       }
       for (const { name, options } of speaker.kept.splice(0)) {
-        if (name !== "Häcksler belt") continue;
+        if (name !== "conveyor belt") continue;
         belts.push({ step: time, pitch: options.pitch ?? 0 });
       }
     }
@@ -57,16 +57,13 @@ test("the belt can be heard as long as it runs, and gets faster", () => {
   expect(belts[0]?.step).toBeLessThan(1);
   expect(belts.at(-1)?.step).toBeLessThan(200);
   expect(belts.at(-1)?.pitch).toBeGreaterThan(1.2 * (belts[0]?.pitch ?? 0));
-  expect(find("Häcksler stops").map(({ step }) => step)).toEqual([200]);
+  expect(find("belt stops").map(({ step }) => step)).toEqual([200]);
 });
 
 describe("everything on the belt", () => {
   test("arrives when the picture can show it, and not before", () => {
     const { belt, find } = listen();
-    const arrivals = [
-      ...find("Häcksler crate arrives"),
-      ...find("Häcksler barrel arrives"),
-    ];
+    const arrivals = [...find("crate lands"), ...find("barrel lands")];
     expect(arrivals.length).toBeGreaterThan(3);
     for (const { step, pan } of arrivals) {
       const item = belt

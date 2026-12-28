@@ -16,6 +16,7 @@ import type { KeyHelp, Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatForeman } from "./flat-picture.ts";
 import { rideAlong } from "./ride.ts";
+import { createForemanSounds } from "./sounds.ts";
 
 const leaderKeys: readonly KeyHelp[] = [
   { keys: "W, S oder ↑, ↓", meaning: "Zu einer anderen Bahn fahren" },
@@ -68,6 +69,7 @@ export const foreman: Minigame = {
         return { build: buildForemanScenery(shift), fieldOfView };
       },
       flatPicture: createFlatForeman(shift),
+      sounds: createForemanSounds(shift),
     };
   },
 };

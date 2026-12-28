@@ -49,8 +49,16 @@ export interface MinigameSounds {
    * Choose `SILENCE` if the players have to listen to something.
    */
   readonly music?: MinigameMusic | "SILENCE";
-  /** False if nobody walks although the pawns move, for example on a boat. */
-  readonly hasSteps?: boolean;
+  /**
+   * False if nobody walks although the pawns move, for example on a boat. If
+   * that is not the same for everybody, it says so by their positions.
+   */
+  readonly hasSteps?: boolean | ((position: number) => boolean);
+  /**
+   * Where a pawn is to be heard, from -1 to 1. Without it, the picture shows
+   * about eight meters to both sides of the middle.
+   */
+  findPan?(pawn: Pawn, now: Moment, own: number): number;
 }
 
 /** The music of the map stays in the background of games that have none. */
@@ -187,7 +195,9 @@ export class MinigameListener {
     const pawn = this.#before?.pawns[position];
     const name = this.#cast[position];
     const { hasSteps = true } = this.#game;
-    if (!pawn || !name || !hasSteps || hasFallen(pawn)) return;
+    const isWalking =
+      typeof hasSteps === "function" ? hasSteps(position) : hasSteps;
+    if (!pawn || !name || !isWalking || hasFallen(pawn)) return;
     const { volume, pan } = this.#placeOf(position, pawn);
     this.#speaker.play(steps[name], {
       volume: volume * stepVolume,
@@ -215,7 +225,7 @@ export class MinigameListener {
       if (!last || !hasFallen(pawn) || hasFallen(last)) continue;
       const isOwn = position === this.#own;
       speaker.play(isOwn ? frame.ownExit : frame.out, {
-        pan: isOwn ? 0 : panOf(last.x, usualHalfWidth),
+        pan: isOwn ? 0 : this.#findPan(last),
       });
     }
     if (now.phase === "RANKING" && before.phase !== "RANKING") {
@@ -277,6 +287,12 @@ export class MinigameListener {
 
   #placeOf(position: number, pawn: Pawn): { volume: number; pan: number } {
     const volume = position === this.#own ? 1 : othersVolume;
-    return { volume, pan: panOf(pawn.x, usualHalfWidth) };
+    return { volume, pan: this.#findPan(pawn) };
+  }
+
+  #findPan(pawn: Pawn): number {
+    const now = this.#before;
+    if (!now || !this.#game.findPan) return panOf(pawn.x, usualHalfWidth);
+    return this.#game.findPan(pawn, now, this.#own);
   }
 }

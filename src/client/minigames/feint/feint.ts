@@ -9,6 +9,7 @@ import type { Moment } from "../moment.ts";
 import { FeintWatch } from "./feint-watch.ts";
 import { createFeintOverlay } from "./FeintOverlay.tsx";
 import { createFlatFeint } from "./flat-picture.ts";
+import { createFeintSounds } from "./sounds.ts";
 import { countTeeth, describeExchange, moveWords } from "./words.ts";
 
 export const feint: Minigame = {
@@ -58,6 +59,7 @@ export const feint: Minigame = {
         return { build: buildFeintScenery(watch), fieldOfView };
       },
       flatPicture: createFlatFeint(watch),
+      sounds: createFeintSounds(watch),
     };
   },
 };
