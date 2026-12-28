@@ -207,7 +207,7 @@ export class Gang {
   }
 
   /** Where the dice of this figure lie, compared to the ground of its pad */
-  findPlacesForDice(figure: number): [Offset, Offset] {
+  findPlacesForDice(figure: number): readonly Offset[] {
     const pad = this.#pads[figure] ?? 0;
     const isAlone = this.#pads.every(
       (other, index) => index === figure || other !== pad,

@@ -30,7 +30,7 @@ interface Die {
 }
 
 /**
- * The two dice of whoever has the turn. Both spin in the air and fall down in
+ * The two or three dice of whoever has the turn. Both spin in the air and fall down in
  * front of the figure. It kicks the chosen one along from pad to pad, and with
  * every pad, the die rolls over to the next lower number.
  */
@@ -45,7 +45,7 @@ export class Dice {
   #seconds = 0;
 
   constructor(scene: Stage) {
-    this.#dice = [0, 1].map(() => {
+    this.#dice = [0, 1, 2].map(() => {
       const object = scene.addProp(buildDie());
       object.visible = false;
       return {
@@ -94,10 +94,12 @@ export class Dice {
   #show(
     die: Die,
     index: number,
-    { dice, picked, stepsLeft }: ShownTurn,
+    { dice, isWithoutDice, picked, stepsLeft }: ShownTurn,
     director: Director,
     isCalm: boolean,
   ): boolean {
+    // Only whoever bought it has a third die.
+    if (isWithoutDice || index >= (dice?.length ?? 2)) return false;
     if (!dice) {
       // A die that never stops spinning would not be calm.
       if (!isCalm) this.#hover(die, index);

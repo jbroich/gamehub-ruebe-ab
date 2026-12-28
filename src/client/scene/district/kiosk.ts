@@ -82,7 +82,7 @@ function addKiosk(
   );
   for (const side of [-0.82, 0.82]) {
     const foot = new Vector3(side, 0.9, 0.42);
-    const top = new Vector3(side, 2.02, 0.42);
+    const top = new Vector3(side, 2.12, 0.42);
     addRod(kiosk, foot, top, 0.035, cel(palette.darkPlank));
   }
   addRoof(kiosk);
@@ -91,8 +91,8 @@ function addKiosk(
 }
 
 function addRoof(kiosk: Thing): void {
-  const roof = addGroup(kiosk, [0, 2.13, 0.05]);
-  roof.rotation.x = 0.2;
+  const roof = addGroup(kiosk, [0, 2.2, 0.02]);
+  roof.rotation.x = 0.12;
   const stripes = 7;
   for (let stripe = 0; stripe < stripes; stripe++) {
     const cloth = createBox(1.96 / stripes, 0.05, 1.36, 0.01);
@@ -107,15 +107,17 @@ function addRoof(kiosk: Thing): void {
     kiosk,
     createBox(1.42, 0.34, 0.06, 0.02),
     cel(palette.signboard),
-    [0, 2.36, 0.42],
+    [0, 2.44, 0.42],
   );
   const lettering = cel("#ffffff", { drawing: sign });
-  addDecal(kiosk, createPanel(1.36, 0.29), lettering, [0, 2.36, 0.456]);
+  addDecal(kiosk, createPanel(1.36, 0.29), lettering, [0, 2.44, 0.456]);
 }
 
 /** A radish that nobody has ever seen without sunglasses. */
 function addDealer(kiosk: Thing): void {
-  const dealer = addThing(kiosk, [-0.12, 0, -0.12]);
+  const dealer = addThing(kiosk, [-0.1, 0, 0.02]);
+  dealer.scale.setScalar(1.12);
+  dealer.position.y = -0.14;
   const coat = createCylinder(0.24, 0.4, 0.5, 20);
   addPart(dealer, coat, cel(palette.iron), [0, 0.98, 0]);
   const head = addPart(

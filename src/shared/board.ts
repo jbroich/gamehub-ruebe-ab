@@ -177,6 +177,8 @@ export interface TurnView {
   figure: number;
   /** Missing until they are rolled. */
   dice?: Dice;
+  /** Whether nobody rolls any dice in this turn, because of a cart or glue. */
+  isWithoutDice?: true;
   /** The value of the chosen die. */
   picked?: number;
   /** How much of the chosen die is left to walk. */

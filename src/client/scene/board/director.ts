@@ -90,7 +90,7 @@ class Picture {
         return;
       case "GLUE_FELT":
         this.stuck.delete(event.figure);
-        this.#changeTurn({ stepsLeft: 1 });
+        this.#changeTurn({ stepsLeft: 1, isWithoutDice: true });
         return;
       case "TURN_STARTED":
         this.turn = { figure: event.figure, stepsLeft: 0 };
@@ -106,8 +106,11 @@ class Picture {
         this.#changeTurn({ stepsLeft: (this.turn?.stepsLeft ?? 1) - 1 });
         return;
       case "TRAPPED":
+        this.pads[event.figure] = event.to;
+        return;
       case "CART_RIDDEN":
         this.pads[event.figure] = event.to;
+        this.#changeTurn({ isWithoutDice: true });
         return;
       case "SWAPPED":
         this.pads[event.figure] = event.to;
@@ -158,6 +161,7 @@ function isSameTurn(
     one?.figure === other?.figure &&
     one?.picked === other?.picked &&
     one?.stepsLeft === other?.stepsLeft &&
+    one?.isWithoutDice === other?.isWithoutDice &&
     one?.dice?.join() === other?.dice?.join()
   );
 }

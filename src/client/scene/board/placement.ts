@@ -130,7 +130,7 @@ export function arrangeDice(
   pad: number,
   offset: Offset,
   isAlone: boolean,
-): [Offset, Offset] {
+): [Offset, Offset, Offset] {
   const place = district[pad];
   // On containers and ramps, and next to the canal, there is little room.
   const isCramped = !place || place.y > 0 || (place.z > 5.8 && place.z < 13);
@@ -141,5 +141,7 @@ export function arrangeDice(
   return [
     { ...middle, x: middle.x - reach },
     { ...middle, x: middle.x + reach },
+    // The third one is rare. It lies in front of the other two.
+    { ...middle, z: middle.z + reach * 1.7 },
   ];
 }

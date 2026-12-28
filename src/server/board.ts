@@ -48,6 +48,8 @@ interface Turn {
   dice: Dice | undefined;
   picked: number | undefined;
   stepsLeft: number;
+  /** Because of a cart or glue */
+  isWithoutDice?: true;
 }
 
 interface Turf {
@@ -284,6 +286,7 @@ export class Board {
       figure.isStuck = false;
       this.#phase = "WALK";
       turn.stepsLeft = 1;
+      turn.isWithoutDice = true;
       this.#show({ type: "GLUE_FELT", figure: figure.number }, () =>
         this.#walkOn(turn),
       );
@@ -422,6 +425,7 @@ export class Board {
     const { figure } = turn;
     const from = figure.pad;
     figure.pad = to;
+    turn.isWithoutDice = true;
     this.#phase = "WALK";
     this.#show({ type: "CART_RIDDEN", figure: figure.number, from, to }, () =>
       this.#arrive(figure),
