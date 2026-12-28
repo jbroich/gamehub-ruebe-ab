@@ -19,3 +19,25 @@ export function findTeamNumber(
       }),
   );
 }
+
+/** A team as somebody sees it who is on one side or only watches. */
+export interface Side {
+  readonly team: Team;
+  /** Its position in the list, which decides how it looks. */
+  readonly number: number;
+  readonly isOwn: boolean;
+}
+
+/** What somebody has to do themselves comes first. */
+export function listSides(
+  teams: readonly Team[] | undefined,
+  own: number,
+): Side[] {
+  return (teams ?? [])
+    .map((team, number) => ({
+      team,
+      number,
+      isOwn: team.positions.includes(own),
+    }))
+    .toSorted((one, other) => Number(other.isOwn) - Number(one.isOwn));
+}

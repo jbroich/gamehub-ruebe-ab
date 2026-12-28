@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Contender } from "../contender.ts";
 import type { KeyHelp, Minigame, Team } from "../minigame.ts";
-import { findTeamNumber } from "./teams.ts";
+import { findTeamNumber, listSides } from "./teams.ts";
 
 /** What the player has to know before it starts. */
 export function Explanation({
@@ -22,14 +22,11 @@ export function Explanation({
     <section className="minigame-panel">
       <h2>So läuft das</h2>
       <p>{explanation}</p>
-      {teams?.map((team, number) => {
-        const isOwn = team.positions.includes(own);
-        return (
-          <TeamTask key={team.name} team={team} number={number} isOwn={isOwn}>
-            {isOwn && <KeyList keys={team.keys} />}
-          </TeamTask>
-        );
-      })}
+      {listSides(teams, own).map(({ team, number, isOwn }) => (
+        <TeamTask key={team.name} team={team} number={number} isOwn={isOwn}>
+          {isOwn && <KeyList keys={team.keys} />}
+        </TeamTask>
+      ))}
       {isWatching && <p>Du schaust diesmal nur zu.</p>}
       {!isWatching && <KeyList keys={keys} />}
       {children}
