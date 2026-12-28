@@ -13,7 +13,8 @@ import {
   arrangeFigures,
   type Offset,
 } from "./placement.ts";
-import { Trap, trapTurn } from "./trap.ts";
+import { trapTimes } from "./timing.ts";
+import { Trap } from "./trap.ts";
 
 /** How fast somebody makes room for others, in meters per second. */
 const shuffleSpeed = 2.6;
@@ -161,7 +162,7 @@ export class Gang {
     const { cue } = actor;
     if (cue?.event.type !== "TRAPPED") return actor.figure.position;
     // The camera stays at the pad and does not run after the forklift.
-    const isGone = director.progressOf(cue) >= trapTurn;
+    const isGone = director.progressOf(cue) >= trapTimes.turn;
     return this.#focus.copy(isGone ? actor.to : actor.from);
   }
 

@@ -10,13 +10,11 @@ import { type Stage, standingPlaceOn } from "../district-scene.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
 import { buildFlag } from "./props.ts";
+import { flagDropMs, flagRemovalMs } from "./timing.ts";
 
 /** At the edge of the plate, in front of the elbow of whoever stands there */
 const place = { x: -0.52, z: 0.4 };
 const dropHeight = 5;
-const dropMs = 260;
-/** A flag that has to go flies away before the next one lands. */
-const removalMs = 420;
 const wobbleMs = 900;
 
 type Claim = Extract<BoardEvent, { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" }>;
@@ -56,7 +54,7 @@ export class Flags {
       const claim = isCalm ? undefined : findClaim(director, pad);
       const ageMs = claim ? director.ageOf(claim) : Infinity;
       const previous =
-        claim?.event.type === "TURF_TAKEN_OVER" && ageMs < removalMs
+        claim?.event.type === "TURF_TAKEN_OVER" && ageMs < flagRemovalMs
           ? claim.event.previousOwner
           : undefined;
       if (flag.owner !== (previous ?? owner)) {
@@ -66,10 +64,10 @@ export class Flags {
       }
       if (previous === undefined) {
         const isTakenOver = claim?.event.type === "TURF_TAKEN_OVER";
-        plant(flag, ageMs - (isTakenOver ? removalMs : 0));
+        plant(flag, ageMs - (isTakenOver ? flagRemovalMs : 0));
         flag.object.rotation.y = isCalm ? 0 : this.#windOn(flag);
       } else {
-        remove(flag, ageMs / removalMs);
+        remove(flag, ageMs / flagRemovalMs);
       }
       hasChanged ||= !isCalm;
     }
@@ -121,10 +119,10 @@ export class Flags {
 
 /** Falls down from the sky and gets stuck in the pad. */
 function plant({ object, ground }: Flag, ageMs: number): void {
-  const fall = MathUtils.clamp(ageMs / dropMs, 0, 1);
+  const fall = MathUtils.clamp(ageMs / flagDropMs, 0, 1);
   object.position.copy(ground);
   object.position.y += dropHeight * (1 - fall * fall);
-  const shaking = MathUtils.clamp(1 - (ageMs - dropMs) / wobbleMs, 0, 1);
+  const shaking = MathUtils.clamp(1 - (ageMs - flagDropMs) / wobbleMs, 0, 1);
   object.rotation.x = 0;
   // Flags that have always been there have no age that could be calculated with.
   const isShaking = shaking > 0 && shaking < 1;
