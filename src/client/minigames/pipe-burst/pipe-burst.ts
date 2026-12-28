@@ -14,6 +14,7 @@ import { formatTime } from "../frame/numbers.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { createFlatPipeBurst } from "./flat-picture.ts";
+import { createPipeBurstSounds } from "./sounds.ts";
 
 /** Water that this page knows of, up to the next pipe. */
 export interface WaterPlan {
@@ -68,6 +69,7 @@ export const pipeBurst: Minigame = {
         return { build: buildPipeBurstScenery(plan), fieldOfView };
       },
       flatPicture: createFlatPipeBurst(plan),
+      sounds: createPipeBurstSounds(() => plan.details),
     };
   },
 };
