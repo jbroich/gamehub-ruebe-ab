@@ -1,5 +1,6 @@
 import { createFryingPanRules } from "../../shared/minigames/frying-pan.ts";
 import { createFryingPanBot } from "./frying-pan-bot.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 
 export const fryingPan: Minigame = {
@@ -10,7 +11,8 @@ export const fryingPan: Minigame = {
     const rules = createFryingPanRules(start);
     return {
       rules,
-      createBot: (options) => createFryingPanBot(rules.pan, options),
+      createBot: (options) =>
+        shoveLikePeople(createFryingPanBot(rules.pan, options), options),
     };
   },
 };

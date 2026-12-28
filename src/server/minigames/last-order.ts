@@ -1,5 +1,6 @@
 import { createLastOrderRules } from "../../shared/minigames/last-order.ts";
 import { createLastOrderBot } from "./last-order-bot.ts";
+import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 
 export const lastOrder: Minigame = {
@@ -10,7 +11,11 @@ export const lastOrder: Minigame = {
     const rules = createLastOrderRules(start);
     return {
       rules,
-      createBot: (options) => createLastOrderBot(() => rules.details, options),
+      createBot: (options) =>
+        shoveLikePeople(
+          createLastOrderBot(() => rules.details, options),
+          options,
+        ),
     };
   },
 };
