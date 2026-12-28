@@ -109,7 +109,7 @@ const sounds: MinigameSounds = {
 
 **You cannot hear it, but you can measure it:** `node e2e/sound/render-sounds.ts <folder> doorbell` writes a WAV file and a picture with the waveform and the frequencies, and lists the numbers. `e2e/sound.spec.ts` checks the same for all sounds, also for yours. Laptops play next to nothing below 200 hertz, so a deep sound also needs something above that.
 
-`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when.
+`test/sound/fake-audio.ts` has a `FakeSpeaker` for tests of what sounds when. `market-bell/sounds.ts` is a short example, `shredder/sounds.ts` one with loops, music and crates.
 
 ## Try It
 

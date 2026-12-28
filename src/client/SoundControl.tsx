@@ -10,6 +10,16 @@ const sliders = [
   { name: "effects", label: "Effekte" },
 ] as const;
 
+/** As long as the control has the focus, nobody else gets them. */
+const ownKeys: ReadonlySet<string> = new Set([
+  "Enter",
+  "Space",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+]);
+
 function toggleMute(): void {
   const { isMuted } = pageSound.readVolumes();
   pageSound.change({ isMuted: !isMuted });
@@ -44,14 +54,17 @@ export function SoundControl() {
     return () => removeEventListener("pointerdown", closeFromOutside);
   }, [isOpen]);
 
-  const close = ({ key }: KeyboardEvent) => {
-    if (key !== "Escape" || !isOpen) return;
+  const handleKey = (event: KeyboardEvent) => {
+    // They would also turn the map, let the figure run, or say that the player
+    // is ready.
+    if (ownKeys.has(event.code)) event.stopPropagation();
+    if (event.key !== "Escape" || !isOpen) return;
     setIsOpen(false);
     opener.current?.focus();
   };
   const { isMuted } = volumes;
   return (
-    <div ref={control} className="sound" onKeyDown={close}>
+    <div ref={control} className="sound" onKeyDown={handleKey}>
       <button
         ref={opener}
         type="button"
@@ -111,10 +124,6 @@ function Slider({
             isMuted: false,
           })
         }
-        // The arrow keys would also turn the map, or let the figure run.
-        onKeyDown={(event) => {
-          if (event.key.startsWith("Arrow")) event.stopPropagation();
-        }}
         onKeyUp={() => name === "effects" && playSample()}
         // From here on, they belong to the figure again.
         onPointerUp={({ currentTarget }) => {

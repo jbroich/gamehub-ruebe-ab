@@ -25,8 +25,7 @@ function designsOf(game: Minigame): readonly SoundDesign[] {
   return round?.sounds?.designs ?? [];
 }
 
-/** Every effect of the game, also those of minigames that are yet to come. */
-export const catalog: readonly CatalogEntry[] = [
+const entries: readonly CatalogEntry[] = [
   ...group("house", Object.values(house)),
   ...group("board", Object.values(board)),
   ...group("steps", Object.values(steps)),
@@ -34,3 +33,10 @@ export const catalog: readonly CatalogEntry[] = [
   ...group("frame", Object.values(frame)),
   ...minigames.flatMap((game) => group(game.id, designsOf(game))),
 ];
+
+/** Every effect of the game, also those of minigames that are yet to come. */
+export const catalog: readonly CatalogEntry[] = entries.filter(
+  // Some games also use what everybody else already has.
+  ({ design }, index) =>
+    entries.findIndex((entry) => entry.design === design) === index,
+);

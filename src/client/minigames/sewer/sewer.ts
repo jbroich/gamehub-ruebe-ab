@@ -9,6 +9,7 @@ import { hasFallen, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { formatSpeed, formatTime } from "../frame/numbers.ts";
+import { trackMusic } from "../../sound/minigame-sounds.ts";
 import { createFlatSewer } from "./flat-picture.ts";
 
 export const sewer: Minigame = {
@@ -52,6 +53,8 @@ export const sewer: Minigame = {
         return { build: buildSewerScenery(canal), fieldOfView };
       },
       flatPicture: createFlatSewer(canal),
+      // Nobody walks on a manhole cover.
+      sounds: { designs: [], play() {}, music: trackMusic, hasSteps: false },
     };
   },
 };
