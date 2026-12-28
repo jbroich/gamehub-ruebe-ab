@@ -1,20 +1,20 @@
 import {
   countHeld,
-  isOpen,
   countResting,
+  isOpen,
+  readPointer,
   type RiggedScalesDetails,
-  weigh,
 } from "../../../src/shared/minigames/rigged-scales.ts";
 import { idle } from "../../../src/shared/movement.ts";
 import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
 
-/** At which share of the target everybody lets go. The last one never does. */
-const habits = [0.9, 1.01, 0.8, 2, 0.97, 1.12];
+/** By how much everybody misses the number at which they should let go. */
+const mistakes = [-120, 10, 160, 900, -40, 60];
 
 export const riggedScales: Example = {
-  // Two are still filling, one has let go, and stones hang below all scales.
-  referenceStep: 350,
+  // Something hangs on all scales, and two are still filling.
+  referenceStep: 480,
   seed: 5,
   figureCount: 4,
   own: 1,
@@ -29,8 +29,14 @@ export const riggedScales: Example = {
         if (!round || !isOpen(round, step) || countResting(pawn) > 0) {
           return idle;
         }
-        const goal = round.target * (habits[position] ?? 1);
-        const isEnough = weigh(round.goods, countHeld(pawn)) >= goal;
+        const { target, fault } = round;
+        const lie =
+          fault.kind === "NONE"
+            ? 0
+            : fault.grams * (fault.kind === "STONE" ? 1 : -1);
+        const goal = target + lie + (mistakes[position] ?? 0);
+        const isEnough =
+          countHeld(pawn) > 0 && readPointer(pawn, round) >= goal;
         return { ...idle, jump: !isEnough };
       });
     };

@@ -5,7 +5,6 @@ import {
   type Fault,
   findWeight,
   type GoodsKind,
-  readPointer,
   type RiggedScalesDetails,
   type ScalesRound,
 } from "../../src/shared/minigames/rigged-scales.ts";
@@ -71,7 +70,6 @@ test.each<[Fault, string[]]>([
   [{ kind: "NONE" }, []],
   [{ kind: "STONE", grams: 300 }, ["Falsche Waage stone"]],
   [{ kind: "BALLOON", grams: 300 }, ["Falsche Waage balloon"]],
-  [{ kind: "GUM", grams: 250 }, ["Falsche Waage gum"]],
 ])("a fault is heard once, when everybody sees it: %o", (fault, names) => {
   const { show } = open({ ...plain, fault });
   expect(show({ step: 100, seenStep: 94 }).names).toEqual([]);
@@ -93,23 +91,9 @@ test("nobody hears how wrong a scale is, or when it is full", () => {
   // Just below what makes it tip over, and far away from it.
   const last = fill(plain, steps).at(-1)?.pawn as Pawn;
   const weight = findWeight(last, { ...plain, target: 9000 }) ?? 0;
-  expect(heard({ ...plain, target: weight / 1.2 })).toEqual(
+  expect(heard({ ...plain, target: weight / 1.3 })).toEqual(
     heard({ ...plain, target: 5000 }),
   );
-});
-
-test("the gum lets go exactly when the pointer jumps", () => {
-  const round: ScalesRound = { ...plain, fault: { kind: "GUM", grams: 250 } };
-  let shown = 0;
-  let jumps = 0;
-  for (const { names, pawn } of fill(round, 60)) {
-    const pointer = readPointer(pawn as Pawn, round);
-    const hasJumped = pointer > shown;
-    shown = pointer;
-    if (hasJumped) jumps++;
-    expect(names.includes("Falsche Waage pointer jumps")).toBe(hasJumped);
-  }
-  expect(jumps).toBeGreaterThan(1);
 });
 
 test("too much of it tips over once", () => {
@@ -142,5 +126,5 @@ test("the bell only rings once every scale has told the truth", () => {
     const { names } = show({ step: seenStep + 6, seenStep });
     if (names.includes("Falsche Waage bell")) heard.push(seenStep);
   }
-  expect(heard).toEqual([418]);
+  expect(heard).toEqual([408]);
 });

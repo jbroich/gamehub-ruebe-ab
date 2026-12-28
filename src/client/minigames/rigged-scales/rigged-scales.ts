@@ -1,30 +1,32 @@
 import {
+  countHeld,
   countPoints,
+  countResting,
   createScalesMove,
   createScalesPawns,
-  type Fault,
   findRound,
   findWeight,
-  countHeld,
-  countResting,
+  isRevealed,
   riggedScales as rules,
   type RiggedScalesDetails,
 } from "../../../shared/minigames/rigged-scales.ts";
-import type { Minigame } from "../minigame.ts";
+import { scaleX, scaleZ, plateY } from "../../scene/rigged-scales/measures.ts";
+import type { Happening, Minigame, ScenePlace } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { riggedScalesDemo } from "./demo.ts";
 import { createFlatScales } from "./flat-picture.ts";
+import { createScalesOverlay } from "./ScalesOverlay.tsx";
 import { createRiggedScalesSounds } from "./sounds.ts";
+import { describeError, describeTag, readRound } from "./words.ts";
 
 export const riggedScales: Minigame = {
   title: "Falsche Waage",
   motto: "Lass genau dann los, wenn das Gewicht stimmt",
+  goal: "Triff das gesuchte Gewicht genauer als alle anderen.",
+  demo: riggedScalesDemo,
   explanation:
-    "Wer am nächsten dran ist, gewinnt die Runde. Der Zeiger hinkt hinterher, und an den Waagen ist jedes Mal was faul. Zu viel ist schlimmer als zu wenig.",
-  keys: [
-    { keys: "Leertaste", meaning: "Halten und füllen, dann loslassen" },
-    { keys: "Stein", meaning: "Zeigt zu viel: 100 Gramm für jeden Punkt" },
-    { keys: "Ballon", meaning: "Zeigt zu wenig: 100 Gramm für jeden Punkt" },
-  ],
+    "Halte zum Füllen und lass los, wenn genug drauf ist. Ein Stein zeigt zu viel, ein Ballon zu wenig, rechne das mit ein.",
+  keys: [{ keys: "Leertaste halten", meaning: "Füllen" }],
   verdicts: { winner: "Augenmaß", others: "Pi mal Daumen" },
 
   // Nobody ever is.
@@ -40,15 +42,20 @@ export const riggedScales: Minigame = {
         known = news as RiggedScalesDetails;
       },
       readMeter({ step }) {
-        const round = findRound(known.rounds, step) ?? known.rounds[0];
+        const round = readRound(known, step);
         const number = round ? known.rounds.indexOf(round) + 1 : 1;
         return {
-          value: `${round?.target ?? 0} g`,
-          caption: `Runde ${number} von ${rules.roundCount}`,
+          value: `${number}/${rules.roundCount}`,
+          caption: number === rules.roundCount ? "Letzte Runde" : "Runde",
         };
       },
+      readScore: (position, { seenStep }) => ({
+        value: countKnownPoints(known, seenStep)[position] ?? 0,
+      }),
+      findHappenings: (moment, before) => findHappenings(known, moment, before),
+      findTarget: (own, moment) => findTarget(known, own, moment),
       describePawn: (position, moment) => describePawn(known, position, moment),
-      tellNews: ({ seenStep }, names) => tellNews(known, seenStep, names),
+      describeTag: (position, moment) => describeTag(known, position, moment),
       async loadScenery() {
         const { buildScalesScenery, fieldOfView } =
           await import("../../scene/rigged-scales/rigged-scales-scenery.ts");
@@ -56,68 +63,79 @@ export const riggedScales: Minigame = {
       },
       flatPicture: createFlatScales(readDetails),
       sounds: createRiggedScalesSounds(readDetails),
+      Overlay: createScalesOverlay(readDetails),
     };
   },
 };
 
-function describePawn(
+/** Without the round that nobody has seen the end of yet. */
+function countKnownPoints(
   { rounds, results, figureCount }: RiggedScalesDetails,
+  seenStep: number,
+): number[] {
+  const known = results.filter((_, number) => {
+    const round = rounds[number];
+    return round !== undefined && isRevealed(round, seenStep);
+  });
+  return countPoints(known, figureCount);
+}
+
+function findHappenings(
+  { rounds, results }: RiggedScalesDetails,
+  { pawns, seenStep, step }: Moment,
+  { pawns: pawnsBefore, seenStep: seenBefore }: Moment,
+): Happening[] {
+  const happenings: Happening[] = [];
+  const round = findRound(rounds, step);
+  pawns.forEach((pawn, position) => {
+    const before = pawnsBefore[position];
+    if (!round || !before) return;
+    const isNew = countHeld(pawn) > countHeld(before);
+    const hasTipped = findWeight(pawn, round) === undefined;
+    if (isNew && hasTipped && findWeight(before, round) !== undefined) {
+      happenings.push({ kind: "HIT", position, text: "Verkippt!" });
+    }
+  });
+  const told = rounds.findIndex(
+    ({ endsAt = Infinity }) => seenBefore < endsAt && endsAt <= seenStep,
+  );
+  for (const position of results[told]?.winners ?? []) {
+    happenings.push({ kind: "BRING", position });
+  }
+  return happenings;
+}
+
+/** To the own scale, until somebody has found out what it is for. */
+function findTarget(
+  { rounds }: RiggedScalesDetails,
+  own: number,
+  { pawns, step }: Moment,
+): ScenePlace | undefined {
+  const pawn = pawns[own];
+  const isFirst = rounds.length < 2 && rounds[0]?.endsAt === undefined;
+  const isEarly = step < rules.announcement + 60;
+  if (!pawn || !isFirst || !isEarly || countHeld(pawn) > 0) return undefined;
+  return [pawn.x + scaleX, plateY + 0.3, scaleZ];
+}
+
+function describePawn(
+  details: RiggedScalesDetails,
   position: number,
   { phase, pawns, step, seenStep }: Moment,
 ): string {
   if (phase === "EXPLAINING") return "krempelt hoch";
   if (phase === "COUNTDOWN") return "zielt schon mal";
-  const points = countPoints(results, figureCount)[position] ?? 0;
   if (phase === "RANKING") {
+    const { results, figureCount } = details;
+    const points = countPoints(results, figureCount)[position] ?? 0;
     return points === 1 ? "1 Runde" : `${points} Runden`;
   }
-  const round = findRound(rounds, step);
+  const round = readRound(details, step);
   const pawn = pawns[position];
   if (!round || !pawn) return "";
-  if (round.endsAt !== undefined && seenStep >= round.endsAt) {
-    const weight = findWeight(pawn, round);
-    if (weight === undefined) return "verkippt";
-    const difference = weight - round.target;
-    if (difference === 0) return "auf den Punkt";
-    // The sign that belongs to numbers, not a hyphen.
-    const sign = difference > 0 ? "+" : "\u2212";
-    return `${sign}${Math.abs(difference)} g`;
+  if (isRevealed(round, seenStep)) {
+    return describeError(findWeight(pawn, round), round.target);
   }
   if (countResting(pawn) > 0) return "hat losgelassen";
   return countHeld(pawn) > 0 ? "füllt" : "hält das Seil";
-}
-
-const faultNews: Readonly<Record<Fault["kind"], (grams: number) => string>> = {
-  NONE: () => "Nur der Zeiger ist langsam. Noch.",
-  STONE: (grams) => `Stein drunter: zeigt ${grams} Gramm zu viel.`,
-  BALLOON: (grams) => `Ballon dran: zeigt ${grams} Gramm zu wenig.`,
-  GUM: () => "Kaugummi im Zeiger. Er springt nur noch.",
-};
-
-/** What is wrong with the scales, and later who did not care. */
-export function tellNews(
-  { rounds, results }: RiggedScalesDetails,
-  seenStep: number,
-  names: readonly string[],
-): string {
-  const round = findRound(rounds, seenStep);
-  if (!round) return "";
-  const { fault, endsAt, from, target } = round;
-  if (endsAt === undefined || seenStep < endsAt) {
-    const isNew = seenStep < from + rules.announcement + 20;
-    const grams = "grams" in fault ? fault.grams : 0;
-    return isNew ? faultNews[fault.kind](grams) : "";
-  }
-  const result = results[rounds.indexOf(round)];
-  if (!result) return "";
-  const [winner] = result.winners;
-  if (winner === undefined) return "Niemand. Und das nennt sich Großmarkt.";
-  const list = new Intl.ListFormat("de").format(
-    result.winners.map((position) => names[position] ?? ""),
-  );
-  if (result.winners.length > 1) return `${list} liegen gleich gut.`;
-  const difference = Math.abs((result.weights[winner] ?? 0) - target);
-  return difference === 0
-    ? `${list} trifft aufs Gramm.`
-    : `${list} liegt nur ${difference} Gramm daneben.`;
 }

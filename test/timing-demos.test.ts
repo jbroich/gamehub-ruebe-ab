@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { crosscut } from "../src/client/minigames/crosscut/crosscut.ts";
 import { floodlight } from "../src/client/minigames/floodlight/floodlight.ts";
 import { juicePress } from "../src/client/minigames/juice-press/juice-press.ts";
+import { riggedScales } from "../src/client/minigames/rigged-scales/rigged-scales.ts";
 import type { Demo } from "../src/client/minigames/minigame.ts";
 import {
   type CrosscutDetails,
@@ -19,6 +20,7 @@ import {
   type JuicePressDetails,
   readFlatSteps,
 } from "../src/shared/minigames/juice-press.ts";
+import type { RiggedScalesDetails } from "../src/shared/minigames/rigged-scales.ts";
 import type { MinigameRules } from "../src/shared/minigames/rules.ts";
 import type { Pawn } from "../src/shared/movement.ts";
 
@@ -111,6 +113,24 @@ test("Baumsäge shows how it works, and how it jams", () => {
         expect(readMallet(last[own] as Pawn).hits).toBeGreaterThan(2);
       }
       expect(readSaw(last, crew).depth).toBeGreaterThan(0.25);
+    }
+  }
+});
+
+test("Falsche Waage shows who adds up, and who forgets it", () => {
+  for (const figureCount of [2, 4, 6]) {
+    for (let own = 0; own < figureCount; own++) {
+      let bill: RiggedScalesDetails["results"] = [];
+      let billedAt = Infinity;
+      const demo = riggedScales.demo as Demo;
+      const { length } = playDemo(demo, figureCount, own, (_, step, rules) => {
+        bill = (rules.details as RiggedScalesDetails).results;
+        if (bill.length > 0) billedAt = Math.min(billedAt, step);
+      });
+      expect(bill[0]?.winners).toEqual([own]);
+      expect(bill[0]?.weights.some((weight = 0) => weight <= 620)).toBe(true);
+      // Everybody has to be able to read it.
+      expect(length - billedAt).toBeGreaterThan(75);
     }
   }
 });

@@ -1,10 +1,8 @@
 import { type Bone, MathUtils } from "three";
 import {
-  distort,
   type Fault,
   findWeight,
   isFilling,
-  countHeld,
   readPointer,
   riggedScales as rules,
   type ScalesRound,
@@ -15,9 +13,9 @@ import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, type Thing } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
+import { buildWordBoard } from "../minigame/word-board.ts";
 import {
   createBall,
-  createBlock,
   createBox,
   createCutout,
   createCylinder,
@@ -36,12 +34,10 @@ import {
 } from "./measures.ts";
 import { findLampPlace } from "./shop.ts";
 
-/** One dot for every 100 grams that something lies. */
-const mostDots = 4;
 const hangY = dialY - dialRadius - 0.18;
 const faceZ = scaleZ + 0.17;
 /** How long it takes until everybody sees the truth, in seconds. */
-const truthSeconds = 0.55;
+const truthSeconds = 0.3;
 
 /** Everything about one scale that moves, except what lies on it. */
 class Scale {
@@ -52,8 +48,8 @@ class Scale {
   readonly #lamps: readonly Bone[];
   readonly #stone: Bone;
   readonly #balloon: Bone;
-  readonly #gum: Bone;
-  readonly #dots: readonly Bone[];
+  /** How much a stone or a balloon lies, on a label. */
+  readonly #labels: ReadonlyMap<string, Bone>;
   readonly #x: number;
   /** Since when the truth is out, in seconds. */
   #truth = 0;
@@ -72,10 +68,14 @@ class Scale {
     );
     this.#stone = pieces.add(buildStone);
     this.#balloon = pieces.add(buildBalloon);
-    this.#gum = pieces.add(buildGum);
-    this.#dots = Array.from({ length: mostDots }, () =>
-      pieces.add((dot) => {
-        addPart(dot, createDisc(0.055, 12), flat(palette.bone));
+    this.#labels = new Map(
+      everyFault.map((fault) => {
+        const sign = fault.kind === "STONE" ? "+" : "-";
+        const text = `${sign}${fault.grams}`;
+        const label = pieces.add((board) =>
+          buildWordBoard(board, text, "STOP", 0.21),
+        );
+        return [labelOf(fault), label];
       }),
     );
   }
@@ -93,7 +93,7 @@ class Scale {
   ): void {
     const { isOver, isWinner, points } = result;
     this.#truth = isOver ? this.#truth + seconds : 0;
-    const truth = MathUtils.smoothstep(this.#truth, 0.15, truthSeconds);
+    const truth = MathUtils.smoothstep(this.#truth, 0.05, truthSeconds);
     const weight = findWeight(pawn, round);
     const hasCollapsed = weight === undefined;
     this.tilt = hasCollapsed ? Math.min(1, this.tilt + seconds * 5) : 0;
@@ -101,14 +101,8 @@ class Scale {
     const real = weight ?? rules.fullDial;
     const lie = hasCollapsed ? rules.fullDial : readPointer(pawn, round);
     const reading = lie + (real - lie) * truth;
-    // A real pointer never jumps, it only hurries.
-    const pace = round.fault.kind === "GUM" && !isOver ? 26 : 16;
-    this.#shown += (reading - this.#shown) * (1 - Math.exp(-pace * seconds));
-    if (countHeld(pawn) === 0 && !isOver) {
-      const rest = distort(0, round.fault);
-      if (this.#shown > rest + 1)
-        this.#shown = Math.max(rest, this.#shown * 0.8);
-    }
+    // Quick enough to agree with the number, but a real pointer never jumps.
+    this.#shown += (reading - this.#shown) * (1 - Math.exp(-24 * seconds));
     const isBusy = isFilling(pawn);
     const tremble = isBusy && !isCalm ? 0.012 * Math.sin(time * 52) : 0;
     const x = this.#x;
@@ -116,6 +110,9 @@ class Scale {
     this.#pointer.rotation.z = turnTo(this.#shown) + tremble;
     this.#goal.position.set(x, dialY, faceZ);
     this.#goal.rotation.z = turnTo(round.target);
+    // With a fault, the mark would only be wrong until the truth is out.
+    const isHonest = round.fault.kind === "NONE" || isOver;
+    this.#goal.scale.setScalar(isHonest ? 1 : 0);
 
     this.#plate.position.set(x, hangY, scaleZ);
     const swing = isBusy && !isCalm ? 0.025 * Math.sin(time * 19 + x) : 0;
@@ -129,7 +126,7 @@ class Scale {
       lamp.scale.setScalar(1);
     });
     if (!isOver || !isWinner) return hidePiece(this.#star);
-    const pop = MathUtils.smoothstep(this.#truth, truthSeconds, 0.75);
+    const pop = MathUtils.smoothstep(this.#truth, 0.2, 0.42);
     this.#star.position.set(x, dialY, scaleZ - 0.16);
     this.#star.scale.setScalar(
       pop * (isCalm ? 1 : 1 + 0.05 * Math.sin(time * 9)),
@@ -151,23 +148,26 @@ class Scale {
       this.#balloon.position.set(x - 0.56 + sway, balloonY, scaleZ + 0.1);
     }
     this.#balloon.scale.setScalar(isBalloon ? 1 : 0);
-    const isStuck = fault.kind === "GUM" && truth < 0.5;
-    this.#gum.position.set(x, dialY, faceZ + 0.035);
-    this.#gum.scale.setScalar(isStuck ? 1 : 0);
-
-    const count = isStone || isBalloon ? fault.grams / 100 : 0;
-    this.#dots.forEach((dot, index) => {
-      if (index >= count) return hidePiece(dot);
-      const across = (index % 2) * 0.17 - 0.085;
-      const row = Math.floor(index / 2);
-      const down = count > 2 ? 0.085 - row * 0.17 : 0;
-      const [baseX, baseY, z] = isStone
-        ? [x, stoneY, scaleZ + 0.05 + 0.27]
-        : [x - 0.56 + sway, balloonY, scaleZ + 0.1 + 0.29];
-      dot.position.set(baseX + across, baseY + down, z);
-      dot.scale.setScalar(1);
-    });
+    for (const label of this.#labels.values()) hidePiece(label);
+    const label = this.#labels.get(labelOf(fault));
+    if (!label || truth >= 1) return;
+    if (isStone) label.position.set(x, stoneY - 0.02, scaleZ + 0.38);
+    else label.position.set(x - 0.56 + sway, balloonY, scaleZ + 0.45);
+    label.scale.setScalar(1);
   }
+}
+
+const { least, most, step } = rules.faults;
+/** Everything that can hang on a scale. */
+const everyFault = (["STONE", "BALLOON"] as const).flatMap((kind) =>
+  Array.from({ length: (most - least) / step + 1 }, (_, index) => ({
+    kind,
+    grams: least + step * index,
+  })),
+);
+
+function labelOf(fault: Fault): string {
+  return fault.kind === "NONE" ? "" : `${fault.kind} ${fault.grams}`;
 }
 
 /** Angles of a canvas run clockwise, those of the scene do not. */
@@ -258,7 +258,7 @@ function buildPointer(pointer: Thing): void {
   addPart(pointer, createDisc(0.065, 16), flat(palette.red), [0, 0, 0.012]);
 }
 
-/** A green edge to reach, and a red field behind it that costs double. */
+/** A green edge to reach, and a red field behind it. */
 function buildGoal(goal: Thing): void {
   const [inner, outer] = [dialRadius * 0.62, dialRadius * 0.98];
   const steps = 9;
@@ -321,18 +321,4 @@ function buildBalloon(balloon: Thing): void {
   const line = createCylinder(0.012, 0.012, 0.86, 5);
   const part = addPart(balloon, line, cel(palette.bone), [0.12, -0.76, -0.04]);
   part.rotation.z = 0.28;
-}
-
-function buildGum(gum: Thing): void {
-  const pink = cel("#ee7fae");
-  const blob = addPart(gum, createBall(0.15, 12, 8), pink, [0.02, 0, 0]);
-  blob.scale.set(1.2, 0.9, 0.4);
-  for (const [x, y, turn, length] of [
-    [0.16, 0.1, 0.5, 0.3],
-    [-0.17, 0.06, -0.35, 0.28],
-    [0.05, -0.17, 1.4, 0.24],
-  ] as const) {
-    const strand = createBlock(length, 0.05, 0.03);
-    addPart(gum, strand, pink, [x, y, 0.01]).rotation.z = turn;
-  }
 }
