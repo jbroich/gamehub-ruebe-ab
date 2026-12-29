@@ -112,6 +112,8 @@ All numbers are starting values. Bots play thousands of games without graphics t
 **What matters is seen first.** The first real players found the map too full and could not tell what they saw, so the owner decided on 2026-12-29 that the way, the pads and the figures come first:
 
 - The way is a light strip with bold arrows, yellow where somebody has to choose. Town, stalls, neighbors and sky step back behind it, landmarks less than the rest.
+- Everybody starts on a landing stage at the quay, with a place of their own that stays theirs until they leave. No way leads back there. Asked for by the owner on 2026-12-29, because all of them were crammed onto the first pad.
+- Whoever uses an item holds it up first. Then the camera goes to where it works, such as the turf that gets a padlock, and is back in time for the dice.
 - All pads are of the same size and have eight corners, decided by the owner on 2026-12-29. Pads with cash show two notes and stay pale. All others carry a sign that is recognized by its outline: bats, a pot, two arrows, teeth, the booth of the kiosk. A free turf has a white flag, a taken one a rim and a banner in the color of its owner. The page shows the same symbols, in the explanation and next to the dice.
 - Whoever has the turn has a yellow rim, the own figure a white one, as in the minigames.
 - While somebody plays, areas far away step back further. On the whole map, all are equally clear.

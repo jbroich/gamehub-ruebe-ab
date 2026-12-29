@@ -6,8 +6,13 @@ import type { Gang } from "./gang.ts";
 import { buildItem, buildPuddle } from "./item-props.ts";
 import {
   crowbarBlowMs,
-  glueFlightShare,
+  crowbarSwingMs,
+  glueFallsMs,
+  glueLandsMs,
+  gluePoursMs,
+  itemShownMs,
   lockDropMs,
+  lockFallsMs,
   lockRemovalMs,
 } from "./timing.ts";
 
@@ -81,7 +86,12 @@ export class Loot {
     const { event } = shown.cue;
     const owner = "figure" in event && gang.positionOf(event.figure);
     if (!prop || !owner) return true;
-    const progress = director.progressOf(shown.cue);
+    const ageMs = director.ageOf(shown.cue);
+    const { startsAt, arrivesAt } = shown.cue;
+    // Whatever goes on somewhere else is put away before that.
+    const isSentAway =
+      event.type === "TURF_LOCKED" || event.type === "GLUE_SPILLED";
+    const shownMs = isSentAway ? itemShownMs : arrivesAt - startsAt;
     prop.visible = true;
     prop.position.copy(owner);
     prop.position.x += held.x;
@@ -90,14 +100,16 @@ export class Loot {
     prop.rotation.set(0, 0.35 * Math.sin(this.#seconds * 3), 0);
     // It pops up, and is put away as fast.
     const size =
-      smoothstep(progress, 0, 0.16) * (1 - smoothstep(progress, 0.88, 1));
+      smoothstep(ageMs, 0, 200) *
+      (1 - smoothstep(ageMs, shownMs - 160, shownMs));
     prop.scale.setScalar(heldSize * (size + 0.25 * Math.sin(size * Math.PI)));
     if (event.type === "GLUE_SPILLED") {
       const victim = gang.positionOf(event.other);
-      if (victim) this.#pour(prop, victim, progress);
+      if (victim && ageMs > glueFallsMs) this.#pour(prop, victim, ageMs);
     }
     if (event.type === "CROWBAR_USED") {
-      const blow = clamp(director.ageOf(shown.cue) / crowbarBlowMs, 0, 1);
+      const swingMs = crowbarBlowMs - crowbarSwingMs;
+      const blow = clamp((ageMs - crowbarSwingMs) / swingMs, 0, 1);
       prop.position.x = owner.x + lerp(held.x, -0.1, blow * blow);
       prop.rotation.set(0, 0, 1.5 * blow * blow);
     }
@@ -105,14 +117,20 @@ export class Loot {
   }
 
   /** The bucket comes down from above, and is empty when it arrives. */
-  #pour(prop: Group, victim: Vector3, progress: number): void {
-    const flight = clamp(progress / glueFlightShare, 0, 1);
+  #pour(prop: Group, victim: Vector3, ageMs: number): void {
+    const flight = clamp(
+      (ageMs - glueFallsMs) / (glueLandsMs - glueFallsMs),
+      0,
+      1,
+    );
     prop.position.copy(victim);
     prop.position.x += 0.75 * (1 - flight) + 0.55;
     prop.position.y += 2.1 + 2.4 * (1 - flight) * (1 - flight);
     prop.position.z += 0.3;
-    prop.rotation.set(0, 0, 2.2 * smoothstep(progress, 0.3, glueFlightShare));
-    prop.scale.setScalar(heldSize * (1 - smoothstep(progress, 0.85, 1)));
+    prop.rotation.set(0, 0, 2.2 * smoothstep(ageMs, gluePoursMs, glueLandsMs));
+    prop.scale.setScalar(
+      heldSize * (1 - smoothstep(ageMs, glueLandsMs + 350, glueLandsMs + 600)),
+    );
   }
 
   #showPuddles(director: Director, gang: Gang, isCalm: boolean): boolean {
@@ -134,7 +152,11 @@ export class Loot {
       puddle.position.y += 0.02;
       const spreading =
         spill && !isCalm
-          ? smoothstep(director.progressOf(spill), glueFlightShare, 1)
+          ? smoothstep(
+              director.ageOf(spill),
+              glueLandsMs - 60,
+              glueLandsMs + 400,
+            )
           : 1;
       puddle.scale.set(spreading * 1.25, 1, spreading * 1.25);
       if (spill || pull) hasChanged = true;
@@ -151,7 +173,9 @@ export class Loot {
       const cue = isCalm
         ? undefined
         : director.running.find(({ event }) =>
-            event.type === "TURF_LOCKED" || event.type === "CROWBAR_USED"
+            event.type === "TURF_LOCKED" ||
+            event.type === "CROWBAR_USED" ||
+            event.type === "TURF_BARRED"
               ? event.pad === pad
               : false,
           );
@@ -163,10 +187,20 @@ export class Loot {
       if (!cue) continue;
       const ageMs = director.ageOf(cue);
       if (cue.event.type === "TURF_LOCKED") {
-        const fall = clamp(ageMs / lockDropMs, 0, 1);
+        const fallenMs = ageMs - lockFallsMs;
+        lock.visible = fallenMs >= 0;
+        const fall = clamp(fallenMs / lockDropMs, 0, 1);
         lock.position.y += dropHeight * (1 - fall * fall);
-        const swing = clamp(1 - (ageMs - lockDropMs) / 500, 0, 1);
+        const swing = clamp(1 - (fallenMs - lockDropMs) / 500, 0, 1);
         lock.rotation.z = fall < 1 ? 0 : 0.5 * swing * Math.sin(ageMs / 50);
+        // Larger at first, so that nobody overlooks it.
+        const pop = 1 - smoothstep(fallenMs, 900, 1300);
+        lock.scale.setScalar(lockSize * (1 + 0.7 * pop));
+      } else if (cue.event.type === "TURF_BARRED") {
+        // Somebody rattles at it in vain.
+        const rattle = clamp(1 - ageMs / 900, 0, 1);
+        lock.rotation.z = 0.45 * rattle * Math.sin(ageMs / 40);
+        lock.scale.setScalar(lockSize * (1 + 0.7 * rattle));
       } else {
         const flight = clamp((ageMs - crowbarBlowMs) / lockRemovalMs, 0, 1);
         lock.position.x -= flight * 1.8;
@@ -201,6 +235,7 @@ function findShownItem({ running }: Director): Shown | undefined {
     const { event } = cue;
     if (event.type === "ITEM_BOUGHT") shown = { item: event.item, cue };
     if (event.type === "THIRD_DIE_USED") shown = { item: "THIRD_DIE", cue };
+    if (event.type === "TURF_LOCKED") shown = { item: "PADLOCK", cue };
     if (event.type === "CROWBAR_USED") shown = { item: "CROWBAR", cue };
     if (event.type === "GLUE_SPILLED") shown = { item: "GLUE", cue };
   }

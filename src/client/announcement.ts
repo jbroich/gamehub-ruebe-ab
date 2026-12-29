@@ -129,7 +129,7 @@ const kioskTroubles = {
 /** What comes of it from now on. Whatever explains itself has no such line. */
 function explainEvent(
   event: BoardEvent,
-  { you }: BoardView,
+  { you, rounds }: BoardView,
   players: readonly PlayerView[],
 ): string | undefined {
   const name = (figure: number) => nameOf(players, figure);
@@ -159,10 +159,16 @@ function explainEvent(
     }
     case "ITEM_BOUGHT":
       return itemTexts[event.item].effect;
+    case "THIRD_DIE_USED":
+      return "Einer mehr zum Aussuchen.";
     case "TURF_LOCKED":
-      return `${itemTexts.PADLOCK.effect}.`;
+      return `${areaOf(event.pad)}: Bis Runde ${Math.min(rounds, event.until)} klaut das keiner, und der Wegzoll ist doppelt.`;
+    case "TURF_BARRED":
+      return "Nur mit Brecheisen ist da was zu holen.";
     case "CROWBAR_USED":
-      return `Spart ${event.saved} Kohle.`;
+      return `Klauen ohne Aufpreis: ${event.saved} Kohle gespart.`;
+    case "GLUE_FELT":
+      return "Der Kleister von eben. Gewürfelt wird diesmal nicht.";
     case "CART_RIDDEN":
       return `Ohne Würfeln direkt hierhin: ${areaOf(event.to)}.`;
     case "GLUE_SPILLED":

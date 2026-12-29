@@ -1,8 +1,16 @@
 import type { BoardEvent } from "../../../shared/board.ts";
-import type { Cue } from "./director.ts";
+import type { Cue, Director } from "./director.ts";
+import { cameraReturnMs, itemShownMs } from "./timing.ts";
 
-/** What the camera shows: one figure, or nothing but the whole map. */
-export type Shot = "MAP" | number;
+/** A place where something happens while nobody has to be there. */
+export interface PadShot {
+  readonly pad: number;
+}
+
+/** What the camera shows: one figure, a pad, or nothing but the whole map. */
+export type Shot = "MAP" | number | PadShot;
+
+export type Clock = Pick<Director, "ageOf" | "timeLeftOf">;
 
 export interface Situation {
   /** The figure of this player */
@@ -17,13 +25,13 @@ export interface Situation {
   /** The figure this player looks at before choosing it. */
   readonly pointedAt: number | undefined;
   readonly running: readonly Cue[];
+  readonly clock: Clock;
 }
 
 /** Whether somebody who has the turn does something to this figure. */
 function isDraggedAlong(event: BoardEvent, figure: number): boolean {
   switch (event.type) {
     case "SWAPPED":
-    case "GLUE_SPILLED":
       return event.other === figure;
     case "DUEL_STARTED":
     case "DUEL_DRAWN":
@@ -38,6 +46,16 @@ function isDraggedAlong(event: BoardEvent, figure: number): boolean {
   }
 }
 
+/**
+ * First everybody sees who uses an item, then where it works, and the camera is
+ * back in time for the dice.
+ */
+function isAtWork(cue: Cue, clock: Clock): boolean {
+  return (
+    clock.ageOf(cue) >= itemShownMs && clock.timeLeftOf(cue) > cameraReturnMs
+  );
+}
+
 /** Decides whom the camera follows: whoever has the turn, with few exceptions. */
 export function chooseShot(situation: Situation): Shot {
   const { you, turn, running } = situation;
@@ -48,11 +66,18 @@ export function chooseShot(situation: Situation): Shot {
   const latest = running.findLast(
     ({ event }) =>
       event.type === "TURN_STARTED" ||
+      event.type === "TURF_LOCKED" ||
       event.type === "GLUE_SPILLED" ||
       isDraggedAlong(event, you),
   );
+  if (latest?.event.type === "TURF_LOCKED") {
+    const { figure, pad } = latest.event;
+    return isAtWork(latest, situation.clock) ? { pad } : figure;
+  }
+  if (latest?.event.type === "GLUE_SPILLED") {
+    const { figure, other } = latest.event;
+    return isAtWork(latest, situation.clock) ? other : figure;
+  }
   if (latest && isDraggedAlong(latest.event, you)) return you;
-  // Everybody wants to see who is hit, and not who throws.
-  if (latest?.event.type === "GLUE_SPILLED") return latest.event.other;
   return turn ?? you;
 }

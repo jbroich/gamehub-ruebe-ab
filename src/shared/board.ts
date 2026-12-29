@@ -572,11 +572,12 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   PASSED: 400,
   ITEM_BOUGHT: 650,
   KIOSK_USELESS: 500,
-  THIRD_DIE_USED: 500,
-  TURF_LOCKED: 900,
-  CROWBAR_USED: 700,
+  THIRD_DIE_USED: 900,
+  // Whoever uses an item holds it up first. Then the camera goes where it works.
+  TURF_LOCKED: 2600,
+  CROWBAR_USED: 1700,
   CART_RIDDEN: 1500,
-  GLUE_SPILLED: 1000,
+  GLUE_SPILLED: 2900,
   GLUE_FELT: 900,
   TURF_BARRED: 700,
   // The server starts both games at once, because they begin with a long

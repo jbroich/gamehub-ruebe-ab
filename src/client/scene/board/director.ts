@@ -48,10 +48,8 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   DUEL_DRAWN: 1600,
   STEW_LEFTOVERS: 1300,
   PAID_OUT: 2600,
-  ITEM_BOUGHT: 1300,
-  THIRD_DIE_USED: 900,
-  TURF_LOCKED: 1300,
-  GLUE_SPILLED: 1200,
+  ITEM_BOUGHT: 1900,
+  THIRD_DIE_USED: 1500,
 };
 
 /** Messages do not arrive evenly, and that is no reason to hurry. */
@@ -282,6 +280,11 @@ export class Director {
    */
   ageOf({ startsAt, stretch }: Cue): number {
     return (this.#time - startsAt) / stretch;
+  }
+
+  /** How long the cue is still to be seen, in milliseconds. */
+  timeLeftOf({ endsAt }: Cue): number {
+    return endsAt - this.#time;
   }
 
   /** How long it takes on the clock until everybody has seen everything. */

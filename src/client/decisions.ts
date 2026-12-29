@@ -33,6 +33,7 @@ export const padNames: Record<PadKind, string> = {
   SWAP: "Tausch",
   TRAP: "Falle",
   KIOSK: "Kiosk",
+  START: "Start",
 };
 
 /** Puts a decision into words, with everything the player needs to know. */

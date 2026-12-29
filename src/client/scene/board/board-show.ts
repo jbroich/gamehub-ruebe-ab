@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from "three";
 import type { BoardEvent, BoardView } from "../../../shared/board.ts";
 import { district as pads } from "../../../shared/map.ts";
 import { panOf } from "../../sound/speaker.ts";
-import type { Show, Stage } from "../district-scene.ts";
+import { groundBelow, type Show, type Stage } from "../district-scene.ts";
 import type { Cover } from "../view.ts";
 import { readMood } from "./audience.ts";
 import { Cash } from "./cash.ts";
@@ -31,6 +31,8 @@ const mostSideways = 6;
 
 /** In meters, how much of the ground a label in front of a pad covers */
 const labelDepth = 1.9;
+/** How far in front of whoever starts the stage is still to be seen */
+const startForeground = 2.6;
 /** Options further away are only to be seen on the map. */
 const farthestForeground = 4.5;
 
@@ -246,7 +248,10 @@ export class BoardShow implements Show {
     return changes.includes(true);
   }
 
-  /** What somebody has to decide about, their first turf, or who is about to fight. */
+  /**
+   * What somebody has to decide about, their first turf, where an item works, or
+   * who is about to fight.
+   */
   #findShiningPads(): readonly number[] {
     if (this.#padsInQuestion.length > 0) return this.#padsInQuestion;
     const deal = this.running.find(({ event }) => event.type === "TURFS_DEALT");
@@ -254,6 +259,12 @@ export class BoardShow implements Show {
       const own = deal.event.pads[this.#board.you];
       return own === undefined ? nothing : [own];
     }
+    const item = this.running.findLast(
+      ({ event }) =>
+        event.type === "TURF_LOCKED" || event.type === "CART_RIDDEN",
+    );
+    if (item?.event.type === "TURF_LOCKED") return [item.event.pad];
+    if (item?.event.type === "CART_RIDDEN") return [item.event.to];
     const duel = this.running.find(
       ({ event }) => event.type === "DUEL_STARTED",
     );
@@ -282,6 +293,7 @@ export class BoardShow implements Show {
       isDeciding: decision !== undefined,
       pointedAt: this.#pointedAt,
       running: this.#director.running,
+      clock: this.#director,
     });
     const isOther = shot !== this.#shot;
     const before = this.#shot;
@@ -291,7 +303,10 @@ export class BoardShow implements Show {
       return;
     }
     if (before === "MAP") view.turn(0, 0);
-    const focus = this.#gang.focusOf(this.#director, shot).clone();
+    const focus =
+      typeof shot === "number"
+        ? this.#gang.focusOf(this.#director, shot).clone()
+        : groundBelow(shot.pad);
     if (this.#pointedAt === undefined) focus.x += this.#findSideways(focus);
     const isFarAway = focus.distanceTo(this.#lastFocus) > longestGlide;
     this.#risingLeft = Math.max(0, this.#risingLeft - seconds);
@@ -326,7 +341,10 @@ export class BoardShow implements Show {
 
   /** The nearest option may be closer to the camera than the figure. */
   #findForeground({ z }: Vector3): number {
-    let foreground = 0;
+    // The whole stage, with its letters
+    const { turn } = this.#director;
+    const own = pads[this.#director.pads[turn?.figure ?? this.#board.you] ?? 0];
+    let foreground = own?.kind === "START" ? startForeground : 0;
     for (const { pad, figure } of this.#marks) {
       // Others may be anywhere. Whoever wants to see them points at them.
       if (figure !== undefined) continue;

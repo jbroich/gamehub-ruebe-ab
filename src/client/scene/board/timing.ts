@@ -9,13 +9,22 @@ export const flagRemovalMs = 420;
 /** A watchtower grows out of the ground with every blow, and stands with the last. */
 export const towerBlowsMs = [40, 220, 400] as const;
 
-/** A padlock comes down like a flag, and flies away once it is broken. */
+/** First, everybody sees what somebody uses, and only then what it does. */
+export const itemShownMs = 1000;
+/** Then the camera is where the padlock comes down like a flag. */
+export const lockFallsMs = 1750;
 export const lockDropMs = 260;
+/** It flies away once it is broken. */
 export const lockRemovalMs = 400;
-/** Until the crowbar hits */
-export const crowbarBlowMs = 280;
-/** The bucket is empty by then, as a share of the whole event. */
-export const glueFlightShare = 0.5;
+/** When somebody swings the crowbar, and when it hits */
+export const crowbarSwingMs = 900;
+export const crowbarBlowMs = 1180;
+/** When the bucket comes down, starts to tip over and is empty */
+export const glueFallsMs = 1500;
+export const gluePoursMs = 1850;
+export const glueLandsMs = 2150;
+/** So long before the next thing happens, the camera is on its way back. */
+export const cameraReturnMs = 700;
 
 /** The pot comes down around whoever has started the stew. */
 export const potDropMs = 380;

@@ -684,6 +684,9 @@ export class Board {
         return this.#springTrap(figure);
       case "KIOSK":
         return this.#stopAtKiosk(figure);
+      case "START":
+        // Nobody walks there. Whoever is swapped there simply starts again.
+        return this.#startNextTurn();
     }
   }
 

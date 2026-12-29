@@ -11,6 +11,7 @@ import {
   type WatchEvent,
 } from "../src/shared/minigames/night-watchman.ts";
 import {
+  bodyRadius,
   createPawn,
   idle,
   type Input,
@@ -125,6 +126,9 @@ describe("the watchman", () => {
         if (state === "WATCHING") {
           expect(before).toBe("STIRRING");
           expect(isTorchOn(night)()).toBe(false);
+          // The night may be over before he has turned around.
+          const { duration, turnAround } = nightWatchman;
+          if (night.now() + turnAround > duration) break;
           night.passUntil(isTorchOn(night));
           waits.push(night.now() - stirredAt);
         }
@@ -187,6 +191,20 @@ describe("the watchman", () => {
     }
     expect(turns).toBeGreaterThan(5);
   });
+});
+
+test("everybody gets past a crate on both sides", () => {
+  const { halfDepth } = nightWatchman;
+  // Whatever is in the way decides, and the picture must not promise more.
+  for (const seed of range(12)) {
+    for (const crate of startNight({ seed }).details().cover) {
+      for (const side of [-1, 1]) {
+        const edge = crate.z + side * crate.halfDepth;
+        const room = halfDepth - side * edge;
+        expect(room).toBeGreaterThan(2 * bodyRadius + 0.4);
+      }
+    }
+  }
 });
 
 describe("somebody in the light", () => {

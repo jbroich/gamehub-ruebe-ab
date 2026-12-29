@@ -40,6 +40,7 @@ import {
 export function buildHall(hall: Object3D, cover: readonly Obstacle[]): void {
   buildShell(hall);
   buildExit(hall);
+  buildFrontEdge(hall);
   buildStalls(hall);
   buildCashCorner(hall);
   for (const { x, z, halfWidth, height } of cover) {
@@ -135,13 +136,27 @@ function buildExit(hall: Object3D): void {
   const glow: FlatPoint[] = [
     [leftWallX, 2.3],
     [leftWallX, -2.7],
-    [exitX - 0.35, -3.2],
-    [exitX + 0.1, 3.7],
+    [exitX - 0.35, -halfDepth],
+    [exitX + 0.1, halfDepth],
   ];
   const light = createCutout(glow.map(([x, z]) => [x, -z]));
   const evenly = flat("#ff9a3c", { opacity: 0.36 });
   layDown(addDecal(hall, light, evenly, [0, 0.012, 0]));
   addExitLine(hall);
+}
+
+/** A low curb, so that everybody sees how far they can go. */
+function buildFrontEdge(hall: Object3D): void {
+  const length = rightWallX - leftWallX;
+  const middle = (rightWallX + leftWallX) / 2;
+  const depth = 0.24;
+  const curb = createBox(length, 0.16, depth, 0.03);
+  const z = halfDepth + depth / 2;
+  addPart(hall, curb, cel(palette.concrete), [middle, 0.08, z]);
+  // Behind it, the floor is darker, because nothing happens there.
+  const shade = flat(palette.ink, { opacity: 0.35 });
+  const outside = createPanel(44, 8);
+  layDown(addDecal(hall, outside, shade, [0, 0.01, halfDepth + 4]));
 }
 
 /** Behind it, everything is safe. */

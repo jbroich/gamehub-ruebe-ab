@@ -11,8 +11,13 @@ import {
   cashFlightMs,
   cashFlightPerBundleMs,
   countBundles,
+  crowbarBlowMs,
   flagDropMs,
   flagRemovalMs,
+  glueFallsMs,
+  glueLandsMs,
+  lockDropMs,
+  lockFallsMs,
   towerBlowsMs,
   trapTimes,
   potDropMs,
@@ -265,12 +270,24 @@ export function planSounds(
       return [{ at: 0, design: board.diePicked, figure: event.figure }];
     case "TURF_LOCKED":
       return [
-        { at: 0, design: board.flagFalls, volume: 0.6 },
-        { at: flagDropMs, design: board.ownTurf },
-        { at: flagDropMs + 180, design: board.flagSticks, pitch: 1.3 },
+        { at: 0, design: board.diePicked, figure: event.figure },
+        { at: lockFallsMs, design: board.flagFalls, volume: 0.6 },
+        { at: lockFallsMs + lockDropMs, design: board.ownTurf },
+        {
+          at: lockFallsMs + lockDropMs + 180,
+          design: board.flagSticks,
+          pitch: 1.3,
+        },
       ];
     case "CROWBAR_USED":
-      return [{ at: 200, design: board.flagTorn, figure: event.figure }];
+      return [
+        { at: 0, design: board.diePicked, figure: event.figure },
+        {
+          at: crowbarBlowMs - 80,
+          design: board.flagTorn,
+          figure: event.figure,
+        },
+      ];
     case "CART_RIDDEN":
       return [
         { at: 0, design: board.swap, figure: event.figure },
@@ -278,8 +295,14 @@ export function planSounds(
       ];
     case "GLUE_SPILLED":
       return [
-        { at: 0, design: board.plunge, figure: event.figure, pitch: 1.4 },
-        { at: 550, design: board.spitOut, figure: event.other },
+        { at: 0, design: board.diePicked, figure: event.figure },
+        {
+          at: glueFallsMs,
+          design: board.plunge,
+          figure: event.other,
+          pitch: 1.4,
+        },
+        { at: glueLandsMs, design: board.spitOut, figure: event.other },
       ];
     case "GLUE_FELT":
       return [{ at: 0, design: board.letdown, figure: event.figure }];

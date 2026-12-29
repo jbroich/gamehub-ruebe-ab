@@ -1,6 +1,14 @@
 /** What happens to whoever stops there, see PLAN.md. */
 export type PadKind =
-  "CASH" | "TURF" | "DUEL" | "STEW" | "SWAP" | "TRAP" | "KIOSK";
+  | "CASH"
+  | "TURF"
+  | "DUEL"
+  | "STEW"
+  | "SWAP"
+  | "TRAP"
+  | "KIOSK"
+  /** Room for everybody. No way leads back there. */
+  | "START";
 
 export type Area =
   | "MARKET"
@@ -663,10 +671,19 @@ export const district: readonly Pad[] = [
     area: "FOOD_ALLEY",
     next: [{ to: 59 }],
   },
+  // A landing stage at the quay, where the gang has just come ashore
+  {
+    x: -11.5,
+    y: 0,
+    z: 6.95,
+    kind: "START",
+    area: "MARKET",
+    next: [{ to: 0 }],
+  },
 ];
 
 /** Where everyone starts. */
-export const startPad = 0;
+export const startPad = district.findIndex(({ kind }) => kind === "START");
 
 /**
  * One turf in each of the six areas around the canal, about equally likely to

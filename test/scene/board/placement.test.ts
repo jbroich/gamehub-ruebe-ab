@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   boardScale,
   findLooks,
@@ -14,7 +14,8 @@ import {
   padHeight,
   padRadius,
 } from "../../../src/client/scene/district/pads.ts";
-import { district } from "../../../src/shared/map.ts";
+import { startReach } from "../../../src/client/scene/district/start-stage.ts";
+import { district, startPad } from "../../../src/shared/map.ts";
 
 const looks = findLooks([0, 1, 2, 3, 4, 5]);
 const numbers = looks.map((_, figure) => figure);
@@ -71,7 +72,7 @@ test("nobody floats, whatever pad they share", () => {
   const wrong: string[] = [];
   for (const [number, pad] of district.entries()) {
     // There, everybody stands closer together, see below.
-    if (pad.area === "CANAL") continue;
+    if (pad.area === "CANAL" || pad.kind === "START") continue;
     for (const group of groups) {
       const pads = numbers.map((figure) =>
         group.includes(figure) ? number : district.length + figure,
@@ -169,4 +170,36 @@ test("no die falls off a container, a ramp or a bridge", () => {
       }
     }
   }
+});
+
+describe("at the start", () => {
+  const place = (starting: readonly number[]) =>
+    arrangeFigures(
+      numbers.map((figure) => (starting.includes(figure) ? startPad : street)),
+      looks,
+    );
+
+  test("everybody has a place of their own on the planks", () => {
+    const offsets = place(numbers);
+    for (const [index, one] of offsets.entries()) {
+      const reach = looks[index]?.halfWidth ?? 0;
+      expect(Math.abs(one.x) + reach).toBeLessThan(startReach.x + 0.1);
+      expect(one.z).toBeGreaterThan(-startReach.back);
+      expect(one.z).toBeLessThan(startReach.front - 0.75);
+      for (const other of offsets.slice(index + 1)) {
+        const isSameRow = one.z === other.z;
+        expect(Math.abs(one.x - other.x)).toBeGreaterThan(
+          isSameRow ? 1.8 : 0.9,
+        );
+      }
+    }
+  });
+
+  test("nobody moves because somebody else has left", () => {
+    const before = place(numbers);
+    const after = place([1, 4]);
+    for (const figure of [1, 4]) {
+      expect(at(after, figure)).toEqual(at(before, figure));
+    }
+  });
 });

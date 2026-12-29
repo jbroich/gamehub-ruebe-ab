@@ -1147,7 +1147,10 @@ describe("the first turfs", () => {
     for (const pad of deal.pads) expect(districtMap.homes).toContain(pad);
     // Nobody has to pay for it, and all of them start together.
     expect(view.figures).toEqual(
-      Array.from({ length: 4 }, () => ({ pad: 0, cash: rules.startCash })),
+      Array.from({ length: 4 }, () => ({
+        pad: districtMap.startPad,
+        cash: rules.startCash,
+      })),
     );
     board.advance(watchMs.TURFS_DEALT);
     expect(board.takeEvents()).toEqual([{ type: "TURN_STARTED", figure: 0 }]);
@@ -1246,7 +1249,7 @@ describe("invalid input", () => {
     const situations = new Set<string>();
     let refused = 0;
     playRandomly({
-      seed: 4,
+      seed: 11,
       figureCount: 6,
       rounds: 12,
       onTick: (board) => {
@@ -1356,7 +1359,7 @@ function createReplay(figureCount: number) {
   let round = 0;
   /** Everybody who had a turn in this round. The last one still has it. */
   let turns: number[] = [];
-  const pads = Array.from({ length: figureCount }, () => 0);
+  const pads = Array.from({ length: figureCount }, () => districtMap.startPad);
   const cash = Array.from({ length: figureCount }, () => 10);
   const owners = new Map<number, number>();
   const towers = new Set<number>();

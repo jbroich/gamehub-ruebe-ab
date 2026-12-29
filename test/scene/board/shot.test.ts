@@ -28,6 +28,7 @@ function shoot(
     isDeciding: false,
     pointedAt: undefined,
     running,
+    clock: { ageOf: () => 0, timeLeftOf: () => 5000 },
     ...changes,
   });
 }
@@ -81,6 +82,21 @@ describe("the camera", () => {
     const won = { type: "DUEL_WON", winner: 2, amount: 3 } as const;
     expect(shoot([{ ...won, loser: you }])).toBe(you);
     expect(shoot([{ ...won, loser: 1 }])).toBe(2);
+  });
+
+  test("shows who uses an item, then where it works, then the thrower again", () => {
+    const lock = { type: "TURF_LOCKED", figure: 2, pad: 57, until: 4 } as const;
+    const glue = { type: "GLUE_SPILLED", figure: 2, other: 1 } as const;
+    const at = (age: number, timeLeft: number) => ({
+      clock: { ageOf: () => age, timeLeftOf: () => timeLeft },
+    });
+    expect(shoot([lock], at(200, 5000))).toBe(2);
+    expect(shoot([lock], at(1500, 3000))).toEqual({ pad: 57 });
+    expect(shoot([lock], at(5000, 300))).toBe(2);
+    expect(shoot([glue], at(200, 5000))).toBe(2);
+    expect(shoot([glue], at(1500, 3000))).toBe(1);
+    expect(shoot([{ ...glue, other: you }], at(1500, 3000))).toBe(you);
+    expect(shoot([glue], at(5000, 300))).toBe(2);
   });
 
   test("leaves them as soon as somebody else has the turn", () => {

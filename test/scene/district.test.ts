@@ -133,6 +133,8 @@ test("the numbers are enough for every thing on the board", () => {
 test("every pad of the map shows the symbol of its kind", () => {
   const parts = partsOf(district.root);
   for (const { x, y, z, kind } of pads) {
+    // That one is a stage with letters on it.
+    if (kind === "START") continue;
     const symbol = parts.find(
       (part) =>
         part.paint.drawing === padSymbols[kind] &&

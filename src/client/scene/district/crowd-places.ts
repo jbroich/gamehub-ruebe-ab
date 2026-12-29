@@ -88,7 +88,7 @@ export const neighbors: Record<District, readonly Neighbor[]> = {
       tool: "MUG",
     },
     {
-      ...{ kind: "POTATO", job: "ANGLE", at: [-7.6, 0, 6.95], turn: 0.7 },
+      ...{ kind: "POTATO", job: "ANGLE", at: [-6.9, 0, 6.95], turn: 0.7 },
       ...{ wears: ["BEANIE"], tool: "ROD" },
     },
     {

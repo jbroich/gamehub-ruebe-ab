@@ -1,14 +1,14 @@
 import "@fontsource/londrina-solid/latin-400.css";
 import "@fontsource/londrina-solid/latin-900.css";
 import "@fontsource-variable/outfit";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/client/style.css";
 import "../../src/client/hud.css";
 import { BoardScreen } from "../../src/client/BoardScreen.tsx";
 import { BoardShow } from "../../src/client/scene/board/board-show.ts";
 import { DistrictScene } from "../../src/client/scene/district-scene.ts";
-import type { BoardView, Dice } from "../../src/shared/board.ts";
+import type { BoardEvent, BoardView, Dice } from "../../src/shared/board.ts";
 import { gang } from "../../src/shared/gang.ts";
 import { district as pads } from "../../src/shared/map.ts";
 import type { PlayerView } from "../../src/shared/messages.ts";
@@ -22,6 +22,9 @@ export interface BoardRequest {
   readonly isMapOpen?: boolean;
   /** How many of the turfs already belong to somebody, from 0 to 1 */
   readonly claimed?: number;
+  /** Something that happens, and how long ago it began, in milliseconds */
+  readonly event?: BoardEvent;
+  readonly ageMs?: number;
 }
 
 declare global {
@@ -33,14 +36,17 @@ declare global {
 const size = { width: innerWidth, height: innerHeight };
 
 function createBoard(request: BoardRequest): BoardView {
-  const { pads: places, turn, dice, claimed = 0.4 } = request;
+  const { pads: places, turn, dice, claimed = 0.4, event } = request;
   const turfs = [...pads.entries()]
     .filter(([, { kind }]) => kind === "TURF")
     // The same ones every time, spread over the whole map
     .filter((_, index) => (index * 0.618) % 1 < claimed)
     .map(([pad], index) => ({
       pad,
-      owner: index % places.length,
+      owner:
+        event?.type === "TURF_LOCKED" && event.pad === pad
+          ? event.figure
+          : index % places.length,
       takeoverPrice: 12,
       ...(index % 5 === 0 && { isExtended: true as const }),
     }));
@@ -64,6 +70,24 @@ function createBoard(request: BoardRequest): BoardView {
         },
       }),
   };
+}
+
+/** What the server says after the event. Otherwise, the show would not play it. */
+function applyEvent(board: BoardView, event: BoardEvent): BoardView {
+  if (event.type === "TURF_LOCKED") {
+    const { pad, until } = event;
+    const turfs = board.turfs.map((turf) =>
+      turf.pad === pad ? { ...turf, lockedUntil: until } : turf,
+    );
+    return { ...board, turfs };
+  }
+  if (event.type === "GLUE_SPILLED") {
+    const figures = board.figures.map((figure, number) =>
+      number === event.other ? { ...figure, isStuck: true as const } : figure,
+    );
+    return { ...board, figures };
+  }
+  throw new Error(`Nobody knows what comes of ${event.type}`);
 }
 
 /** Player 0 is Zunder, because the chili is the easiest to recognize. */
@@ -91,6 +115,7 @@ function Picture({
   show,
   board,
   isMapOpen,
+  watch,
   onDrawn,
 }: {
   scene: DistrictScene;
@@ -98,9 +123,12 @@ function Picture({
   show: BoardShow;
   board: BoardView;
   isMapOpen: boolean;
+  /** Lets time pass until the moment of the picture */
+  watch: () => readonly BoardEvent[];
   onDrawn: () => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const [running, setRunning] = useState<readonly BoardEvent[]>([]);
   useLayoutEffect(() => {
     stage.current?.replaceChildren(canvas);
     // Everything around the scene has to be measured first.
@@ -110,12 +138,13 @@ function Picture({
         scene.advance(0.05);
         scene.view.cut();
       }
+      setRunning(watch());
       scene.advance(0);
       scene.render();
-      onDrawn();
+      requestAnimationFrame(() => requestAnimationFrame(onDrawn));
     }, 300);
     return () => clearTimeout(timer);
-  }, [scene, canvas, show, isMapOpen, onDrawn]);
+  }, [scene, canvas, show, isMapOpen, watch, onDrawn]);
   return (
     <>
       <div ref={stage} className="stage live" />
@@ -123,7 +152,7 @@ function Picture({
         board={board}
         players={createPlayers(board.figures.length)}
         events={[]}
-        running={[]}
+        running={running}
         receivedAt={performance.now()}
         show={show}
         host={null}
@@ -152,6 +181,17 @@ window.drawBoard = async (request) => {
   const show = new BoardShow(scene, board, looks, () => now);
   // Nobody has time to blink or to wave in a picture like this.
   now = 10_000;
+  const watch = () => {
+    const { event, ageMs = 0 } = request;
+    if (!event) return [];
+    show.receive(applyEvent(board, event), [event]);
+    const step = 40;
+    for (let age = 0; age < ageMs; age += step) {
+      now += step;
+      scene.advance(step / 1000);
+    }
+    return show.running.map((cue) => cue.event);
+  };
   await new Promise<void>((resolve) => {
     root.render(
       <Picture
@@ -160,6 +200,7 @@ window.drawBoard = async (request) => {
         show={show}
         board={board}
         isMapOpen={request.isMapOpen ?? false}
+        watch={watch}
         onDrawn={resolve}
       />,
     );

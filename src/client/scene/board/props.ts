@@ -243,7 +243,7 @@ export function buildBundle(): Thing {
 
 const collarHeight = padHeight - 0.02;
 /** From the middle to a corner, compared to `padRadius` */
-const collarReach = padRadius + 0.2;
+const collarReach = padRadius + 0.15;
 
 function addOctagon(
   parent: Object3D,

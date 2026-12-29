@@ -209,6 +209,35 @@ function stepsUpTo(most: number): number[] {
   );
 }
 
+/** Between two next to each other, and how far the rows are from the middle */
+const startSpace = 1.9;
+const startRows = { front: 0.55, behind: -0.55 };
+
+/** The small ones in front, and the tall ones look through their gaps. */
+function arrangeStart(sizes: readonly Size[]): Offset[] {
+  const byHeight = [...sizes.keys()].toSorted(
+    (one, other) =>
+      (sizes[one]?.height ?? 0) - (sizes[other]?.height ?? 0) || one - other,
+  );
+  const frontCount =
+    sizes.length < 4 ? sizes.length : Math.ceil(sizes.length / 2);
+  const rows = [byHeight.slice(0, frontCount), byHeight.slice(frontCount)];
+  // Equally long rows would stand right behind each other.
+  const shift = rows[0]?.length === rows[1]?.length ? startSpace / 4 : 0;
+  const slots: Offset[] = sizes.map(() => alone);
+  for (const [row, figures] of rows.entries()) {
+    for (const [position, figure] of figures.entries()) {
+      const x = (position - (figures.length - 1) / 2) * startSpace;
+      slots[figure] = {
+        x: x + (row === 0 ? -shift : shift),
+        y: 0,
+        z: row === 0 ? startRows.front : startRows.behind,
+      };
+    }
+  }
+  return slots;
+}
+
 /**
  * Finds a place for every figure, so that nobody hides anybody else on the same
  * pad. The same pads always lead to the same places.
@@ -220,7 +249,15 @@ export function arrangeFigures(
   important: Important = {},
 ): Offset[] {
   const offsets: Offset[] = pads.map(() => alone);
+  const slots = arrangeStart(sizes);
   for (const number of new Set(pads)) {
+    if (district[number]?.kind === "START") {
+      // Everybody keeps their own place, no matter who has left already.
+      for (const [figure, pad] of pads.entries()) {
+        if (pad === number) offsets[figure] = slots[figure] ?? alone;
+      }
+      continue;
+    }
     const figures = [...pads.keys()].filter(
       (figure) => pads[figure] === number,
     );
@@ -270,6 +307,13 @@ export function arrangeDice(
   count = 2,
 ): Offset[] {
   const place = district[pad];
+  if (place?.kind === "START") {
+    return Array.from({ length: count }, (_, index) => ({
+      x: offset.x + (index - (count - 1) / 2) * dieDistance,
+      y: padHeight,
+      z: 1.5,
+    }));
+  }
   // On containers and ramps, and next to the canal, there is little room.
   const isCramped = !place || place.y > 0 || (place.z > 5.15 && place.z < 13);
   const distance = isCramped ? crampedDieDistance : dieDistance;

@@ -13,10 +13,13 @@ import { chromium } from "@playwright/test";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 import type { BoardRequest } from "./board.tsx";
+import { startPad } from "../../src/shared/map.ts";
 import { softwareRendering } from "./browser.ts";
 
 const [folder, only] = process.argv.slice(2);
 if (!folder) throw new Error("Say where the pictures belong");
+
+const lock = { type: "TURF_LOCKED", figure: 2, pad: 16, until: 5 } as const;
 
 const moments: Record<string, BoardRequest> = {
   // The own turn, with two dice to choose from
@@ -27,6 +30,22 @@ const moments: Record<string, BoardRequest> = {
   alley: { pads: [58, 60, 56, 102], turn: 2 },
   "cold-store": { pads: [85, 93, 88, 83], turn: 0, dice: [2, 6] },
   port: { pads: [15, 13, 42, 18], turn: 1 },
+  // Everybody waits for the first turn.
+  start: { pads: Array<number>(6).fill(startPad), turn: 0, dice: [2, 5] },
+  // First everybody sees the item, then what comes of it.
+  "padlock-shown": { pads: [58, 60, 5, 102], turn: 2, event: lock, ageMs: 600 },
+  "padlock-works": {
+    pads: [58, 60, 5, 102],
+    turn: 2,
+    event: lock,
+    ageMs: 2800,
+  },
+  "glue-works": {
+    pads: [58, 60, 5, 102],
+    turn: 2,
+    event: { type: "GLUE_SPILLED", figure: 2, other: 1 },
+    ageMs: 1950,
+  },
   map: { pads: [3, 41, 58, 94], turn: 0, dice: [2, 5], isMapOpen: true },
 };
 

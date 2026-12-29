@@ -411,7 +411,7 @@ function buildWashingMachine(
 function furnishCanal(district: Object3D, [one, two]: Heaps): Mover[] {
   addWallArt(district, "SNITCH", 2.9, [-7.5, -0.58, 7.37], 0.02);
   // The washing of whoever lives on the barge.
-  const [stern, bow] = [-13.9, -9.9];
+  const [stern, bow] = [-19.6, -16.4];
   const wood = cel(palette.darkPlank);
   for (const [x, foot] of [
     [stern, 0.7],

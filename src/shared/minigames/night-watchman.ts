@@ -33,7 +33,7 @@ import type { MinigameRules, MinigameStart } from "./rules.ts";
 export const nightWatchman = {
   /** The hall, centered at 0. The exit is on the left, the cash on the right. */
   halfWidth: 6.4,
-  halfDepth: 3.2,
+  halfDepth: 3.8,
   startX: -5.7,
   /** Whoever carries something behind this line has it safe. */
   exitX: -4.2,
@@ -68,7 +68,7 @@ export const nightWatchman = {
   /** Half of the cone of light, in radians. */
   beamHalfAngle: 0.26,
   /** How far to each side he looks. */
-  widestAngle: 0.52,
+  widestAngle: 0.6,
   /** How fast the light searches the hall, in radians per step. */
   searchSpeed: 0.7 / stepsPerSecond,
   /** He sees from the corner of his eye that somebody moves, and turns there. */
@@ -159,23 +159,26 @@ export interface NightWatchmanDetails {
 const rememberedEvents = 8;
 const rememberedNews = 6;
 
-/** Crates and where they stand. Between two of them, somebody fits through. */
+/**
+ * Crates and where they stand. Between two of them, somebody fits through, and
+ * so does everybody between a crate and the wall.
+ */
 const crate = { halfWidth: 0.6, halfDepth: 0.6, height: 0.85 } as const;
 const arrangements: readonly (readonly Place[])[] = [
   [
     { x: -2.7, z: -1.6 },
     { x: -1.1, z: 1.5 },
-    { x: 0.9, z: -1.8 },
+    { x: 0.9, z: -1.7 },
   ],
   [
     { x: -2.9, z: 0.2 },
-    { x: -0.8, z: -1.8 },
+    { x: -0.8, z: -1.7 },
     { x: 0.4, z: 1.7 },
   ],
   [
-    { x: -2.3, z: 1.8 },
+    { x: -2.3, z: 1.7 },
     { x: -0.9, z: -0.5 },
-    { x: 0.9, z: 1.9 },
+    { x: 0.9, z: 1.7 },
   ],
 ];
 

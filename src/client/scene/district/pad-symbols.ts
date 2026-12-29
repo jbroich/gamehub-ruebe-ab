@@ -17,6 +17,7 @@ export const padColors: Record<PadKind, string> = {
   SWAP: "#7451b2",
   TRAP: "#1b1420",
   KIOSK: "#30bb76",
+  START: "#fad224",
 };
 
 type Symbol = (context: CanvasRenderingContext2D) => void;
@@ -233,4 +234,6 @@ export const padSymbols: Record<PadKind, Drawing> = {
   SWAP: createSymbol("SWAP", drawArrows),
   TRAP: createSymbol("TRAP", (context) => drawSpiral(context, palette.red)),
   KIOSK: createSymbol("KIOSK", drawBag),
+  /** Only for lists, since there is a whole stage on the map. */
+  START: createSymbol("START", drawFlag),
 };

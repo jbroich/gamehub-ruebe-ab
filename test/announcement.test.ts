@@ -174,7 +174,9 @@ describe("what somebody else is asked", () => {
   });
 });
 
-test("the explanation knows every kind of pad on the map", () => {
+test("the explanation knows every kind of pad where somebody may stop", () => {
   const kinds = new Set(district.map(({ kind }) => kind));
+  // Everybody leaves it with their first step.
+  kinds.delete("START");
   expect(new Set(usedPadKinds)).toEqual(kinds);
 });

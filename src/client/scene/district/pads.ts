@@ -26,6 +26,7 @@ import {
 } from "../shapes/geometries.ts";
 import { rankAs } from "./emphasis.ts";
 import { padColors, padSymbols } from "./pad-symbols.ts";
+import { buildStartStage } from "./start-stage.ts";
 
 const cornerCount = 8;
 /** From the middle to a corner. All pads are of the same size. */
@@ -50,6 +51,10 @@ export function buildPads(district: Object3D): void {
   );
   const arrows = rankAs(addGroup(district), "PAD");
   for (const [number, pad] of pads.entries()) {
+    if (pad.kind === "START") {
+      buildStartStage(district, pad);
+      continue;
+    }
     const sheet = sheets[number % sheetCount];
     if (sheet) addPad(sheet, pad);
     for (const { to } of pad.next) {
@@ -98,7 +103,22 @@ function addPad(sheet: Object3D, { x, y, z, kind, area }: Pad): void {
   signs[kind]?.(sign);
 }
 
-/** One bold arrow from pad to pad. At a fork it is yellow: it is a choice. */
+/** From the middle of a pad to its edge, which is closest at the flat sides */
+function edgeTowards(angle: number): number {
+  const side = (Math.PI * 2) / cornerCount;
+  const aside = angle - Math.round(angle / side) * side;
+  return (padRadius * Math.cos(side / 2)) / Math.cos(aside);
+}
+
+/** Between the edges of the pads and the arrow */
+const arrowGap = 0.035;
+/** An arrow does not get any longer than this, from its middle to its tip. */
+const longestArrow = 0.26;
+
+/**
+ * One bold arrow from pad to pad, which fits between them as a whole. At a fork
+ * it is yellow: it is a choice.
+ */
 function addArrow(
   arrows: Object3D,
   from: Pad,
@@ -109,32 +129,33 @@ function addArrow(
   // Ramps and bridges show the way themselves.
   if (!isLevel && from.y > 0.05) return;
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
-  const start = padRadius - 0.05;
-  const end = isLevel ? distance - padRadius + 0.05 : start + 0.6;
-  const reach = Math.min(0.38, Math.max(0.24, (end - start) / 2));
+  const angle = Math.atan2(from.z - to.z, to.x - from.x);
+  const edge = edgeTowards(angle);
+  const start = edge + arrowGap;
+  const end = isLevel ? distance - edge - arrowGap : start + 0.5;
+  const reach = Math.min(longestArrow, (end - start) / 2);
+  const breadth = reach * 1.35;
   const arrow = addGroup(arrows, [from.x, from.y + 0.034, from.z]);
-  arrow.rotation.y = Math.atan2(from.z - to.z, to.x - from.x);
+  arrow.rotation.y = angle;
   const middle = (start + end) / 2;
   for (const [size, color, lift] of isChoice
     ? ([
-        [1.4, palette.ink, 0],
-        [0.95, palette.acid, 0.004],
+        [1, palette.ink, 0],
+        [0.68, palette.acid, 0.004],
       ] as const)
     : ([[1, palette.ink, 0]] as const)) {
-    const shape = createCutout(createArrow(reach * size, 0.45 * size));
+    const shape = createCutout(createArrow(reach * size, breadth * size));
     layDown(addDecal(arrow, shape, flat(color), [middle, lift, 0]));
   }
 }
 
-/** Broad, so that much of it is to be seen from the low angle of the camera */
+/** Filled, or nothing of it would be left at this size */
 function createArrow(reach: number, breadth: number): FlatPoint[] {
   return [
     [reach, 0],
-    [-reach * 0.5, breadth],
     [-reach, breadth],
-    [-reach * 0.35, 0],
+    [-reach * 0.6, 0],
     [-reach, -breadth],
-    [-reach * 0.5, -breadth],
   ];
 }
 
