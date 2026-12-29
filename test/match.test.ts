@@ -474,7 +474,7 @@ describe("the explanation before the first round", () => {
 
   test("does not take longer than its limit, and no time of the first turn", () => {
     const { match, pass, intro } = start(["mia", undefined]);
-    pass(14.9);
+    pass(introLimitMs / 1000 - 0.1);
     expect(intro()).toBeDefined();
     pass(0.1);
     expect(intro()).toBeUndefined();

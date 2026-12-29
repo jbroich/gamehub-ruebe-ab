@@ -14,6 +14,8 @@ type Options = Parameters<typeof startLocalSession>[0];
 function startGame(options: Options, rounds: RoundCount = 5) {
   const game = startLocalSession(options);
   game.session.setRounds("Mia", rounds);
+  // The result does not depend on it, but simulating hundreds of sessions does.
+  game.session.setTempo("Mia", "BRISK");
   // Hundreds of sessions, and none of them needs time to read.
   game.session.setTempo("Mia", "BRISK");
   expect(game.session.start("Mia")).toBe(true);
