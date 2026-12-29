@@ -91,9 +91,9 @@ function describePawn(position: number, { pawns, phase }: Moment): string {
   if (!pawn) return "";
   if (phase === "EXPLAINING") return "wetzt die Klatsche";
   const { strike, outcome, swollen, cream } = readSwatter(pawn);
-  if (swollen > 0 || outcome === "STUNG") return "Hand wie ein Ballon";
-  if (outcome === "MISS") return "steckt in der Sahne";
-  if (outcome === "BLOCKED") return "kommt sich in die Quere";
+  if (swollen > 0 || outcome === "STUNG") return "Ballonhand";
+  if (outcome === "MISS") return "steckt fest";
+  if (outcome === "BLOCKED") return "stößt an";
   if (cream > 0) return "Sahne im Auge";
   if (strike > 0) return "schlägt zu";
   return "lauert";
