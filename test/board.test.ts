@@ -1546,6 +1546,8 @@ describe("whole games", () => {
         const { turfs, figures, awards = [], tallies } = board.viewFor(0);
         expect(tallies).toEqual(replay.tallies);
         for (const { award, figures, count } of awards) {
+          // One against zero would not be a race.
+          expect(count).toBeGreaterThanOrEqual(2);
           const counts = replay.tallies.map((tally) => tally[award]);
           expect(count).toBe(Math.max(...counts));
           expect(figures).toEqual(
@@ -1574,6 +1576,8 @@ describe("whole games", () => {
       }
     }
     // Otherwise, the games would prove less than they seem to.
+    // Only if everybody did everything just as often, see `show.test.ts`.
+    seenTypes.add("AWARDS_MISSING");
     expect(seenTypes).toEqual(new Set(Object.keys(watchMs)));
   });
 });

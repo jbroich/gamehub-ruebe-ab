@@ -364,17 +364,26 @@ export class Script {
           isBig: true,
           name: event.figures[0] ?? 0,
         };
-      case "FINISHED": {
-        const winners = event.placements.flatMap((placement, figure) =>
-          placement === 1 ? [figure] : [],
-        );
+      case "SHOW_STARTED":
+        return { pool: lines.showStarted, mood: "POINT", isBig: true };
+      case "AWARDS_MISSING":
+        return { pool: lines.awardsMissing, mood: "BORED", isBig: true };
+      case "RECKONING_STARTED":
+        return { pool: lines.reckoning, mood: "TALK", isBig: true };
+      case "PLACE_REVEALED":
+        return { pool: lines.placeRevealed, mood: "LAUGH", isBig: true };
+      case "DECIDER_STARTED":
+        return { pool: lines.decider, mood: "SHOCKED", isBig: true };
+      case "WINNER_REVEALED":
         return {
-          pool: winners.length > 1 ? lines.finishedTogether : lines.finished,
+          pool:
+            event.figures.length > 1 ? lines.finishedTogether : lines.finished,
           mood: "POINT",
           isBig: true,
-          name: winners[0] ?? 0,
+          name: event.figures[0] ?? 0,
         };
-      }
+      case "FINISHED":
+        return { pool: lines.goodbye, mood: "BORED", isBig: true };
       // Either nothing happens, or she has already judged it on the stage.
       case "TURN_STARTED":
       case "PICKED":
@@ -382,6 +391,8 @@ export class Script {
       case "STEPPED":
       case "TEAMS_DRAWN":
       case "MINIGAME_STARTED":
+      // What it is about, she has already said.
+      case "AWARD_COUNTED":
       case "DUEL_WON":
       case "DUEL_DRAWN":
         return undefined;

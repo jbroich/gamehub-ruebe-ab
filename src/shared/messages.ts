@@ -93,6 +93,16 @@ export interface View {
   phase: PhaseView;
 }
 
+/**
+ * Everything in a view that is news. Time that passes is none, because pages
+ * count on their own.
+ */
+export function withoutTime(view: View): string {
+  return JSON.stringify(view, (key, value: unknown) =>
+    key === "remainingMs" || key === "elapsedMs" ? undefined : value,
+  );
+}
+
 /** All pawns after one step of a room. */
 export interface Snapshot {
   type: "SNAPSHOT";

@@ -6,8 +6,10 @@ import { minigames } from "../src/server/minigames/list.ts";
 import { standInMs, startStandIn } from "./stand-in.ts";
 import {
   pauseMs,
+  isShowEvent,
   rules,
   tempos,
+  waitMsOf,
   watchMs,
   type BoardEvent,
 } from "../src/shared/board.ts";
@@ -99,8 +101,11 @@ describe("bots among themselves", () => {
             type === "STEW_STARTED" ||
             type === "MINIGAME_STARTED",
         );
-        const awards = events.filter(({ type }) => type === "AWARD_GIVEN");
-        const showMs = watchMs.AWARD_ANNOUNCED + watchMs.AWARD_GIVEN;
+        const showMs = events
+          .filter(isShowEvent)
+          .reduce((sum, event) => sum + waitMsOf(event), 0);
+        const lastRound = { type: "ROUND_STARTED", round: rounds } as const;
+        const lastRoundMs = waitMsOf({ ...lastRound, isLast: true });
         const duels = events.filter(({ type }) => type === "DUEL_STARTED");
         const stews = events.filter(({ type }) => type === "STEW_STARTED");
         const stewMs =
@@ -111,10 +116,11 @@ describe("bots among themselves", () => {
           duels.length * watchMs.DUEL_STARTED -
           stews.length * stewMs -
           watchMs.TURFS_DEALT -
-          awards.length * showMs;
+          lastRoundMs -
+          showMs;
         lengths.push(turnsMs / rounds);
       }
-      // Nobody stands still: besides its minigames, stews, duels, awards and the first turfs, a game
+      // Nobody stands still: besides its minigames, stews, duels, first turfs and show, a game
       // takes less than nine seconds per figure and round, and not even the
       // slowest one of all takes two more.
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;

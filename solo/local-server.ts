@@ -5,7 +5,11 @@ import { Onlooker } from "../src/server/onlooker.ts";
 import { createContestStarter } from "../src/server/minigames/starter.ts";
 import { Session } from "../src/server/session.ts";
 import type { BoardEvent } from "../src/shared/board.ts";
-import type { ClientMessage, Snapshot } from "../src/shared/messages.ts";
+import {
+  type ClientMessage,
+  type Snapshot,
+  withoutTime,
+} from "../src/shared/messages.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 const you = "you";
@@ -119,10 +123,7 @@ export class LocalServer {
     this.#shownDetails = this.#describeDetails();
     const news = this.#session.takeEvents();
     const view = this.#session.viewFor(you);
-    // The remaining time alone is no news, the page counts down on its own.
-    const content = JSON.stringify(view, (key, value: unknown) =>
-      key === "remainingMs" ? undefined : value,
-    );
+    const content = withoutTime(view);
     if (content === this.#shown && news.length === 0) return;
     this.#shown = content;
     this.#events = [...this.#events, ...news];

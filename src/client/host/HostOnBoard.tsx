@@ -4,19 +4,25 @@ import { HostSpeech } from "./HostSpeech.tsx";
 import type { Remark } from "./script.ts";
 import { useSpeech } from "./use-speech.ts";
 
+/** Whatever scene lets her in. */
+type HostScene = Pick<DistrictScene, "inviteHost" | "showHost">;
+
 /** Kresse in the corner of the board, for as long as she says something. */
 export function HostOnBoard({
   remark,
   scene,
   place,
+  isQuiet = false,
 }: {
   remark: Remark | undefined;
   /** Shows her, if there is one. */
-  scene: DistrictScene | undefined;
-  place: "BOARD" | "ENDING";
+  scene: HostScene | undefined;
+  place: "BOARD" | "SHOW" | "ENDING";
+  /** Whether she can only be read. */
+  isQuiet?: boolean;
 }) {
   const booth = useRef<HTMLDivElement>(null);
-  const isTalking = useSpeech(remark?.text);
+  const isTalking = useSpeech(isQuiet ? undefined : remark?.text);
   useEffect(() => scene?.inviteHost(), [scene]);
   useEffect(() => {
     if (!scene || !remark) return;

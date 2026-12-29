@@ -3,9 +3,9 @@ import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
 import type { ClientMessage, PlayerView } from "../shared/messages.ts";
 import { announce } from "./announcement.ts";
 import { AnnouncementLine } from "./AnnouncementLine.tsx";
-import { AwardPanel } from "./AwardPanel.tsx";
 import { BoardSigns } from "./BoardSigns.tsx";
 import { DecisionPanel } from "./DecisionPanel.tsx";
+import { LastRoundSign } from "./ending/LastRoundSign.tsx";
 import { News } from "./News.tsx";
 import { areaOf } from "./news.ts";
 import { OfferPanel } from "./OfferPanel.tsx";
@@ -63,6 +63,9 @@ export function BoardScreen({
   const offer = memory.follow(board, players, running);
   // The only event that needs more room than a line: who is with whom.
   const teamsDrawn = running.findLast(({ type }) => type === "TEAMS_DRAWN");
+  const isLastRoundStarting = running.some(
+    (event) => event.type === "ROUND_STARTED" && event.isLast,
+  );
   const hud = useRef<HTMLElement>(null);
   useCover(show, hud, question ?? (offer && `${offer.figure} ${offer.kind}`));
   // The panel and the pads show the same options, so they light up together.
@@ -85,6 +88,7 @@ export function BoardScreen({
           choose={choose}
         />
       )}
+      {isLastRoundStarting && <LastRoundSign board={board} players={players} />}
       {teamsDrawn?.type === "TEAMS_DRAWN" && (
         <StewHeadline event={teamsDrawn} players={players} />
       )}
@@ -118,9 +122,6 @@ export function BoardScreen({
           />
         ) : (
           offer && <OfferPanel offer={offer} players={players} />
-        )}
-        {board.phase === "AWARDS" && (
-          <AwardPanel board={board} players={players} />
         )}
       </main>
     </>

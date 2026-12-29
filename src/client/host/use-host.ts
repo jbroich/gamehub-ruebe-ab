@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BoardEvent, BoardView } from "../../shared/board.ts";
+import {
+  type BoardEvent,
+  type BoardView,
+  isShowEvent,
+} from "../../shared/board.ts";
 import type { PlayerView } from "../../shared/messages.ts";
 import { nameOf } from "../news.ts";
 import { readingMs } from "../sound/babble.ts";
@@ -32,6 +36,20 @@ export function findLastWords(
 ): Remark | undefined {
   const end = history.findLast(({ type }) => type === "FINISHED");
   return end && remarks.get(end);
+}
+
+/**
+ * What she says in the show after the last round. Whatever she has no words for
+ * belongs to what she has said before.
+ */
+export function findShowRemark(
+  { remarks }: Performance,
+  history: readonly BoardEvent[],
+): Remark | undefined {
+  const step = history.findLast(
+    (event) => isShowEvent(event) && event.type !== "AWARD_COUNTED",
+  );
+  return step && remarks.get(step);
 }
 
 /** She may finish her sentence, but begins none after so long. */

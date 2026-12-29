@@ -7,6 +7,7 @@ import {
   type Decision,
   type DecisionKind,
   type GameRequest,
+  type ShowEvent,
   type Tempo,
 } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
@@ -66,6 +67,8 @@ export class Match {
   /** What a bot thinks about, and until when. Everybody else has to wait. */
   #thought: { decision: Decision; until: number } | undefined;
   #contest: { request: GameRequest; game: Contest } | undefined;
+  /** Who has seen enough of this step of the show after the last round. */
+  #applause: { step: ShowEvent; figures: Set<number> } | undefined;
   /** The time in the game. Runs differently from the clock with another pace. */
   #now: number;
   #advancedAt: number;
@@ -153,6 +156,7 @@ export class Match {
     // However fast a test runs, people keep the time they have for a decision.
     this.#now += this.#isWaitingForPerson() ? elapsed : elapsed * this.#pace;
     this.#board.advance(this.#now);
+    this.#listenToApplause();
     this.#think();
     this.#advanceContest();
   }
@@ -172,9 +176,19 @@ export class Match {
     return this.#board.decide(figure, kind, choice);
   }
 
+  /** Whether the last round is over, and nobody can change the outcome. */
+  get isShowing(): boolean {
+    return this.#board.showStep !== undefined;
+  }
+
+  /** Ends the show at once, because nobody watches it. */
+  skipShow(): void {
+    this.#board.skipShow();
+  }
+
   /**
    * Somebody wants the game to begin, or the current contest, if they take part
-   * in it.
+   * in it, or the show to go on.
    */
   setReady(figure: number): void {
     if (this.#intro) {
@@ -182,6 +196,9 @@ export class Match {
       return;
     }
     this.#contest?.game.setReady?.(figure);
+    if (!this.#board.isShowSettled) return;
+    this.#applause?.figures.add(figure);
+    this.#listenToApplause();
   }
 
   /** They try the current contest out on their own page, or stop doing so. */
@@ -198,6 +215,16 @@ export class Match {
     if (this.#intro) {
       const { remainingMs } = this.#intro;
       return { board, intro: { remainingMs, unready: this.#listReaders() } };
+    }
+    if (board.show) {
+      const { elapsedMs, lengthMs } = board.show;
+      board.show = {
+        ...board.show,
+        // On the clock of the page, on which the show runs.
+        elapsedMs: elapsedMs / this.#pace,
+        lengthMs: lengthMs / this.#pace,
+        unready: this.#listWatchers(),
+      };
     }
     if (!this.#contest) return { board };
     const { view } = this.#contest.game;
@@ -228,6 +255,27 @@ export class Match {
     const isOver =
       this.#intro.remainingMs <= 0 || this.#listReaders().length === 0;
     if (isOver) this.#intro = undefined;
+  }
+
+  /** The show goes on once all people want that, but never because of one. */
+  #listenToApplause(): void {
+    const step = this.#board.showStep;
+    if (this.#applause?.step !== step) {
+      this.#applause = step && { step, figures: new Set() };
+    }
+    const hasPeople = this.#seats.some(({ isPlayedByBot }) => !isPlayedByBot);
+    if (!this.#applause || !hasPeople) return;
+    if (this.#listWatchers().length === 0) this.#board.shortenShow();
+  }
+
+  /** Everybody who still wants to see this step of the show. */
+  #listWatchers(): number[] {
+    return this.#seats
+      .filter(
+        ({ figure, isPlayedByBot }) =>
+          !isPlayedByBot && !this.#applause?.figures.has(figure),
+      )
+      .map(({ figure }) => figure);
   }
 
   /** Everybody who has not said that they are ready. Bots know the game. */

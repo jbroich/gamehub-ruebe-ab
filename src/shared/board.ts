@@ -57,6 +57,11 @@ export const rules = {
    * comes on top of the one at the end of the round.
    */
   teamPayouts: { winner: 5, loser: 1 },
+  /**
+   * So long, every step of the show after the last round stays at least, however
+   * quickly everybody wants to go on.
+   */
+  leastShowMs: 900,
   /** Leaves a moment to see where a walk has ended. */
   arrivalMs: 250,
 } as const;
@@ -192,8 +197,8 @@ export function countTurfs(
 }
 
 /**
- * The first three belong to every turn, the minigame to the whole round. The
- * awards are handed out once, after the last round.
+ * The first three belong to every turn, the minigame to the whole round. After
+ * the last round, `AWARDS` is the whole show from the awards to the winner.
  */
 export type BoardPhase =
   "ROLL" | "WALK" | "PAD" | "MINIGAME" | "AWARDS" | "FINISHED";
@@ -311,6 +316,44 @@ export interface AwardView {
   count: number;
 }
 
+/** Everybody who shares a place in the final ranking. */
+export interface PlaceView {
+  readonly placement: number;
+  readonly figures: readonly number[];
+}
+
+/** Everything that belongs to the show after the last round, in this order. */
+const showTypes = [
+  "SHOW_STARTED",
+  "AWARDS_MISSING",
+  "AWARD_ANNOUNCED",
+  "AWARD_COUNTED",
+  "AWARD_GIVEN",
+  "RECKONING_STARTED",
+  "PLACE_REVEALED",
+  "DECIDER_STARTED",
+  "WINNER_REVEALED",
+] as const;
+
+export type ShowEvent = Extract<
+  BoardEvent,
+  { type: (typeof showTypes)[number] }
+>;
+
+/** The step of the show that everybody sees right now. */
+export interface ShowView {
+  step: ShowEvent;
+  /** Of this step. Whoever opens the page later begins in the middle of it. */
+  elapsedMs: number;
+  lengthMs: number;
+  /** How often everybody did what the award is about, once that is counted. */
+  counts?: readonly number[];
+  /** Everybody whose place is known by now, the last ones first. */
+  revealed: readonly PlaceView[];
+  /** The figures of everybody who has not asked to go on yet. */
+  unready: readonly number[];
+}
+
 /** The board as one player sees it. Nothing on it is a secret. */
 export interface BoardView {
   /** The figure of the player this view is for. */
@@ -328,8 +371,8 @@ export interface BoardView {
   figures: FigureView[];
   /** Only turfs that belong to someone. */
   turfs: TurfView[];
-  /** The award whose winner is about to be named. */
-  awarding?: AwardKind;
+  /** Only after the last round, and until everybody knows who has won. */
+  show?: ShowView;
   /** Those that were handed out so far. Missing before the last round is over. */
   awards?: readonly AwardView[];
   /** What everybody did, by the number of the figure. Only after the awards. */
@@ -351,7 +394,12 @@ export interface BoardView {
  * animate from them. Amounts are never negative.
  */
 export type BoardEvent =
-  | { type: "ROUND_STARTED"; round: number }
+  | {
+      type: "ROUND_STARTED";
+      round: number;
+      /** Then everybody gets to see where they stand. */
+      isLast?: true;
+    }
   /** Only once, before the first turn. The first one belongs to figure 0. */
   | { type: "TURFS_DEALT"; pads: readonly number[] }
   | { type: "TURN_STARTED"; figure: number }
@@ -475,10 +523,22 @@ export type BoardEvent =
   | { type: "STEW_LEFTOVERS"; figure: number; pad: number; amount: number }
   | { type: "MINIGAME_STARTED" }
   | { type: "PAID_OUT"; figure: number; placement: number; amount: number }
-  /** Up to two times after the last round. Nobody knows yet who gets it. */
+  /** After the last round, everybody comes onto the stage with their turfs. */
+  | { type: "SHOW_STARTED" }
+  /** Everybody did everything just as often, so there is nothing to give. */
+  | { type: "AWARDS_MISSING" }
+  /** Up to two times. Nobody knows yet who gets it. */
   | { type: "AWARD_ANNOUNCED"; award: AwardKind }
+  /** What it is about, by the number of the figure. Everybody counts along. */
+  | { type: "AWARD_COUNTED"; award: AwardKind; counts: readonly number[] }
   /** Follows right after that. Everybody in the list gets a turf. */
   | ({ type: "AWARD_GIVEN" } & AwardView)
+  /** From now on it is about the places, from the last one to the first. */
+  | { type: "RECKONING_STARTED" }
+  | ({ type: "PLACE_REVEALED" } & PlaceView)
+  /** Everybody else knows their place. One of these, or all of them, has won. */
+  | { type: "DECIDER_STARTED"; figures: readonly number[] }
+  | { type: "WINNER_REVEALED"; figures: readonly number[] }
   /** The placement of every figure. */
   | { type: "FINISHED"; placements: readonly number[] };
 
@@ -531,11 +591,21 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   DUEL_WON: 1500,
   DUEL_DRAWN: 1300,
   PAID_OUT: 1800,
-  // The title, and a drum roll that ends with the name.
-  AWARD_ANNOUNCED: 2600,
-  AWARD_GIVEN: 2400,
+  // Every step of the show has a timetable of its own, see `stage-moment.ts`.
+  SHOW_STARTED: 4200,
+  AWARDS_MISSING: 3000,
+  AWARD_ANNOUNCED: 3000,
+  AWARD_COUNTED: 3400,
+  AWARD_GIVEN: 3400,
+  RECKONING_STARTED: 2200,
+  PLACE_REVEALED: 1600,
+  DECIDER_STARTED: 3000,
+  WINNER_REVEALED: 5600,
   FINISHED: 0,
 };
+
+/** Before the last round, everybody reads where they stand. */
+const lastRoundMs = 3800;
 
 /** The same for whoever walks on afterwards, just until everything is there. */
 const passingMs: Partial<Record<BoardEvent["type"], number>> = {
@@ -572,8 +642,11 @@ const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   PASSED: 0,
   TRAPPED: 1.4,
   DUEL_STARTED: 0.5,
-  // The drum roll ends with the name.
-  AWARD_ANNOUNCED: 0,
+  AWARD_ANNOUNCED: 1.2,
+  AWARD_COUNTED: 0.6,
+  RECKONING_STARTED: 0.4,
+  PLACE_REVEALED: 0.4,
+  DECIDER_STARTED: 0.6,
   FINISHED: 0,
 };
 
@@ -585,7 +658,10 @@ export function readingMsOf(type: BoardEvent["type"], tempo: Tempo): number {
 /** @returns how long it lasts until the next event may happen. */
 export function watchMsOf(event: BoardEvent, tempo: Tempo = "BRISK"): number {
   const isPassing = "isPassing" in event && event.isPassing;
-  const briskly = (isPassing && passingMs[event.type]) || watchMs[event.type];
+  const isLastRound = event.type === "ROUND_STARTED" && event.isLast;
+  const briskly =
+    (isPassing && passingMs[event.type]) ||
+    (isLastRound ? lastRoundMs : watchMs[event.type]);
   return briskly * stretchOf(event, tempo) + readingMsOf(event.type, tempo);
 }
 
@@ -620,6 +696,11 @@ export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
   DUEL_DRAWN: 700,
   PAID_OUT: 900,
 };
+
+/** Whether the show after the last round is made of events like this one. */
+export function isShowEvent(event: BoardEvent): event is ShowEvent {
+  return (showTypes as readonly string[]).includes(event.type);
+}
 
 /** After what the server lets the next thing happen. */
 export function waitMsOf(event: BoardEvent, tempo: Tempo = "BRISK"): number {

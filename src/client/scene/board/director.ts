@@ -1,6 +1,7 @@
 import {
   type BoardEvent,
   type BoardView,
+  isShowEvent,
   pauseMs,
   stretchOf,
   type Tempo,
@@ -297,6 +298,9 @@ export class Director {
     this.advance(now);
     this.#tempo = board.tempo;
     for (const event of events) {
+      // Everybody may ask for the next step, and then nobody wants to wait for
+      // the rest of this one.
+      if (isShowEvent(event)) this.#skipToEnd();
       this.#expected.apply(event);
       this.#plan(event, now);
     }

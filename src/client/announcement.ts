@@ -55,8 +55,10 @@ export function announce(
     return { text, tone: "NEWS", figure: board.you };
   }
   const event = running.findLast(({ type }) => !silentTypes.has(type));
-  // Who is with whom stands across the whole picture, see `StewHeadline`.
+  // Who is with whom stands across the whole picture, see `StewHeadline`. The
+  // same goes for who stands where before the last round.
   if (event?.type === "TEAMS_DRAWN") return undefined;
+  if (event?.type === "ROUND_STARTED" && event.isLast) return undefined;
   const news = event && describeEvent(event, board, players);
   return news ?? describeState(board, players);
 }
@@ -141,13 +143,7 @@ function describeEvent(
   });
   switch (event.type) {
     case "ROUND_STARTED":
-      return {
-        text:
-          event.round === rounds
-            ? "Letzte Runde!"
-            : `Runde ${event.round} von ${rounds}`,
-        tone: "NEWS",
-      };
+      return { text: `Runde ${event.round} von ${rounds}`, tone: "NEWS" };
     case "TURFS_DEALT": {
       const own = event.pads[you];
       return own === undefined

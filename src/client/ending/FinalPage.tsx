@@ -1,50 +1,70 @@
-import { awardKinds, type BoardView } from "../shared/board.ts";
-import type { RankedPlayer } from "../shared/messages.ts";
-import { awardTexts } from "./items.ts";
-import { BackToLobby, Sheet } from "./Sheet.tsx";
+import {
+  awardKinds,
+  type BoardEvent,
+  type BoardView,
+} from "../../shared/board.ts";
+import type { RankedPlayer } from "../../shared/messages.ts";
+import { figureStyleOf } from "../characters.ts";
+import { awardTexts } from "../items.ts";
+import { Portrait } from "../minigames/frame/Portrait.tsx";
+import { BackToLobby, Sheet } from "../Sheet.tsx";
+import { findFacts } from "./facts.ts";
+import "./final-page.css";
+import { describeTurfs } from "./show-texts.ts";
 
-export function FinalRanking({
+/** What stays once the show is over: how it went, and what will be told. */
+export function FinalPage({
   ranking,
   board,
+  history,
 }: {
-  ranking: RankedPlayer[];
+  ranking: readonly RankedPlayer[];
   board: BoardView;
+  history: readonly BoardEvent[];
 }) {
   const { awards = [] } = board;
-  const placeOf = ({ figure, placement }: RankedPlayer) =>
-    board.figures[figure]?.placement ?? placement;
+  const facts = findFacts(history, board.figures.length);
   // Nobody has to read how a tie is decided if there is none.
   const isClose = ranking.some(({ turfCount }, position) =>
     ranking.slice(position + 1).some((other) => other.turfCount === turfCount),
   );
   return (
     <Sheet title="Feierabend!">
-      <ol className="gang final">
+      <ol className="final-ranking">
         {ranking.map((player) => {
-          const { figure, name, turfCount, cash } = player;
+          const { figure, character, name, turfCount, cash } = player;
           // The hub only counts people. Here, everybody sees how it really went.
-          const place = placeOf(player);
+          const place = board.figures[figure]?.placement ?? player.placement;
           const own = awards.filter(({ figures }) => figures.includes(figure));
           const { length: towerCount } = board.turfs.filter(
             ({ owner, isExtended }) => owner === figure && isExtended,
           );
-          const towers =
-            towerCount > 0 &&
-            ` (${towerCount} ${towerCount === 1 ? "Wachturm" : "Wachtürme"})`;
           return (
-            <li key={figure} className={place === 1 ? "here" : ""}>
-              <b>{place === undefined ? name : `${place}. ${name}`}</b>
-              {player.you && " (du)"}
-              <span>
-                {turfCount} {turfCount === 1 ? "Revier" : "Reviere"}
-                {towers}, {cash} Kohle{describeAbsence(player)}
-              </span>
-              {own.length > 0 && (
+            <li
+              key={figure}
+              className={place === 1 ? "first" : ""}
+              style={figureStyleOf(character)}
+            >
+              <strong>{place}. </strong>
+              <Portrait character={character} />
+              <b>
                 <span>
-                  Geschenkt:{" "}
-                  {own.map(({ award }) => awardTexts[award].title).join(", ")}
+                  {name}
+                  {player.you && " (du)"}
                 </span>
-              )}
+                {own.map(({ award }) => (
+                  <em key={award}>{awardTexts[award].title}</em>
+                ))}
+              </b>
+              <span
+                className="holdings"
+                title={
+                  towerCount > 0 ? "Ein Wachturm zählt als zwei" : undefined
+                }
+              >
+                {describeTurfs(turfCount)}, {cash} Kohle
+              </span>
+              <p>{describeAbsence(player) ?? facts[figure]}</p>
             </li>
           );
         })}
@@ -89,7 +109,7 @@ function Tallies({
                 awards.some((given) => given.award === award) ? "given" : ""
               }
             >
-              <th scope="row">{awardTexts[award].unit}</th>
+              <th scope="row">{awardTexts[award].label}</th>
               {ranking.map(({ figure }) => (
                 <td key={figure}>{tallies[figure]?.[award] ?? 0}</td>
               ))}
@@ -101,8 +121,8 @@ function Tallies({
   );
 }
 
-function describeAbsence({ bot, joined, finished }: RankedPlayer): string {
-  if (bot) return ". Bot";
-  if (!joined) return ". Nie aufgetaucht, ein Bot hat geschuftet";
-  return finished ? "" : ". Nicht bis zum Schluss dabei";
+/** Whoever was not there gets no story, because a bot wrote it. */
+function describeAbsence({ joined, finished }: RankedPlayer) {
+  if (!joined) return "Nie aufgetaucht. Ein Bot hat geschuftet.";
+  return finished ? undefined : "Nicht bis zum Schluss dabei.";
 }

@@ -10,7 +10,6 @@ import {
   itemKinds,
   rules,
   tollOf,
-  watchMs,
 } from "../src/shared/board.ts";
 import type { PadKind } from "../src/shared/map.ts";
 
@@ -348,7 +347,12 @@ describe("the awards", () => {
     );
     answers.set("0 KIOSK", takeFirst);
     until("AWARD_ANNOUNCED");
-    expect(view()).toMatchObject({ phase: "AWARDS", awarding: "KIOSK_CASH" });
+    expect(view()).toMatchObject({
+      phase: "AWARDS",
+      show: { step: { type: "AWARD_ANNOUNCED", award: "KIOSK_CASH" } },
+    });
+    // The numbers would already say who gets it.
+    expect(view().show?.counts).toBeUndefined();
     expect(view().awards).toBeUndefined();
     until("FINISHED");
     // Everybody did everything else just as often, so there is only one.
@@ -360,15 +364,8 @@ describe("the awards", () => {
         count: view().tallies?.[0]?.KIOSK_CASH,
       },
     ]);
-    expect(view().awarding).toBeUndefined();
+    expect(view().show).toBeUndefined();
     // Otherwise, figure 1 would be ahead, as it never spent anything.
     expect(board.placements).toEqual([1, 2]);
-  });
-
-  test("take less than eleven seconds together", () => {
-    const { AWARD_ANNOUNCED, AWARD_GIVEN } = watchMs;
-    expect(rules.awardCount * (AWARD_ANNOUNCED + AWARD_GIVEN)).toBeLessThan(
-      11_000,
-    );
   });
 });
