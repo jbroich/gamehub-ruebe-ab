@@ -23,7 +23,7 @@ import {
 
 const pixelsPerMeter = 64;
 const depthScale = 0.86;
-const margin = { side: 2.5, back: 2.4, front: 1.5 };
+const margin = { side: 2.5, back: 3.9, front: 1.5 };
 
 /** Fliegenklatsche seen from above. */
 export function createFlatFlySwatter(cake: Cake): FlatPicture {

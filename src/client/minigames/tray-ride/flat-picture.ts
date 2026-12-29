@@ -63,6 +63,8 @@ export function createFlatTrayRide(run: TrayRun): FlatPicture {
       for (const hazard of ramp.hazards.filter(isVisible)) {
         drawHazard(paper, sheet, run, hazard, step);
       }
+      const boxes = iceRamp.length + iceRamp.runOut + 2;
+      if (boxes < top + 4) drawBoxes(paper, sheet, ramp.halfWidth, boxes);
       const order = [...pawns.keys()].toSorted(
         (one, other) => (pawns[one]?.z ?? 0) - (pawns[other]?.z ?? 0),
       );
@@ -113,6 +115,28 @@ function drawRamp(
     paper.lineWidth = 14;
     const [from, to] = [middle - ramp.halfWidth, middle + ramp.halfWidth];
     drawLine(paper, toX(from), toY(-way), toX(to), toY(-way));
+  }
+}
+
+/** Whatever stops everybody in the end. */
+function drawBoxes(
+  paper: CanvasRenderingContext2D,
+  sheet: Projection,
+  reach: number,
+  way: number,
+): void {
+  const count = 8;
+  const halfWidth = reach / count;
+  for (let box = 0; box < 2 * count; box++) {
+    const x = ((box % count) * 2 + 1) * halfWidth - reach;
+    const place = { way: way + 1.4 * Math.floor(box / count), x };
+    const size = { halfWidth: 0.92 * halfWidth, halfDepth: 0.6 };
+    drawBox(
+      paper,
+      sheet,
+      { ...place, ...size },
+      box % 3 ? "#8a6238" : "#a3764a",
+    );
   }
 }
 

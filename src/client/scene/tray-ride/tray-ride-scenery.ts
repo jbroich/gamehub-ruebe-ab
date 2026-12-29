@@ -41,7 +41,7 @@ const roomForSix = 1.16;
 /** Whoever is further behind than this has to catch up out of sight. */
 const longestField = 13;
 /** So far behind the middle of the picture, a tray is above all signs. */
-const furthestBehind = 4.1;
+const furthestBehind = 3.4;
 /** Who comes to rest in the boxes is what everybody looks at in the end. */
 const lastFocus = iceRamp.length + 6.5;
 

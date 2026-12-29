@@ -40,7 +40,7 @@ export const fieldOfView = 34;
 const roomFor: Readonly<Record<number, number>> = { 5: 1.13, 6: 1.24 };
 
 export function createGameShot(figureCount: number): Shot {
-  const shot: Shot = { position: [0, 11.4, 10.6], target: [0, -0.35, -0.75] };
+  const shot: Shot = { position: [0, 11.4, 10.6], target: [0, -0.35, -0.95] };
   return stepBack(shot, roomFor[figureCount] ?? 1);
 }
 
