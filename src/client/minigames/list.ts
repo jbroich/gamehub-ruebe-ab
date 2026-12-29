@@ -16,6 +16,7 @@ import { forklift } from "./forklift/forklift.ts";
 import { fryingPan } from "./frying-pan/frying-pan.ts";
 import { getaway } from "./getaway/getaway.ts";
 import { guardDog } from "./guard-dog/guard-dog.ts";
+import { hotPotato } from "./hot-potato/hot-potato.ts";
 import { juicePress } from "./juice-press/juice-press.ts";
 import { lastOrder } from "./last-order/last-order.ts";
 import { loadingRamp } from "./loading-ramp/loading-ramp.ts";
@@ -85,4 +86,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "juice-press": juicePress,
   cleaver,
   mole,
+  "hot-potato": hotPotato,
 };

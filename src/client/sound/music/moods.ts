@@ -9,6 +9,7 @@ import { floodlight } from "../../../shared/minigames/floodlight.ts";
 import { forklift } from "../../../shared/minigames/forklift.ts";
 import { lastStep as fryingPanEnds } from "../../../shared/minigames/frying-pan.ts";
 import { lastStep as guardDogEnds } from "../../../shared/minigames/guard-dog.ts";
+import { lastStep as hotPotatoEnds } from "../../../shared/minigames/hot-potato.ts";
 import { juicePress } from "../../../shared/minigames/juice-press.ts";
 import { lastStep as lastOrderEnds } from "../../../shared/minigames/last-order.ts";
 import { loadingRamp } from "../../../shared/minigames/loading-ramp.ts";
@@ -51,6 +52,7 @@ export const moods: Readonly<Record<string, Mood>> = {
   foreman: { piece: chase },
   getaway: { piece: chase },
   "guard-dog": { piece: chase, endsAt: guardDogEnds },
+  "hot-potato": { piece: chase, endsAt: hotPotatoEnds },
   "rat-race": { piece: chase },
   sewer: { piece: chase },
   shredder: { piece: chase },

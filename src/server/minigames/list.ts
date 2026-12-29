@@ -16,6 +16,7 @@ import { forklift } from "./forklift.ts";
 import { fryingPan } from "./frying-pan.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
+import { hotPotato } from "./hot-potato.ts";
 import { juicePress } from "./juice-press.ts";
 import { lastOrder } from "./last-order.ts";
 import { loadingRamp } from "./loading-ramp.ts";
@@ -82,4 +83,5 @@ export const minigames: readonly Minigame[] = [
   juicePress,
   cleaver,
   mole,
+  hotPotato,
 ];

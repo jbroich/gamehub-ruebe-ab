@@ -375,6 +375,7 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
   "frying-pan": ["Bratfett! Lauft, bevor ihr knusprig werdet."],
   getaway: ["Fluchtwagen! Blinken braucht heut keiner."],
   "guard-dog": ["Kettenhund! Der will nur spielen. Mit euch als Knochen."],
+  "hot-potato": ["Heiße Knolle! Teilen macht Freude. Sofort, bitte."],
   "juice-press": ["Saftpresse! Ein Glas Verlierer, frisch gepresst."],
   "last-order": ["Letzte Bestellung! Schneller, der Gast wird schon welk."],
   "loading-ramp": ["Rampensau! Unten ist es dunkel. Und voll von euch."],

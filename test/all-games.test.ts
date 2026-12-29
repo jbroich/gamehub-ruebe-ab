@@ -3,13 +3,13 @@ import { minigames as looks } from "../src/client/minigames/list.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import { playWithBots } from "./play-with-bots.ts";
 
-test("there are 40 games in four kinds, and every page can show them", () => {
+test("there are 41 games in four kinds, and every page can show them", () => {
   const counts = new Map<string, number>();
   for (const { kind } of minigames) {
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
   expect(Object.fromEntries(counts)).toEqual({
-    EVERYONE: 18,
+    EVERYONE: 19,
     EVEN_TEAMS: 8,
     UNEVEN_TEAMS: 8,
     DUEL: 6,
