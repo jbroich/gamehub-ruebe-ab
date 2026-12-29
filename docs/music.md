@@ -1,6 +1,6 @@
 # Music
 
-Every minigame has a mood, and every mood has a piece. `src/client/sound/music/moods.ts` says which one belongs to which game, and when a game is over, so that its music gets urgent in the last ten seconds. A new minigame needs one more line there.
+Every minigame has a mood, and every mood has a piece. `src/client/sound/music/moods.ts` says which one belongs to which game, and when a game is over, so that its music gets urgent in the last ten seconds, or in a duel as soon as the next point can end it. A new minigame needs one more line there.
 
 | Piece     | For                                                       | Beats per minute       |
 | --------- | --------------------------------------------------------- | ---------------------- |

@@ -32,7 +32,13 @@ What several games need is already there: `track.ts` has something that gets fas
 
 **Room for six:** on the field of four, six are a crowd. `growField` in `field-size.ts` gives five a quarter and six half as much area again, and `findGrowth` the same as factors, also for round floors. Use nothing else, so that all games feel alike. A field gets wider rather than deeper, because the picture is wide, too. `stepBack` moves a shot of the camera away by a factor if something is still cut off. There has to be more to fight for as well: with one goal, a larger field only makes the way longer.
 
-**Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation, countdown and ranking, so one sentence and the keys have to be enough. Aim for ten seconds of playing. If the keys depend on the side somebody stands on, such as towards the opponent, say with `positions` of a `KeyHelp` whom they are for, as in Finte.
+**Duels** are for exactly two. The first one stands on the left, like its card. The frame gives them a shorter explanation and ranking, so one sentence and the keys have to be enough. Aim for half a minute of playing, never less than 15 seconds and hardly ever more than 45. That time must not come from waiting: a duel has several rounds with a score, the first one is the calmest, and no single accident decides. There is always a winner, also in `rank()` if the safety net of all games ends it. `src/shared/minigames/duel.ts` has what they share, such as `duelPace` for the time between two rounds and after the last one.
+
+Between two rounds, `readBreak` says what the frame writes on its sign: who got the point, why in one short sentence, and what comes next. `describeRoundEnd` in `duel-words.ts` does that for every duel with points. Meanwhile, `performRoundEnd` lets the winner cheer and the other one sulk, and the rules bring both back to their places. `isDecisive` tells the frame that the next point can end it, for the sign and the music. A bot that only sees everything late, as in Palettensumo, does not get `shoveLikePeople` on top, or it reacts twice as late as a person.
+
+`test/duel-length.test.ts` measures all duels. Also play somebody with 0.35 seconds of reaction against an average bot, who should win about half.
+
+ If the keys depend on the side somebody stands on, such as towards the opponent, say with `positions` of a `KeyHelp` whom they are for, as in Finte.
 
 **Teams:** the order of the pawns decides. For `UNEVEN_TEAMS`, the first `countSmallerTeam(figureCount)` positions are the smaller team: one against three, or two against four. For `EVEN_TEAMS`, the first half plays against the second one. Who gets which position is not up to the game: the starter changes it, so that everybody gets into the smaller team over a session. `rank()` returns one group per team, the winners first, or a single group for a draw.
 
