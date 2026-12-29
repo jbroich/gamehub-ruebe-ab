@@ -89,6 +89,8 @@ Every game ends in the same way, and none of them has to know about it. Once the
 
 ## Example: `src/client/minigames/<game>/demo.ts`
 
+**Practicing** works for every game without any help: the page runs its rules and its bot from `src/server` itself, see `src/client/practice`. So neither of them may need anything of Node.js. Enter and Escape belong to the page there, so no game uses them.
+
 While a game is explained, the page shows it on an old television, again and again: the real scene, with rules of its own. Next to it are only `title`, `goal` and `explanation`, in games with teams also the task of the own side. Nobody reads more than that, so whatever matters has to be **seen**.
 
 `demo.start(figureCount, own)` returns a `DemoRound`: `rules` with a fixed seed, `steer` for everybody, the `star` whose keys are shown, `length` and `captions`. `shredder/demo.ts` and `pallet-sumo/demo.ts` are examples.

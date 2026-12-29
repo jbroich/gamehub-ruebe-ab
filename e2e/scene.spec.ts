@@ -14,6 +14,7 @@ import type { Difference } from "./scene/compare-images.ts";
 import { examples } from "./scene/examples/list.ts";
 import type { LookName } from "./scene/look.ts";
 import { watchGraphics } from "./scene/watch-graphics.ts";
+import { minigames } from "../src/server/minigames/list.ts";
 
 const folder = fileURLToPath(new URL("scene/", import.meta.url));
 
@@ -545,4 +546,155 @@ test("a browser without WebGL 2 gets a clear message", async ({
   await page.goto(`${address}stage.html`);
   await expect(page.locator(".notice")).toContainText("WebGL 2");
   await expect(page.locator("canvas")).toHaveCount(0);
+});
+
+test("practicing leaves nothing behind, ten times over", async ({
+  page,
+  address,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 320, height: 180 });
+  await watchGraphics(page);
+  await page.goto(`${address}practice.html`);
+  const developer = await page.context().newCDPSession(page);
+  const measure = async () => {
+    await developer.send("HeapProfiler.collectGarbage");
+    const { usedSize } = await developer.send("Runtime.getHeapUsage");
+    const { nodes, jsEventListeners } = await developer.send(
+      "Memory.getDOMCounters",
+    );
+    return { usedSize, nodes, jsEventListeners };
+  };
+  const explanation = page.locator('[data-act="LESSON"] .stage.live canvas');
+  const practice = page.locator('[data-act="GAME"] .stage.live canvas');
+  const expectOnly = async (stage: typeof practice) => {
+    await expect(stage).toHaveCount(1, slowScene);
+    await expect(page.locator("canvas:not(.portrait)")).toHaveCount(1);
+    await expect.poll(() => countOpenContexts(page)).toBe(1);
+  };
+
+  await expectOnly(explanation);
+  const measurements = [];
+  for (let visit = 0; visit < 10; visit++) {
+    await page
+      .getByRole("button", { name: "Erst üben" })
+      .dispatchEvent("click");
+    await expect(page.locator(".practice-mark")).toBeAttached();
+    await expect(page.locator(".television")).toHaveCount(0);
+    await expectOnly(practice);
+    await page.keyboard.press("Escape");
+    await expectOnly(explanation);
+    await expect(page.locator(".practice-mark")).toHaveCount(0);
+    measurements.push(await measure());
+  }
+  // The first visits load what stays, such as the rules and the portraits.
+  const early = measurements[2];
+  const late = measurements[9];
+  if (!early || !late) throw new Error("Nobody has practiced");
+  test.info().annotations.push({
+    type: "memory",
+    description: JSON.stringify(measurements),
+  });
+  expect(late.usedSize - early.usedSize).toBeLessThan(8_000_000);
+  expect(late.nodes).toBeLessThan(early.nodes * 1.5);
+  expect(late.jsEventListeners).toBeLessThan(early.jsEventListeners * 1.5);
+});
+
+test("whoever practices keeps their place and is there when it starts", async ({
+  page,
+  address,
+}) => {
+  const loaded: string[] = [];
+  page.on("request", (request) => loaded.push(request.url()));
+  const hasKit = () => loaded.some((url) => /practice\/kit|-bot\.ts/.test(url));
+  // Without a graphics card, so in the flat picture.
+  await page.goto(`${address}practice.html?game=forklift`);
+  const own = page.locator(".lesson-panel .team-name");
+  const team = (await own.innerText()).replace("Du: ", "");
+  const readers = page.locator(".readers li");
+  await expect(readers.nth(1)).toBeVisible();
+
+  await page.getByRole("button", { name: "Erst üben" }).click();
+  await expect(page.locator(".practice-mark")).toBeVisible();
+  expect(hasKit()).toBe(true);
+  // The same team, and everybody sees who does what.
+  const side = page.locator(".player-cards .team", { hasText: "Jonas" });
+  await expect(side.locator(".team-name")).toHaveText(team);
+  await page.evaluate(() => window.practice.send(0, { type: "READY" }));
+  await expect(readers.filter({ hasText: "Mia" })).toHaveText(/ist bereit/);
+  await expect(readers.filter({ hasText: "Jonas" })).toHaveText(/übt noch/);
+  await expect(readers.filter({ hasText: "Lena" })).toHaveText(/liest noch/);
+
+  // Whoever is ready goes on practicing until everybody else is.
+  await page.keyboard.press("Enter");
+  await expect(readers.filter({ hasText: "Jonas" })).toHaveText(/ist bereit/);
+  await expect(page.locator(".practice-mark")).toBeVisible();
+  await page.evaluate(() => window.practice.send(2, { type: "READY" }));
+  await expect(page.getByText("Jetzt zählt’s!")).toBeVisible();
+  await expect(page.locator(".practice-mark")).toHaveCount(0);
+  await expect(page.locator(".minigame")).toHaveCount(1);
+  expect(await page.evaluate(() => window.practice.sent)).toEqual([
+    { type: "PRACTICE", isPracticing: true },
+    { type: "READY" },
+  ]);
+});
+
+test("the practice ends for whoever forgets the time", async ({
+  page,
+  address,
+}) => {
+  // As after a reload in the middle of it.
+  await page.goto(`${address}practice.html?practicing`);
+  await expect(page.locator(".practice-mark")).toBeVisible();
+  await page.evaluate(() => window.practice.pass(84_000));
+  await expect(page.locator(".calm-time")).toContainText("6 s");
+  await expect(page.locator(".practice-mark")).toBeVisible();
+  await page.evaluate(() => window.practice.pass(6000));
+  await expect(page.locator(".practice-mark")).toHaveCount(0);
+  await expect(page.locator(".minigame")).toHaveAttribute(
+    "data-phase",
+    "COUNTDOWN",
+  );
+});
+
+test("a practice that cannot be loaded does not break anything", async ({
+  page,
+  address,
+}) => {
+  await page.route("**/practice/kit.tsx*", (route) => route.abort());
+  await page.goto(`${address}practice.html`);
+  await page.getByRole("button", { name: "Erst üben" }).click();
+  await expect(page.getByText("Üben klappt gerade nicht.")).toBeVisible();
+  const view = await page.evaluate(() => window.practice.view());
+  expect(view.practicing).toBeUndefined();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Mia und Lena lesen noch/)).toBeVisible();
+});
+
+test("the waiting room lets everybody practice until the game starts", async ({
+  page,
+  address,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${address}practice.html?waiting`);
+  await page.getByRole("button", { name: "Minispiele üben" }).click();
+  const kinds = page.locator(".practice-kind");
+  await expect(kinds).toHaveCount(4);
+  await expect(kinds.getByRole("button")).toHaveCount(minigames.length);
+  await expect(page.getByText("Sobald Mia startet")).toBeVisible();
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
+
+  await page.getByRole("button", { name: /^Maulwurf/ }).click();
+  await expect(page.locator(".lesson-panel")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".practice-mark")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(kinds).toHaveCount(4);
+  await page.getByRole("button", { name: /^Häcksler/ }).click();
+  await expect(page.locator(".practice-tape")).toBeVisible();
+
+  // The host does not ask whether somebody is in the middle of something.
+  await page.evaluate(() => window.practice.send(0, { type: "START" }));
+  await expect(page.locator(".practice-tape")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Erst üben" })).toBeVisible();
 });

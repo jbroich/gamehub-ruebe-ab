@@ -11,7 +11,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **One round**
 1. **Turns, one after another.** Before the dice, whoever has the turn may use one item. Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
-3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Placement pays 8 / 6 / 4 / 3 / 2 / 1 cash with six figures, 8 / 5 / 3 / 1 with four, so a victory is worth a turf. With teams, everybody of the winning side gets 6 and everybody of the losing one 2, however large they are.
+3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Whoever practices the game meanwhile gets up to 90 seconds, in a duel 60, see below. Placement pays 8 / 6 / 4 / 3 / 2 / 1 cash with six figures, 8 / 5 / 3 / 1 with four, so a victory is worth a turf. With teams, everybody of the winning side gets 6 and everybody of the losing one 2, however large they are.
 
 | Pad | Effect |
 |---|---|
@@ -103,6 +103,12 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 
 **Length:** the host chooses 5, 8 or 12 rounds. Target: at most 8 seconds per turn and 60 seconds per minigame.
 
+**Practicing,** wished for after the first evening with real players on 2026-12-29:
+- **Before every minigame and duel.** "Erst üben" next to "Bereit!" runs the very same game against bots on the page of the player, at the same place and in the same team, as often as they want. A yellow tape and a large "Übung" say that it does not count. Enter says "Bereit!" at any time, and whoever is ready may go on until everybody else is. The portraits show who is ready, who reads and who practices. When the real one begins, it interrupts every practice.
+- **Never without an end.** The limit counts from when the game was announced, however often somebody begins again. Whoever goes back to the explanation still has 15 seconds to read, within the same limit. A whole round without a key leads back there, too.
+- **In the waiting room,** everybody can choose any minigame from a list, ordered by kind, until the host starts.
+- **Nothing leaks.** The practice draws its own random numbers and only gets the name of the game and the order of the figures, which everybody sees anyway. In Maulwurf, the role is drawn again for every round.
+
 ## Architecture
 
 | Topic | Decision | Reason |
@@ -113,6 +119,7 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 | Simulation | Fixed steps, 30 per second, in `src/shared`. The browser predicts its own figure with the same code and smooths the others | Immediate response to keys despite the way to the server |
 | Physics | Circles and boxes on a plane, written by us | The minigames need no more than that. A physics engine adds megabytes |
 | Graphics | three.js, all figures and maps generated from code | The mockups already work this way. No model files, no licences |
+| Practicing | The page runs the rules and bots of the server itself, loaded once somebody practices | No load on the server, no way to the real game, and no slower first load |
 | Randomness and time | Seeded generator and clock are passed in | Every game can be replayed in a test |
 
 ```text

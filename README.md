@@ -49,9 +49,13 @@ Everything that can be heard is code in `src/client/sound`: effects, instruments
 
 `e2e/sound.spec.ts` measures all of it and fails if something clips, clicks, is too quiet, or has a gap. `node e2e/sound/render-sounds.ts` lists the numbers, `node e2e/sound/render-tour.ts <folder>` writes the music and a tour of all effects as WAV files. How a minigame brings its own sounds is described in `docs/minigames.md`.
 
+## Practicing
+
+Before a minigame and in the waiting room, players practice against bots. `src/client/practice` runs the rules of the server inside of the page for it. `npx vite e2e/scene` shows both at `/practice.html` and `/practice.html?waiting`, without a hub or a server.
+
 ## Solo Version
 
-`npm run build:solo` builds the whole game into `dist-solo`: rules, bots and scenes in one page, without a hub, a server or other people. Any web server can serve the folder. It is meant for trying things out, the hub gets the image. It can also play every minigame on its own. `npm run build:solo -- --mode practice` starts right there, for showing new ones to the owner before they reach `main`.
+`npm run build:solo` builds the whole game into `dist-solo`: rules, bots and scenes in one page, without a hub, a server or other people. Any web server can serve the folder. It is meant for trying things out, the hub gets the image. It can also play every minigame on its own, with the list and the rounds of `src/client/practice`, which the real game uses for practicing. `npm run build:solo -- --mode practice` starts right there, for showing new ones to the owner before they reach `main`.
 
 ## Check Against the Game Contract
 
