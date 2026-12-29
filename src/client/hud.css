@@ -683,6 +683,56 @@ svg.item {
   flex: none;
   width: 1.3em;
 }
+/* What comes, and who is with whom. The colors are those of the figures. */
+.headline.stew {
+  background: var(--ink);
+  border-color: var(--acid);
+  color: var(--acid);
+  font-size: clamp(32px, 5.5vw, 64px);
+}
+.headline.stew small {
+  display: block;
+  color: var(--bone);
+  font-size: 0.5em;
+}
+.headline .sides {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  font-size: max(20px, 0.52em);
+}
+.headline .sides p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.headline .sides b {
+  margin: 0 6px;
+  color: var(--bone);
+  font-weight: 400;
+}
+.headline .sides span {
+  padding: 1px 10px 4px;
+  background: var(--figure);
+  color: var(--ink);
+}
+.headline .sides span.own {
+  outline: 3px solid var(--bone);
+}
+/* It is taller than the others, with something above and below it. */
+.headline.stew {
+  top: 77%;
+}
+@media (min-width: 60rem), (orientation: landscape) {
+  .headline.stew {
+    top: 27%;
+  }
+}
 @keyframes slam {
   from {
     transform: translate(-50%, -50%) rotate(-9deg) scale(1.9);

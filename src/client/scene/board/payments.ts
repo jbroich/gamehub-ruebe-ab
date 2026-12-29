@@ -24,6 +24,7 @@ function transfer(from: number, to: number, amount: number): Payment[] {
 export function paymentsIn(event: BoardEvent): readonly Payment[] {
   switch (event.type) {
     case "CASH_FOUND":
+    case "STEW_LEFTOVERS":
     case "PAID_OUT":
       return [{ figure: event.figure, amount: event.amount }].filter(isWorthIt);
     case "TURF_CLAIMED":

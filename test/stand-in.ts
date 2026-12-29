@@ -1,3 +1,4 @@
+import type { Teams } from "../src/shared/board.ts";
 import type { ContestPhase } from "../src/shared/contest.ts";
 import { createPlaygroundPawns, moveOnPlayground } from "./playground.ts";
 import type { Random } from "../src/shared/random.ts";
@@ -20,8 +21,11 @@ export const standInMs = durations.reduce((sum, { ms }) => sum + ms, 0);
  */
 export const startStandIn: StartContest = (options) => {
   const { contestants, random, now: startedAt } = options;
-  const { figures } = options.request;
-  const ranking = drawRanking(figures, random);
+  const { figures, leader } = options.request;
+  const teams = leader === undefined ? undefined : drawTeams(figures, leader);
+  const ranking = teams
+    ? [...teams].sort(() => random() - 0.5)
+    : drawRanking(figures, random);
   let now = startedAt;
   let room: Room | undefined;
 
@@ -53,6 +57,8 @@ export const startStandIn: StartContest = (options) => {
         ...(phase === "RANKING" && { ranking }),
       };
     },
+    hasTeams: teams !== undefined,
+    teams,
     get ranking() {
       return findPhase() ? undefined : ranking;
     },
@@ -74,6 +80,11 @@ export const startStandIn: StartContest = (options) => {
     assign() {},
   };
 };
+
+/** Whoever stopped at the pot against everybody else. */
+function drawTeams(figures: readonly number[], leader: number): Teams {
+  return [[leader], figures.filter((figure) => figure !== leader)];
+}
 
 function drawRanking(figures: readonly number[], random: Random): Ranking {
   const shuffled = figures

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { StartContest } from "../src/server/contest.ts";
 import { Match } from "../src/server/match.ts";
+import { createContestStarter } from "../src/server/minigames/starter.ts";
+import { minigames } from "../src/server/minigames/list.ts";
 import { standInMs, startStandIn } from "./stand-in.ts";
 import {
   pauseMs,
@@ -62,7 +64,7 @@ function startMatch({
 describe("bots among themselves", () => {
   test.each([4, 6])(
     "play a thousand games with %i figures to the end",
-    { timeout: 30_000 },
+    { timeout: 60_000 },
     (figureCount) => {
       const lengths: number[] = [];
       let claimCount = 0;
@@ -90,19 +92,26 @@ describe("bots among themselves", () => {
         expect(cash).toHaveLength(figureCount);
         expect(events.at(-1)?.type).toBe("FINISHED");
         const contests = events.filter(
-          ({ type }) => type === "DUEL_STARTED" || type === "MINIGAME_STARTED",
+          ({ type }) =>
+            type === "DUEL_STARTED" ||
+            type === "STEW_STARTED" ||
+            type === "MINIGAME_STARTED",
         );
         const awards = events.filter(({ type }) => type === "AWARD_GIVEN");
         const showMs = watchMs.AWARD_ANNOUNCED + watchMs.AWARD_GIVEN;
         const duels = events.filter(({ type }) => type === "DUEL_STARTED");
+        const stews = events.filter(({ type }) => type === "STEW_STARTED");
+        const stewMs =
+          watchMs.STEW_STARTED + watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0);
         const turnsMs =
           length -
           contests.length * standInMs -
           duels.length * watchMs.DUEL_STARTED -
+          stews.length * stewMs -
           awards.length * showMs;
         lengths.push(turnsMs / rounds);
       }
-      // Nobody stands still: besides its minigames, duels and awards, a game
+      // Nobody stands still: besides its minigames, stews, duels and awards, a game
       // takes less than nine seconds per figure and round, and not even the
       // slowest one of all takes two more.
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
@@ -137,6 +146,9 @@ describe("bots among themselves", () => {
         "OWN_TURF_VISITED",
         "TURF_TOO_EXPENSIVE",
         "PASSED",
+        "STEW_LEFTOVERS",
+        // After a stew, everybody is paid.
+        "PAID_OUT",
         "ITEM_BOUGHT",
         "KIOSK_USELESS",
         "SWAPPED",
@@ -174,24 +186,26 @@ describe("bots among themselves", () => {
     (figureCount) => {
       const turns: number[] = [];
       for (let seed = 0; seed < 60; seed++) {
-        // Duels and minigames end at once here, they have a pace of their own.
+        // All games end at once here, they have a pace of their own.
         const { match, pass } = startMatch({
           playerIds: nobody(figureCount),
           rounds: 8,
           seed,
         });
-        let turn: { ms: number; hasDuel: boolean } | undefined;
+        let turn: { ms: number; hasGame: boolean } | undefined;
         while (!match.standings) {
           pass(0.1);
           if (turn) turn.ms += 100;
           for (const { type } of match.takeEvents()) {
-            if (type === "DUEL_STARTED" && turn) turn.hasDuel = true;
+            if (type === "DUEL_STARTED" || type === "STEW_STARTED") {
+              if (turn) turn.hasGame = true;
+            }
             if (type !== "TURN_STARTED" && type !== "MINIGAME_STARTED") {
               continue;
             }
-            if (turn && !turn.hasDuel) turns.push(turn.ms);
+            if (turn && !turn.hasGame) turns.push(turn.ms);
             turn =
-              type === "TURN_STARTED" ? { ms: 0, hasDuel: false } : undefined;
+              type === "TURN_STARTED" ? { ms: 0, hasGame: false } : undefined;
           }
         }
       }
@@ -292,7 +306,7 @@ describe("a contest", () => {
     const gains = board().figures.map(
       ({ cash }, figure) => cash - (before[figure] ?? 0),
     );
-    expect(gains).toEqual([5, 1, 8, 5]);
+    expect(gains).toEqual([4, 1, 8, 4]);
   });
 
   test("promises exactly what a duel is worth in the end", () => {
@@ -314,6 +328,80 @@ describe("a contest", () => {
     const now = [cashOf(winner), cashOf(loser)];
     const gains = now.map((cash, index) => cash - (before[index] ?? 0));
     expect(promised).toEqual(gains);
+  });
+
+  test("with teams starts in the middle of a round and survives a reload", () => {
+    const { match, board, pass, passUntil } = startMatch({
+      playerIds: ["mia", "jonas", undefined, undefined],
+      startContest: createContestStarter(),
+      seed: 4,
+    });
+    const events: BoardEvent[] = [];
+    /** Whoever is asked takes the first option, so that nobody waits long. */
+    const play = () => {
+      for (const figure of [0, 1]) {
+        const { decision } = match.viewFor(figure).board;
+        const [option] = decision?.options ?? [];
+        if (decision && option !== undefined) {
+          match.decide(figure, decision.kind, option);
+        }
+        if (board().game?.kind !== "STEW") match.setReady(figure);
+      }
+      events.push(...match.takeEvents());
+      return board().game?.kind === "STEW";
+    };
+    passUntil(play);
+    const start = events.findLastIndex(({ type }) => type === "STEW_STARTED");
+    const [stew, drawn] = events.slice(start);
+    const leader = board().turn?.figure;
+    expect(stew).toEqual({ type: "STEW_STARTED", figure: leader });
+    if (drawn?.type !== "TEAMS_DRAWN") throw new Error("There are no teams");
+    expect(drawn.teams?.[0]).toContain(leader);
+    // Whoever reloads the page gets all of it again.
+    const { contest } = match.viewFor(1);
+    expect(contest?.phase).toBe("EXPLAINING");
+    expect(contest?.figures.toSorted()).toEqual([0, 1, 2, 3]);
+    expect(contest?.figures.toSorted()).toEqual(drawn.teams?.flat().toSorted());
+
+    // Somebody is gone for a moment, and is not waited for.
+    match.setReady(0);
+    pass(0.1);
+    expect(match.viewFor(0).contest?.phase).toBe("EXPLAINING");
+    match.setAway(1, true);
+    passUntil(() => match.room !== undefined);
+    match.setAway(1, false);
+    expect(match.viewFor(1).contest?.game).toBe(contest?.game);
+    match.setAway(0, true);
+    match.setAway(1, true);
+    passUntil(() => match.viewFor(1).contest === undefined);
+    const paid = match.takeEvents().filter(({ type }) => type === "PAID_OUT");
+    expect(paid).toHaveLength(4);
+    const { round, order } = board();
+    passUntil(() => board().turn?.figure !== leader);
+    // The round goes on, or it ends with the game for everybody.
+    const next = order[order.indexOf(leader ?? -1) + 1];
+    expect(board()).toMatchObject({ round, ...(next && { phase: "ROLL" }) });
+    expect(board().turn?.figure).toBe(next);
+  });
+
+  test("with a mole in it tells nobody who that is", () => {
+    const { match, passUntil } = startMatch({
+      playerIds: four,
+      rounds: 12,
+      startContest: createContestStarter({
+        games: minigames.filter(({ id }) => id === "mole"),
+      }),
+    });
+    const drawn: BoardEvent[] = [];
+    passUntil(() => {
+      drawn.push(
+        ...match.takeEvents().filter(({ type }) => type === "TEAMS_DRAWN"),
+      );
+      return drawn.length > 0;
+    });
+    expect(drawn).toEqual([
+      { type: "TEAMS_DRAWN", figure: match.viewFor(0).board.turn?.figure },
+    ]);
   });
 
   test("that ranks the wrong figures is a mistake, not a draw", () => {

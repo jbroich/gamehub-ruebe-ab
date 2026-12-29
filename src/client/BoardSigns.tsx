@@ -17,6 +17,7 @@ import { characterOf, figureStyleOf } from "./characters.ts";
 import { askPlayer } from "./decisions.ts";
 import { itemTexts } from "./items.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
+import { StewHeadline } from "./StewHeadline.tsx";
 import { nameOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { findMarks } from "./scene/board/marks.ts";
@@ -171,6 +172,9 @@ function findBigNews({ running }: BoardShow): BoardEvent | undefined {
 const headlineTypes: ReadonlySet<BoardEvent["type"]> = new Set([
   "TURN_STARTED",
   "DUEL_STARTED",
+  "STEW_STARTED",
+  "TEAMS_DRAWN",
+  "STEW_LEFTOVERS",
   "MINIGAME_STARTED",
   "TRAPPED",
   "SWAPPED",
@@ -219,6 +223,15 @@ function Headline({
       return (
         <p className="headline">
           {names[event.challenger]} gegen {names[event.opponent]}!
+        </p>
+      );
+    case "STEW_STARTED":
+    case "TEAMS_DRAWN":
+      return <StewHeadline event={event} players={players} />;
+    case "STEW_LEFTOVERS":
+      return (
+        <p className="headline item">
+          <span>Eintopf ist alle!</span>
         </p>
       );
     case "MINIGAME_STARTED":

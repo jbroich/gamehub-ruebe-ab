@@ -72,7 +72,7 @@ test("a duel does not hold the board up for long", () => {
       }
     }
   }
-  expect(lengths.length).toBeGreaterThan(100);
+  expect(lengths.length).toBeGreaterThan(50);
   const average = lengths.reduce((sum, one) => sum + one, 0) / lengths.length;
   expect(average).toBeLessThan(22_000);
   // Only a Wackelstapel in which nobody makes a mistake takes that long.

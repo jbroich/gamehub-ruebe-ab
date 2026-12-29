@@ -26,6 +26,9 @@ function isDraggedAlong(event: BoardEvent, figure: number): boolean {
     case "DUEL_STARTED":
     case "DUEL_DRAWN":
       return event.opponent === figure;
+    case "PAID_OUT":
+      // After a stew, the turn is not over yet, but everybody looks at their cash.
+      return event.figure === figure;
     case "DUEL_WON":
       return event.winner === figure || event.loser === figure;
     default:

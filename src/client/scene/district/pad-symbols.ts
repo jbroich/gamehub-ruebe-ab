@@ -8,6 +8,8 @@ const padColors: Record<PadKind, string> = {
   CASH: palette.blue,
   TURF: "#f4c41c",
   DUEL: palette.orange,
+  /** Beetroot has been in there. The stove around it is dark. */
+  STEW: "#e0457f",
   SWAP: palette.purple,
   TRAP: "#d6301c",
   KIOSK: "#3f9a4b",
@@ -218,6 +220,77 @@ function drawAwning(context: CanvasRenderingContext2D): void {
   }
 }
 
+/** The gas below the pot, with a tall flame next to every small one. */
+function drawFlames(context: CanvasRenderingContext2D): void {
+  context.fillStyle = palette.ink;
+  context.fillRect(-size / 2, -size / 2, size, size);
+  context.fillStyle = padColors.STEW;
+  context.beginPath();
+  traceOctagon(context, 178);
+  context.fill();
+  for (let flame = 0; flame < 16; flame++) {
+    context.save();
+    context.rotate((flame + 0.5) * (corner / 2));
+    const tip = flame % 2 ? 252 : 232;
+    for (const [color, reach, breadth] of [
+      [palette.fire, tip, 36],
+      [palette.lampLight, tip - 26, 17],
+    ] as const) {
+      context.beginPath();
+      context.moveTo(186, -breadth * 0.7);
+      context.bezierCurveTo(205, -breadth * 1.5, 222, -breadth, reach, 6);
+      context.bezierCurveTo(
+        222,
+        breadth * 0.4,
+        212,
+        breadth * 1.5,
+        186,
+        breadth,
+      );
+      context.closePath();
+      context.fillStyle = color;
+      context.fill();
+    }
+    context.restore();
+  }
+}
+
+/** Everybody ends up in it. The lid does not stay on. */
+function drawPot(context: CanvasRenderingContext2D): void {
+  context.scale(0.8, 0.8);
+  strokeTwice(context, () => {
+    for (const side of [1, -1]) {
+      context.moveTo(44 * side, 2);
+      context.lineTo(66 * side, 2);
+      context.lineTo(66 * side, 20);
+      context.lineTo(44 * side, 20);
+    }
+  });
+  strokeTwice(context, () => {
+    context.moveTo(-46, -12);
+    context.lineTo(46, -12);
+    context.lineTo(42, 50);
+    context.quadraticCurveTo(40, 58, 30, 58);
+    context.lineTo(-30, 58);
+    context.quadraticCurveTo(-40, 58, -42, 50);
+    context.closePath();
+  });
+  context.fillStyle = palette.bone;
+  context.fill();
+  context.save();
+  context.translate(4, -34);
+  context.rotate(-0.24);
+  strokeTwice(context, () => {
+    context.moveTo(-50, 4);
+    context.quadraticCurveTo(0, -34, 50, 4);
+    context.closePath();
+    context.moveTo(-7, -26);
+    context.lineTo(7, -26);
+  });
+  context.fill();
+  context.restore();
+}
+
 /** A bag that somebody carries away from the kiosk. */
 function drawBag(context: CanvasRenderingContext2D): void {
   strokeTwice(context, () => {
@@ -271,6 +344,7 @@ export const padSymbols: Record<PadKind, Drawing> = {
     drawBlocks(context, palette.bone, 0),
   ),
   DUEL: createSymbol("DUEL", drawController, drawTeeth),
+  STEW: createSymbol("STEW", drawPot, drawFlames),
   SWAP: createSymbol("SWAP", drawArrows, drawOrbit),
   TRAP: createSymbol("TRAP", drawSpiral, (context) =>
     drawBlocks(context, palette.acid, 0.3),

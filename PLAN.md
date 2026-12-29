@@ -11,13 +11,14 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **One round**
 1. **Turns, one after another.** Before the dice, whoever has the turn may use one item. Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
-3. **Minigame.** Everybody plays. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Whoever practices the game meanwhile gets up to 90 seconds, in a duel 60, see below. Placement pays 8 / 6 / 4 / 3 / 2 / 1 cash with six figures, 8 / 5 / 3 / 1 with four, so a victory is worth a turf. With teams, everybody of the winning side gets 6 and everybody of the losing one 2, however large they are.
+3. **Minigame.** Everybody plays, and everybody for themselves, since the first evening with real players on 2026-12-29. Games with teams only come from the Eintopf pad, see below. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Whoever practices the game meanwhile gets up to 90 seconds, in a duel 60, see below. Placement pays 8 / 5 / 3 / 2 / 1 / 0 cash with six figures, 8 / 4 / 2 / 1 with four, so a victory is worth a turf.
 
 | Pad | Effect |
 |---|---|
 | Kohle (bolt in the mockups, becomes a bundle of cash) | +3 cash |
 | Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner has put into it, on the way or at the end of it. An own one gets a watchtower for 10. Whoever steps on a foreign turf pays its owner 2, see below |
 | Duell (controller) | Challenge one player to a ten-second duel for 3 cash |
+| Eintopf (pot over flames) | A game with teams for everybody, right away, see below |
 | Tausch (arrows) | Swap places with a player of your choice |
 | Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
 | Kiosk (bag) | Whoever walks past or stops there may buy one item |
@@ -28,6 +29,14 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 - **Watchtower.** Whoever passes or stops on an own turf may build one, once per turf, for 10 cash. That includes the moment of the purchase: with enough cash, the question offers the turf with and without it. Few would ever get one otherwise, as eight rounds are less than one lap. The turf then counts as two and takes double toll: 4, or 8 with a padlock.
 - **It stays when the turf is taken over,** and the new owner has it. The price follows the usual rule, 4 more than everything the owner has put in, so 22 cash after 8 and 10. That moves four turfs between two figures, which is what a rich figure saves for.
 - **Items treat it like any other turf.** A padlock protects it, a crowbar saves the 4 and breaks the lock, a hand cart also rides to an own turf that has none yet. For awards, it means nothing.
+
+**Eintopf.** Nine of the former 17 duel pads, at least one in every area. The real players wanted everybody against everybody to be the normal case, and the other games only where somebody stops:
+- **Whoever stops there gets everybody into a game with teams,** in the middle of the round. A pot drops onto them, and a headline says what comes and who is with whom. It is drawn from the even and the uneven games together, and none returns before all others had their turn.
+- **Few against many: whoever stopped there is among the few.** With six figures, a partner is drawn, somebody else each time. In even teams, partners change as before.
+- **Maulwurf keeps its secret.** The headline only says that nobody knows who is with whom, and whoever stopped there is a mole as rarely as anybody else.
+- **Everybody of the winning side gets 5 cash and everybody of the losing one 1,** however large they are, a draw is worth 3 to all. A victory counts for Streber des Abends.
+- **Once per round.** Whoever stops there later in the same round finds 2 cash in the empty pot. The choice of the die says that it is empty.
+- Then it is the next one's turn, as if nothing had happened.
 
 **Items.** The kiosk "Rettichs Restposten", run by a shady radish, stands once in each of the six areas, where cash pads were before. It shows three random items somebody can pay and does not have yet, for ten seconds. Everybody carries at most two different ones, and all cards show them. In the last round it is closed, because nothing could be used any more.
 
@@ -50,22 +59,26 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Wanderpokal | Steps |
 | Stammkunde | Cash spent at the kiosk |
 
-**What bots say about it,** measured on 2026-12-28 with 1000 to 2000 sessions of each kind. In brackets, how it was before turfs could be bought on the way and extended:
+**What bots say about it,** measured on 2026-12-29 with 2000 sessions of each kind, in which every game is decided by lot. In brackets, how it was before the Eintopf:
 
 | | 4 figures, 5 rounds | 4 figures, 8 rounds | 4 figures, 12 rounds | 6 figures, 8 rounds |
 |---|---|---|---|---|
-| Cash left per figure | 12.6 (25.9) | 14.4 (35.5) | 16.0 (47.4) | 14.4 (32.5) |
-| Turfs per figure, watchtowers count twice | 2.0 (1.2) | 3.3 (2.0) | 4.6 (2.6) | 2.7 (1.7) |
-| Watchtowers per figure | 0.4 | 0.7 | 1.2 | 0.6 |
-| Takeovers per figure | 0.6 (0.2) | 1.0 (0.4) | 1.8 (1.0) | 1.2 (0.6) |
-| Wins of whoever earned most in minigames | 52 % (38 %) | 47 % (37 %) | 48 % (31 %) | 41 % (25 %) |
-| Wins of whoever earned least there | 8 % (14 %) | 8 % (15 %) | 8 % (18 %) | 4 % (8 %) |
-| The awards change who wins | 23 % (25 %) | 16 % (20 %) | 14 % (17 %) | 20 % (22 %) |
-| Wins by seat | 24 to 26 % | 23 to 28 % | 24 to 28 % | 15 to 19 % |
+| Cash left per figure | 13.1 (12.6) | 15.1 (14.4) | 16.7 (16.0) | 14.8 (14.4) |
+| Turfs per figure, watchtowers count twice | 2.1 (2.0) | 3.5 (3.3) | 4.8 (4.6) | 2.9 (2.7) |
+| Watchtowers per figure | 0.5 (0.4) | 0.8 (0.7) | 1.4 (1.2) | 0.7 (0.6) |
+| Takeovers per figure | 0.7 (0.6) | 1.0 (1.0) | 1.9 (1.8) | 1.3 (1.2) |
+| Stews per session | 1.6 | 2.5 | 3.8 | 3.4 |
+| Duels per session | 0.7 | 1.1 (2.2) | 1.7 | 1.7 |
+| Wins of whoever earned most in minigames | 53 % (52 %) | 53 % (47 %) | 51 % (48 %) | 42 % (41 %) |
+| Wins of whoever earned least there | 8 % (8 %) | 8 % (8 %) | 6 % (8 %) | 3 % (4 %) |
+| The awards change who wins | 21 % (23 %) | 15 % (16 %) | 13 % (14 %) | 18 % (20 %) |
+| Wins by seat | 24 to 27 % | 23 to 27 % | 24 to 26 % | 15 to 19 % |
 
-Four or five of the cash left come from the last minigame, after the last turn. A turn takes 7.4 s on average with four figures (7.3 before) and 7.2 s with six, without minigames, duels and awards.
+With six figures, whoever begins the first round wins 19 %, before the Eintopf as well as now (3000 and 5000 sessions). Without the lower payouts, the additional games would have left 17 to 18 cash, so the places behind the first one pay a bit less, and a stew less than the end of a round. Of 100 sessions with four figures and eight rounds, 3 have no stew, 14 a single one, 79 two to four and 4 more than that. About four of the cash left come from the last minigame, after the last turn.
 
-What single habits are worth, with four figures over eight rounds, where 25 % would be fair: whoever never buys on the way wins 10 %, whoever never takes a turf from others 17 %, whoever never builds a watchtower 20 %. Whoever buys one whenever possible wins 26 %, and whoever never buys at the kiosk 26 %. `test/economy.test.ts` keeps the coarse picture.
+A whole session of eight rounds between bots, with all games really played, takes 14.7 minutes with four figures (12.7) and 18.2 with six (15.4), and a stew 58 seconds of that, from the pot to the next turn. A turn takes a bit more than nine seconds without minigames, stews, duels and awards. In these sessions, the few won 22 of 55 uneven games.
+
+What single habits are worth, measured before the Eintopf with four figures over eight rounds, where 25 % would be fair: whoever never buys on the way wins 10 %, whoever never takes a turf from others 17 %, whoever never builds a watchtower 20 %. Whoever buys one whenever possible wins 26 %, and whoever never buys at the kiosk 26 %. `test/economy.test.ts` keeps the coarse picture.
 
 All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
 
@@ -77,7 +90,7 @@ All numbers are starting values. Bots play thousands of games without graphics t
 
 **The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
 
-**40 minigames for 1.0**, decided by the owner. The kind is drawn each round, no game comes back before all others of its kind had their turn. Duels start on the Duell pad.
+**40 minigames for 1.0**, decided by the owner. At the end of a round, everybody plays for themselves. The two kinds with teams start on the Eintopf pad, duels on the Duell pad. No game comes back before all others that start at the same place had their turn.
 
 | Kind | Games |
 |---|---|

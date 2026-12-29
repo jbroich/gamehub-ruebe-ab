@@ -465,6 +465,15 @@ export function moodOf(
         if (event.figure === figure) mood = "CHEER";
         if (event.previousOwner === figure) mood = "SULK";
         break;
+      case "STEW_STARTED":
+        if (event.figure === figure) mood = "DOUBLE_TAKE";
+        break;
+      case "TEAMS_DRAWN":
+        mood = event.figure === figure ? "CHEER" : "SHOVE";
+        break;
+      case "STEW_LEFTOVERS":
+        if (event.figure === figure) mood = "SULK";
+        break;
       case "DUEL_STARTED":
         if (event.challenger === figure) mood = "SHOVE";
         break;

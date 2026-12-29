@@ -2,8 +2,13 @@ import { describe, expect, test } from "vitest";
 import { askPlayer } from "../src/client/decisions.ts";
 import { describeNews } from "../src/client/news.ts";
 import { describeTurn } from "../src/client/turns.ts";
-import { findOpening } from "../src/client/useBoardShow.ts";
-import type { BoardEvent, BoardView, Decision } from "../src/shared/board.ts";
+import { findBriefingMs, findOpening } from "../src/client/useBoardShow.ts";
+import type {
+  BoardEvent,
+  BoardView,
+  Decision,
+  Teams,
+} from "../src/shared/board.ts";
 import type { PlayerView } from "../src/shared/messages.ts";
 
 const players: PlayerView[] = ["Mia", "Jonas", "Baron", "Splitter"].map(
@@ -62,6 +67,37 @@ describe("the news", () => {
     expect(lines).toEqual([
       "Mia schaut im eigenen Revier vorbei. Steht noch.",
       "Das Revier kostet 12 Kohle. Baron hat sie nicht.",
+    ]);
+  });
+
+  test("tell what is in a stew, and who is with whom", () => {
+    const tell = (teams?: Teams) =>
+      describeNews(
+        [{ type: "TEAMS_DRAWN", figure: 1, ...(teams && { teams }) }],
+        players,
+      ).join();
+    expect(tell([[1], [0, 2, 3]])).toBe(
+      "Einer gegen alle: Jonas gegen Mia, Baron und Splitter.",
+    );
+    expect(
+      tell([
+        [1, 2],
+        [0, 3],
+      ]),
+    ).toBe("Zwei gegen zwei: Jonas und Baron gegen Mia und Splitter.");
+    // Nobody is named if there is a mole among them.
+    expect(tell()).toBe("Wer mit wem? Sagt keiner.");
+    expect(
+      describeNews(
+        [
+          { type: "STEW_STARTED", figure: 1 },
+          { type: "STEW_LEFTOVERS", figure: 2, pad: 9, amount: 2 },
+        ],
+        players,
+      ),
+    ).toEqual([
+      "Eintopf! Jonas fliegt rein und zieht alle mit.",
+      "Der Eintopf ist alle. Baron kratzt 2 Kohle vom Boden.",
     ]);
   });
 
@@ -248,6 +284,15 @@ describe("whoever has to wait", () => {
     expect(after(1)).toContain("Minispiel");
     expect(describeFor({ phase: "MINIGAME" })).toBeUndefined();
   });
+});
+
+test("a page without a scene leaves time to read who is with whom", () => {
+  const stew = { type: "STEW_STARTED", figure: 0 } as const;
+  const teams = { type: "TEAMS_DRAWN", figure: 0 } as const;
+  expect(findBriefingMs([stew, teams])).toBeGreaterThan(2500);
+  // Whoever reloads the page has to be back in the game at once.
+  expect(findBriefingMs([])).toBe(0);
+  expect(findBriefingMs([stew, teams, stew])).toBe(0);
 });
 
 describe("a scene that is ready later than the page", () => {

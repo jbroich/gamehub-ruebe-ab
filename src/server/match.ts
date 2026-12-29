@@ -224,7 +224,11 @@ export class Match {
   #advanceContest(): void {
     const request = this.#board.requestedGame;
     if (!request) return;
-    this.#contest ??= { request, game: this.#start(request) };
+    if (!this.#contest) {
+      this.#contest = { request, game: this.#start(request) };
+      const { hasTeams, teams } = this.#contest.game;
+      if (request.kind === "STEW" && hasTeams) this.#board.announceTeams(teams);
+    }
     const { game } = this.#contest;
     game.advance(this.#now);
     if (!game.ranking) return;

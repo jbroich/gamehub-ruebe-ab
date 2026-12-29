@@ -49,6 +49,7 @@ function choose(
     stepsLeft = 0,
     round = 1,
     on = map,
+    isStewEaten,
   }: {
     cash?: number[];
     pads?: number[];
@@ -56,10 +57,12 @@ function choose(
     stepsLeft?: number;
     round?: number;
     on?: BoardMap;
+    isStewEaten?: true;
   } = {},
 ) {
   const view: BoardView = {
     you: 0,
+    ...(isStewEaten && { isStewEaten }),
     round,
     rounds: 5,
     phase: "PAD",
@@ -261,4 +264,11 @@ test.each([4, 6])("a bot beats players without a plan (%i)", (figureCount) => {
   // Everybody may buy on the way, so there is less to do wrong than before.
   // Still, luck alone would only be half of that.
   expect(winCount).toBeGreaterThan(200 / figureCount);
+});
+
+test("likes a stew better than nothing, and less once it is eaten", () => {
+  const on = createMap(["CASH", "STEW", "TRAP", "CASH", "CASH", "CASH"]);
+  expect(choose(die(1, 2), { on })).toEqual([1]);
+  // Finding cash is worth more than what is left in the pot.
+  expect(choose(die(1, 3), { on, isStewEaten: true })).toEqual([3]);
 });

@@ -45,6 +45,7 @@ function play(seed: number) {
       (figure) => scores[figure] === Math.max(...scores),
     ),
     towerCount: events.filter(({ type }) => type === "TURF_EXTENDED").length,
+    stewCount: events.filter(({ type }) => type === "STEW_STARTED").length,
   };
 }
 
@@ -79,6 +80,16 @@ describe("among bots, over eight rounds", () => {
       3,
     );
     expect(average(({ towerCount }) => towerCount)).toBeGreaterThan(2);
+  });
+
+  test("a stew is neither rare nor the normal case", () => {
+    const count = average(({ stewCount }) => stewCount);
+    expect(count).toBeGreaterThan(2);
+    expect(count).toBeLessThan(3.3);
+    const usual = average(({ stewCount }) =>
+      stewCount >= 1 && stewCount <= 4 ? 1 : 0,
+    );
+    expect(usual).toBeGreaterThan(0.85);
   });
 
   test("minigames matter, but whoever is bad at them may still win", () => {

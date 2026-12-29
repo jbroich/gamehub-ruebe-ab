@@ -1,4 +1,4 @@
-import type { GameRequest } from "../shared/board.ts";
+import type { GameRequest, Teams } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { Random } from "../shared/random.ts";
 import type { Ranking } from "../shared/prizes.ts";
@@ -24,6 +24,8 @@ export interface Contest {
   readonly ranking: Ranking | undefined;
   /** Whether the groups of the ranking are teams that played each other. */
   readonly hasTeams?: boolean;
+  /** Who is with whom, from the start. Missing if nobody may know it. */
+  readonly teams?: Teams | undefined;
   /** What only this figure may know. Nothing for whoever does not take part. */
   privateDetailsFor?(figure: number): unknown;
   /** Has to be called more often than pawns take steps. */

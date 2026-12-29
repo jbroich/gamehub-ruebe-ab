@@ -8,6 +8,8 @@ export const rules = {
   dieFaces: 6,
   startCash: 10,
   cashPadGain: 3,
+  /** What is still in the pot for whoever comes second in the same round. */
+  stewLeftovers: 2,
   turfPrice: 8,
   /** What a takeover costs on top of what the owner paid. */
   takeoverSurcharge: 4,
@@ -43,17 +45,18 @@ export const rules = {
    */
   payouts: [
     [8, 5],
-    [8, 5, 3],
-    [8, 5, 3, 1],
-    [8, 6, 4, 2, 1],
-    [8, 6, 4, 3, 2, 1],
+    [8, 4, 2],
+    [8, 4, 2, 1],
+    [8, 5, 3, 2, 1],
+    [8, 5, 3, 2, 1, 0],
   ],
   /**
    * For everybody of the winning and of the losing team, however large they are.
    * Both sides win about equally often, so nobody earns more on average because
-   * of the side they were put on. All together get as much as without teams.
+   * of the side they were put on. Less than in a minigame of its own, because it
+   * comes on top of the one at the end of the round.
    */
-  teamPayouts: { winner: 6, loser: 2 },
+  teamPayouts: { winner: 5, loser: 1 },
   /** Short, because everybody else has to wait for it. */
   decisionLimitMs: 10_000,
   /** Leaves a moment to see where a walk has ended. */
@@ -189,12 +192,23 @@ export interface Decision<Option extends Choice = Choice> {
   credit?: number;
 }
 
-/** A game that is played outside of the board, which only needs its ranking. */
+/**
+ * A game that is played outside of the board, which only needs its ranking. In
+ * a `MINIGAME`, everybody plays for themselves, in a `STEW` in two teams.
+ */
 export interface GameRequest {
-  kind: "MINIGAME" | "DUEL";
+  kind: "MINIGAME" | "STEW" | "DUEL";
   /** Who takes part. In a duel, the challenger comes first. */
   figures: readonly number[];
+  /**
+   * Whoever stopped at the pot, only in a `STEW`. Belongs to the smaller team, if
+   * there is one.
+   */
+  leader?: number;
 }
+
+/** The figures of both sides. */
+export type Teams = readonly (readonly number[])[];
 
 /** The third one is only there for whoever bought it. */
 export type Dice =
@@ -254,6 +268,8 @@ export interface BoardView {
   round: number;
   rounds: number;
   phase: BoardPhase;
+  /** Whether nobody can start another stew in this round. */
+  isStewEaten?: true;
   /** All figures, in the order of their turns in this round. */
   order: readonly number[];
   /** Missing during the minigame and after the end. */
@@ -382,6 +398,18 @@ export type BoardEvent =
   /** The amount goes from the loser to the winner. */
   | { type: "DUEL_WON"; winner: number; loser: number; amount: number }
   | { type: "DUEL_DRAWN"; challenger: number; opponent: number }
+  /** Whoever stops at the pot gets everybody into a game with teams at once. */
+  | { type: "STEW_STARTED"; figure: number }
+  /** Comes together with the game, unless the game has no teams. */
+  | {
+      type: "TEAMS_DRAWN";
+      /** Whoever stopped at the pot. */
+      figure: number;
+      /** Their own team comes first. Missing if nobody may know the teams. */
+      teams?: Teams;
+    }
+  /** Somebody else already was at the pot in this round. */
+  | { type: "STEW_LEFTOVERS"; figure: number; pad: number; amount: number }
   | { type: "MINIGAME_STARTED" }
   | { type: "PAID_OUT"; figure: number; placement: number; amount: number }
   /** Up to two times after the last round. Nobody knows yet who gets it. */
@@ -428,6 +456,10 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   // explanation. Pages show them as soon as this is over. Kresse needs the time
   // to announce a duel.
   DUEL_STARTED: 2500,
+  STEW_STARTED: 2000,
+  // The game starts at once, like a duel. Everybody has to find their own name.
+  TEAMS_DRAWN: 3200,
+  STEW_LEFTOVERS: 900,
   MINIGAME_STARTED: 900,
   DUEL_WON: 1500,
   DUEL_DRAWN: 1300,
@@ -475,6 +507,7 @@ export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
   GLUE_SPILLED: 900,
   GLUE_FELT: 600,
   TURF_BARRED: 700,
+  STEW_LEFTOVERS: 400,
   MINIGAME_STARTED: 300,
   DUEL_WON: 900,
   DUEL_DRAWN: 700,

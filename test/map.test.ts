@@ -52,3 +52,12 @@ test("there are enough turfs, spread over all areas", () => {
   const areas = new Set(district.map(({ area }) => area));
   expect(new Set(turfs.map(({ area }) => area))).toEqual(areas);
 });
+
+test("every area has a stew, and duels remain", () => {
+  const pads = [...district.entries()];
+  const stews = pads.filter(([, { kind }]) => kind === "STEW");
+  expect(stews).toHaveLength(9);
+  const areas = new Set(district.map(({ area }) => area));
+  expect(new Set(stews.map(([, { area }]) => area))).toEqual(areas);
+  expect(district.filter(({ kind }) => kind === "DUEL")).toHaveLength(8);
+});

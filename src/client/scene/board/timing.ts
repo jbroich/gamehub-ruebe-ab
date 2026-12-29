@@ -17,6 +17,9 @@ export const crowbarBlowMs = 280;
 /** The bucket is empty by then, as a share of the whole event. */
 export const glueFlightShare = 0.5;
 
+/** The pot comes down around whoever has started the stew. */
+export const potDropMs = 380;
+
 /** How long a bundle of cash is on its way, and how much more for every one. */
 export const cashFlightMs = 620;
 export const cashFlightPerBundleMs = 20;

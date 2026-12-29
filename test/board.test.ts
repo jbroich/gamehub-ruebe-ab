@@ -14,6 +14,7 @@ import {
   type BoardMap,
   type Choice,
   type DecisionKind,
+  type GameRequest,
 } from "../src/shared/board.ts";
 import type { PadKind } from "../src/shared/map.ts";
 import {
@@ -549,7 +550,7 @@ describe("a turf", () => {
       board.decide(figure, "TURF", pad);
     }
     playMinigame([[0], [1], [2], [3]]);
-    expect(cash()).toEqual([10, 7, 5, 3]);
+    expect(cash()).toEqual([10, 6, 4, 3]);
 
     // Figure 3 passes two foreign turfs and stops on the third one.
     untilAsked(3, "DIE");
@@ -866,15 +867,15 @@ describe("the other pads", () => {
 
 describe("the minigame", () => {
   test.each([
-    { ranking: [[2], [0], [3], [1]], payouts: [5, 1, 8, 3] },
-    { ranking: [[2, 0], [3], [1]], payouts: [8, 1, 8, 3] },
-    { ranking: [[1], [0, 2, 3]], payouts: [5, 8, 5, 5] },
+    { ranking: [[2], [0], [3], [1]], payouts: [4, 1, 8, 2] },
+    { ranking: [[2, 0], [3], [1]], payouts: [8, 1, 8, 2] },
+    { ranking: [[1], [0, 2, 3]], payouts: [4, 8, 4, 4] },
     { ranking: [[0, 1, 2, 3]], payouts: [8, 8, 8, 8] },
     { ranking: [[1], [0]], payouts: [5, 8] },
-    { ranking: [[1], [0], [2]], payouts: [5, 8, 3] },
-    { ranking: [[4], [3], [2], [1], [0]], payouts: [1, 2, 4, 6, 8] },
-    { ranking: [[5], [0], [4], [1], [3], [2]], payouts: [6, 3, 1, 2, 4, 8] },
-    { ranking: [[5], [0, 4], [1, 2, 3]], payouts: [6, 3, 3, 3, 6, 8] },
+    { ranking: [[1], [0], [2]], payouts: [4, 8, 2] },
+    { ranking: [[4], [3], [2], [1], [0]], payouts: [1, 2, 3, 5, 8] },
+    { ranking: [[5], [0], [4], [1], [3], [2]], payouts: [5, 2, 0, 1, 3, 8] },
+    { ranking: [[5], [0, 4], [1, 2, 3]], payouts: [5, 2, 2, 2, 5, 8] },
   ])("$ranking pays $payouts", ({ ranking, payouts }) => {
     const { playMinigame, cash, view, pass } = startBoard({
       pads: fill(6),
@@ -890,47 +891,47 @@ describe("the minigame", () => {
   });
 
   test.each([
-    { ranking: [[2], [0, 1, 3]], cash: [2, 2, 6, 2] },
-    { ranking: [[0, 1, 3], [2]], cash: [6, 6, 2, 6] },
+    { ranking: [[2], [0, 1, 3]], cash: [1, 1, 5, 1] },
+    { ranking: [[0, 1, 3], [2]], cash: [5, 5, 1, 5] },
     {
       ranking: [
         [0, 3],
         [1, 2],
       ],
-      cash: [6, 2, 2, 6],
+      cash: [5, 1, 1, 5],
     },
     {
       ranking: [
         [1, 4],
         [0, 2, 3, 5],
       ],
-      cash: [2, 6, 2, 2, 6, 2],
+      cash: [1, 5, 1, 1, 5, 1],
     },
     {
       ranking: [
         [0, 2, 3, 5],
         [1, 4],
       ],
-      cash: [6, 2, 6, 6, 2, 6],
+      cash: [5, 1, 5, 5, 1, 5],
     },
     {
       ranking: [
         [0, 1, 2],
         [3, 4, 5],
       ],
-      cash: [6, 6, 6, 2, 2, 2],
+      cash: [5, 5, 5, 1, 1, 1],
     },
     // Nobody won, so both sides share what there is.
-    { ranking: [[0, 1, 2, 3]], cash: [4, 4, 4, 4] },
+    { ranking: [[0, 1, 2, 3]], cash: [3, 3, 3, 3] },
   ])("the teams $ranking get $cash", ({ ranking, cash: payouts }) => {
     const { board, untilGame, cash, seen, pass } = startBoard({
-      pads: fill(6),
+      pads: ["CASH", "STEW", ...fill(4)],
       dice: [payouts.map(() => 1)],
     });
-    untilGame("MINIGAME");
+    untilGame("STEW");
     expect(board.finishGame(ranking, true)).toBe(true);
     pass(1);
-    expect(cash()).toEqual(payouts.map((amount) => 13 + amount));
+    expect(cash()).toEqual(payouts.map((amount) => 10 + amount));
     // The larger team is second, and not fourth or fifth.
     const placements = seen("PAID_OUT").map(({ placement }) => placement);
     expect(Math.max(...placements)).toBe(ranking.length);
@@ -959,17 +960,88 @@ describe("the minigame", () => {
   });
 });
 
-/** What a figure gets on average if both sides win equally often. */
-test("teams earn as much as everybody else, whatever their size", () => {
+test("a stew pays less than the game at the end of the round", () => {
   const { payouts, teamPayouts } = rules;
   const { winner, loser } = teamPayouts;
   expect(winner).toBeGreaterThan(loser);
+  // What a figure gets on average if both sides win equally often.
   const perFigure = (winner + loser) / 2;
   for (const amounts of payouts.filter(({ length }) => length % 2 === 0)) {
-    if (amounts.length < 4) continue;
     const sum = amounts.reduce((total: number, amount) => total + amount, 0);
-    expect(Math.abs(perFigure - sum / amounts.length)).toBeLessThan(0.5);
+    expect(perFigure).toBeLessThan(sum / amounts.length);
   }
+});
+
+describe("the stew", () => {
+  const start = () =>
+    startBoard({
+      pads: ["CASH", "STEW", "STEW", "CASH", ...fill(2)],
+      dice: [
+        [1, 2, 3, 3],
+        [3, 6, 4, 4],
+      ],
+    });
+
+  test("gets everybody into a game with teams, in the middle of a turn", () => {
+    const { board, untilGame, view, seen, cash, pass } = start();
+    untilGame("STEW");
+    expect(board.requestedGame).toEqual({
+      kind: "STEW",
+      figures: [0, 1, 2, 3],
+      leader: 0,
+    });
+    expect(view()).toMatchObject({ isStewEaten: true, turn: { figure: 0 } });
+    board.announceTeams([[1, 2, 3], [0]]);
+    pass(1);
+    expect(seen("STEW_STARTED", "TEAMS_DRAWN")).toEqual([
+      { type: "STEW_STARTED", figure: 0 },
+      // The team of whoever is to blame comes first.
+      { type: "TEAMS_DRAWN", figure: 0, teams: [[0], [1, 2, 3]] },
+    ]);
+    const before = cash();
+    expect(board.finishGame([[0], [1, 2, 3]], true)).toBe(true);
+    const { winner, loser } = rules.teamPayouts;
+    expect(cash()).toEqual(
+      before.map((amount, figure) => amount + (figure ? loser : winner)),
+    );
+    // Then it is the next one's turn, as if nothing had happened.
+    pass(waits.PAID_OUT - 1);
+    expect(view().turn?.figure).toBe(0);
+    pass(1);
+    expect(view()).toMatchObject({ round: 1, turn: { figure: 1 } });
+  });
+
+  test("is there only once per round, and leaves some cash", () => {
+    const { board, untilGame, untilAsked, view, seen, cash } = start();
+    untilGame("STEW");
+    board.finishGame([[0], [1, 2, 3]], true);
+    untilAsked(1, "DIE");
+    const before = cash()[1] ?? 0;
+    untilAsked(2, "DIE");
+    const amount = rules.stewLeftovers;
+    expect(seen("STEW_STARTED", "STEW_LEFTOVERS")).toEqual([
+      { type: "STEW_STARTED", figure: 0 },
+      { type: "STEW_LEFTOVERS", figure: 1, pad: 2, amount },
+    ]);
+    expect(cash()[1]).toBe(before + amount);
+
+    untilGame("MINIGAME");
+    board.finishGame([[0, 1, 2, 3]]);
+    untilAsked(1, "DIE");
+    expect(view().round).toBe(2);
+    expect(view().isStewEaten).toBeUndefined();
+    untilGame("STEW");
+    expect(board.requestedGame?.leader).toBe(1);
+  });
+
+  test("does not give away who is in which team if nobody may know it", () => {
+    const { board, untilGame, seen, pass } = start();
+    expect(() => board.announceTeams()).toThrow();
+    untilGame("STEW");
+    board.announceTeams(undefined);
+    pass(1);
+    expect(seen("TEAMS_DRAWN")).toEqual([{ type: "TEAMS_DRAWN", figure: 0 }]);
+  });
 });
 
 test("the payouts fit every number of figures", () => {
@@ -1119,6 +1191,7 @@ function playRandomly({
   // Not the generator of the board, which has to stay the only one it uses.
   const random = createRandom(seed + 1_000_000);
   const allEvents: BoardEvent[] = [];
+  const announced = new WeakSet<GameRequest>();
   for (let second = 1; !board.placements; second++) {
     if (second > 5000) throw new Error(`Game ${seed} never ends`);
     for (let part = 1; part <= advancesPerSecond; part++) {
@@ -1133,6 +1206,11 @@ function playRandomly({
       }
     }
     const game = board.requestedGame;
+    if (game?.leader !== undefined && !announced.has(game)) {
+      announced.add(game);
+      const others = game.figures.filter((figure) => figure !== game.leader);
+      board.announceTeams([[game.leader], others]);
+    }
     if (game && random() < 0.5) {
       expect(board.finishGame(rankRandomly(game.figures, random))).toBe(true);
     }
@@ -1229,6 +1307,7 @@ function createReplay(figureCount: number) {
         move(event.figure, event.from, event.to);
         return move(event.other, event.to, event.from);
       case "CASH_FOUND":
+      case "STEW_LEFTOVERS":
       case "PAID_OUT":
         return pay(event.figure, event.amount);
       case "TOLL_PAID":

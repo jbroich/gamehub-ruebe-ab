@@ -251,6 +251,16 @@ describe("single remarks", () => {
     expect(said.at(-1)?.text).toContain("Knarz");
   });
 
+  test("bow to whoever beats all the others alone", () => {
+    const script = new Script(cast);
+    script.follow({ type: "STEW_STARTED", figure: 1 });
+    const alone = script.judge([[1], [0, 2, 3]])?.text;
+    expect(matches(lines.loneWinner, alone)).toBe(true);
+    expect(alone).toContain("Jonas");
+    const together = script.judge([[0, 2, 3], [1]])?.text;
+    expect(matches(lines.winners, together)).toBe(true);
+  });
+
   test("find something new to say when a duel comes back", () => {
     const script = new Script(cast);
     const start: BoardEvent = {

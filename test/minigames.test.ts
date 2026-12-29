@@ -700,36 +700,38 @@ describe("drawing a game", () => {
     expect(() => draw([games[0] as Minigame], [forTwo])).toThrow();
   });
 
-  test("every kind has its turn, as often as it has games", () => {
-    const pair = createStaringContest("pair", "EVEN_TEAMS", [4, 6]);
-    const boss = createStaringContest("boss", "UNEVEN_TEAMS", [4, 6]);
-    const count = 700;
+  test("teams only play a stew, and everybody else the end of a round", () => {
+    const pairs = ["p", "q"].map((id) =>
+      createStaringContest(id, "EVEN_TEAMS", [4, 6]),
+    );
+    const bosses = ["r", "s"].map((id) =>
+      createStaringContest(id, "UNEVEN_TEAMS", [4, 6]),
+    );
+    const stew: GameRequest = { ...forAll, kind: "STEW", leader: 1 };
     const drawn = draw(
-      [...everyone, pair, boss, ...duels],
-      // A duel in between is no reason to repeat the game before it.
-      Array.from({ length: 2 * count }, (_, index) =>
-        index % 2 ? duel : forAll,
-      ),
-    ).filter((_, index) => index % 2 === 0);
-    drawn.forEach((id, index) => expect(id).not.toBe(drawn[index - 1]));
-    for (const id of ["a", "b", "c", "d", "pair", "boss"]) {
-      const share = drawn.filter((other) => other === id).length / count;
-      expect(share).toBeGreaterThan(0.11);
-      expect(share).toBeLessThan(0.22);
-    }
-    // Between two of the same kind, all others of it had their turn.
-    const alone = drawn.filter((id) => id.length === 1);
-    for (let from = 0; from + 4 <= alone.length; from += 4) {
-      const order = alone.slice(from, from + 4);
-      expect(order.toSorted()).toEqual(["a", "b", "c", "d"]);
+      [...everyone, ...pairs, ...bosses, ...duels],
+      Array.from({ length: 80 }, (_, index) => (index % 2 ? stew : forAll)),
+    );
+    // Both kinds take turns, and nothing returns before all had theirs.
+    for (const [rest, names] of [
+      [0, "abcd"],
+      [1, "pqrs"],
+    ] as const) {
+      const own = drawn.filter((_, index) => index % 2 === rest);
+      for (let from = 0; from < own.length; from += 4) {
+        const order = own.slice(from, from + 4);
+        expect(order.toSorted().join("")).toBe(names);
+      }
+      own.forEach((id, index) => expect(id).not.toBe(own[index - 1]));
     }
   });
 
-  test("a kind without a game for so many figures is never drawn", () => {
+  test("whoever has no game of the right kind plays another one", () => {
     const boss = createStaringContest("boss", "UNEVEN_TEAMS", [4, 6]);
-    const forFive = { ...forAll, figures: [0, 1, 2, 3, 4] };
-    const requests = Array.from({ length: 40 }, () => forFive);
-    expect(draw([...everyone, boss], requests)).not.toContain("boss");
+    const forFive = { figures: [0, 1, 2, 3, 4], leader: 1 };
+    const stew: GameRequest = { kind: "STEW", ...forFive };
+    expect(draw([...everyone, boss], [stew])).not.toContain("boss");
+    // On the practice page, there is nothing but a single one.
     expect(draw([boss], [forAll, forAll])).toEqual(["boss", "boss"]);
   });
 
@@ -822,6 +824,35 @@ describe("teams", () => {
     const counts = [...together.values()];
     expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2);
   });
+
+  test.each([4, 6])(
+    "whoever stopped at the pot is always among the few (%i)",
+    (figureCount) => {
+      const games = [createStaringContest("boss", "UNEVEN_TEAMS")];
+      const start = createContestStarter({ games });
+      const random = createRandom(5);
+      const figures = Array.from({ length: figureCount }, (_, i) => i);
+      const partners = new Set<number>();
+      for (const leader of [2, 2, 3, 2, 2, 2]) {
+        const { teams, view } = start({
+          request: { kind: "STEW", figures, leader },
+          contestants: figures.map((figure) => ({
+            figure,
+            playerId: undefined,
+          })),
+          random,
+          now: 0,
+        });
+        const [few = [], many = []] = teams ?? [];
+        expect(few).toHaveLength(countSmallerTeam(figureCount));
+        expect(few).toContain(leader);
+        expect([...few, ...many]).toEqual(view.figures);
+        for (const partner of few) partners.add(partner);
+      }
+      // With six, it is somebody else every time.
+      if (figureCount === 6) expect(partners.size).toBe(6);
+    },
+  );
 
   test("a player keeps the own pawn, wherever it stands", () => {
     const games = [createStaringContest("boss", "UNEVEN_TEAMS", [4])];

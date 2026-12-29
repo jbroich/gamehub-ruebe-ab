@@ -20,6 +20,11 @@ import { drawFrom, type Random } from "../shared/random.ts";
 const turfWorth = 20;
 const rivalLossWorth = 6;
 const leaderLossWorth = 10;
+/**
+ * About what everybody gets for a stew on average. That the others get it, too,
+ * is no reason for anybody to miss the fun.
+ */
+const stewWorth = 3;
 /** Counts as much as another turf, but is lost together with the first one. */
 const extensionWorth = 18;
 /** Whoever has more than that has it for nothing but spending it. */
@@ -324,6 +329,8 @@ class Outlook {
         const deal = this.#findDeal(pad, cash, credit);
         return deal ? deal.worth - this.#rateExpense(deal.price, cash) : 0;
       }
+      case "STEW":
+        return this.#view.isStewEaten ? rules.stewLeftovers : stewWorth;
       case "KIOSK":
         return cash > rules.turfPrice ? kioskWorth : 0;
       default:

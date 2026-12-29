@@ -1,4 +1,9 @@
-import { type BoardEvent, rules, worthOf } from "../../shared/board.ts";
+import {
+  type BoardEvent,
+  type GameRequest,
+  rules,
+  worthOf,
+} from "../../shared/board.ts";
 import { announcements, lines } from "./lines.ts";
 
 /** What she looks like while she says it. */
@@ -71,7 +76,7 @@ export class Script {
   #isNewRound = false;
   #duelCount = 0;
   /** What everybody plays or has just played. */
-  #game: "MINIGAME" | "DUEL" = "MINIGAME";
+  #game: GameRequest["kind"] = "MINIGAME";
   #isPaid = true;
 
   constructor(cast: Cast) {
@@ -132,6 +137,10 @@ export class Script {
         : { pool: lines.duelWon, mood: "LAUGH", name, other };
     }
     if (isDraw) return { pool: lines.draw, mood: "BORED" };
+    // Whoever has just taken on everybody else, and has won.
+    if (this.#game === "STEW" && winners.length === 1) {
+      return { pool: lines.loneWinner, mood: "SHOCKED", name };
+    }
     return winners.length > 1
       ? { pool: lines.winners, mood: "TALK" }
       : { pool: lines.winner, mood: "TALK", name };
@@ -303,6 +312,15 @@ export class Script {
           name: event.challenger,
           other: event.opponent,
         };
+      case "STEW_STARTED":
+        return {
+          pool: lines.stew,
+          mood: "POINT",
+          isBig: true,
+          name: event.figure,
+        };
+      case "STEW_LEFTOVERS":
+        return { pool: lines.stewLeftovers, mood: "LAUGH", name: event.figure };
       case "PAID_OUT":
         return this.#findPayday(event, later);
       case "ITEM_BOUGHT":
@@ -366,6 +384,7 @@ export class Script {
       case "ROUND_STARTED":
       case "PICKED":
       case "STEPPED":
+      case "TEAMS_DRAWN":
       case "MINIGAME_STARTED":
       case "DUEL_WON":
       case "DUEL_DRAWN":
@@ -440,6 +459,7 @@ export class Script {
         pay(event.owner, event.amount);
         return;
       case "CASH_FOUND":
+      case "STEW_LEFTOVERS":
       case "PAID_OUT":
         return pay(event.figure, event.amount);
       case "TURF_CLAIMED":
@@ -455,8 +475,9 @@ export class Script {
         this.#game = "DUEL";
         this.#duelCount++;
         return;
+      case "STEW_STARTED":
       case "MINIGAME_STARTED":
-        this.#game = "MINIGAME";
+        this.#game = event.type === "STEW_STARTED" ? "STEW" : "MINIGAME";
         this.#isPaid = false;
         return;
       case "DUEL_WON":

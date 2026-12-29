@@ -15,16 +15,23 @@ export class TeamDraw {
   /** How often two figures were on the same side. */
   readonly #partners = new Map<string, number>();
 
-  /** Returns the figures in the order of their pawns: one team, then the other. */
+  /**
+   * Returns the figures in the order of their pawns: one team, then the other.
+   * @param leader Has to be in the smaller team, whether it is their turn or not.
+   */
   arrange(
     figures: readonly number[],
     kind: MinigameKind,
     random: Random,
+    leader?: number,
   ): readonly number[] {
     if (kind !== "EVEN_TEAMS" && kind !== "UNEVEN_TEAMS") return figures;
     const isEven = kind === "EVEN_TEAMS";
     const size = isEven ? figures.length / 2 : countSmallerTeam(figures.length);
-    const splits = listGroups(figures, size).map((first) => {
+    const groups = listGroups(figures, size).filter(
+      (first) => isEven || leader === undefined || first.includes(leader),
+    );
+    const splits = groups.map((first) => {
       const second = figures.filter((figure) => !first.includes(figure));
       const pairs = [first, second].flatMap((team) => listGroups(team, 2));
       return { first, second, pairs };
