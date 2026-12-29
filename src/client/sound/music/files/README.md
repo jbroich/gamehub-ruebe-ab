@@ -10,5 +10,15 @@ All recordings in here were made by the project owner on 2026-12-29 with ACE Mus
 | `kitchen.ogg` | 14.0                      | 89.1   |
 | `work.ogg`    | 18.2                      | 80.9   |
 | `sneak.ogg`   | 35.6                      | 49.7   |
-| `nerves.ogg`  | 24.0                      | 62.3   |
+| `nerves.ogg`  | 17.7                      | 30.5   |
+| `ring.ogg`    | 28.6, see below           | 28.7   |
+| `drill.ogg`   | 29.8                      | 54.4   |
+| `doom.ogg`    | 9.0, without 25.0 to 27.0 | 29.9   |
+| `beast.ogg`   | 64.0                      | 42.0   |
+| `frost.ogg`   | 4.8                       | 34.4   |
+| `road.ogg`    | 72.9, see below           | 44.2   |
+| `deal.ogg`    | 15.9                      | 36.7   |
+| `flood.ogg`   | 30.5                      | 46.2   |
 | `closing.ogg` | all of it                 | 37.9   |
+
+The loops of `ring` and `road` begin in the middle, right after a quiet part, because the games start with full speed. They were cut at 10.7 and 63.3 seconds, and their end leads into that.

@@ -13,6 +13,7 @@ import { takes } from "../../src/client/sound/effects/takes.ts";
 import { connectLimiter, toGain } from "../../src/client/sound/mixer.ts";
 import { closing } from "../../src/client/sound/music/closing.ts";
 import { musicFiles } from "../../src/client/sound/music/files.ts";
+import { moods } from "../../src/client/sound/music/moods.ts";
 import { market } from "../../src/client/sound/music/market.ts";
 import type { Piece } from "../../src/client/sound/music/piece.ts";
 import { brawl } from "../../src/client/sound/music/brawl.ts";
@@ -153,7 +154,8 @@ export interface Performance {
 }
 
 const sampleRate = 44_100;
-const pieces = [
+// Some pieces only exist as recordings, and only the moods know them.
+const pieces = new Set([
   market,
   chase,
   sneak,
@@ -164,7 +166,8 @@ const pieces = [
   winning,
   losing,
   closing,
-];
+  ...Object.values(moods).flatMap(({ piece }) => piece ?? []),
+]);
 const recordings = new Map<string, Promise<Samples>>();
 
 /** Every version of a recording is a sound of its own, such as `die #2`. */
@@ -184,7 +187,7 @@ function findEntry(name: string) {
 }
 
 function findPiece(name: string): Piece {
-  const piece = pieces.find((one) => one.name === name);
+  const piece = [...pieces].find((one) => one.name === name);
   if (!piece) throw new Error(`There is no piece ${name}`);
   return piece;
 }

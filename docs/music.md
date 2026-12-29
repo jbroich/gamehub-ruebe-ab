@@ -10,10 +10,20 @@ Every minigame has a mood, and every mood has a piece. `src/client/sound/music/m
 | `brawl`   | shoving, smashing, falling                                | 138, shuffle, then 152 |
 | `work`    | many hands and one beat                                   | 120, then 134          |
 | `kitchen` | orders, prices and full hands                             | 156, then 176          |
-| `nerves`  | waiting for the one moment, hardly any music and no beat  | 66                     |
+| `nerves`  | waiting for the one moment                                | 66, the recording 110  |
+| `ring`    | two against each other, and everybody around them shouts  | 134                    |
+| `drill`   | orders, one after the other                               | 150                    |
+| `doom`    | heavy machines that do not stop for anybody               | 120                    |
+| `beast`   | something with teeth is behind you                        | 170                    |
+| `frost`   | whatever slides                                           | 153                    |
+| `road`    | engines and too much speed                                | 174                    |
+| `deal`    | everybody cheats                                          | 105                    |
+| `flood`   | everything is wet                                         | 146                    |
 | `winning` | whoever has won, on the stage and at the very end, five seconds, ends | 146 |
 | `losing` | everybody else at the same time, over the same chords | 146 |
 | `closing`      | the final ranking, a waltz, ends                     | about 140              |
+
+From `ring` to `flood`, there are only recordings. `recorded()` in `moods.ts` names the written piece that plays if one of them is missing.
 
 Games in which somebody has to listen, such as Tresorknacker, have no music at all.
 
