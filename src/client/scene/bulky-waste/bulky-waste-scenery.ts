@@ -14,9 +14,10 @@ import {
 import type { Pawn } from "../../../shared/movement.ts";
 import type { Courtyard } from "../../minigames/bulky-waste/bulky-waste.ts";
 import {
+  heave,
   isVisible,
-  poseDrop,
   poseLoose,
+  poseThrow,
   sill,
 } from "../../minigames/bulky-waste/flight.ts";
 import type { Moment } from "../../minigames/moment.ts";
@@ -32,7 +33,14 @@ import type {
 import { hidePiece, Pieces } from "../minigame/pieces.ts";
 import { stopTumbling, tumble } from "../minigame/tumble.ts";
 import { Baskets } from "./baskets.ts";
-import { buildCourtyard, buildNeighbor } from "./courtyard.ts";
+import {
+  buildArms,
+  buildCourtyard,
+  buildFrame,
+  buildNeighbor,
+  buildWreck,
+  shoulders,
+} from "./courtyard.ts";
 import { Marks } from "./marks.ts";
 import { builders } from "./things.ts";
 
@@ -68,8 +76,12 @@ const bootsAhead = 0.3;
 const longestSlip = 0.65;
 /** How high junk lies on top of somebody. */
 const cushion = 0.34;
-/** For so many steps, a neighbor can be seen before and after a throw. */
-const appearance = { before: 4, after: 20 } as const;
+/** Nothing that does not fit through a window stops anybody in this house. */
+const oversized: readonly DropKind[] = ["PIANO", "TUB", "WARDROBE"];
+/** How far whoever throws leans out, and how much further after that. */
+const lean = { holding: 0.16, throwing: 0.62 } as const;
+/** How the arms are turned: up below the thing, and after it. */
+const reach = { holding: 0.2, throwing: 1.75 } as const;
 
 interface Bed {
   /** From where the rules say to where it looks right. */
@@ -77,12 +89,12 @@ interface Bed {
   readonly z: number;
 }
 
-/** The whole yard, with the windows above it. */
+/** The whole yard, and whoever throws something, with whatever they lift. */
 export function createGameShot(figureCount: number): Shot {
   const extra = findYard(figureCount).halfWidth - 5.7;
   return {
-    position: [0, 7.9 + 0.87 * extra, 12.9 + 1.82 * extra],
-    target: [0, 0, -0.5],
+    position: [0, 7.6 + 0.77 * extra, 14.6 + 1.4 * extra],
+    target: [0, 1.2 + 0.2 * extra, -0.5],
   };
 }
 
@@ -105,9 +117,14 @@ function createScenery(workshop: Workshop, yard: Courtyard): Scenery {
   const things = new Things(pieces);
   const baskets = new Baskets(pieces, cast);
   const windows = findWindows(figureCount);
-  const neighbors = windows.map((_, index) =>
-    pieces.add((piece) => buildNeighbor(piece, index)),
-  );
+  const neighbors = windows.map((_, index) => ({
+    body: pieces.add((piece) => buildNeighbor(piece, index)),
+    arms: pieces.add((piece) => buildArms(piece, index)),
+    frame: pieces.add(buildFrame),
+    wreck: pieces.add(buildWreck),
+  }));
+  /** Through which windows something has gone that was too large for it. */
+  const broken = new Set<number>();
   const splinters = new Debris(pieces, {
     shapes: [
       chip(0.34, 0.12, "#a86f36", 0.05),
@@ -139,26 +156,65 @@ function createScenery(workshop: Workshop, yard: Courtyard): Scenery {
   let elapsed = 0;
 
   function showNeighbors({ drops }: BulkyWasteDetails, step: number): void {
-    neighbors.forEach((joint, index) => {
-      const since = drops
-        .filter(({ window }) => window === index)
-        .map(({ thrownAt }) => step - thrownAt)
-        .filter((age) => age > -appearance.before && age < appearance.after)
-        .at(-1);
-      if (since === undefined) return hidePiece(joint);
-      const out = MathUtils.smoothstep(since, -appearance.before, 2);
-      const back = MathUtils.smoothstep(since, appearance.after - 8, 20);
-      const x = windows[index] ?? 0;
-      const share = out * (1 - back);
-      joint.position.set(
-        x,
-        sill.height - 0.75 + 0.85 * share,
-        -halfDepth - sill.behind + 0.1 + 0.12 * share,
+    neighbors.forEach(({ body, arms, frame, wreck }, index) => {
+      const own = drops.filter(
+        ({ window, thrownAt }) => window === index && thrownAt <= step,
       );
-      // Leans after whatever was thrown.
-      joint.rotation.set(0.5 * share * Math.exp(-Math.max(0, since) / 9), 0, 0);
-      joint.scale.setScalar(1);
+      for (const { id, kind, thrownAt } of own) {
+        if (!oversized.includes(kind)) continue;
+        broken.add(index);
+        const isFresh = step - thrownAt < heave.letsGo;
+        if (tale.isNew(`wrecked ${id}`, isFresh)) breakThrough(index);
+      }
+      const x = windows[index] ?? 0;
+      const z = -halfDepth - sill.behind;
+      const isBroken = broken.has(index);
+      frame.position.set(x, sill.height, z);
+      wreck.position.set(x, sill.height, z);
+      frame.scale.setScalar(isBroken ? 0 : 1);
+      wreck.scale.setScalar(isBroken ? 1 : 0);
+
+      const thrownAt = own.at(-1)?.thrownAt ?? -Infinity;
+      const since = step - thrownAt;
+      if (since >= heave.gone) {
+        hidePiece(body);
+        return hidePiece(arms);
+      }
+      const { smoothstep, lerp } = MathUtils;
+      const up = smoothstep(since, -2, heave.lifted);
+      const back = smoothstep(since, heave.gone - 9, heave.gone);
+      const swing = smoothstep(since, heave.letsGo - 1, heave.letsGo + 4);
+      const share = up * (1 - back);
+      const bend = lerp(lean.holding, lean.throwing, swing) * share;
+      body.scale.setScalar(1);
+      arms.scale.setScalar(1);
+      // From the hips up, in the middle of the hole and in front of the curtains.
+      body.position.set(x, sill.height - 1.3 * (1 - share), z - 0.02);
+      body.rotation.set(bend, 0, 0);
+      const { up: high } = shoulders;
+      arms.position.set(
+        x,
+        body.position.y + high * Math.cos(bend),
+        body.position.z + high * Math.sin(bend),
+      );
+      arms.rotation.x = lerp(reach.holding, reach.throwing, swing);
     });
+  }
+
+  /** The wall gives in, and the frame comes along. */
+  function breakThrough(index: number): void {
+    const x = windows[index] ?? 0;
+    const z = -halfDepth - sill.behind + 0.5;
+    for (const [side, up] of [
+      [-0.7, 1.2],
+      [0.7, 0.9],
+      [0, 1.8],
+    ] as const) {
+      const place = [x + side, sill.height + up, z] as const;
+      splinters.burst(place, 6, [side * 2.4, 2.2, 2.4], 2.2);
+      dust.burst(place, 2, [side, 0.6, 0.8], 1.2);
+    }
+    camera.shake(0.05);
   }
 
   /** More or less below the middle, with the boots looking out at the front. */
@@ -200,7 +256,7 @@ function createScenery(workshop: Workshop, yard: Courtyard): Scenery {
       if (isJunk(kind)) dust.burst([drop.x, 0.5, drop.z], 3, [0, 0.8, 0], 1.6);
     }
     if (!isVisible(drop, step)) return;
-    const pose = poseDrop(drop, step, figureCount);
+    const pose = poseThrow(drop, step, figureCount);
     const joint = things.take(kind);
     if (!joint) return;
     const since = step - landsAt;

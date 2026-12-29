@@ -41,6 +41,45 @@ export function poseDrop(drop: Drop, step: number, figureCount: number): Pose {
   };
 }
 
+/**
+ * How somebody throws, in steps since they appeared: they lift the thing above
+ * their head, everybody sees who it is, and only then it leaves their hands.
+ */
+export const heave = { lifted: 4, letsGo: 10, caughtUp: 24, gone: 34 } as const;
+/** Where the hands are that hold something, compared to the sill. */
+export const hold = { up: 1.32, ahead: 0.62 } as const;
+
+function shareBetween(step: number, from: number, until: number): number {
+  const share = Math.min(1, Math.max(0, (step - from) / (until - from)));
+  return share * share * (3 - 2 * share);
+}
+
+/**
+ * Like `poseDrop`, but it stays in the hands of whoever throws it for a moment.
+ * It catches up long before anybody has to know where it lands.
+ */
+export function poseThrow(drop: Drop, step: number, figureCount: number): Pose {
+  const pose = poseDrop(drop, step, figureCount);
+  const since = step - drop.thrownAt;
+  const free = shareBetween(since, heave.letsGo, heave.caughtUp);
+  if (free === 1) return pose;
+  const start = poseDrop(drop, drop.thrownAt, figureCount);
+  const lift = shareBetween(since, 0, heave.lifted);
+  const held = {
+    x: start.x,
+    y: sill.height + hold.up * (0.45 + 0.55 * lift),
+    z: start.z + hold.ahead * lift,
+  };
+  const mix = (from: number, to: number) => from + (to - from) * free;
+  return {
+    x: mix(held.x, pose.x),
+    y: mix(held.y, pose.y),
+    z: mix(held.z, pose.z),
+    spin: mix(start.spin, pose.spin),
+    share: pose.share,
+  };
+}
+
 /** @param since How many steps ago it left the basket or the wardrobe. */
 export function poseLoose({ from, x, z }: Loose, since: number): Pose {
   const share = Math.min(1, Math.max(0, since / rules.scatter.steps));
