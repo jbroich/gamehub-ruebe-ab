@@ -23,7 +23,7 @@ import { createKresseSaysSounds } from "./sounds.ts";
 export const kresseSays: Minigame = {
   title: "Kresse sagt",
   motto: "Erst lesen, dann zucken",
-  goal: "Steht ZACK! auf dem Schild, mach sofort, was der Pfeil zeigt.",
+  goal: "Steht da ZACK!, mach sofort, was der Pfeil zeigt.",
   demo: kresseSaysDemo,
   explanation:
     "Bei ZICK, SACK oder ganz ohne Wort rührst du dich nicht. Wer daneben liegt oder pennt, kriegt Kompost auf den Kopf und verliert einen Punkt.",

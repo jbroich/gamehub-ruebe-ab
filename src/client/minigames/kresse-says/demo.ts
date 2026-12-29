@@ -73,7 +73,7 @@ function create(figureCount: number, own: number): Play {
 
 function findCaptions({ rules, steer, length }: Play): DemoCaption[] {
   const texts = [
-    "ZACK! steht drauf: sofort machen, was der Pfeil zeigt",
+    "ZACK! Sofort machen, was der Pfeil zeigt",
     "Das ist nicht ZACK: still stehen!",
     "Wer als Erster dran ist, kriegt das Doppelte",
     "Gar kein Wort, und trotzdem gezuckt: Kompost!",

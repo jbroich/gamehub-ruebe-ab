@@ -24,8 +24,8 @@ export const fieldOfView = 34;
 
 /** The whole hall, from the gate to the cash box. */
 export const gameShot: Shot = {
-  position: [-0.05, 7.7, 12.2],
-  target: [-0.05, 0.55, -0.1],
+  position: [-0.18, 7.5, 12.45],
+  target: [-0.18, 0.55, -0.1],
 };
 /** The explanation covers the left side, so he sleeps on the right one. */
 const introShot: Shot = {

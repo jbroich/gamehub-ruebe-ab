@@ -24,11 +24,11 @@ import { steerTo } from "../steer-to.ts";
  * Found by trying all of them.
  */
 const seeds: Readonly<Record<number, readonly number[]>> = {
-  2: [162, 303],
+  2: [3, 1],
   3: [175, 88, 441],
   4: [625, 425, 611, 303],
   5: [103, 467, 325, 325, 612],
-  6: [240, 285, 173, 303, 60, 612],
+  6: [3, 2, 173, 1, 60, 612],
 };
 const longest = 360;
 /** Nobody reads faster than that, in steps. */
