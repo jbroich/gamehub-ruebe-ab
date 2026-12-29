@@ -49,6 +49,8 @@ test.describe.configure({ retries: process.env["CI"] ? 1 : 0 });
 const withoutGround: readonly Action[] = ["RIDE", "DRIVE", "ROW", "PADDLE"];
 /** What else some games do with good reason. */
 const exceptions: Readonly<Record<string, readonly Action[]>> = {
+  // Whoever was hit by a piano lies on the back, with the boots in the air.
+  "bulky-waste": ["SHOCK"],
   // Knarz is wider than the seat on the cleaver.
   cleaver: ["CHEER"],
   // Whoever is in the vinegar sulks right there.
