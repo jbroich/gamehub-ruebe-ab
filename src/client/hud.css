@@ -160,6 +160,10 @@ legend {
 .notice ~ .hud {
   min-height: 0;
 }
+/* Or everything would jump whenever a question comes or goes. */
+:has(> .notice ~ .hud) {
+  align-content: start;
+}
 .panel {
   background: var(--ink);
   padding: 14px 18px;
@@ -474,7 +478,7 @@ svg.item {
   display: grid;
   gap: 3px;
   align-content: start;
-  justify-items: start;
+  justify-items: center;
 }
 .news [role="log"] p {
   padding: 2px 10px;

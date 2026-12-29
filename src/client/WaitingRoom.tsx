@@ -19,8 +19,8 @@ const roundNames: Record<RoundCount, string> = {
 
 const tempoTexts: Record<Tempo, { name: string; note: string }> = {
   EASY: { name: "Gemütlich", note: "Zeit zum Lesen" },
-  NORMAL: { name: "Normal", note: "wer es schon kennt" },
-  BRISK: { name: "Flott", note: "für alte Hasen" },
+  NORMAL: { name: "Normal", note: "schon mal da" },
+  BRISK: { name: "Flott", note: "für Profis" },
 };
 
 export function WaitingRoom({
