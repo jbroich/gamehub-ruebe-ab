@@ -364,6 +364,9 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
   "black-ice": ["Glatteis! Schieben, beten, danebenliegen."],
   "black-market": ["Schwarzmarkt! Was in der Kiste ist? Fragt nicht so laut."],
   "bottle-hunt": ["Pfandjagd! Acht Cent sind acht Cent, ihr Snobs."],
+  "bulky-waste": [
+    "Sperrmüll! Alles Gute kommt von oben. Der Rest leider auch.",
+  ],
   cleaver: ["Hackbeil! Stillhalten hilft nur dem Beil."],
   counterfeit: ["Falschgeld! Die echten Scheine sind die hässlichen."],
   "crane-pull": ["Kranziehen! Im Takt, nicht im Tran!"],
