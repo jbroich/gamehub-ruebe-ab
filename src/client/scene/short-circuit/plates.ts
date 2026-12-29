@@ -54,7 +54,7 @@ export function addPlates(room: Object3D): void {
     const { x, z } = findPlateCenter(plate);
     const thing = addThing(room, [x, -0.07, z]);
     const isDark = (plate + Math.floor(plate / columnCount)) % 2 === 0;
-    const steel = cel(isDark ? "#7d8f9c" : "#92a5ae");
+    const steel = cel(isDark ? "#93a3ad" : "#a9b8be");
     addPart(thing, createBox(width, 0.14, width, 0.03), steel);
     const sheet = createPanel(width - 0.34, width - 0.34);
     const paint = cel("#ffffff", { drawing: treads });

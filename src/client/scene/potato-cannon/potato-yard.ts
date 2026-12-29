@@ -6,6 +6,7 @@ import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addThing,
   layDown,
@@ -19,21 +20,30 @@ import {
   createPanel,
   type FlatPoint,
 } from "../shapes/geometries.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addStreet, addSunset } from "../minigame/yard-props.ts";
 import { createRandom } from "../shapes/random.ts";
 import { hallZ, wall } from "./measures.ts";
 
+const yardTone = createTone("surroundings", "#5f4a55");
+const streetTone = createTone("ground", "#8ba3a2");
+
 /** The yard behind the market. Nothing in here moves. */
-export function buildPotatoYard(yard: Object3D): void {
-  // The explanation looks along the yard, so there has to be a sky as well.
-  addSunset(yard, { leftX: -30 });
-  addStreet(yard, {
+export function buildPotatoYard(place: Object3D): void {
+  const street = giveTone(addGroup(place), streetTone);
+  addStreet(street, {
+    colors: ["#93aba8", "#6f8a8a"],
     seed: 40,
     left: -8,
     right: wall.left - 0.1,
     back: -3.4,
     front: 5.6,
   });
+  addLines(place);
+  addMud(place);
+  const yard = giveTone(addGroup(place), yardTone);
+  // The explanation looks along the yard, so there has to be a sky as well.
+  addSunset(yard, { leftX: -30 });
   const hall = new Group();
   // The hall was built for its own place, this moves its front to here.
   hall.position.set(-0.6, 0, hallZ + 5.3);
@@ -44,8 +54,6 @@ export function buildPotatoYard(yard: Object3D): void {
   yard.add(truck);
   buildTruck(truck);
   addSideStreet(yard);
-  addLines(yard);
-  addMud(yard);
   addLamp(yard, -9.6, -3.7);
   addLamp(yard, 10.6, -3.4);
   addStores(yard);
@@ -81,12 +89,12 @@ function addLines(yard: Object3D): void {
 function addMud(yard: Object3D): void {
   const { between } = createRandom(12);
   for (const [x, z, size, color] of [
-    [-3, 1.4, 0.8, "#3f6975"],
-    [1.6, -2.1, 1, "#3f6975"],
-    [4.4, 1.8, 0.7, "#3f6975"],
-    [-5.9, -2.3, 0.6, "#3f6975"],
-    [-1.1, 5.4, 1.4, "#3f6975"],
-    [6.2, 6, 1.2, "#3f6975"],
+    [-3, 1.4, 0.8, "#86a0a2"],
+    [1.6, -2.1, 1, "#86a0a2"],
+    [4.4, 1.8, 0.7, "#86a0a2"],
+    [-5.9, -2.3, 0.6, "#86a0a2"],
+    [-1.1, 5.4, 1.4, "#86a0a2"],
+    [6.2, 6, 1.2, "#86a0a2"],
     [2.4, 2.9, 0.42, "#d9cb98"],
     [-0.6, -1.2, 0.3, "#d9cb98"],
   ] as const) {
@@ -100,12 +108,11 @@ function addMud(yard: Object3D): void {
   }
 }
 
+/** No crates behind the field, or somebody would look for cover there. */
 function addStores(yard: Object3D): void {
   addCrate(yard, [-8.6, 0, -4.1], 1.05, 0.2);
   addCrate(yard, [-7.4, 0, -4.4], 1, -0.12);
   addCrate(yard, [-8, 1.05, -4.25], 0.85, 0.4, palette.palePlank);
-  addCrate(yard, [-0.6, 0, -4.6], 0.95, 0.15);
-  addCrate(yard, [3.6, 0, -4.5], 1.05, -0.2);
   for (const [x, z] of [
     [4.7, -4.4],
     [1.2, -4.6],

@@ -5,6 +5,7 @@ import {
 } from "../../../shared/minigames/short-circuit.ts";
 import { hasFallen } from "../../../shared/movement.ts";
 import type { Floor } from "../../minigames/short-circuit/floor.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -48,6 +49,7 @@ export function buildShortCircuitScenery(floor: Floor): BuildScenery {
 
 function createScenery(workshop: Workshop, floor: Floor): Scenery {
   const { baker, materials, camera, cast } = workshop;
+  const toneOf = emphasizeField(baker);
   const room = new Group();
   buildRoom(room);
   addPlates(room);
@@ -63,7 +65,7 @@ function createScenery(workshop: Workshop, floor: Floor): Scenery {
 
   return {
     objects: [
-      materials.createGroup(baker.bake(room)),
+      materials.createGroup(baker.bake(room, { toneOf })),
       pieces.object,
       effects.object,
     ],

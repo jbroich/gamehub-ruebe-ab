@@ -15,6 +15,7 @@ import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, addThing, type Thing } from "../ink/parts.ts";
 import { Debris, puff } from "../minigame/debris.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import type { Pieces } from "../minigame/pieces.ts";
 import {
   createBall,
@@ -206,6 +207,7 @@ function buildTable(table: Thing): void {
 /** Behind everything: as high as this, both pumpkins have to get. */
 export function buildFinishLine(barn: Object3D): void {
   const line = addThing(barn, [0, findTop(1), -1.35]);
+  giveTone(line, createTone("setting", "#9a7a86"));
   const rope = createCylinder(0.03, 0.03, 10.6, 8);
   addPart(line, rope, cel("#f0e6d2")).rotation.z = Math.PI / 2;
   for (let flag = -10; flag <= 10; flag++) {

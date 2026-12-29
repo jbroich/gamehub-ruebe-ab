@@ -4,11 +4,15 @@ import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, layDown } from "../ink/parts.ts";
 import { createBox, createPanel } from "../shapes/geometries.ts";
 import { addCrate } from "../district/props.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addHangingLamp, addStandingBarrel } from "../minigame/hall-props.ts";
 import { floorY, usualHalfWidth, wallZ } from "./measures.ts";
 
+const hallTone = createTone("surroundings", "#33505f");
+
 /** The warehouse around the belt. Nothing in here moves. */
 export function buildHall(hall: Object3D, halfWidth: number): void {
+  giveTone(hall, hallTone);
   // A wider belt pushes everything next to it aside.
   const aside = halfWidth - usualHalfWidth;
   const wall = createPanel(60, 24);
@@ -47,17 +51,13 @@ function addWindow(hall: Object3D, x: number, y: number, column: number): void {
   }
 }
 
-/** What is still waiting for its turn on the belt. */
+/** What is still waiting for its turn on the belt, far away from whoever is on it. */
 function addStores(hall: Object3D, aside: number): void {
   for (const [x, height, z, size, turn] of [
     [-6.1, 0, -6.6, 1.25, 0.2],
     [-7.6, 0, -7.1, 1.25, -0.1],
     [-6.9, 1.25, -6.9, 1.05, 0.5],
     [6.5, 0, -7.4, 1.25, -0.25],
-    [-5.6, 0, 0.4, 1.15, 0.35],
-    [6.3, 0, 3.4, 1.2, 0.2],
-    [7.7, 0, 2.9, 1.2, -0.15],
-    [6.9, 1.2, 3.1, 1, 0.4],
   ] as const) {
     const place = [x + Math.sign(x) * aside, floorY + height, z] as const;
     addCrate(hall, place, size, turn);
@@ -66,8 +66,6 @@ function addStores(hall: Object3D, aside: number): void {
     [6.2, -2.6],
     [7.2, -3.1],
     [6.9, -1.9],
-    [-7.1, -0.4],
-    [-6.2, 4.6],
   ] as const) {
     addStandingBarrel(hall, [x + Math.sign(x) * aside, floorY, z]);
   }

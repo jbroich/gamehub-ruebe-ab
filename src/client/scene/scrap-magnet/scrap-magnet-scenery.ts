@@ -17,6 +17,7 @@ import type { Performance } from "../figures/follow-pawn.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart, type Thing } from "../ink/parts.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -29,7 +30,7 @@ import { createBall, createBlock, createCone } from "../shapes/geometries.ts";
 import { Bolts, Crane } from "./crane.ts";
 import { findPressMouth, Press, pressSides, throwSteps } from "./press.ts";
 import { ScrapStock } from "./scrap.ts";
-import { buildWreckYard } from "./wreck-yard.ts";
+import { buildWreckYard, wreckTone } from "./wreck-yard.ts";
 
 export const fieldOfView = 32;
 
@@ -76,6 +77,12 @@ function createScenery(
   yard: Scrapyard,
 ): Scenery {
   const { plan } = yard;
+  const toneOf = emphasizeField(baker, {
+    isInField: ({ x, z }) =>
+      Math.abs(x) <= plan.halfWidth + 0.6 &&
+      Math.abs(z) <= plan.halfDepth + 0.6,
+    surroundings: wreckTone,
+  });
   const ground = new Group();
   buildWreckYard(ground, yard);
   const pieces = new Pieces();
@@ -107,7 +114,7 @@ function createScenery(
     seconds: 0.9,
     lowestY: 0,
   });
-  pieces.bake(baker, materials);
+  pieces.bake(baker, materials, toneOf);
   flying.bake(baker, materials);
 
   const gameShot = createGameShot(yard);
@@ -257,7 +264,7 @@ function createScenery(
 
   return {
     objects: [
-      materials.createGroup(baker.bake(ground)),
+      materials.createGroup(baker.bake(ground, { toneOf })),
       pieces.object,
       flying.object,
     ],

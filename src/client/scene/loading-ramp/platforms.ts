@@ -19,7 +19,7 @@ import { deckThickness, roadY, seam } from "./measures.ts";
 
 const { bayWidth, bayDepth } = loadingRamp;
 const width = bayWidth - seam;
-const steels = ["#8b9ea6", "#7e929c"] as const;
+const steels = ["#b9c6c8", "#a8b7bb"] as const;
 /** How high a platform jumps while its truck cannot wait any longer. */
 const rattle = 0.022;
 
@@ -105,7 +105,7 @@ function buildDeck(deck: Thing, bay: number): void {
     ]),
   );
   // Small bars, so that nobody slips. In theory.
-  const tread = flat("#6b7f8a", { isPulledForward: true });
+  const tread = flat("#90a1a8", { isPulledForward: true });
   for (let row = 0; row < 7; row++) {
     for (let column = 0; column < 3; column++) {
       const bar = layDown(

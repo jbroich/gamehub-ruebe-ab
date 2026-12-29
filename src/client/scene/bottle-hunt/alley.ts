@@ -11,6 +11,7 @@ import {
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import {
   createBall,
   createBlock,
@@ -31,14 +32,14 @@ const stones: Drawing = {
   height: 760,
   draw(context) {
     const { between, pick } = createRandom(61);
-    context.fillStyle = "#4c465e";
+    context.fillStyle = "#a49cab";
     context.fillRect(0, 0, this.width, this.height);
     const [rows, columns] = [19, 24];
     const [wide, high] = [this.width / columns, this.height / rows];
     for (let row = 0; row < rows; row++) {
       for (let column = -1; column < columns; column++) {
         if (between(0, 1) > 0.42) continue;
-        context.fillStyle = pick(["#575069", "#423c53", "#5d566f", "#3e394e"]);
+        context.fillStyle = pick(["#ada5b3", "#9a92a2", "#b3abb8", "#968e9f"]);
         const left = (column + (row % 2) / 2) * wide;
         context.fillRect(left + 2, row * high + 2, wide - 4, high - 4);
       }
@@ -46,23 +47,29 @@ const stones: Drawing = {
   },
 };
 
+/** The walls and everything that stands and hangs at them */
+const alleyTone = createTone("surroundings", "#54465f");
+
 /** Behind the stalls, where the glasses are washed and the night gets loud. */
 export function buildAlley(plan: Object3D, figureCount: number): void {
   const { halfWidth, halfDepth } = findYard(figureCount);
   const wallZ = -halfDepth - 0.1;
   const ground = createPanel(38, 24);
   const wet = cel("#ffffff", { drawing: stones });
-  layDown(addPart(plan, ground, wet, [0, 0, 2]));
-  for (const [across, ahead, size, color] of [
-    [-0.24, 0.55, 0.9, "#5a7a96"],
-    [0.5, 0.7, 0.7, "#8a5a7a"],
-    [-0.62, 0.42, 0.6, "#8a5a7a"],
-    [0.24, 0.05, 0.6, "#5a7a96"],
-    [0.1, -0.5, 0.7, "#8a5a7a"],
+  giveTone(plan, alleyTone);
+  giveTone(layDown(addPart(plan, ground, wet, [0, 0, 2])), "NONE");
+  // Hardly to be seen, because everything else on the ground is worth money.
+  for (const [across, ahead, size] of [
+    [-0.24, 0.55, 0.9],
+    [0.5, 0.7, 0.7],
+    [-0.62, 0.42, 0.6],
+    [0.24, 0.05, 0.6],
+    [0.1, -0.5, 0.7],
   ] as const) {
-    const puddle = flat(color, { isPulledForward: true });
+    const puddle = flat("#9f9fae", { isPulledForward: true });
     const place: Position = [across * halfWidth, 0.006, ahead * halfDepth];
     const part = layDown(addDecal(plan, createDisc(size, 22), puddle, place));
+    giveTone(part, "NONE");
     part.scale.set(1.3, 0.62, 1);
   }
   buildWall(plan, wallZ);

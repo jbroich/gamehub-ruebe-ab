@@ -10,6 +10,8 @@ import type { Moment } from "../../minigames/moment.ts";
 import { actionOf, followPawn } from "../figures/follow-pawn.ts";
 import type { Figure } from "../figures/figure.ts";
 import { chip, Debris } from "../minigame/debris.ts";
+import { addGroup } from "../ink/parts.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -45,8 +47,9 @@ function createScenery(workshop: Workshop, alley: Alley): Scenery {
   const { figureCount } = alley.details;
   const { halfWidth } = findYard(figureCount);
   const places = findMachines(figureCount);
+  const toneOf = emphasizeField(baker);
   const plan = new Group();
-  buildAlley(plan, figureCount);
+  buildAlley(addGroup(plan), figureCount);
   for (const place of places) buildCounter(plan, place);
   const pieces = new Pieces();
   const digits = new Pieces();
@@ -92,7 +95,7 @@ function createScenery(workshop: Workshop, alley: Alley): Scenery {
 
   return {
     objects: [
-      materials.createGroup(baker.bake(plan)),
+      materials.createGroup(baker.bake(plan, { toneOf })),
       pieces.object,
       digits.object,
     ],

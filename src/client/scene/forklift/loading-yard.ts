@@ -4,11 +4,7 @@ import {
   type CrateYard,
   forklift,
 } from "../../../shared/minigames/forklift.ts";
-import {
-  addContainer,
-  addCrate,
-  createHazardStripes,
-} from "../district/props.ts";
+import { addContainer, createHazardStripes } from "../district/props.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
@@ -18,6 +14,7 @@ import {
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addStandingBarrel } from "../minigame/hall-props.ts";
 import {
   createBall,
@@ -36,10 +33,18 @@ const wallHeight = 10;
 /** Where the lamps hang that say who has how many crates. */
 export const scoreY = 4.55;
 
+const fieldColor = "#a3b1ab";
+const railTone = createTone("setting", "#6b6a4e");
+/** The wall and whatever stands around where nobody drives */
+export const yardTone = createTone("surroundings", "#3f5563");
+
 /** The loading yard of the market. Nothing in here moves. */
 export function buildLoadingYard(yard: Object3D, size: CrateYard): void {
   const ground = createPanel(90, 60);
   layDown(addPart(yard, ground, cel("#4b6f72"), [0, -0.012, 16]));
+  // Lighter than both forklifts and everybody on them
+  const field = createPanel(2 * size.halfWidth, 2 * size.halfDepth);
+  layDown(addPart(yard, field, cel(fieldColor), [0, -0.006, 0]));
   buildZones(yard, size);
   buildWall(yard, countAll(size.details.crews.flat().length));
   buildFences(yard, size);
@@ -53,8 +58,8 @@ function buildZones(
   { halfWidth, halfDepth, zoneX, slots }: CrateYard,
 ): void {
   const zones = [
-    { side: -1, floor: "#93a79c", mark: "#b9c7b6" },
-    { side: 1, floor: "#2f4d5c", mark: "#41667a" },
+    { side: -1, floor: "#b4c1a9", mark: "#d0d8c2" },
+    { side: 1, floor: "#86a8b5", mark: "#a5c2ca" },
   ];
   const depth = 2 * halfDepth;
   const width = halfWidth - zoneX;
@@ -182,7 +187,7 @@ function addWindow(yard: Object3D, x: number, column: number): void {
 
 /** A board with one lamp for every crate. The lamps themselves are pieces. */
 function buildScoreboard(yard: Object3D, crateCount: number): void {
-  const board = addThing(yard, [0, scoreY, wallZ + 0.5]);
+  const board = giveTone(addThing(yard, [0, scoreY, wallZ + 0.5]), "NONE");
   const width = crateCount * 0.72 + 0.7;
   const plate = createBox(width, 0.95, 0.3, 0.05);
   addPart(board, plate, cel(palette.signboard));
@@ -208,7 +213,7 @@ function buildFences(
 ): void {
   const [endX, endZ] = [halfWidth + 0.22, halfDepth + 0.22];
   const addRail = (place: Position, length: number, isAcross: boolean) => {
-    const rail = addThing(yard, place);
+    const rail = giveTone(addThing(yard, place), railTone);
     const size = isAcross ? [length, 0.34] : [0.34, length];
     const [width = 0, depth = 0] = size;
     addPart(
@@ -245,15 +250,10 @@ function buildCorners(yard: Object3D, shift: number): void {
     addContainer(yard, [moveOut(13.2), 0, -3.2], 6.4, colors);
     addContainer(yard, [moveOut(13.9), 1.5, -3.4], 6.4, ["#b5432c", "#8e2f1f"]);
     addContainer(yard, [moveOut(13.6), 0, 0.6], 6.4, ["#8a5aa8", "#64407c"]);
-    addCrate(yard, [moveOut(10.5), 0, 2.7], 1.1, side * 0.2);
-    addCrate(yard, [moveOut(11.7), 0, 3], 1, side * -0.3);
-    addCrate(yard, [moveOut(11.1), 1.1, 2.8], 0.85, 0.4);
     addStandingBarrel(yard, [moveOut(10.3), 0, 4.6]);
     addStandingBarrel(yard, [moveOut(11.3), 0, 4.9]);
     addLamp(yard, moveOut(9.9), -5.85);
   }
-  addStandingBarrel(yard, [-5.1, 1, -6.6]);
-  addCrate(yard, [5.2, 1, -6.6], 0.85, 0.3);
 }
 
 function addLamp(yard: Object3D, x: number, z: number): void {
@@ -285,7 +285,7 @@ function addLamp(yard: Object3D, x: number, z: number): void {
 /** Everybody brakes too late here, and has done so for years. */
 function addTracks(yard: Object3D, { zoneX, halfDepth }: CrateYard): void {
   const { between } = createRandom(9);
-  const rubber = flat("#35565b");
+  const rubber = flat("#8c9d99");
   for (let track = 0; track < 7; track++) {
     const [x, z] = [
       between(-zoneX, zoneX),

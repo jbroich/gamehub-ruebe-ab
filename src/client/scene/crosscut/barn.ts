@@ -3,37 +3,42 @@ import { addCrate } from "../district/props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addThing,
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addHangingLamp } from "../minigame/hall-props.ts";
-import {
-  createBox,
-  createCylinder,
-  createPanel,
-} from "../shapes/geometries.ts";
+import { createBox, createPanel } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
 import { wallZ } from "./measures.ts";
 import { addPumpkin } from "./pumpkin.ts";
+
+const groundColor = "#94828c";
+/** What the barn looks like behind everybody who works in it. */
+export const barnTone = createTone("surroundings", "#6d5683");
+const lampTone = createTone("setting", "#b08f62");
 
 /** The pumpkin store behind the market. Nobody hears anything here. */
 export function buildBarn(barn: Object3D): void {
   const wall = createPanel(44, 13);
   const planks = cel("#ffffff", { drawing: createPlanks() });
   addPart(barn, wall, planks, [0, 6.4, wallZ]);
+  // Lighter than everybody who works on it, and so are the planks behind them.
+  const ground = giveTone(addGroup(barn), createTone("ground", groundColor));
   const floor = createPanel(44, 26);
-  layDown(addPart(barn, floor, cel("#53505f"), [0, 0, 8]));
-  const joint = flat("#413e4f");
+  layDown(addPart(ground, floor, cel("#8d8590"), [0, 0, 8]));
+  const joint = flat("#6f6877");
   for (let line = 0; line < 9; line++) {
     const along = createPanel(40, 0.04);
-    layDown(addDecal(barn, along, joint, [0, 0.004, line * 1.05 - 2.6]));
+    layDown(addDecal(ground, along, joint, [0, 0.004, line * 1.05 - 2.6]));
   }
   for (let line = -12; line <= 12; line++) {
     const across = createPanel(0.04, 1.05);
     const z = ((line + 40) % 8) * 1.05 - 2.08;
-    layDown(addDecal(barn, across, joint, [line * 0.93, 0.004, z]));
+    layDown(addDecal(ground, across, joint, [line * 0.93, 0.004, z]));
   }
   for (const x of [-7.4, -2.5, 2.5, 7.4]) {
     const beam = createBox(0.34, 13, 0.3, 0.03);
@@ -43,10 +48,11 @@ export function buildBarn(barn: Object3D): void {
   addPart(barn, beam, cel("#3b2433"), [0, 4.6, wallZ + 0.2]);
   addStraw(barn);
   addStock(barn);
+  const lamps = giveTone(addGroup(barn), lampTone);
   for (const side of [-1, 1]) {
-    addHangingLamp(barn, [side * 5.7, 4.3, -1.5], 0).castShadow = false;
+    addHangingLamp(lamps, [side * 5.7, 4.3, -1.5], 0).castShadow = false;
   }
-  addHangingLamp(barn, [0, 4.5, -1.9], 0).castShadow = false;
+  addHangingLamp(lamps, [0, 4.5, -1.9], 0).castShadow = false;
 }
 
 function createPlanks(): Drawing {
@@ -95,17 +101,13 @@ function addStraw(barn: Object3D): void {
   }
 }
 
+/** Only at the sides, or they would look like the two that matter. */
 function addStock(barn: Object3D): void {
   const stock: readonly (readonly [
     ...Position,
     size: number,
     color: string,
   ])[] = [
-    [-0.72, 0, -1.9, 0.56, "#d8702a"],
-    [0.42, 0, -2.1, 0.68, "#b9551f"],
-    [-0.2, 0, -1.25, 0.38, "#e58f3a"],
-    [-0.15, 0.62, -2.05, 0.4, "#c9602a"],
-    [0.95, 0, -1.4, 0.3, "#7f9347"],
     [-5.35, 0, -2.1, 0.5, "#c9602a"],
     [5.5, 0, -2.2, 0.6, "#d8702a"],
     [5.0, 0, -1.7, 0.34, "#7f9347"],
@@ -115,6 +117,4 @@ function addStock(barn: Object3D): void {
     addPumpkin(barn, [x, y, z], size, color);
   }
   addCrate(barn, [-5.0, 0, -1.7], 0.6, 0.3);
-  const bucket = createCylinder(0.24, 0.18, 0.4, 16);
-  addPart(barn, bucket, cel("#7d97a0"), [0.1, 0.2, 0.9]);
 }

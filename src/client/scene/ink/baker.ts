@@ -47,8 +47,7 @@ interface NumberedPart {
  * the renderer writes into the picture: lines appear where the numbers differ.
  */
 export class Baker {
-  /** Up to this number, outlines are soft. Without any, all are the same. */
-  readonly quietThings: number;
+  #quietThings: number;
   #parts = 0;
   #quietCount = 0;
   #loudCount = 0;
@@ -57,7 +56,20 @@ export class Baker {
   readonly #drawings = new Map<Drawing, number>();
 
   constructor({ quietThings = 0 } = {}) {
-    this.quietThings = quietThings;
+    this.#quietThings = quietThings;
+  }
+
+  /** Up to this number, outlines are soft. Without any, all are the same. */
+  get quietThings(): number {
+    return this.#quietThings;
+  }
+
+  /** The same as in the constructor, for a scene that only finds out later. */
+  reserveQuietThings(count: number): void {
+    if (this.#things.size > 0) {
+      throw new Error("Some things already have one of these numbers");
+    }
+    this.#quietThings = count;
   }
 
   /** How many things got a number so far. */

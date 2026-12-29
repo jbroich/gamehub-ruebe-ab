@@ -37,12 +37,12 @@ export class Lights {
           [1.5, waterY],
           [-1.5, waterY],
         ]);
-        addDecal(plan, shape, flat(palette.lampLight, { opacity: 0.2 }));
+        addDecal(plan, shape, flat(palette.lampLight, { opacity: 0.1 }));
       }),
     );
     this.#pools = grates.map(() =>
       create((plan) => {
-        const light = flat(palette.lampLight, { opacity: 0.34 });
+        const light = flat(palette.lampLight, { opacity: 0.16 });
         layDown(addDecal(plan, createDisc(1.5, 36), light)).scale.y = 0.75;
       }),
     );

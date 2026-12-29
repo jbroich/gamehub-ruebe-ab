@@ -3,9 +3,11 @@ import { cel, type Drawing } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart, addThing, layDown } from "../ink/parts.ts";
 import { createBox, createPanel } from "../shapes/geometries.ts";
+import { createTone, giveTone } from "./emphasis.ts";
 import type { Workshop } from "./minigame-scene.ts";
 
 export const railWidth = 0.42;
+const railTone = createTone("setting", "#6f6a52");
 
 /** The part of the belt that repeats itself: one arrow on four slats. */
 const patternLength = 3.2;
@@ -13,7 +15,7 @@ const slatCount = 4;
 
 const pixelsPerMeter = 165;
 
-/** Slats and arrows that point to where nobody wants to go. */
+/** Lighter than everybody who runs on it. The arrows point to where nobody wants to go. */
 function createPattern(width: number): Drawing {
   const right = Math.round(width * pixelsPerMeter);
   const bottom = Math.round(patternLength * pixelsPerMeter);
@@ -23,12 +25,13 @@ function createPattern(width: number): Drawing {
     draw(context) {
       const slat = bottom / slatCount;
       for (let row = 0; row < slatCount; row++) {
-        context.fillStyle = row % 2 ? "#35323f" : "#444152";
+        context.fillStyle = row % 2 ? "#938f9b" : "#a5a2ab";
         context.fillRect(0, row * slat, right, slat);
       }
       context.lineWidth = 0.27 * pixelsPerMeter;
       context.lineJoin = "miter";
-      context.strokeStyle = "#d99a1c";
+      // Just dark enough to be seen, because it is not what one has to dodge.
+      context.strokeStyle = "#7b7686";
       context.beginPath();
       const tip = 0.6 * pixelsPerMeter;
       const wing = tip + 0.185 * right;
@@ -97,6 +100,7 @@ export function addRails(
   for (const side of [-1, 1]) {
     const x = side * (halfWidth + railWidth / 2 + 0.03);
     const rail = addThing(parent, [x, 0.06, middleZ]);
+    giveTone(rail, railTone);
     const bar = createBox(railWidth, height, railLength, 0.04);
     addPart(rail, bar, cel(palette.acid));
     for (

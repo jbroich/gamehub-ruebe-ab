@@ -17,6 +17,7 @@ import { palette } from "../ink/palette.ts";
 import { addPart } from "../ink/parts.ts";
 import { actionOf, type Performance } from "../figures/follow-pawn.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type {
   BuildScenery,
   Exit,
@@ -75,6 +76,7 @@ function createScenery(workshop: Workshop, shift: Shift): Scenery {
   const { leaderCount } = shift;
   const introShot = createIntroShot(leaderCount);
   const gameShot = createGameShot(leaderCount);
+  const toneOf = emphasizeField(baker);
   const hall = new Group();
   buildHall(hall);
   for (let cabin = 0; cabin < leaderCount; cabin++) {
@@ -102,7 +104,7 @@ function createScenery(workshop: Workshop, shift: Shift): Scenery {
 
   return {
     objects: [
-      materials.createGroup(baker.bake(hall)),
+      materials.createGroup(baker.bake(hall, { toneOf })),
       belt.object,
       pieces.object,
     ],

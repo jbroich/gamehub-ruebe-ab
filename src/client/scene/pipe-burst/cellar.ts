@@ -4,12 +4,14 @@ import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addRod,
   addThing,
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addHangingLamp } from "../minigame/hall-props.ts";
 import {
   createBall,
@@ -28,18 +30,21 @@ import { type Measures, pipeY, tankLevels, teamColors } from "./measures.ts";
 const copper = "#c8702e";
 const oldCopper = "#7f8f6a";
 
+const wallTone = createTone("surroundings", "#3f5f6e");
+
 /** Below the market, where all of its water comes together. */
 export function buildCellar(cellar: Object3D, measures: Measures): void {
   const { wallZ, size } = measures;
-  addWalls(cellar, wallZ);
+  const around = giveTone(addGroup(cellar), wallTone);
+  addWalls(around, wallZ);
   addFloor(cellar, measures);
   addPump(cellar, measures);
   addTank(cellar, 0, measures);
   addTank(cellar, 1, measures);
-  addWallPipes(cellar, wallZ);
-  addSign(cellar, [0, 3.1, wallZ + 0.12]);
+  addWallPipes(around, wallZ);
+  addSign(around, [0, 3.1, wallZ + 0.12]);
   for (const side of [-1, 1]) {
-    addHangingLamp(cellar, [side * 2.9 * size, 4.9, wallZ + 0.7], 0);
+    addHangingLamp(around, [side * 2.9 * size, 4.9, wallZ + 0.7], 0);
   }
 }
 
@@ -82,11 +87,15 @@ const arrow: readonly FlatPoint[] = [
 /** One half for each team, with an arrow that says where to push. */
 function addFloor(cellar: Object3D, { arena, joint, size }: Measures): void {
   const { center, halfWidth, halfDepth } = arena;
-  layDown(addPart(cellar, createPanel(80, 50), cel("#525f5a"), [0, 0, 8]));
+  const outside = createPanel(80, 50);
+  giveTone(
+    layDown(addPart(cellar, outside, cel("#525f5a"), [0, 0, 8])),
+    wallTone,
+  );
   const [back, front] = [center.z - halfDepth, center.z + halfDepth];
   for (const [team, colors] of [
-    [0, ["#8d9a8c", "#98a596"]],
-    [1, ["#5b6a68", "#647472"]],
+    [0, ["#c6cdb9", "#cfd5c3"]],
+    [1, ["#8b9d9c", "#95a6a4"]],
   ] as const) {
     const side = team === 0 ? -1 : 1;
     const ground = createPanel(halfWidth, front - back);

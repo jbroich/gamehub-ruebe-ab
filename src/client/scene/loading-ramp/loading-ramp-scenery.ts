@@ -12,6 +12,8 @@ import {
   findTruckOffset,
 } from "../../minigames/loading-ramp/truck-ways.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
+import { addGroup } from "../ink/parts.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type {
   BuildScenery,
   Exit,
@@ -81,14 +83,15 @@ export function buildLoadingRampScenery(ramp: Ramp): BuildScenery {
 
 function createScenery(workshop: Workshop, ramp: Ramp): Scenery {
   const { baker, materials, camera } = workshop;
+  const toneOf = emphasizeField(baker);
   const yard = new Group();
-  buildYard(yard, ramp);
+  buildYard(addGroup(yard), ramp);
   const pieces = new Pieces();
   const platforms = new Platforms(pieces, ramp);
   const gates = new Gates(pieces, ramp);
   const signals = new Signals(pieces, ramp);
   const trucks = new Trucks(pieces);
-  pieces.bake(baker, materials);
+  pieces.bake(baker, materials, toneOf);
   const beamPlan = new Group();
   buildBeam(beamPlan);
   const beam = materials.createGroup(baker.bake(beamPlan));
@@ -143,7 +146,11 @@ function createScenery(workshop: Workshop, ramp: Ramp): Scenery {
   }
 
   return {
-    objects: [materials.createGroup(baker.bake(yard)), pieces.object, beam],
+    objects: [
+      materials.createGroup(baker.bake(yard, { toneOf })),
+      pieces.object,
+      beam,
+    ],
     framing: {
       center: new Vector3(0, 0, 0),
       extent: ramp.halfWidth + 5,

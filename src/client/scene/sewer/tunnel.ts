@@ -14,6 +14,7 @@ import { type Grip, Jointed } from "../ink/joints.ts";
 import { cel, type Drawing, flat, type Paint } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, addThing, type Thing } from "../ink/parts.ts";
+import { createTone, emphasizeField, giveTone } from "../minigame/emphasis.ts";
 import type { Workshop } from "../minigame/minigame-scene.ts";
 import {
   createBall,
@@ -53,10 +54,14 @@ const colors = {
   darkRib: "#8a4027",
   ledge: "#8f9a84",
   curb: "#6d7a6c",
-  water: "#23543f",
-  wave: "#3b7a45",
-  foam: "#8fbf4a",
+  // Lighter than whoever rides on it, or a dark coat would get lost.
+  water: "#5c9a80",
+  wave: "#6fae90",
+  foam: "#a8d3a4",
 } as const;
+
+/** Everything around the water. Nobody ever gets there. */
+const vaultTone = createTone("surroundings", "#2c4f5c");
 
 /**
  * The canal under the market. It is built straight and as one piece, and bends
@@ -68,7 +73,7 @@ export class Tunnel {
 
   constructor({ baker, materials }: Workshop, halfWidth: number) {
     this.#links = Array.from({ length: linkCount }, () => new Bone());
-    const plan = new Jointed(gripAt);
+    const plan = giveTone(new Jointed(gripAt), vaultTone);
     buildShell(plan, halfWidth);
     const sections = Math.ceil(length / period);
     for (let section = 0; section < sections; section++) {
@@ -80,7 +85,10 @@ export class Tunnel {
       new Matrix4().makeTranslation(0, 0, aheadOf(link)),
     );
     const skeleton = new Skeleton([...this.#links], undone);
-    const surface = materials.createJointedGroup(baker.bake(plan), skeleton);
+    const surface = materials.createJointedGroup(
+      baker.bake(plan, { toneOf: emphasizeField(baker) }),
+      skeleton,
+    );
     // Three.js would have to look at every point to find out how large it is.
     for (const mesh of surface.children) mesh.frustumCulled = false;
     this.object.add(surface, ...this.#links);
@@ -139,7 +147,7 @@ function buildShell(plan: Object3D, halfWidth: number): void {
     [-halfWidth, waterY],
   ];
   const surface = createStrip(water, start, depth, period / 3);
-  addPart(plan, surface, cel("#ffffff", { drawing: broth }));
+  giveTone(addPart(plan, surface, cel("#ffffff", { drawing: broth })), "NONE");
 }
 
 /** One period of the canal, from `start` towards the camera. */

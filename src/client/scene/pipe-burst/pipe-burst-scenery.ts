@@ -9,6 +9,7 @@ import {
 } from "../../../shared/minigames/pipe-burst.ts";
 import type { WaterPlan } from "../../minigames/pipe-burst/pipe-burst.ts";
 import type { Coat } from "../figures/coating.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -42,6 +43,7 @@ export function buildPipeBurstScenery(plan: WaterPlan): BuildScenery {
 function createScenery(workshop: Workshop, plan: WaterPlan): Scenery {
   const { baker, materials, camera, cast } = workshop;
   const measures = measureCellar(cast.length);
+  const toneOf = emphasizeField(baker);
   const cellar = new Group();
   buildCellar(cellar, measures);
   const pieces = new Pieces();
@@ -59,7 +61,10 @@ function createScenery(workshop: Workshop, plan: WaterPlan): Scenery {
   const { size, tank } = measures;
 
   return {
-    objects: [materials.createGroup(baker.bake(cellar)), pieces.object],
+    objects: [
+      materials.createGroup(baker.bake(cellar, { toneOf })),
+      pieces.object,
+    ],
     framing: {
       center: new Vector3(0, 1.4 * size, -0.4 * size),
       extent: 9.4 * size,

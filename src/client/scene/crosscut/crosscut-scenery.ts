@@ -11,10 +11,12 @@ import {
 } from "../../../shared/minigames/crosscut.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import { followPawn } from "../figures/follow-pawn.ts";
+import { addGroup } from "../ink/parts.ts";
+import { emphasizeField, giveTone } from "../minigame/emphasis.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type { Scenery, Workshop } from "../minigame/minigame-scene.ts";
 import { Pieces } from "../minigame/pieces.ts";
-import { buildBarn } from "./barn.ts";
+import { barnTone, buildBarn } from "./barn.ts";
 import { bladeReach, stationOf } from "./measures.ts";
 import { buildFinishLine, buildLiftBase, Pumpkin } from "./pumpkin.ts";
 import { findBlowSeconds, Rammer } from "./rammer.ts";
@@ -55,12 +57,13 @@ export function buildCrosscutScenery({
 }: Workshop): Scenery {
   const figureCount = cast.length;
   const crews = [0, 1].map((team) => findCrew(team, figureCount));
-  const barn = new Group();
-  buildBarn(barn);
-  buildFinishLine(barn);
+  const toneOf = emphasizeField(baker);
+  const stage = new Group();
+  buildBarn(giveTone(addGroup(stage), barnTone));
+  buildFinishLine(stage);
   const pieces = new Pieces();
   const stations = crews.map((crew, team) => {
-    buildLiftBase(barn, team);
+    buildLiftBase(stage, team);
     const { top } = crew;
     const name = top === undefined ? undefined : cast[top];
     return {
@@ -98,7 +101,10 @@ export function buildCrosscutScenery({
   }
 
   return {
-    objects: [materials.createGroup(baker.bake(barn)), pieces.object],
+    objects: [
+      materials.createGroup(baker.bake(stage, { toneOf })),
+      pieces.object,
+    ],
     framing: {
       center: new Vector3(0, 2, -0.4),
       extent: 10.5,
