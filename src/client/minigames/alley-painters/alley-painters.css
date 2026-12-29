@@ -1,0 +1,33 @@
+/* How much of the alley somebody has. The pattern is the one on the stones. */
+.alley-share {
+  display: block;
+  width: 9.6em;
+  max-width: 100%;
+  height: 1.15em;
+  margin-top: 0.25em;
+  overflow: hidden;
+  border: 0.13em solid var(--ink);
+  background: #6a647a;
+}
+.own .alley-share {
+  background: #b9b09c;
+}
+.alley-share svg {
+  display: block;
+  height: 100%;
+  background: var(--figure);
+  border-right: 0.13em solid var(--ink);
+  transition: width 0.4s ease-out;
+}
+.alley-share path {
+  fill: #120d1880;
+}
+.narrow .alley-share {
+  width: 100%;
+  height: 0.95em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .alley-share svg {
+    transition: none;
+  }
+}

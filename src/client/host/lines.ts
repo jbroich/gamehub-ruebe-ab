@@ -359,6 +359,7 @@ export const lines = {
  * duels come back within a session, and then she has something new to say.
  */
 export const announcements: Readonly<Record<string, readonly string[]>> = {
+  "alley-painters": ["Gassenmaler! Endlich Farbe hier. Und zwar überall."],
   "barrel-hockey": ["Fasshockey! Das Fass ist leer. Ich hab's geprüft."],
   "black-ice": ["Glatteis! Schieben, beten, danebenliegen."],
   "black-market": ["Schwarzmarkt! Was in der Kiste ist? Fragt nicht so laut."],

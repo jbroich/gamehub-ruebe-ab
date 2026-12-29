@@ -1,4 +1,5 @@
 import type { Minigame } from "./minigame.ts";
+import { alleyPainters } from "./alley-painters/alley-painters.ts";
 import { barrelHockey } from "./barrel-hockey/barrel-hockey.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
 import { blackMarket } from "./black-market/black-market.ts";
@@ -85,4 +86,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "juice-press": juicePress,
   cleaver,
   mole,
+  "alley-painters": alleyPainters,
 };

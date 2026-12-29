@@ -1,4 +1,5 @@
 import type { Minigame } from "./minigame.ts";
+import { alleyPainters } from "./alley-painters.ts";
 import { barrelHockey } from "./barrel-hockey.ts";
 import { blackIce } from "./black-ice.ts";
 import { blackMarket } from "./black-market.ts";
@@ -82,4 +83,5 @@ export const minigames: readonly Minigame[] = [
   juicePress,
   cleaver,
   mole,
+  alleyPainters,
 ];
