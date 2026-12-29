@@ -2,12 +2,12 @@
  * Renders the board into a folder, to look at it, and says how much work every
  * picture is for the graphics card:
  *
- *     node e2e/scene/render-district.ts <folder> [names] [clarity]
+ *     node e2e/scene/render-district.ts <folder> [names]
  *
  * `names` limits it to some of the pictures below, as in `market,overview`. With
  * `references`, it renders `market.webp` and `overview.webp` as `scene.spec.ts`
  * needs them. They are the approved look: whoever puts new ones into this folder
- * needs the consent of the owner first. `clarity` is `CLEAR` or `VERY_CLEAR`.
+ * needs the consent of the owner first.
  * PLAYWRIGHT_CHROMIUM can name another browser than the one Playwright installs.
  */
 import { mkdir, writeFile } from "node:fs/promises";
@@ -15,10 +15,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
 import { softwareRendering } from "./browser.ts";
-import type { Clarity } from "../../src/client/scene/district/emphasis.ts";
 import type { DistrictRequest } from "./district.ts";
 
-const [folder, only, clarity] = process.argv.slice(2);
+const [folder, only] = process.argv.slice(2);
 if (!folder) throw new Error("Say where the pictures belong");
 
 const size = { width: 1280, height: 720 };
@@ -113,7 +112,7 @@ for (const [name, request] of Object.entries(wanted)) {
   if (only && !isReference && !only.split(",").includes(name)) continue;
   const { picture, statistics } = await page.evaluate(
     (picked) => window.drawDistrict(picked),
-    { ...request, ...(clarity && { clarity: clarity as Clarity }) },
+    request,
   );
   const image = Buffer.from(picture.split(",")[1] ?? "", "base64");
   await writeFile(`${folder}/${name}.${isReference ? "webp" : "png"}`, image);

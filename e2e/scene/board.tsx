@@ -7,7 +7,6 @@ import "../../src/client/style.css";
 import "../../src/client/hud.css";
 import { BoardScreen } from "../../src/client/BoardScreen.tsx";
 import { BoardShow } from "../../src/client/scene/board/board-show.ts";
-import type { Clarity } from "../../src/client/scene/district/emphasis.ts";
 import { DistrictScene } from "../../src/client/scene/district-scene.ts";
 import type { BoardView, Dice } from "../../src/shared/board.ts";
 import { gang } from "../../src/shared/gang.ts";
@@ -15,7 +14,6 @@ import { district as pads } from "../../src/shared/map.ts";
 import type { PlayerView } from "../../src/shared/messages.ts";
 
 export interface BoardRequest {
-  readonly clarity?: Clarity;
   /** Where the figures stand. The first one is the own. */
   readonly pads: readonly number[];
   readonly turn: number;
@@ -146,7 +144,7 @@ window.drawBoard = async (request) => {
     preserveDrawingBuffer: true,
   });
   if (!context) throw new Error("WebGL 2 is missing");
-  const scene = new DistrictScene(canvas, context, request.clarity);
+  const scene = new DistrictScene(canvas, context);
   scene.resize(size.width, size.height);
   const board = createBoard(request);
   let now = 0;

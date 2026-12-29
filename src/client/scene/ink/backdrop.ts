@@ -70,7 +70,7 @@ export class Backdrop {
         map: materials.textureOf(drawing),
         depthWrite: false,
       }),
-      { isDecal: false, isToned: tone !== undefined },
+      { isDecal: false, focus: tone && { value: new Vector3() } },
     );
     this.mesh = new Mesh(geometry, material);
     this.mesh.quaternion.copy(camera.quaternion);

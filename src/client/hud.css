@@ -1166,6 +1166,16 @@ main.intro {
     0 29%
   );
 }
+.pad-sign[data-kind="CASH"] {
+  clip-path: circle();
+}
+/* What a die leads to looks like the pad that lies there. */
+.options .pad-sign {
+  width: 34px;
+  height: 34px;
+  margin: -6px 8px -4px 0;
+  vertical-align: middle;
+}
 @media (max-width: 30rem) {
   main.intro {
     gap: 9px;

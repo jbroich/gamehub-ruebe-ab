@@ -7,8 +7,8 @@ import {
 } from "three";
 import type { BoardEvent } from "../../../shared/board.ts";
 import { district as pads } from "../../../shared/map.ts";
-import { type Stage, standingPlaceOn } from "../district-scene.ts";
-import { padHeight } from "../district/pads.ts";
+import { groundBelow, type Stage, standingPlaceOn } from "../district-scene.ts";
+import { toneOfProps } from "../district/emphasis.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
 import { buildTurfSign } from "./props.ts";
@@ -65,9 +65,9 @@ export class Flags {
     this.#patterns = looks.map((look, figure) => {
       const { flag, tower, plate } = buildTurfSign(look, figure === you);
       const pattern = {
-        flag: scene.addProp(flag),
-        tower: scene.addProp(tower),
-        plate: scene.addProp(plate),
+        flag: scene.addProp(flag, toneOfProps),
+        tower: scene.addProp(tower, toneOfProps),
+        plate: scene.addProp(plate, toneOfProps),
       };
       for (const part of Object.values(pattern)) part.visible = false;
       return pattern;
@@ -158,8 +158,7 @@ export class Flags {
     ground.z += place.z;
     object.position.copy(ground);
     const plate = this.#scene.addCopy(pattern.plate);
-    plate.position.copy(standingPlaceOn(pad));
-    plate.position.y -= padHeight;
+    plate.position.copy(groundBelow(pad));
     const flag = {
       object,
       plate,

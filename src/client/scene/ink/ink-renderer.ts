@@ -36,6 +36,17 @@ const outerWidth = 3.9;
 const innerWidth = 1.5;
 /** Of the light around whatever has to stand out */
 const rimWidth = 4.6;
+/** Compared with the numbers in the picture, none of them is the same. */
+const noThing = -1;
+
+/** Light around a thing, as if it was cut out of paper */
+export interface Rim {
+  /** See `Baker.latestNumber`. Without one, nothing gets it. */
+  readonly number: number | undefined;
+  readonly color: string;
+  /** In pixels of the drawing, like all other lines */
+  readonly width: number;
+}
 
 const shadowPixels = 4096;
 const sunDirection = new Vector3(-9, 12, 9);
@@ -112,6 +123,9 @@ export class InkRenderer {
   readonly #rimWidth = { value: rimWidth };
   readonly #rim = { value: new Color(palette.bone) };
   readonly #outstanding = { value: outstandingThing / 255 };
+  readonly #second = { value: noThing };
+  readonly #secondRim = { value: new Color(palette.bone) };
+  readonly #secondRimWidth = { value: rimWidth };
   /** Nothing is quiet as long as this is below every number. */
   readonly #mostQuiet = { value: -1 };
   readonly #quietWidth = { value: 1 };
@@ -167,6 +181,7 @@ export class InkRenderer {
         normals: { value: normals },
         resolution: this.#resolution,
         outstanding: this.#outstanding,
+        second: this.#second,
         mostQuiet: this.#mostQuiet,
       }),
       rowDistances: new ScreenPass(rowDistanceShader, {
@@ -185,6 +200,8 @@ export class InkRenderer {
         ink: { value: new Color(palette.ink) },
         rim: this.#rim,
         rimWidth: this.#rimWidth,
+        secondRim: this.#secondRim,
+        secondRimWidth: this.#secondRimWidth,
         mostQuiet: this.#mostQuiet,
         quietWidth: this.#quietWidth,
         quietStrength: this.#quietStrength,
@@ -215,16 +232,18 @@ export class InkRenderer {
   }
 
   /**
-   * Gives a thing a light rim, instead of the one that was baked to have it.
-   * @param number Of the thing, see `Baker.latestNumber`, or nothing at all
+   * Gives up to two things a light rim, instead of the one that was baked to
+   * have it. Where both would be, the first one wins.
    */
-  putRimAround(
-    number: number | undefined,
-    { color, width }: { color: string; width: number },
-  ): void {
-    this.#outstanding.value = (number ?? outstandingThing) / 255;
-    this.#rim.value.set(color);
-    this.#rimWidth.value = width;
+  putRims([first, second]: readonly [Rim, Rim]): void {
+    const valueOf = ({ number }: Rim) =>
+      number === undefined ? noThing : number / 255;
+    this.#outstanding.value = valueOf(first);
+    this.#rim.value.set(first.color);
+    this.#rimWidth.value = first.width;
+    this.#second.value = valueOf(second);
+    this.#secondRim.value.set(second.color);
+    this.#secondRimWidth.value = second.width;
   }
 
   /**

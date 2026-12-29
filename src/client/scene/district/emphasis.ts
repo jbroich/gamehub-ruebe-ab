@@ -4,29 +4,6 @@ import type { Part } from "../ink/parts.ts";
 import type { Tone } from "../ink/tone.ts";
 
 /**
- * How strictly the board sorts what matters from what does not. `TODAY` is the
- * look without any of it, in which everything is equally loud.
- */
-export const clarities = ["TODAY", "CLEAR", "VERY_CLEAR"] as const;
-
-export type Clarity = (typeof clarities)[number];
-
-/**
- * What everybody gets who does not ask for anything else. The owner decides
- * whether that changes, see "The Look Is Binding" in CLAUDE.md.
- */
-export const usualClarity: Clarity = "TODAY";
-
-/**
- * Lets somebody try the others on their own page, with `?clarity=CLEAR`.
- * @param search The part of the address after the question mark
- */
-export function readClarity(search: string): Clarity {
-  const wanted = new URLSearchParams(search).get("clarity");
-  return clarities.find((clarity) => clarity === wanted) ?? usualClarity;
-}
-
-/**
  * What something is for whoever plays, from loud to quiet. Everything without a
  * rank is scenery.
  */
@@ -57,61 +34,30 @@ const zoneColors: Record<Zone, string> = {
   TOWN: "#3c2d4a",
 };
 
-export interface Emphasis {
-  /** How far scenery steps back, right beside the way and away from it */
-  readonly scenery: { readonly beside: number; readonly far: number };
-  readonly town: number;
-  readonly landmark: number;
-  readonly way: number;
-  readonly neighbors: number;
-  /** Compared to how large they are today */
-  readonly neighborSize: number;
-  readonly sky: number;
+/**
+ * On the board, whoever has the turn comes first, then the way with its pads,
+ * then everybody else. All of these numbers let the rest step back behind them,
+ * see "The Look Is Binding" in CLAUDE.md. Strengths are the ones of a `Tone`.
+ */
+export const emphasis = {
+  /** Right beside the way, and far away from it */
+  scenery: { beside: 0.5, far: 0.66 },
+  town: 0.7,
+  landmark: 0.3,
+  /** Planks and bridges */
+  way: 0.3,
+  neighbors: 0.5,
+  sky: 0.45,
   /** Outlines of whatever is quiet, compared to all others */
-  readonly quietLines: { readonly width: number; readonly strength: number };
-  /** What is left of the hatching right beside the way, and far away */
-  readonly strokes: { readonly beside: number; readonly far: number };
+  quietLines: { width: 0.7, strength: 0.65 },
+  /** What is left of the hatching, right beside the way and far from it */
+  strokes: { beside: 0.4, far: 0.25 },
   /**
-   * Of the strip that connects the pads, with a darker edge. Shadows on it are
-   * paler with more `evenness`, or they would cut it into pieces.
+   * The strip that connects the pads, with a darker edge. Shadows on it are pale
+   * because of its strength, or the stalls would cut it into pieces.
    */
-  readonly strip: {
-    readonly color: string;
-    readonly edge: string;
-    readonly evenness: number;
-  };
-  /** Whoever has the turn gets a light rim of this width. */
-  readonly rimWidth: number;
-}
-
-export const emphases: Record<Exclude<Clarity, "TODAY">, Emphasis> = {
-  CLEAR: {
-    scenery: { beside: 0.5, far: 0.66 },
-    town: 0.7,
-    landmark: 0.3,
-    way: 0.3,
-    neighbors: 0.5,
-    neighborSize: 0.88,
-    sky: 0.45,
-    quietLines: { width: 0.7, strength: 0.65 },
-    strokes: { beside: 0.4, far: 0.25 },
-    strip: { color: "#a89d85", edge: "#4a4642", evenness: 0.5 },
-    rimWidth: 5.5,
-  },
-  VERY_CLEAR: {
-    scenery: { beside: 0.8, far: 0.92 },
-    town: 0.95,
-    landmark: 0.5,
-    way: 0.3,
-    neighbors: 0.82,
-    neighborSize: 0.8,
-    sky: 0.75,
-    quietLines: { width: 0.55, strength: 0.42 },
-    strokes: { beside: 0.15, far: 0 },
-    strip: { color: "#bdb298", edge: "#3d3a3a", evenness: 0.7 },
-    rimWidth: 7,
-  },
-};
+  strip: { color: "#bdb298", edge: "#3d3a3a", strength: 0.88 },
+} as const;
 
 const ranks = new WeakMap<Object3D, Rank>();
 
@@ -165,18 +111,24 @@ export function distanceToWay(x: number, z: number): number {
 const besideReach = 1.6;
 const farReach = 5;
 
+/** Only steps back where the camera is far away from it, see `tone.ts`. */
+const untouched: Tone = {
+  color: zoneColors.TOWN,
+  strength: 0,
+  strokes: 1,
+  isQuiet: false,
+};
+export const toneOfProps = (): Tone => untouched;
+
 /** Decides how far each part of the district steps back. */
-export function createToneFinder(
-  emphasis: Emphasis,
-): (part: Part) => Tone | undefined {
+export function createToneFinder(): (part: Part) => Tone | undefined {
   const place = new Vector3();
   return (part) => {
     const rank = rankOf(part);
-    if (rank === "PAD") return undefined;
     if (rank === "STRIP") {
-      const { evenness } = emphasis.strip;
+      const { strength } = emphasis.strip;
       const { color } = part.paint;
-      return { color, strength: evenness, strokes: 0, isQuiet: true };
+      return { color, strength, strokes: 0, isQuiet: true };
     }
     // Some are built where they belong, and their origin is somewhere else.
     part.geometry.boundingBox ?? part.geometry.computeBoundingBox();
@@ -184,6 +136,7 @@ export function createToneFinder(
     part.localToWorld(place);
     const { x, z } = place;
     const zone = rank === "TOWN" ? "TOWN" : zoneAt(x, z);
+    if (rank === "PAD") return { ...untouched, color: zoneColors[zone] };
     const isTown = zone === "TOWN";
     const { scenery, strokes } = emphasis;
     const distance = (distanceToWay(x, z) - besideReach) / farReach;
@@ -206,19 +159,18 @@ export function createToneFinder(
 }
 
 /** The same for the neighbors, who all are somewhere in one area. */
-export function findNeighborTone(
-  { neighbors, strokes }: Emphasis,
-  x: number,
-  z: number,
-): Tone {
+export function findNeighborTone(x: number, z: number): Tone {
   return {
     color: zoneColors[zoneAt(x, z)],
-    strength: neighbors,
-    strokes: strokes.beside,
+    strength: emphasis.neighbors,
+    strokes: emphasis.strokes.beside,
     isQuiet: true,
   };
 }
 
-export function findSkyTone({ sky }: Emphasis): Tone {
-  return { color: "#8a4a4a", strength: sky, strokes: 0, isQuiet: true };
-}
+export const skyTone: Tone = {
+  color: "#8a4a4a",
+  strength: emphasis.sky,
+  strokes: 0,
+  isQuiet: true,
+};

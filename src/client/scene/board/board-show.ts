@@ -237,7 +237,11 @@ export class BoardShow implements Show {
       (figure) => gang.positionOf(figure),
     );
     const { turn } = director;
-    this.#scene.highlight?.(turn && gang.figureOf(turn.figure));
+    const own = gang.figureOf(this.#board.you);
+    this.#scene.putRims?.({
+      ...(turn && { turn: gang.figureOf(turn.figure) }),
+      ...(own && { own }),
+    });
     this.#aim(seconds, isCalm);
     return changes.includes(true);
   }

@@ -1,5 +1,5 @@
-import type { Bone } from "three";
-import { district as pads } from "../../../shared/map.ts";
+import { type Bone, type Object3D, Vector3 } from "three";
+import { district as pads, type Pad } from "../../../shared/map.ts";
 import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addGroup, addPart } from "../ink/parts.ts";
@@ -9,17 +9,28 @@ import {
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
-import { crampedSize, hidesAnother } from "./clear-pads.ts";
-import { padHeight } from "./pads.ts";
+import { crampedSize, hidesAnother, padHeight, polePlace } from "./pads.ts";
 
 /** At the edge of the pad, where the banner of an owner will stand later */
-const place = { x: -0.62, z: -0.48 };
 
 const cloth: FlatPoint[] = [
   [0, 0.32],
   [0, -0.32],
   [0.76, 0],
 ];
+
+export function buildPennant(parent: Object3D, pad: Pad): void {
+  const pennant = addGroup(parent);
+  if (hidesAnother(pad)) pennant.scale.setScalar(crampedSize);
+  const wood = createCylinder(0.045, 0.055, 1.5, 8);
+  addPart(pennant, wood, cel(palette.oldWood), [0, 0.75, 0]);
+  const flag = createSlab(cloth, 0.03);
+  addPart(pennant, flag, cel(palette.bone), [0.04, 1.17, -0.015]);
+}
+
+export function placeOfPennant({ x, y, z }: Pad): Vector3 {
+  return new Vector3(x + polePlace.x, y + padHeight, z + polePlace.z);
+}
 
 /** White flags on all turfs that nobody owns yet. */
 export class Pennants {
@@ -28,18 +39,10 @@ export class Pennants {
   readonly #poles = new Map<number, Bone>();
 
   constructor() {
-    for (const [number, { x, y, z, kind }] of pads.entries()) {
-      if (kind !== "TURF") continue;
-      const size = hidesAnother({ x, z }) ? crampedSize : 1;
-      const pole = this.pieces.add((piece) => {
-        const pennant = addGroup(piece);
-        pennant.scale.setScalar(size);
-        const wood = createCylinder(0.045, 0.055, 1.5, 8);
-        addPart(pennant, wood, cel(palette.oldWood), [0, 0.75, 0]);
-        const flag = createSlab(cloth, 0.03);
-        addPart(pennant, flag, cel(palette.bone), [0.04, 1.17, -0.015]);
-      });
-      pole.position.set(x + place.x, y + padHeight, z + place.z);
+    for (const [number, pad] of pads.entries()) {
+      if (pad.kind !== "TURF") continue;
+      const pole = this.pieces.add((piece) => buildPennant(piece, pad));
+      pole.position.copy(placeOfPennant(pad));
       this.#poles.set(number, pole);
     }
   }

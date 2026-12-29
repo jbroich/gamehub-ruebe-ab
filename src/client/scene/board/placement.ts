@@ -1,6 +1,13 @@
 import { MathUtils } from "three";
-import { district } from "../../../shared/map.ts";
-import { padHeight } from "../district/pads.ts";
+import { district, type Pad } from "../../../shared/map.ts";
+import { isSpecial } from "../district/pad-symbols.ts";
+import {
+  findSpots,
+  groundHeight,
+  heightOf,
+  padHeight,
+  padRadius,
+} from "../district/pads.ts";
 import type { Look } from "./looks.ts";
 
 /** Compared to where someone stands who has the pad for themselves. */
@@ -19,8 +26,24 @@ const crowding = 0.85;
 const rowDistance = 1;
 /** By how much somebody has to be taller to look over the heads of others. */
 const leastView = 0.25;
-/** Further away from the middle, there is no plate below the feet anymore. */
-const plateReach = 0.75;
+/**
+ * How far from the middle of a plate both feet are still on it, and from where on
+ * both are next to it. In between, somebody would stand on its edge.
+ */
+const plate = { on: padRadius - 0.14, beside: padRadius + 0.22 };
+/** From the middle of a body to its back, more or less */
+const bodyReach = 0.2;
+/** How far somebody goes aside at most to stand firmly, step by step */
+const mostAside = 0.6;
+const mostAlong = 0.4;
+const smallStep = 0.05;
+/** Rather a long way for everybody than one of them on an edge */
+const costOfEdge = 10;
+const costOfCrowd = 2;
+/** Nobody comes closer to somebody in the same row for that than this share. */
+const leastDistance = 0.85;
+/** Nor does anybody hide behind somebody in the other row. */
+const leastWindow = 0.33;
 /** On a bridge, the railing is in the way to both sides. */
 const bridgeShare = { x: 0.5, z: 0.7 };
 
@@ -88,6 +111,100 @@ function standTogether(
   return places;
 }
 
+type Ground = "PAD" | "GROUND";
+
+/** What matters for the feet of whoever is on a pad */
+interface Surroundings {
+  readonly plates: readonly Pad[];
+  /** What stands on them */
+  readonly spots: ReturnType<typeof findSpots>;
+}
+
+/** What is below somebody, unless it is an edge or something stands there */
+function findGround(
+  { y }: Pad,
+  { plates, spots }: Surroundings,
+  x: number,
+  z: number,
+): Ground | undefined {
+  const isTaken = spots.some(
+    (spot) => Math.hypot(spot.x - x, spot.z - z) < spot.reach + bodyReach,
+  );
+  if (isTaken) return undefined;
+  let found: Ground = "GROUND";
+  for (const other of plates) {
+    if (Math.abs(other.y - y) > 0.05) continue;
+    const distance = Math.hypot(other.x - x, other.z - z);
+    if (distance <= plate.on) found = "PAD";
+    else if (distance < plate.beside) return undefined;
+  }
+  return found;
+}
+
+interface Stand extends Place {
+  /** Missing on the edge of a plate and in the middle of a sign */
+  readonly ground: Ground | undefined;
+}
+
+/**
+ * Lets nobody stand on the edge of a plate, no matter if it is the one of this
+ * pad or of the next one. A row goes forwards or backwards as a whole, and each
+ * of them aside, as little as possible.
+ */
+function standFirmly(
+  pad: Pad,
+  places: readonly Place[],
+  reachOf: (figure: number) => number,
+): Stand[] {
+  const plates = district.filter(
+    (other) =>
+      isSpecial(other.kind) && Math.hypot(other.x - pad.x, other.z - pad.z) < 5,
+  );
+  const surroundings = { plates, spots: plates.flatMap(findSpots) };
+  const settle = (row: readonly Place[], others: readonly Place[]) => {
+    let best: { stands: Stand[]; cost: number } | undefined;
+    for (const along of stepsUpTo(mostAlong)) {
+      const stands: Stand[] = [];
+      let cost = Math.abs(along);
+      for (const [position, { figure, x, z }] of row.entries()) {
+        const sameRow = [...stands, ...row.slice(position + 1)];
+        const isFree = (wanted: number) =>
+          sameRow.every(
+            (other) =>
+              Math.abs(other.x - wanted) >=
+              leastDistance * (reachOf(figure) + reachOf(other.figure)),
+          ) &&
+          others.every((other) => Math.abs(other.x - wanted) >= leastWindow);
+        const findAt = (aside: number) =>
+          findGround(pad, surroundings, pad.x + x + aside, pad.z + z + along);
+        const firm = stepsUpTo(mostAside).filter((step) => findAt(step));
+        const free = firm.find((step) => step === 0 || isFree(x + step));
+        // Better too close to somebody than on an edge
+        const aside = free ?? firm[0] ?? 0;
+        const ground = findAt(aside);
+        cost += Math.abs(aside);
+        if (free === undefined) cost += ground ? costOfCrowd : costOfEdge;
+        stands.push({ figure, x: x + aside, z: z + along, ground });
+      }
+      if (!best || cost < best.cost) best = { stands, cost };
+    }
+    return best?.stands ?? [];
+  };
+  const frontZ = Math.max(...places.map(({ z }) => z));
+  const front = places.filter(({ z }) => z === frontZ);
+  const behind = places.filter(({ z }) => z !== frontZ);
+  const settledFront = settle(front, behind);
+  return [...settledFront, ...settle(behind, settledFront)];
+}
+
+/** 0 first, then further and further to both sides */
+function stepsUpTo(most: number): number[] {
+  const count = Math.round(most / smallStep);
+  return Array.from({ length: count * 2 + 1 }, (_, index) =>
+    index % 2 ? ((index + 1) / 2) * smallStep : (-index / 2) * smallStep,
+  );
+}
+
 /**
  * Finds a place for every figure, so that nobody hides anybody else on the same
  * pad. The same pads always lead to the same places.
@@ -100,17 +217,34 @@ export function arrangeFigures(
   turn?: number,
 ): Offset[] {
   const offsets: Offset[] = pads.map(() => alone);
-  for (const pad of new Set(pads)) {
-    const figures = [...pads.keys()].filter((figure) => pads[figure] === pad);
-    if (figures.length === 1) continue;
-    const isOnBridge = district[pad]?.area === "CANAL";
+  for (const number of new Set(pads)) {
+    const figures = [...pads.keys()].filter(
+      (figure) => pads[figure] === number,
+    );
+    const pad = district[number];
+    if (!pad || figures.length === 1) continue;
     const places = standTogether(figures, sizes, turn);
+    if (pad.area !== "CANAL") {
+      const reachOf = (figure: number) =>
+        crowding * (sizes[figure]?.halfWidth ?? 0);
+      for (const { figure, x, z, ground } of standFirmly(
+        pad,
+        places,
+        reachOf,
+      )) {
+        const height = ground === "GROUND" ? groundHeight : padHeight;
+        offsets[figure] = { x, y: height - heightOf(pad), z };
+      }
+      continue;
+    }
     for (const [position, { figure, x, z }] of places.entries()) {
       // Two on a bridge do not fit next to each other either.
       const step = figures.length === 2 ? 0.4 - position * 0.8 : z;
-      offsets[figure] = isOnBridge
-        ? { x: x * bridgeShare.x, y: 0, z: step * bridgeShare.z }
-        : { x, y: Math.abs(x) > plateReach ? -padHeight : 0, z };
+      offsets[figure] = {
+        x: x * bridgeShare.x,
+        y: 0,
+        z: step * bridgeShare.z,
+      };
     }
   }
   return offsets;
@@ -137,7 +271,11 @@ export function arrangeDice(
   const isCramped = !place || place.y > 0 || (place.z > 5.15 && place.z < 13);
   const distance = isCramped ? crampedDieDistance : dieDistance;
   const middle = isCramped
-    ? { x: MathUtils.clamp(offset.x, -0.1, 0.1), y: padHeight, z: 0.6 }
+    ? {
+        x: MathUtils.clamp(offset.x, -0.1, 0.1),
+        y: place ? heightOf(place) : 0,
+        z: 0.6,
+      }
     : { x: offset.x, y: 0, z: isAlone ? 1.35 : 1.75 };
   return Array.from({ length: count }, (_, index) => ({
     ...middle,

@@ -8,6 +8,7 @@ import type {
   Decision,
   Teams,
 } from "../src/shared/board.ts";
+import { district } from "../src/shared/map.ts";
 import type { PlayerView } from "../src/shared/messages.ts";
 
 const players: PlayerView[] = ["Mia", "Jonas", "Baron", "Splitter"].map(
@@ -147,11 +148,21 @@ describe("a question", () => {
   test("about the dice says where they lead", () => {
     // The fork at pad 6 leads to pad 7 or over the bridge to pad 97.
     const question = ask({ kind: "DIE", options: [3, 6], fallback: 6 }, 1);
-    expect(question.options).toEqual([
+    expect(question.options).toMatchObject([
       { choice: 3, label: "Die 3", detail: "Tausch" },
       { choice: 6, label: "Die 6", detail: "Revier oder Kohle" },
     ]);
     expect(question.warning).toContain("6");
+  });
+
+  test("about the dice shows the same symbols as the board", () => {
+    for (const pad of district.keys()) {
+      const { options } = ask({ kind: "DIE", options: [1], fallback: 1 }, pad);
+      const next = district[pad]?.next.flatMap(
+        ({ to }) => district[to]?.kind ?? [],
+      );
+      expect(options[0]?.pads).toEqual([...new Set(next)]);
+    }
   });
 
   test("about the way uses the signs of the district", () => {

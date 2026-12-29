@@ -2,10 +2,9 @@
  * Renders the board together with the signs and panels of the page, the way
  * somebody sees it during a game:
  *
- *     node e2e/scene/render-board.ts <folder> [names] [clarity]
+ *     node e2e/scene/render-board.ts <folder> [names]
  *
- * `names` limits it to some of the moments below, `clarity` is one of `TODAY`,
- * `CLEAR` and `VERY_CLEAR`. PLAYWRIGHT_CHROMIUM can name another browser than
+ * `names` limits it to some of the moments below. PLAYWRIGHT_CHROMIUM can name another browser than
  * the one Playwright installs.
  */
 import { mkdir } from "node:fs/promises";
@@ -13,11 +12,10 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
-import type { Clarity } from "../../src/client/scene/district/emphasis.ts";
 import type { BoardRequest } from "./board.tsx";
 import { softwareRendering } from "./browser.ts";
 
-const [folder, only, clarity = "TODAY"] = process.argv.slice(2);
+const [folder, only] = process.argv.slice(2);
 if (!folder) throw new Error("Say where the pictures belong");
 
 const moments: Record<string, BoardRequest> = {
@@ -53,10 +51,7 @@ for (const [name, request] of Object.entries(moments)) {
   page.on("pageerror", (error) => console.error(error));
   await page.goto(`${server.resolvedUrls?.local[0]}board.html`);
   await page.waitForFunction(() => "drawBoard" in window);
-  await page.evaluate((picked) => window.drawBoard(picked), {
-    ...request,
-    clarity: clarity as Clarity,
-  });
+  await page.evaluate((picked) => window.drawBoard(picked), request);
   await page.screenshot({ path: `${folder}/${name}.png` });
   await page.close();
   console.log(name);

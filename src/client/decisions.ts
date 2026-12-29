@@ -18,6 +18,8 @@ export interface Question {
     detail?: string;
     /** What the option looks like, if it is about an item. */
     item?: ItemKind;
+    /** On what kinds of pads the walk may end, if it is about a walk. */
+    pads?: readonly PadKind[];
   }[];
   /** What happens to whoever does not answer in time. */
   warning: string;
@@ -51,6 +53,7 @@ export function askPlayer(
     pass: string,
     label: (option: number) => string,
     detail?: (option: number) => string,
+    padsOf?: (option: number) => readonly PadKind[],
   ) =>
     decision.options.map((choice) =>
       typeof choice !== "number"
@@ -59,6 +62,7 @@ export function askPlayer(
             choice,
             label: label(choice),
             ...(detail && { detail: detail(choice) }),
+            ...(padsOf && { pads: padsOf(choice) }),
             ...((kind === "KIOSK" || kind === "ITEM") && {
               item: itemBehind(choice),
             }),
@@ -73,14 +77,18 @@ export function askPlayer(
           "",
           (die) => `Die ${die}`,
           (die) => listStops(board, [own?.pad ?? 0], die),
+          (die) => findStopKinds([own?.pad ?? 0], die),
         ),
         warning: `Wer pennt, kriegt die ${fallback}.`,
       };
     case "WAY":
       return {
         title: "Wo lang?",
-        options: describe("", nameWay, (pad) =>
-          listStops(board, [pad], (board.turn?.stepsLeft ?? 1) - 1),
+        options: describe(
+          "",
+          nameWay,
+          (pad) => listStops(board, [pad], (board.turn?.stepsLeft ?? 1) - 1),
+          (pad) => findStopKinds([pad], (board.turn?.stepsLeft ?? 1) - 1),
         ),
         warning: `Wer pennt, läuft so: ${nameWay(fallback)}.`,
       };
@@ -224,19 +232,19 @@ export function findStops(pads: readonly number[], steps: number): number[] {
   return stops;
 }
 
+function findStopKinds(pads: readonly number[], steps: number): PadKind[] {
+  const stops = findStops(pads, steps);
+  return [...new Set(stops.flatMap((pad) => district[pad]?.kind ?? []))];
+}
+
 function listStops(
   { isStewEaten }: BoardView,
   pads: readonly number[],
   steps: number,
 ): string {
-  const kinds = findStops(pads, steps).flatMap(
-    (pad) => district[pad]?.kind ?? [],
-  );
-  return [
-    ...new Set(
-      kinds.map((kind) =>
-        kind === "STEW" && isStewEaten ? "Eintopf (leer)" : padNames[kind],
-      ),
-    ),
-  ].join(" oder ");
+  return findStopKinds(pads, steps)
+    .map((kind) =>
+      kind === "STEW" && isStewEaten ? "Eintopf (leer)" : padNames[kind],
+    )
+    .join(" oder ");
 }

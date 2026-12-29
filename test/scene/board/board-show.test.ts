@@ -97,6 +97,16 @@ test.each([
   },
 );
 
+test("the own figure stands out, no matter who has the turn", () => {
+  for (const turn of [0, 1]) {
+    const board = createBoard([0, 9], { turn: { figure: turn, stepsLeft: 0 } });
+    const { stage, run } = open({ ...board, you: 0 });
+    run(100);
+    expect(stage.rims.own).toBe(stage.figures[0]);
+    expect(stage.rims.turn).toBe(stage.figures[turn]);
+  }
+});
+
 describe("the figures", () => {
   const walk = [{ type: "STEPPED", figure: 0, from: 0, to: 1 }] as const;
   const before = createBoard([0, 9], { turn: { figure: 0, stepsLeft: 1 } });

@@ -35,8 +35,8 @@ const earshot = 11;
 const widestLook = 1.15;
 /** Neighbors get different outlines, see `Baker`. */
 const outlinesPerArea = 2;
-/** A bit more than half as tall as the gang */
-const usualSize = 1.12;
+/** About half as tall as the gang, so that nobody mistakes them for players */
+const size = 0.98;
 /** In meters per second, with something heavy */
 const pace = 0.62;
 
@@ -62,12 +62,9 @@ export class Crowd {
   mood: Mood = {};
   readonly #areas: { pieces: Pieces; bounds: Sphere }[] = [];
   readonly #actors: Actor[] = [];
-  readonly #size: number;
   #time = 0;
 
-  /** @param size Compared to how tall they usually are */
-  constructor(size = 1) {
-    this.#size = usualSize * size;
+  constructor() {
     for (const residents of Object.values(neighbors)) this.#settle(residents);
     this.pieces = this.#areas.map(({ pieces }) => pieces);
     for (const actor of this.#actors) this.#pose(actor);
@@ -143,7 +140,7 @@ export class Crowd {
   }
 
   #pose(actor: Actor): void {
-    work(actor, this.#time, this.#size);
+    work(actor, this.#time);
     if (actor.neighbor.job === "SLEEP") return;
     const { isCheering, fright } = this.mood;
     if (isCheering) jump(actor, this.#time, 0.6);
@@ -198,7 +195,7 @@ function jump(actor: Actor, time: number, strength: number): void {
 }
 
 /** Puts somebody where the job has them at that time. */
-function work(actor: Actor, time: number, size: number): void {
+function work(actor: Actor, time: number): void {
   const { neighbor, body, arms, rhythm, look } = actor;
   const [left, right] = arms;
   const { at, turn, job, load } = neighbor;

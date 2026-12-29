@@ -17,6 +17,7 @@ import {
   createCone,
   createCylinder,
   createDisc,
+  createFrame,
   createPanel,
   createSlab,
   type FlatPoint,
@@ -143,8 +144,9 @@ export function buildTurfSign(owner: Owner, isOwn = false): TurfSign {
   addBanner(roof, owner);
   const plate = addGroup(sign);
   const edge = isOwn ? palette.bone : palette.ink;
-  addOctagon(plate, isOwn ? 1.36 : 1.32, 0.02, flat(edge), [0, 0.01, 0]);
-  addOctagon(plate, 1.25, 0.02, flat(color), [0, 0.018, 0]);
+  // Only a rim, or whoever has the same color and stands there would drown in it.
+  addOctagon(plate, isOwn ? 1.2 : 1.15, 0.02, flat(edge), [0, 0.03, 0]);
+  addOctagon(plate, 1.08, 0.02, flat(color), [0, 0.038, 0]);
   return { flag, tower, plate };
 }
 
@@ -252,10 +254,14 @@ function addOctagon(
   part.castShadow = false;
 }
 
-/** Shines out from below a pad that matters right now. */
+/**
+ * Shines around a pad that matters right now. It is open in the middle, because
+ * a pad with cash is so flat that it would be buried otherwise.
+ */
 export function buildRing(): Thing {
   const ring = new Thing();
-  addOctagon(ring, 1.18, 0.05, flat(palette.acid), [0, 0.03, 0]);
+  const frame = createFrame(0.92, 1.36, 8, Math.PI / 8);
+  layDown(addPart(ring, frame, flat(palette.acid), [0, 0.06, 0]));
   return ring;
 }
 

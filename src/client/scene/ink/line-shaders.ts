@@ -3,7 +3,7 @@
  * would need more than 160 looks per pixel: first every pixel learns the
  * distance to the next edge in its own row, then the last step combines the
  * rows. Red stands for edges between things, green for edges inside of one, and
- * blue for the thing that has to stand out. Alpha stands for edges between two
+ * blue for the two things that have to stand out. Alpha stands for edges between two
  * quiet things, if there are any, see `InkRenderer.softenLines`.
  */
 
@@ -24,7 +24,7 @@ export const edgeShader = `
 varying vec2 place;
 uniform sampler2D numbers, normals;
 uniform vec2 resolution;
-uniform float outstanding, mostQuiet;
+uniform float outstanding, second, mostQuiet;
 
 void main() {
   vec4 own = texture2D(numbers, place);
@@ -47,6 +47,8 @@ void main() {
     ) edges.y = 1.0;
   }
   float isOutstanding = 1.0 - step(0.002, abs(own.b - outstanding));
+  // Half as much says that it is the second one.
+  if (abs(own.b - second) < 0.002) isOutstanding = 0.5;
   gl_FragColor = vec4(edges, isOutstanding, quietEdge);
 }`;
 
@@ -58,15 +60,19 @@ uniform vec2 resolution;
 
 void main() {
   vec4 nearest = vec4(${farAway}.0);
+  float nearestSecond = ${farAway}.0;
   for (int x = -${reach}; x <= ${reach}; x++) {
     vec4 found = texture2D(edges, place + vec2(float(x), 0.0) / resolution);
     float away = abs(float(x));
     if (found.x > 0.5) nearest.x = min(nearest.x, away);
     if (found.y > 0.5) nearest.y = min(nearest.y, away);
-    if (found.z > 0.5) nearest.z = min(nearest.z, away);
+    if (found.z > 0.75) nearest.z = min(nearest.z, away);
+    else if (found.z > 0.25) nearestSecond = min(nearestSecond, away);
     if (found.w > 0.5) nearest.w = min(nearest.w, away);
   }
+  // Two distances share one byte.
   gl_FragColor = nearest / ${farAway}.0;
+  gl_FragColor.z = (nearest.z + 16.0 * nearestSecond) / 255.0;
 }`;
 
 /**
@@ -78,9 +84,9 @@ export const inkShader = `
 varying vec2 place;
 uniform sampler2D colors, numbers, normals, rowDistances;
 uniform vec2 resolution;
-uniform float scale, outerWidth, innerWidth, rimWidth;
+uniform float scale, outerWidth, innerWidth, rimWidth, secondRimWidth;
 uniform float mostQuiet, quietWidth, quietStrength;
-uniform vec3 ink, rim;
+uniform vec3 ink, rim, secondRim;
 
 float randomAt(vec2 point) {
   return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
@@ -102,6 +108,7 @@ void main() {
   vec2 source = place + wobble * 3.2 * scale / resolution;
 
   vec4 nearest = vec4(99.0);
+  float nearestSecond = 99.0;
   for (int y = -${reach}; y <= ${reach}; y++) {
     float row = float(y);
     vec4 inRow = texture2D(
@@ -109,7 +116,13 @@ void main() {
     ) * ${farAway}.0;
     if (inRow.x < 14.5) nearest.x = min(nearest.x, length(vec2(inRow.x, row)));
     if (inRow.y < 14.5) nearest.y = min(nearest.y, length(vec2(inRow.y, row)));
-    if (inRow.z < 14.5) nearest.z = min(nearest.z, length(vec2(inRow.z, row)));
+    float both = floor(inRow.z * 255.0 / ${farAway}.0 + 0.5);
+    float inSecond = floor(both / 16.0);
+    float inFirst = both - inSecond * 16.0;
+    if (inFirst < 14.5) nearest.z = min(nearest.z, length(vec2(inFirst, row)));
+    if (inSecond < 14.5) {
+      nearestSecond = min(nearestSecond, length(vec2(inSecond, row)));
+    }
     if (inRow.w < 14.5) nearest.w = min(nearest.w, length(vec2(inRow.w, row)));
   }
   float outer = outerWidth * scale * mix(0.62, 1.25, noiseAt(point / 60.0 + 9.0));
@@ -135,12 +148,17 @@ void main() {
   // Outside of its ink line, whatever has to stand out gets a light rim, like a
   // figure that was cut out of paper. Nothing of that is on the figure itself.
   float edge = outer * 0.8 - 0.5;
-  float rimEnd = min(edge + rimWidth * scale, ${reach}.0 - 0.5);
+  float reachable = ${reach}.0 - 0.5;
   float isRim = clamp(nearest.z - edge, 0.0, 1.0) *
-    clamp(rimEnd - nearest.z, 0.0, 1.0);
+    clamp(min(edge + rimWidth * scale, reachable) - nearest.z, 0.0, 1.0);
+  // The first one is never covered by the light around the second one.
+  float isSecondRim = clamp(nearestSecond - edge, 0.0, 1.0) *
+    clamp(min(edge + secondRimWidth * scale, reachable) - nearestSecond, 0.0, 1.0) *
+    clamp(nearest.z - edge, 0.0, 1.0);
 
   vec3 color = texture2D(colors, source).rgb;
   vec3 drawn = mix(color, ink, max(line, hatching));
+  drawn = mix(drawn, secondRim, isSecondRim);
   gl_FragColor = vec4(mix(drawn, rim, isRim), 1.0);
   #include <colorspace_fragment>
 }`;

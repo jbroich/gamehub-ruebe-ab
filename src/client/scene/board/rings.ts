@@ -1,6 +1,5 @@
 import type { Group } from "three";
-import { type Stage, standingPlaceOn } from "../district-scene.ts";
-import { padHeight } from "../district/pads.ts";
+import { groundBelow, type Stage } from "../district-scene.ts";
 import { buildRing } from "./props.ts";
 
 /** Lets the pads shine that matter right now. */
@@ -27,8 +26,7 @@ export class Rings {
     this.#pads = [...pads];
     for (const [index, pad] of pads.entries()) {
       const ring = this.#rings[index] ?? this.#copyRing();
-      ring.position.copy(standingPlaceOn(pad));
-      ring.position.y -= padHeight;
+      ring.position.copy(groundBelow(pad));
     }
     for (const [index, ring] of this.#rings.entries()) {
       ring.visible = index < pads.length;

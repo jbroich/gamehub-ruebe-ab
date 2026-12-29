@@ -28,6 +28,7 @@ export function PadSign({ kind }: { kind: PadKind }) {
     <canvas
       ref={canvas}
       className="pad-sign"
+      data-kind={kind}
       width={size}
       height={size}
       aria-hidden="true"

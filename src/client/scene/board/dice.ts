@@ -1,6 +1,5 @@
 import { Euler, type Group, MathUtils, Quaternion, Vector3 } from "three";
-import { type Stage, standingPlaceOn } from "../district-scene.ts";
-import { padHeight } from "../district/pads.ts";
+import { groundBelow, type Stage } from "../district-scene.ts";
 import { createSmoke } from "../finale/effects.ts";
 import type { Bursts } from "../finale/particles.ts";
 import type { FigureName } from "../figures/cast.ts";
@@ -225,8 +224,8 @@ export class Dice {
       if (isKicked) die.kickedFrom.copy(die.ground);
       const place = places?.[index];
       if (place && pad !== undefined) {
-        die.ground.copy(standingPlaceOn(pad)).add(place);
-        die.ground.y += (dieSize / 2) * size - padHeight;
+        die.ground.copy(groundBelow(pad)).add(place);
+        die.ground.y += (dieSize / 2) * size;
       }
     }
     this.#stage(director, isCalm);

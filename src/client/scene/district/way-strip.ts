@@ -3,7 +3,7 @@ import { district as pads, type Pad } from "../../../shared/map.ts";
 import { cel, type Paint } from "../ink/paint.ts";
 import { addDecal, addGroup, addThing, layDown } from "../ink/parts.ts";
 import { createDisc, createPanel } from "../shapes/geometries.ts";
-import { type Emphasis, rankAs } from "./emphasis.ts";
+import { emphasis, rankAs } from "./emphasis.ts";
 
 /** Wide enough to frame a pad, narrow enough for the top of a container. */
 const halfWidth = 1.02;
@@ -15,10 +15,8 @@ const layers = { edge: 0.018, surface: 0.023 };
  * A clean strip below the pads, so that the whole way is one line, even for
  * somebody who sees it from far away. Bridges and planks show the way themselves.
  */
-export function buildWayStrip(
-  district: Object3D,
-  { strip }: Pick<Emphasis, "strip">,
-): void {
+export function buildWayStrip(district: Object3D): void {
+  const { strip } = emphasis;
   const ground = rankAs(addThing(district), "STRIP");
   const edge = cel(strip.edge);
   const surface = cel(strip.color);

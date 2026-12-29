@@ -4,16 +4,14 @@ import { boardScale } from "./board/looks.ts";
 import type { Crowd } from "./district/crowd.ts";
 import { buildDistrict } from "./district/district.ts";
 import {
-  type Clarity,
   createToneFinder,
-  emphases,
-  type Emphasis,
+  emphasis,
   findNeighborTone,
-  findSkyTone,
-  usualClarity,
+  skyTone,
+  toneOfProps,
 } from "./district/emphasis.ts";
 import type { Mover } from "./district/life.ts";
-import { padHeight } from "./district/pads.ts";
+import { heightOf } from "./district/pads.ts";
 import { Pennants } from "./district/pennants.ts";
 import { sky, skyReach } from "./district/sky.ts";
 import { createFigure, type FigureName } from "./figures/cast.ts";
@@ -41,7 +39,14 @@ export function districtCellOf({ x, z }: Vector3): string {
 export function standingPlaceOn(pad: number): Vector3 {
   const place = pads[pad];
   if (!place) throw new Error(`There is no pad ${pad}`);
-  return new Vector3(place.x, place.y + padHeight, place.z);
+  return new Vector3(place.x, place.y + heightOf(place), place.z);
+}
+
+/** In the middle of a pad, but on the ground that it lies on. */
+export function groundBelow(pad: number): Vector3 {
+  const place = pads[pad];
+  if (!place) throw new Error(`There is no pad ${pad}`);
+  return new Vector3(place.x, place.y, place.z);
 }
 
 /** Whoever moves the gang and the camera, as long as a game is running. */
@@ -61,10 +66,13 @@ export type Stage = Pick<
   DistrictScene,
   "view" | "forklift" | "show" | "gather" | "addProp" | "addCopy" | "addPieces"
 > &
-  Partial<Pick<DistrictScene, "highlight" | "showAsFree">> & {
+  Partial<Pick<DistrictScene, "putRims" | "showAsFree">> & {
     /** Whoever lives here and watches */
     readonly crowd: Pick<Crowd, "mood">;
   };
+
+/** Of the light around a figure, see `InkRenderer` */
+const rimWidths = { turn: 7, own: 4.6 };
 
 /** All others are left for the pads, the gang and whatever belongs to them. */
 const mostQuietThings = 170;
@@ -100,40 +108,29 @@ export class DistrictScene {
   readonly #renderer: InkRenderer;
   readonly #materials = new InkMaterials();
   readonly #backdrop: Backdrop;
-  readonly #baker: Baker;
-  readonly #emphasis: Emphasis | undefined;
+  readonly #baker = new Baker({ quietThings: mostQuietThings });
   readonly #flames: Group;
   /** The numbers in the picture that get a rim, see `InkRenderer`. */
   readonly #rims = new Map<Figure, number>();
   readonly #moving: { readonly prop: Group; readonly mover: Mover }[];
-  readonly #pennants: Pennants | undefined;
+  readonly #pennants = new Pennants();
   /** Kresse, as soon as somebody has invited her. */
   #corner: HostCorner | undefined;
   #time = 0;
 
-  /** @param clarity How strictly it sorts what matters from what does not. */
-  constructor(
-    canvas: HTMLCanvasElement,
-    context: WebGL2RenderingContext,
-    clarity: Clarity = usualClarity,
-  ) {
+  constructor(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.#renderer = new InkRenderer(canvas, context);
-    const emphasis = clarity === "TODAY" ? undefined : emphases[clarity];
-    this.#emphasis = emphasis;
-    this.#baker = new Baker(emphasis && { quietThings: mostQuietThings });
-    if (emphasis) {
-      this.#renderer.softenLines(mostQuietThings, emphasis.quietLines);
-    }
-    const toneOf = emphasis && createToneFinder(emphasis);
+    this.#renderer.softenLines(mostQuietThings, emphasis.quietLines);
+    const toneOf = createToneFinder();
     this.#backdrop = new Backdrop(
       this.view.camera,
       sky,
       this.#materials,
       skyReach,
-      emphasis && findSkyTone(emphasis),
+      skyTone,
     );
 
-    const district = buildDistrict(emphasis);
+    const district = buildDistrict();
     const { movers } = district;
     const streets = this.#baker.bake(district.root, {
       without: [
@@ -142,7 +139,7 @@ export class DistrictScene {
         ...movers.map(({ object }) => object),
       ],
       cellOf: districtCellOf,
-      ...(toneOf && { toneOf }),
+      toneOf,
     });
     this.#flames = this.addProp(district.flames, toneOf);
     this.forklift = this.addProp(district.forklift, toneOf);
@@ -154,15 +151,12 @@ export class DistrictScene {
     this.crowd = district.crowd;
     for (const pieces of this.crowd.pieces) {
       const { x, z } = this.crowd.placeOf(pieces) ?? { x: 0, z: 0 };
-      const tone = emphasis && findNeighborTone(emphasis, x, z);
-      this.addPieces(pieces, tone && (() => tone));
+      const tone = findNeighborTone(x, z);
+      this.addPieces(pieces, () => tone);
     }
     this.crowd.limitToAreas();
 
-    if (emphasis) {
-      this.#pennants = new Pennants();
-      this.addPieces(this.#pennants.pieces);
-    }
+    this.addPieces(this.#pennants.pieces, toneOfProps);
 
     const placeFigure = (name: Regular): Figure => {
       const figure = this.#createFigure(name);
@@ -205,20 +199,25 @@ export class DistrictScene {
     return figure;
   }
 
-  /** Puts a light rim around whoever has the turn, if anybody stands out. */
-  highlight(figure: Figure | undefined): void {
-    if (!this.#emphasis) return;
-    const number = figure && this.#rims.get(figure);
-    this.#renderer.putRimAround(number, {
-      // The same yellow says on the page whose turn it is.
-      color: palette.acid,
-      width: this.#emphasis.rimWidth,
-    });
+  /**
+   * Lets two figures stand out: whoever has the turn, in the yellow that says so
+   * on the page, too, and the own one, in the same white as in every minigame.
+   */
+  putRims({ turn, own }: { turn?: Figure; own?: Figure }): void {
+    const numberOf = (figure?: Figure) => figure && this.#rims.get(figure);
+    this.#renderer.putRims([
+      { number: numberOf(turn), color: palette.acid, width: rimWidths.turn },
+      {
+        number: turn === own ? undefined : numberOf(own),
+        color: palette.bone,
+        width: rimWidths.own,
+      },
+    ]);
   }
 
   /** Whether a turf has the white flag that says that it is still to be had. */
   showAsFree(pad: number, isFree: boolean): void {
-    this.#pennants?.show(pad, isFree);
+    this.#pennants.show(pad, isFree);
   }
 
   /**
@@ -307,6 +306,9 @@ export class DistrictScene {
 
   render(): FrameStatistics {
     const { camera, framing, skyDrop } = this.view;
+    // On the map, everything is far away, and all of it matters.
+    const { x, z } = framing.center;
+    this.#materials.focus.value.set(x, z, 1 - this.view.overview);
     this.#renderer.frame(framing);
     this.#backdrop.follow(camera, skyDrop);
     return this.#renderer.render(camera);

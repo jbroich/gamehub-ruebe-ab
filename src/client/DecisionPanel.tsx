@@ -4,6 +4,7 @@ import type { PlayerView } from "../shared/messages.ts";
 import { useLastSeconds } from "./Countdown.tsx";
 import { askPlayer } from "./decisions.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
+import { PadSign } from "./PadSign.tsx";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { useClock } from "./sound/use-sounds.ts";
 
@@ -93,7 +94,7 @@ export function DecisionPanel({
         )}
       </header>
       <ol className="options">
-        {options.map(({ choice, label, detail, item }, position) => (
+        {options.map(({ choice, label, detail, item, pads }, position) => (
           <li key={position}>
             <button
               type="button"
@@ -106,6 +107,9 @@ export function DecisionPanel({
             >
               <kbd>{position + 1}</kbd>
               {item && <ItemIcon item={item} />}
+              {pads?.map((kind) => (
+                <PadSign key={kind} kind={kind} />
+              ))}
               {label}
               {detail && <small>{detail}</small>}
             </button>

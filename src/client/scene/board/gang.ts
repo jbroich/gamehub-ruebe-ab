@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from "three";
 import type { BoardEvent } from "../../../shared/board.ts";
 import { district } from "../../../shared/map.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
-import { padHeight } from "../district/pads.ts";
+import { heightOf, padHeight } from "../district/pads.ts";
 import type { Action } from "../figures/animation.ts";
 import type { Figure } from "../figures/figure.ts";
 import { hop, hopSecondsBetween } from "../figures/hop.ts";
@@ -210,8 +210,9 @@ export class Gang {
     // Whoever shares a pad stands next to its middle on purpose.
     const place = this.#wanted.copy(actor.figure.position).sub(actor.offset);
     const pad = district.findIndex(
-      ({ x, y, z }) =>
-        Math.hypot(place.x - x, place.y - y - padHeight, place.z - z) < 0.01,
+      ({ x, y, z, kind }) =>
+        Math.hypot(place.x - x, place.y - y - heightOf({ kind }), place.z - z) <
+        0.01,
     );
     return pad < 0 ? undefined : pad;
   }

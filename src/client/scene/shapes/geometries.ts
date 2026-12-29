@@ -10,6 +10,7 @@ import {
   Float32BufferAttribute,
   LatheGeometry,
   PlaneGeometry,
+  RingGeometry,
   Shape,
   ShapeGeometry,
   SphereGeometry,
@@ -164,6 +165,16 @@ export function createDisc(
   firstCorner = 0,
 ): BufferGeometry {
   return new CircleGeometry(radius, sides, firstCorner);
+}
+
+/** A flat one, to be laid around something */
+export function createFrame(
+  innerRadius: number,
+  outerRadius: number,
+  sides: number,
+  firstCorner = 0,
+): BufferGeometry {
+  return new RingGeometry(innerRadius, outerRadius, sides, 1, firstCorner);
 }
 
 function createOutline(corners: readonly FlatPoint[]): Shape {

@@ -1,6 +1,5 @@
 import { BoardShow } from "../../src/client/scene/board/board-show.ts";
 import { DistrictScene } from "../../src/client/scene/district-scene.ts";
-import type { Clarity } from "../../src/client/scene/district/emphasis.ts";
 import type { FrameStatistics } from "../../src/client/scene/ink/ink-renderer.ts";
 import type { BoardView } from "../../src/shared/board.ts";
 import { district as pads } from "../../src/shared/map.ts";
@@ -23,8 +22,6 @@ export interface DistrictRequest {
   /** Lets the district live for a while before the picture is taken. */
   readonly seconds?: number;
   readonly format?: "image/png" | "image/webp";
-  /** How strictly the board sorts what matters. Usually, it does not. */
-  readonly clarity?: Clarity;
 }
 
 declare global {
@@ -64,7 +61,7 @@ window.drawDistrict = async (request) => {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("webgl2", { depth: false });
   if (!context) throw new Error("WebGL 2 is missing");
-  const scene = new DistrictScene(canvas, context, request.clarity);
+  const scene = new DistrictScene(canvas, context);
   scene.resize(request.width, request.height);
   const { pads: places, focus, look, seconds = 0 } = request;
   if (places) {

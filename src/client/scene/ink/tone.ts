@@ -17,17 +17,35 @@ export interface Tone {
 const leastContrast = "0.34";
 const leastOwnColor = "0.08";
 
+/**
+ * In meters from the middle of what the camera looks at. In between, things step
+ * back even if their own tone is weaker, up to this strength.
+ */
+const [near, far, farStrength] = ["8.5", "13.5", "0.6"];
+/** There, even the brightest tone gets darker, as in the evening haze. */
+const farDarkness = "0.24";
+
+/** `inkFocus` is a place on the map, and how much its distance matters. */
 export const toneVertexDeclaration = `
 attribute vec4 inkTone;
-flat varying vec4 inkToneIn;`;
-export const toneVertexCode = "inkToneIn = inkTone;";
+uniform vec3 inkFocus;
+varying vec4 inkToneIn;`;
+/** Has to come after the joints have moved the point. */
+export const toneVertexCode = `
+vec4 inkPlace = modelMatrix * vec4(transformed, 1.0);
+float inkDistance = distance(inkPlace.xz, inkFocus.xy);
+float inkFar = inkFocus.z * smoothstep(${near}, ${far}, inkDistance);
+inkToneIn = vec4(
+  inkTone.rgb * (1.0 - ${farDarkness} * inkFar),
+  max(inkTone.a, ${farStrength} * inkFar)
+);`;
 
 /**
  * Works on the light that arrives at the eye, not on the paint, because hard
  * shadows on calm paint would still be as busy as before.
  */
 export const toneFragmentDeclaration = `
-flat varying vec4 inkToneIn;
+varying vec4 inkToneIn;
 vec3 inkCalm(vec3 light) {
   const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
   // Square roots are close enough to what the eye makes of brightness.
