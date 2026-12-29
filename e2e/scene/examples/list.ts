@@ -38,6 +38,7 @@ import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
 import { smugglerBoat } from "./smuggler-boat.ts";
 import { stocktaking } from "./stocktaking.ts";
+import { undercover } from "./undercover.ts";
 import { wobblyStack } from "./wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball.ts";
 
@@ -87,4 +88,5 @@ export const examples: Readonly<Record<string, Example>> = {
   cleaver,
   mole,
   "kresse-says": kresseSays,
+  undercover,
 };

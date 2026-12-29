@@ -38,6 +38,7 @@ import { shortCircuit } from "./short-circuit/short-circuit.ts";
 import { shredder } from "./shredder/shredder.ts";
 import { smugglerBoat } from "./smuggler-boat/smuggler-boat.ts";
 import { stocktaking } from "./stocktaking/stocktaking.ts";
+import { undercover } from "./undercover/undercover.ts";
 import { wobblyStack } from "./wobbly-stack/wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball/wrecking-ball.ts";
 
@@ -87,4 +88,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   cleaver,
   mole,
   "kresse-says": kresseSays,
+  undercover,
 };

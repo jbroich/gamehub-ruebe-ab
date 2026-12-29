@@ -14,6 +14,7 @@ import { lastStep as lastOrderEnds } from "../../../shared/minigames/last-order.
 import { loadingRamp } from "../../../shared/minigames/loading-ramp.ts";
 import { nightWatchman } from "../../../shared/minigames/night-watchman.ts";
 import { pickleJar } from "../../../shared/minigames/pickle-jar.ts";
+import { undercover } from "../../../shared/minigames/undercover.ts";
 import { lastStep as wreckingBallEnds } from "../../../shared/minigames/wrecking-ball.ts";
 import type { ContestPhase } from "../../../shared/contest.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
@@ -58,6 +59,7 @@ export const moods: Readonly<Record<string, Mood>> = {
   counterfeit: { piece: sneak },
   floodlight: { piece: sneak, endsAt: floodlight.duration },
   "night-watchman": { piece: sneak, endsAt: nightWatchman.duration },
+  undercover: { piece: sneak, endsAt: undercover.duration },
 
   "barrel-hockey": { piece: brawl, endsAt: hockeyEnds },
   cleaver: { piece: brawl, endsAt: cleaverEnds },
