@@ -1,8 +1,7 @@
 import type { Bone } from "three";
-import { cel } from "../ink/paint.ts";
+import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, layDown } from "../ink/parts.ts";
-import { flat } from "../ink/paint.ts";
 import type { Pieces } from "../minigame/pieces.ts";
 import { createBox, createDisc, createPanel } from "../shapes/geometries.ts";
 

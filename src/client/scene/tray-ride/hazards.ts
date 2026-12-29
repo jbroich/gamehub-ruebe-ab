@@ -29,9 +29,9 @@ import {
 } from "../shapes/geometries.ts";
 import { addOnRamp } from "./on-ramp.ts";
 
-/** How high the rails are, above the ice. */
+/** How high the ropes with the hams are, above the ice. */
 const railHeight = 4.7;
-/** From the rail to the middle of a ham. */
+/** From the rope to the middle of a ham. */
 const chainLength = 3.62;
 
 /** Everything in the way that does not move. */
@@ -89,8 +89,10 @@ function addIceBlock(
 function addRail(hall: Object3D, ramp: IceRamp, way: number): void {
   const reach = ramp.halfWidth + 1.2;
   const rail = addThing(hall, [ramp.centerAt(way), ramp.floorAt(way), -way]);
-  const beam = createBox(2 * reach, 0.2, 0.22, 0.03);
-  addPart(rail, beam, cel(palette.darkOrange), [0, railHeight, 0]);
+  // Only a rope, because anything thicker would hide whoever is past it.
+  const rope = createCylinder(0.045, 0.045, 2 * reach, 8);
+  const part = addPart(rail, rope, cel(palette.iron), [0, railHeight, 0]);
+  part.rotation.z = Math.PI / 2;
   for (const side of [-1, 1]) {
     const post = createBox(0.26, railHeight + 0.4, 0.26, 0.03);
     addPart(rail, post, cel(palette.darkOrange), [

@@ -13,7 +13,10 @@ const traySlides: SoundDesign = {
   isLoop: true,
   build(studio) {
     studio.noise({
-      volume: [[0, 0.7]],
+      volume: [
+        [0, 0.6],
+        [studio.seconds, 0.6],
+      ],
       into: studio.filter("bandpass", 1900, 0.7),
     });
     for (let bump = 0; bump < studio.seconds * 10; bump++) {

@@ -21,7 +21,7 @@ import {
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom, type Random } from "../shapes/random.ts";
-import { addOnRamp, addStrip, footWay, slant } from "./on-ramp.ts";
+import { addOnRamp, addStrip, footWay } from "./on-ramp.ts";
 
 const from = -28;
 const to = iceRamp.length + 26;
@@ -544,6 +544,3 @@ function buildEnd(hall: Object3D, ramp: IceRamp): void {
     [0, 4.96, 0.17],
   );
 }
-
-/** Of everything that has to stand on the ice, however steep it is. */
-export const standingSlant = -slant;
