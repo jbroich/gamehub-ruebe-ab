@@ -50,6 +50,8 @@ export interface Piece {
   readonly level?: number;
   /** The same for a recording, if it has to be quieter or louder than all others. */
   readonly tapeLevel?: number;
+  /** In seconds, where a recording begins if there is no time for all of it. */
+  readonly tapeFrom?: number;
   /** In beats per minute. Stays the same within a bar. */
   tempoAt(bar: number, urgency?: Urgency): number;
   harmonyAt(bar: number, urgency?: Urgency): Harmony;

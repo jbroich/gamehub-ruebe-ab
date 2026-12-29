@@ -201,7 +201,7 @@ export class Band {
     output.gain.value = 0;
     source.connect(door).connect(output).connect(this.#output);
     const at = this.#tapeBookmarks.get(piece) ?? 0;
-    const offset = fromBar === undefined ? at : 0;
+    const offset = fromBar === undefined ? at : (piece.tapeFrom ?? 0);
     const startedAt = now + breathSeconds;
     source.start(startedAt, tape.from + offset);
     if (Number.isFinite(seconds)) {

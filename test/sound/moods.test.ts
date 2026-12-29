@@ -14,6 +14,7 @@ import {
   recorded,
 } from "../../src/client/sound/music/moods.ts";
 import type { Piece } from "../../src/client/sound/music/piece.ts";
+import { findDurations } from "../../src/server/minigames/frame.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
 import { stepsPerSecond } from "../../src/shared/movement.ts";
 
@@ -84,7 +85,7 @@ describe("the music of a game", () => {
 });
 
 describe("on the stage", () => {
-  const long = planFinale(6.8);
+  const long = planFinale(7.7);
   const nameFor = (
     own: number,
     groups: readonly (readonly number[])[] = [[1], [0, 2]],
@@ -115,14 +116,34 @@ describe("on the stage", () => {
   });
 
   test("every piece is over before the stage closes", () => {
-    for (const seconds of [6.8, 5]) {
+    for (const kind of ["EVERYONE", "DUEL"] as const) {
+      const { rankingSteps } = findDurations(kind, {
+        isKnown: false,
+        hasPlayers: true,
+      });
+      const seconds = rankingSteps / stepsPerSecond;
       const plan = planFinale(seconds);
       const { piece } = findStageMusic({ groups: [[0], [1]], plan }, 0);
       const { barCount = Infinity } = piece ?? {};
       const length = (barCount * 4 * 60) / (piece?.tempoAt(0) ?? 1);
       expect(length).toBeLessThan(seconds - plan.stageAt);
       // And there is no long silence after it, either.
-      expect(length).toBeGreaterThan(seconds - plan.stageAt - 1);
+      expect(length).toBeGreaterThan(seconds - plan.stageAt - 1.7);
+    }
+  });
+
+  test("the fanfare is not cut off, not even after a duel", () => {
+    // How long `winning.ogg` is
+    const fanfare = 5.52;
+    for (const kind of ["EVERYONE", "DUEL"] as const) {
+      const { rankingSteps } = findDurations(kind, {
+        isKnown: false,
+        hasPlayers: true,
+      });
+      const plan = planFinale(rankingSteps / stepsPerSecond);
+      const { piece } = findStageMusic({ groups: [[0], [1]], plan }, 0);
+      const left = plan.seconds - plan.stageAt - fanfare;
+      expect(left + (piece?.tapeFrom ?? 0)).toBeGreaterThan(0.5);
     }
   });
 });

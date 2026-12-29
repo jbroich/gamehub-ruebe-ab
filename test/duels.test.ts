@@ -152,7 +152,11 @@ describe("a session in which two people fight", () => {
       const x =
         own && other && other[1] >= 0 ? Math.sign(other[0] - own[0]) : 0;
       const wish = other && other[1] >= 0 ? x : -Math.sign(own?.[0] ?? 0);
-      press(fighter, latestStep() + 2, { x: wish, shove: count % 3 === 0 });
+      // The server only takes so many messages in real time, and here, a duel
+      // takes no time at all. So nobody plays on during the ranking.
+      if (fighter.playing()?.contest?.phase !== "RANKING") {
+        press(fighter, latestStep() + 2, { x: wish, shove: count % 3 === 0 });
+      }
       await fighter.sync();
       pass(1 / 30);
       await Promise.all(pages.map((page) => page.sync()));

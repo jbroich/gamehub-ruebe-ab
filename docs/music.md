@@ -19,7 +19,7 @@ Every minigame has a mood, and every mood has a piece. `src/client/sound/music/m
 | `road`    | engines and too much speed                                | 174                    |
 | `deal`    | everybody cheats                                          | 105                    |
 | `flood`   | everything is wet                                         | 146                    |
-| `winning` | whoever has won, on the stage and at the very end, ends | 146, the recording is a jingle of a second |
+| `winning` | whoever has won, on the stage and at the very end, ends | 146, the recording about 167 |
 | `losing` | everybody else at the same time, ends | 146, the recording is a jingle of two seconds |
 | `closing`      | the final ranking, a waltz, ends                     | about 140              |
 

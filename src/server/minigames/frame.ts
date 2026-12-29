@@ -50,7 +50,8 @@ const usualDurations: Durations = {
   patienceMs: 45_000,
   practiceMs: 90_000,
   countdownSteps: 3 * stepsPerSecond,
-  rankingSteps: Math.round(6.8 * stepsPerSecond),
+  // The fanfare of the winner takes 5.5 seconds from the moment the stage opens.
+  rankingSteps: Math.round(7.7 * stepsPerSecond),
   botRankingSteps: 3 * stepsPerSecond,
 };
 /**
@@ -67,7 +68,8 @@ const duelDurations: Durations = {
   practiceMs: 60_000,
   // Long enough to read what it takes to win, and what is at stake.
   countdownSteps: 3 * stepsPerSecond,
-  rankingSteps: 5 * stepsPerSecond,
+  // Here, it is one bar shorter.
+  rankingSteps: 6 * stepsPerSecond,
   botRankingSteps: 2.5 * stepsPerSecond,
 };
 /** Whoever comes back from practicing still has so much time to read. */

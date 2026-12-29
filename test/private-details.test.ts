@@ -283,7 +283,7 @@ describe("the solo version", () => {
       server.send({ type: "INPUT", ...wish, jump: true, shove: false });
     });
     server.send({ type: "START" });
-    for (let second = 0; second < 300 && !hears(0, seen); second++) {
+    for (let second = 0; second < 900 && !hears(0, seen); second++) {
       vi.advanceTimersByTime(1000);
     }
     vi.advanceTimersByTime(2000);

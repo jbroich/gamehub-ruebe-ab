@@ -1,6 +1,6 @@
 Files in here play instead of the written music, for example `chase.ogg` or `chase.mp3` instead of the piece `chase`. What they have to be like is described in `docs/music.md`.
 
-All recordings but `winning` and `losing` were made by the project owner on 2026-12-29 with ACE Music V1 Flash on their own computer, from descriptions written for this game. Its license does not claim what it generates, and asks to say that an AI was involved. The loops were cut from longer songs:
+All recordings but `losing` were made by the project owner on 2026-12-29 with ACE Music V1 Flash on their own computer, from descriptions written for this game. Its license does not claim what it generates, and asks to say that an AI was involved. The loops were cut from longer songs:
 
 | File          | From the song, in seconds | Length |
 | ------------- | ------------------------- | ------ |
@@ -20,10 +20,10 @@ All recordings but `winning` and `losing` were made by the project owner on 2026
 | `deal.ogg`    | 15.9                      | 36.7   |
 | `flood.ogg`   | 30.5                      | 46.2   |
 | `closing.ogg` | all of it                 | 37.9   |
+| `winning.ogg` | 26.2, up to the end       | 5.5    |
 
 The loops of `ring` and `road` begin in the middle, right after a quiet part, because the games start with full speed. They were cut at 10.7 and 63.3 seconds, and their end leads into that.
 
-`winning.ogg` and `losing.ogg` come from the [Music Jingles](https://kenney.nl/assets/music-jingles) by Kenney, which are in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), downloaded by the project owner on 2026-12-29:
+`winning` is as long as the stage after a game, see `src/server/minigames/frame.ts`. After a duel, there is less time, so it begins one bar later, see `tapeFrom` in `finale.ts`.
 
-- `winning`: SAX10 together with STEEL10, and once more a fourth higher, with PIZZI10
-- `losing`: SAX07 together with PIZZI07
+`losing.ogg` comes from the [Music Jingles](https://kenney.nl/assets/music-jingles) by Kenney, which are in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), downloaded by the project owner on 2026-12-29: SAX07 together with PIZZI07.

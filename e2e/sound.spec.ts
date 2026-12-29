@@ -198,7 +198,7 @@ test("every recording fits between the end and the beginning", async ({
       (piece) => window.sounds.performRecording(piece),
       name,
     );
-    const quieter = { nerves: 3, sneak: 2, winning: -2 }[name] ?? 0;
+    const quieter = { nerves: 3, sneak: 2 }[name] ?? 0;
     const expected = musicLevel.usual - quieter;
     expect(Math.abs(tape.average - expected), name).toBeLessThan(2.5);
     expect(tape.peak, name).toBeLessThan(0.9);
