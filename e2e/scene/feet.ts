@@ -181,7 +181,7 @@ function measure(): Stay[] {
       startsIn: 0,
       step,
       seenStep: step,
-      pawns,
+      pawns: round.arrange?.(pawns) ?? pawns,
       winners: isOver ? (rules.rank()[0] ?? []) : [],
     };
     pawns.forEach(({ y, velocityY, staggerSteps }, position) => {

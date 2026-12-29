@@ -407,6 +407,7 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
   "guard-dog": ["Kettenhund! Der will nur spielen. Mit euch als Knochen."],
   "hot-potato": ["Heiße Knolle! Teilen macht Freude. Sofort, bitte."],
   "juice-press": ["Saftpresse! Ein Glas Verlierer, frisch gepresst."],
+  "kresse-says": ["Kresse sagt! Endlich hört ihr mal auf mich. Zack, zack!"],
   "last-order": ["Letzte Bestellung! Schneller, der Gast wird schon welk."],
   "loading-ramp": ["Rampensau! Unten ist es dunkel. Und voll von euch."],
   mole: ["Maulwurf! Einer von euch lügt. Also einer mehr als sonst."],
@@ -450,6 +451,7 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
     "Tresor, die zweite! Die Zahlen haben gewechselt, ihr Füchse.",
     "Noch ein Tresor? Wem gehören die eigentlich alle?",
   ],
+  undercover: ["Untergetaucht! Alles Kartoffeln. Fast alles jedenfalls."],
   "wobbly-stack": [
     "Wackelstapel! Wer niest, verliert.",
     "Der Stapel steht wieder. Noch. Bitte nicht atmen.",

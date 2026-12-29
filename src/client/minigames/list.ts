@@ -18,6 +18,7 @@ import { getaway } from "./getaway/getaway.ts";
 import { guardDog } from "./guard-dog/guard-dog.ts";
 import { hotPotato } from "./hot-potato/hot-potato.ts";
 import { juicePress } from "./juice-press/juice-press.ts";
+import { kresseSays } from "./kresse-says/kresse-says.ts";
 import { lastOrder } from "./last-order/last-order.ts";
 import { loadingRamp } from "./loading-ramp/loading-ramp.ts";
 import { marketBell } from "./market-bell/market-bell.ts";
@@ -39,6 +40,7 @@ import { shortCircuit } from "./short-circuit/short-circuit.ts";
 import { shredder } from "./shredder/shredder.ts";
 import { smugglerBoat } from "./smuggler-boat/smuggler-boat.ts";
 import { stocktaking } from "./stocktaking/stocktaking.ts";
+import { undercover } from "./undercover/undercover.ts";
 import { wobblyStack } from "./wobbly-stack/wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball/wrecking-ball.ts";
 
@@ -89,4 +91,6 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   mole,
   "hot-potato": hotPotato,
   "sausage-rope": sausageRope,
+  "kresse-says": kresseSays,
+  undercover,
 };

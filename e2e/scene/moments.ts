@@ -100,7 +100,7 @@ function playStep(): void {
     startsIn: 0,
     step: played,
     seenStep: played,
-    pawns,
+    pawns: round.arrange?.(pawns) ?? pawns,
     winners: isOver ? (rules.rank()[0] ?? []) : [],
   };
   feedback.update(moment, played * stepMs);

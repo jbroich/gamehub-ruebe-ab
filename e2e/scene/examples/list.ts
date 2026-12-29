@@ -18,6 +18,7 @@ import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
 import { hotPotato } from "./hot-potato.ts";
 import { juicePress } from "./juice-press.ts";
+import { kresseSays } from "./kresse-says.ts";
 import { lastOrder } from "./last-order.ts";
 import { loadingRamp } from "./loading-ramp.ts";
 import { marketBell } from "./market-bell.ts";
@@ -39,6 +40,7 @@ import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
 import { smugglerBoat } from "./smuggler-boat.ts";
 import { stocktaking } from "./stocktaking.ts";
+import { undercover } from "./undercover.ts";
 import { wobblyStack } from "./wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball.ts";
 
@@ -89,4 +91,6 @@ export const examples: Readonly<Record<string, Example>> = {
   mole,
   "hot-potato": hotPotato,
   "sausage-rope": sausageRope,
+  "kresse-says": kresseSays,
+  undercover,
 };
