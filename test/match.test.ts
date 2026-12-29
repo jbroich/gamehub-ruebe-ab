@@ -7,9 +7,11 @@ import { standInMs, startStandIn } from "./stand-in.ts";
 import {
   pauseMs,
   rules,
+  tempos,
   watchMs,
   type BoardEvent,
 } from "../src/shared/board.ts";
+import { introLimitMs } from "../src/shared/messages.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { createContests } from "./contests.ts";
 import { Ledger } from "./ledger.ts";
@@ -427,8 +429,62 @@ test("a faster pace leaves people the time to think", () => {
   const { board, pass, passUntil } = startMatch({ pace: 10 });
   passUntil(() => board().decision !== undefined);
   const before = board().decision?.remainingMs ?? 0;
-  expect(before).toBeGreaterThan(rules.decisionLimitMs - 1000);
+  expect(before).toBeGreaterThan(tempos.BRISK.firstDecisionLimitMs - 1000);
   pass(5);
   expect(board().decision?.remainingMs).toBe(before - 5000);
   passUntil(() => board().phase === "WALK");
+});
+
+describe("the explanation before the first round", () => {
+  function start(playerIds: (string | undefined)[]) {
+    let now = 0;
+    const match = new Match({
+      playerIds,
+      rounds: 5,
+      random: createRandom(1),
+      startContest: createContests().startContest,
+      pace: 1,
+      hasIntro: true,
+      now,
+    });
+    const pass = (seconds: number) => match.advance((now += seconds * 1000));
+    return { match, pass, intro: () => match.viewFor(0).intro };
+  }
+
+  test("is over once every person has read it", () => {
+    const { match, pass, intro } = start(["mia", "jonas", undefined]);
+    pass(1);
+    expect(intro()).toEqual({
+      remainingMs: introLimitMs - 1000,
+      unready: [0, 1],
+    });
+    match.setReady(0);
+    pass(1);
+    expect(intro()?.unready).toEqual([1]);
+    expect(match.takeEvents()).toEqual([]);
+    // Nobody waits for somebody who is not there.
+    match.setAway(1, true);
+    pass(1);
+    expect(intro()).toBeUndefined();
+    expect(match.takeEvents().map(({ type }) => type)).toEqual([
+      "ROUND_STARTED",
+      "TURN_STARTED",
+    ]);
+  });
+
+  test("does not take longer than 15 seconds, and no time of the first turn", () => {
+    const { match, pass, intro } = start(["mia", undefined]);
+    pass(14.9);
+    expect(intro()).toBeDefined();
+    pass(0.1);
+    expect(intro()).toBeUndefined();
+    expect(match.viewFor(0).board).toMatchObject({ round: 1, phase: "ROLL" });
+    expect(match.viewFor(0).board.turn?.dice).toBeUndefined();
+  });
+
+  test("is not for bots", () => {
+    const { pass, intro } = start([undefined, undefined]);
+    pass(0.1);
+    expect(intro()).toBeUndefined();
+  });
 });

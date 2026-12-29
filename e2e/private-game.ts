@@ -87,7 +87,8 @@ export async function startPrivateGame(names: readonly string[]) {
       if (message.type !== "VIEW") return;
       const { phase } = message.view;
       if (phase.name !== "PLAYING") return;
-      if (phase.contest?.unready?.includes(phase.board.you)) {
+      const { unready } = phase.intro ?? phase.contest ?? {};
+      if (unready?.includes(phase.board.you)) {
         const ready: ClientMessage = { type: "READY" };
         socket.send(JSON.stringify(ready));
       }

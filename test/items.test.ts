@@ -259,7 +259,10 @@ describe("an item", () => {
     const start = events.findLastIndex(({ type }) => type === "TURN_STARTED");
     expect(events.slice(start).map(({ type }) => type)).toEqual([
       "TURN_STARTED",
+      "DECIDED",
+      "DECIDED",
       "CART_RIDDEN",
+      "DECIDED",
       "TURF_CLAIMED",
     ]);
   });

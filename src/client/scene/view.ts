@@ -127,6 +127,14 @@ export class View {
     this.#goal.overview = 0;
   }
 
+  /**
+   * Moves away from the ground, so that everybody sees where it goes.
+   * @param height Up to 1, from where the whole map is to be seen.
+   */
+  rise(height: number): void {
+    this.#goal.overview = height;
+  }
+
   /** Shows the whole map. */
   showOverview(): void {
     this.#goal.overview = 1;

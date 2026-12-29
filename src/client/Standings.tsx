@@ -9,7 +9,7 @@ import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
 import { itemTexts } from "./items.ts";
-import { areaOf, nameOf } from "./news.ts";
+import { nameOf } from "./news.ts";
 import { findNextFigure } from "./turns.ts";
 
 /** Who has how much, one card for everybody in the order of their turns. */
@@ -28,7 +28,7 @@ export function Standings({
     <ol className="standings" aria-label="Wer wann dran ist und was hat">
       {order.map((number, position) => {
         const player = players.find((one) => one.figure === number);
-        const { cash = 0, pad = 0, items, isStuck } = figures[number] ?? {};
+        const { cash = 0, items, isStuck } = figures[number] ?? {};
         const { length: towerCount } = turfs.filter(
           ({ owner, isExtended }) => owner === number && isExtended,
         );
@@ -70,8 +70,7 @@ export function Standings({
               <path className="cloth" d="m6 3 16 4-5 4 4 5-15-1z" />
             </Count>
             <small>
-              {player && describeRole(player)}
-              {isStuck ? "klebt fest" : areaOf(pad)}
+              {isStuck ? "klebt fest" : player && describeRole(player)}
             </small>
             <Bag items={items}>
               {towerCount > 0 && <Towers count={towerCount} />}
@@ -187,6 +186,6 @@ function Count({
 }
 
 function describeRole({ bot, present }: PlayerView): string {
-  if (bot) return "Bot, ";
-  return present ? "" : "Bot springt ein, ";
+  if (bot) return "Bot";
+  return present ? "" : "Bot springt ein";
 }

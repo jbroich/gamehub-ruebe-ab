@@ -1,0 +1,357 @@
+import type {
+  BoardEvent,
+  BoardView,
+  DecisionKind,
+  ItemKind,
+} from "../shared/board.ts";
+import type { PlayerView } from "../shared/messages.ts";
+import { itemTexts } from "./items.ts";
+import { areaOf, nameOf } from "./news.ts";
+import { findNextFigure } from "./turns.ts";
+
+/**
+ * - `CALM`: what somebody else is doing
+ * - `OWN`: it is the turn of this player
+ * - `NEWS`: something has changed
+ * - `LOUD`: something hurts, or everybody has to do something
+ */
+export type Tone = "CALM" | "OWN" | "NEWS" | "LOUD";
+
+/** The one line that says what is going on. */
+export interface Announcement {
+  readonly text: string;
+  readonly tone: Tone;
+  /** Whose face stands next to it. */
+  readonly figure?: number;
+  readonly item?: ItemKind;
+  /** Who comes next. Only while there is nothing more important to read. */
+  readonly next?: string;
+}
+
+/** What nobody has to hear in words, because everybody sees it. */
+const silentTypes: ReadonlySet<BoardEvent["type"]> = new Set([
+  "ROLLED",
+  "STEPPED",
+]);
+
+/**
+ * Decides what is the most important thing to know right now. There is a single
+ * line for it, so nothing else may tell the same or something else meanwhile.
+ * @param running What everybody sees happen, the latest comes last.
+ */
+export function announce(
+  board: BoardView,
+  players: readonly PlayerView[],
+  running: readonly BoardEvent[],
+): Announcement | undefined {
+  // These have a stage of their own.
+  if (board.phase === "AWARDS" || board.phase === "FINISHED") return undefined;
+  // Everybody is paid at the same moment, and cares for their own share first.
+  const payday = running.find(
+    (event) => event.type === "PAID_OUT" && event.figure === board.you,
+  );
+  if (payday?.type === "PAID_OUT") {
+    const text = `Zahltag! ${payday.amount} Kohle für dich.`;
+    return { text, tone: "NEWS", figure: board.you };
+  }
+  const event = running.findLast(({ type }) => !silentTypes.has(type));
+  // Who is with whom stands across the whole picture, see `StewHeadline`.
+  if (event?.type === "TEAMS_DRAWN") return undefined;
+  const news = event && describeEvent(event, board, players);
+  return news ?? describeState(board, players);
+}
+
+/** As long as nothing happens that is worth a line. */
+function describeState(
+  board: BoardView,
+  players: readonly PlayerView[],
+): Announcement | undefined {
+  const { turn, you } = board;
+  if (!turn) return undefined;
+  const next = findNextFigure(board);
+  const common = {
+    figure: turn.figure,
+    next:
+      next === undefined
+        ? "Danach: Minispiel"
+        : next === you
+          ? "Danach bist du dran!"
+          : `Danach: ${nameOf(players, next)}`,
+  };
+  if (board.game?.kind === "STEW") {
+    const isOwn = turn.figure === you;
+    const text = isOwn
+      ? "Du kochst für alle"
+      : `${nameOf(players, turn.figure)} kocht für alle`;
+    return { ...common, text, tone: "CALM" };
+  }
+  if (turn.figure === you) {
+    return { ...common, text: "Du bist dran!", tone: "OWN" };
+  }
+  const verb = turn.deciding
+    ? "überlegt"
+    : board.phase === "ROLL"
+      ? "würfelt"
+      : "läuft";
+  const text = `${nameOf(players, turn.figure)} ${verb}`;
+  return { ...common, text, tone: "CALM" };
+}
+
+type Refusals = Partial<
+  Record<DecisionKind, readonly [others: string, own: string]>
+>;
+
+/** What it means that somebody has said no. */
+const refusals: Refusals = {
+  TURF: ["lässt das Revier liegen", "lässt das Revier liegen"],
+  EXTEND: ["baut nichts", "baust nichts"],
+  SWAP: ["bleibt stehen", "bleibst stehen"],
+  DUEL: ["kneift", "kneifst"],
+  KIOSK: ["kauft nichts", "kaufst nichts"],
+  ITEM: ["benutzt nichts", "benutzt nichts"],
+};
+
+const kioskTroubles = {
+  BROKE: [
+    "ist blank. Der Kiosk gibt nichts.",
+    "bist blank. Der Kiosk gibt nichts.",
+  ],
+  HANDS_FULL: ["hat die Hände voll", "hast die Hände voll"],
+  CLOSED: ["steht vorm Kiosk. Der ist zu.", "stehst vorm Kiosk. Der ist zu."],
+} as const;
+
+/** Short enough to read it while looking at the scene. */
+function describeEvent(
+  event: BoardEvent,
+  { you, rounds }: BoardView,
+  players: readonly PlayerView[],
+): Announcement | undefined {
+  const name = (figure: number) => nameOf(players, figure);
+  /** The same about somebody else and about this player. */
+  const tell = (
+    figure: number,
+    others: string,
+    own: string,
+    options: { tone?: Tone; item?: ItemKind } = {},
+  ): Announcement => ({
+    text: figure === you ? `Du ${own}` : `${name(figure)} ${others}`,
+    tone: "NEWS",
+    figure,
+    ...options,
+  });
+  switch (event.type) {
+    case "ROUND_STARTED":
+      return {
+        text:
+          event.round === rounds
+            ? "Letzte Runde!"
+            : `Runde ${event.round} von ${rounds}`,
+        tone: "NEWS",
+      };
+    case "TURN_STARTED":
+      return event.figure === you
+        ? { text: "Du bist dran!", tone: "OWN", figure: you }
+        : tell(event.figure, "ist dran", "", { tone: "CALM" });
+    case "PICKED":
+      return tell(
+        event.figure,
+        `nimmt die ${event.die}`,
+        `nimmst die ${event.die}`,
+        { tone: event.figure === you ? "OWN" : "CALM" },
+      );
+    case "DECIDED":
+    case "PASSED": {
+      if (event.type === "DECIDED") {
+        if (event.kind === "WAY") return undefined;
+        // What comes of it has a line of its own.
+        if (event.choice !== "PASS") {
+          const isPurchase = ["KIOSK", "TURF", "EXTEND"].includes(event.kind);
+          return tell(
+            event.figure,
+            isPurchase ? "greift zu" : "hat gewählt",
+            isPurchase ? "greifst zu" : "hast gewählt",
+            { tone: event.figure === you ? "OWN" : "CALM" },
+          );
+        }
+      }
+      const [others, own] = refusals[event.kind] ?? [
+        "lässt es bleiben",
+        "lässt es bleiben",
+      ];
+      return tell(event.figure, others, own);
+    }
+    case "TOLL_PAID": {
+      const { figure, owner, amount } = event;
+      const to = owner === you ? "dir" : name(owner);
+      return amount > 0
+        ? tell(
+            figure,
+            `zahlt ${to} ${amount} Wegzoll`,
+            `zahlst ${to} ${amount} Wegzoll`,
+          )
+        : tell(
+            figure,
+            `ist blank. Kein Wegzoll für ${owner === you ? "dich" : to}.`,
+            `bist blank. Kein Wegzoll für ${to}.`,
+          );
+    }
+    case "CASH_FOUND":
+      return tell(
+        event.figure,
+        `findet ${event.amount} Kohle`,
+        `findest ${event.amount} Kohle`,
+      );
+    case "TURF_CLAIMED":
+      return tell(
+        event.figure,
+        "krallt sich ein Revier",
+        "krallst dir ein Revier",
+      );
+    case "TURF_TAKEN_OVER": {
+      const { figure, previousOwner } = event;
+      const isRobbed = previousOwner === you;
+      return tell(
+        figure,
+        isRobbed
+          ? "klaut dein Revier!"
+          : `klaut ein Revier von ${name(previousOwner)}!`,
+        `klaust ein Revier von ${name(previousOwner)}!`,
+        { tone: "LOUD" },
+      );
+    }
+    case "TURF_EXTENDED":
+      return tell(event.figure, "baut einen Wachturm", "baust einen Wachturm");
+    case "OWN_TURF_VISITED":
+      return tell(
+        event.figure,
+        "steht im eigenen Revier",
+        "stehst im eigenen Revier",
+      );
+    case "TURF_TOO_EXPENSIVE":
+      return {
+        text: `Revier kostet ${event.price} Kohle. Zu teuer!`,
+        tone: "NEWS",
+        figure: event.figure,
+      };
+    case "TURF_BARRED":
+      return {
+        text: `Schloss dran! Kein Revier für ${event.figure === you ? "dich" : name(event.figure)}.`,
+        tone: "NEWS",
+        figure: event.figure,
+      };
+    case "SWAPPED": {
+      const other = event.other === you ? "dir" : name(event.other);
+      return tell(
+        event.figure,
+        `tauscht den Platz mit ${other}!`,
+        `tauschst den Platz mit ${other}!`,
+        { tone: "LOUD" },
+      );
+    }
+    case "TRAPPED":
+      return {
+        text: `Falle! Endstation ${areaOf(event.to)} für ${event.figure === you ? "dich" : name(event.figure)}.`,
+        tone: "LOUD",
+        figure: event.figure,
+      };
+    case "ITEM_BOUGHT": {
+      const { item } = event;
+      const { name: label } = itemTexts[item];
+      return tell(event.figure, `kauft: ${label}`, `kaufst: ${label}`, {
+        item,
+      });
+    }
+    case "KIOSK_USELESS": {
+      const [others, own] = kioskTroubles[event.reason];
+      return tell(event.figure, others, own);
+    }
+    case "THIRD_DIE_USED":
+      return tell(event.figure, "nimmt drei Würfel", "nimmst drei Würfel", {
+        item: "THIRD_DIE",
+      });
+    case "TURF_LOCKED":
+      return tell(
+        event.figure,
+        "sperrt ein Revier ab",
+        "sperrst dein Revier ab",
+        { item: "PADLOCK" },
+      );
+    case "CROWBAR_USED":
+      return event.hasBrokenLock
+        ? tell(event.figure, "knackt das Schloss", "knackst das Schloss", {
+            item: "CROWBAR",
+          })
+        : tell(
+            event.figure,
+            "setzt das Brecheisen an",
+            "setzt das Brecheisen an",
+            { item: "CROWBAR" },
+          );
+    case "CART_RIDDEN":
+      return tell(event.figure, "lässt sich karren", "lässt dich karren", {
+        item: "HAND_CART",
+      });
+    case "GLUE_SPILLED": {
+      const other = event.other === you ? "dich" : name(event.other);
+      return tell(
+        event.figure,
+        `klebt ${other} fest!`,
+        `klebst ${other} fest!`,
+        { item: "GLUE", tone: "LOUD" },
+      );
+    }
+    case "GLUE_FELT":
+      return tell(
+        event.figure,
+        "klebt fest. Nur ein Feld!",
+        "klebst fest. Nur ein Feld!",
+        { item: "GLUE" },
+      );
+    case "STEW_STARTED":
+      return {
+        text: "Eintopf! Alle rein, sofort!",
+        tone: "LOUD",
+        figure: event.figure,
+      };
+    case "STEW_LEFTOVERS":
+      return tell(
+        event.figure,
+        `kratzt ${event.amount} Kohle aus dem Topf`,
+        `kratzt ${event.amount} Kohle aus dem Topf`,
+      );
+    case "DUEL_STARTED": {
+      const { challenger, opponent } = event;
+      const [one, other] = [challenger, opponent].map((figure) =>
+        figure === you ? "dich" : name(figure),
+      );
+      return {
+        text:
+          challenger === you
+            ? `Duell! Du gegen ${other}!`
+            : `Duell! ${one} gegen ${other}!`,
+        tone: "LOUD",
+      };
+    }
+    case "DUEL_WON": {
+      const { winner, loser, amount } = event;
+      const from = loser === you ? "dir" : name(loser);
+      return amount > 0
+        ? tell(
+            winner,
+            `kriegt ${amount} Kohle von ${from}`,
+            `kriegst ${amount} Kohle von ${from}`,
+          )
+        : tell(
+            winner,
+            "gewinnt. Zu holen gibt es nichts.",
+            "gewinnst. Zu holen gibt es nichts.",
+          );
+    }
+    case "DUEL_DRAWN":
+      return { text: "Unentschieden. Keiner zahlt.", tone: "NEWS" };
+    case "MINIGAME_STARTED":
+      return { text: "Alle antreten! Minispiel!", tone: "LOUD" };
+    default:
+      return undefined;
+  }
+}

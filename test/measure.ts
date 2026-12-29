@@ -148,7 +148,8 @@ async function openPage(player: number) {
   let mirror: RoomMirror | undefined;
   function show({ view }: Extract<ServerMessage, { type: "VIEW" }>) {
     if (view.phase.name !== "PLAYING") return;
-    const { board, contest } = view.phase;
+    const { board, contest, intro } = view.phase;
+    if (intro?.unready.includes(board.you)) send({ type: "READY" });
     if (player === 0) shownPhase = contest?.phase ?? board.phase;
     if (board.decision) {
       const { kind, fallback } = board.decision;

@@ -26,13 +26,13 @@ export function ReadyCheck({
   confirm,
   offer,
 }: {
-  contest: ContestView;
+  contest: Pick<ContestView, "unready" | "remainingMs" | "practicing">;
   receivedAt: number;
   contenders: readonly Contender[];
   you: number;
   confirm: () => void;
   /** Missing if the game cannot be tried out before. */
-  offer: PracticeOffer | undefined;
+  offer?: PracticeOffer | undefined;
 }) {
   const isAsked = unready.includes(you);
   useEffect(() => {

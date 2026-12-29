@@ -1,4 +1,9 @@
-import type { BoardEvent, Choice, DecisionKind } from "../shared/board.ts";
+import type {
+  BoardEvent,
+  Choice,
+  DecisionKind,
+  Tempo,
+} from "../shared/board.ts";
 import { gang } from "../shared/gang.ts";
 import type {
   PhaseView,
@@ -22,6 +27,8 @@ const hostMissingMs = 60_000;
 const aloneMs = 120_000;
 const emptyMs = 60_000;
 const defaultRounds: RoundCount = 8;
+/** Most people play it for the first time. */
+const defaultTempo: Tempo = "EASY";
 /**
  * More than all the cash a game can ever hold: 6 × 10 at the beginning and at
  * most 6 × (8 + 3 + 5) in each of 12 rounds, if everybody shares the first place
@@ -76,6 +83,7 @@ export class Session {
   #phase: Phase = { name: "WAITING" };
   readonly #history: BoardEvent[] = [];
   #rounds: RoundCount = defaultRounds;
+  #tempo: Tempo = defaultTempo;
   /** Since when fewer players are here than a game needs. */
   #tooFewSince: number;
   #emptySince: number;
@@ -170,6 +178,14 @@ export class Session {
     return true;
   }
 
+  /** Returns whether the player was allowed to decide about the tempo. */
+  setTempo(playerId: string, tempo: Tempo): boolean {
+    if (this.#phase.name !== "WAITING") return false;
+    if (!this.#isInCharge(this.#find(playerId))) return false;
+    this.#tempo = tempo;
+    return true;
+  }
+
   /** Returns whether the player was allowed to start. */
   start(playerId: string): boolean {
     if (this.#phase.name !== "WAITING") return false;
@@ -181,6 +197,8 @@ export class Session {
       random: this.#random,
       startContest: this.#startContest,
       pace: this.#pace,
+      tempo: this.#tempo,
+      hasIntro: true,
       now: this.#now(),
     });
     this.#phase = { name: "PLAYING", match };
@@ -307,6 +325,7 @@ export class Session {
         return {
           name: "WAITING",
           rounds: this.#rounds,
+          tempo: this.#tempo,
           canStart: this.#canStart(viewer),
           inCharge: this.#isInCharge(viewer),
         };

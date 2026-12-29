@@ -1,14 +1,20 @@
 import {
   countTurfs,
+  tempos,
   type BoardEvent,
   type BoardView,
   type Choice,
   type Decision,
   type DecisionKind,
   type GameRequest,
+  type Tempo,
 } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
-import type { RoundCount } from "../shared/messages.ts";
+import {
+  introLimitMs,
+  type IntroView,
+  type RoundCount,
+} from "../shared/messages.ts";
 import { limitPrizes } from "../shared/prizes.ts";
 import type { Random } from "../shared/random.ts";
 import { Board } from "./board.ts";
@@ -17,9 +23,9 @@ import type { Contest, StartContest } from "./contest.ts";
 import type { Room } from "./room.ts";
 
 /**
- * How long a bot seems to think. Just long enough to see what it thinks about,
- * and short enough to still answer after it had to wait whether the player comes
- * back.
+ * How long a bot seems to think, if the tempo is brisk. Just long enough to see
+ * what it thinks about, and short enough to still answer after it had to wait
+ * whether the player comes back.
  */
 const shortestThoughtMs = 500;
 const longestThoughtMs = 950;
@@ -54,6 +60,9 @@ export class Match {
   readonly #random: Random;
   readonly #startContest: StartContest;
   readonly #pace: number;
+  readonly #tempo: Tempo;
+  /** Until everybody has read what this is about, the board stands still. */
+  #intro: { remainingMs: number; readonly ready: Set<number> } | undefined;
   /** What a bot thinks about, and until when. Everybody else has to wait. */
   #thought: { decision: Decision; until: number } | undefined;
   #contest: { request: GameRequest; game: Contest } | undefined;
@@ -69,15 +78,24 @@ export class Match {
     startContest: StartContest;
     /** How much faster everything runs that nobody has to think about. */
     pace: number;
+    /** How much time the board gives everybody. */
+    tempo?: Tempo;
+    /** Whether the game is explained before the first round. */
+    hasIntro?: boolean;
     now: number;
   }) {
-    const { playerIds, rounds, random, now } = options;
+    const { playerIds, rounds, random, now, tempo = "BRISK" } = options;
     this.#board = new Board({
       figureCount: playerIds.length,
       rounds,
       random,
       now,
+      tempo,
     });
+    this.#tempo = tempo;
+    if (options.hasIntro) {
+      this.#intro = { remainingMs: introLimitMs, ready: new Set() };
+    }
     this.#seats = playerIds.map((playerId, figure) => ({
       figure,
       playerId,
@@ -131,6 +149,7 @@ export class Match {
   advance(now: number): void {
     const elapsed = now - this.#advancedAt;
     this.#advancedAt = now;
+    if (this.#intro) return this.#explain(elapsed * this.#pace);
     // However fast a test runs, people keep the time they have for a decision.
     this.#now += this.#isWaitingForPerson() ? elapsed : elapsed * this.#pace;
     this.#board.advance(this.#now);
@@ -153,8 +172,15 @@ export class Match {
     return this.#board.decide(figure, kind, choice);
   }
 
-  /** Somebody wants the current contest to begin, if they take part in it. */
+  /**
+   * Somebody wants the game to begin, or the current contest, if they take part
+   * in it.
+   */
   setReady(figure: number): void {
+    if (this.#intro) {
+      this.#intro.ready.add(figure);
+      return;
+    }
     this.#contest?.game.setReady?.(figure);
   }
 
@@ -163,8 +189,16 @@ export class Match {
     this.#contest?.game.setPracticing?.(figure, isPracticing);
   }
 
-  viewFor(figure: number): { board: BoardView; contest?: ContestView } {
+  viewFor(figure: number): {
+    board: BoardView;
+    intro?: IntroView;
+    contest?: ContestView;
+  } {
     const board = this.#board.viewFor(figure);
+    if (this.#intro) {
+      const { remainingMs } = this.#intro;
+      return { board, intro: { remainingMs, unready: this.#listReaders() } };
+    }
     if (!this.#contest) return { board };
     const { view } = this.#contest.game;
     const remainingMs = view.remainingMs / this.#pace;
@@ -184,7 +218,26 @@ export class Match {
 
   /** What happened since the last call. */
   takeEvents(): BoardEvent[] {
-    return this.#board.takeEvents();
+    return this.#intro ? [] : this.#board.takeEvents();
+  }
+
+  /** The first turn begins once nobody reads any more, and not in between. */
+  #explain(elapsedMs: number): void {
+    if (!this.#intro) return;
+    this.#intro.remainingMs -= elapsedMs;
+    const isOver =
+      this.#intro.remainingMs <= 0 || this.#listReaders().length === 0;
+    if (isOver) this.#intro = undefined;
+  }
+
+  /** Everybody who has not said that they are ready. Bots know the game. */
+  #listReaders(): number[] {
+    return this.#seats
+      .filter(
+        ({ figure, isPlayedByBot }) =>
+          !isPlayedByBot && !this.#intro?.ready.has(figure),
+      )
+      .map(({ figure }) => figure);
   }
 
   #isWaitingForPerson(): boolean {
@@ -212,7 +265,10 @@ export class Match {
         (decision.kind === "TURF" && (view.turn?.stepsLeft ?? 0) > 0);
       const longest = isAside ? longestSideThoughtMs : longestThoughtMs;
       const range = longest - shortestThoughtMs;
-      const until = this.#now + shortestThoughtMs + range * this.#random();
+      const readingMs =
+        tempos[this.#tempo].thoughtMsPerOption * decision.options.length;
+      const until =
+        this.#now + shortestThoughtMs + range * this.#random() + readingMs;
       this.#thought = { decision, until };
     }
     if (this.#now < this.#thought.until) return;

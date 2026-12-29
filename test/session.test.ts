@@ -144,6 +144,19 @@ describe("the number of rounds", () => {
   });
 });
 
+test("the tempo is easy, unless the host decides otherwise", async () => {
+  const { join } = await startGame();
+  const mia = await join(1);
+  const jonas = await join(2);
+  await jonas.sees({ tempo: "EASY" });
+  jonas.send({ type: "SET_TEMPO", tempo: "BRISK" });
+  await jonas.sync();
+  mia.send({ type: "SET_TEMPO", tempo: "NORMAL" });
+  await jonas.sees({ tempo: "NORMAL" });
+  mia.send({ type: "START" });
+  await jonas.sees({ name: "PLAYING", board: { tempo: "NORMAL" } });
+});
+
 describe("the game is aborted", () => {
   test("if a single player waited for two minutes", async () => {
     const { join, pass, hub } = await startGame();

@@ -99,6 +99,7 @@ export function createBoard(
     you: 0,
     round: 1,
     rounds: 5,
+    tempo: "BRISK",
     phase: "PAD",
     order: [...pads.keys()],
     figures: pads.map((pad) => ({ pad, cash: 10 })),

@@ -4,7 +4,9 @@ import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
 import {
   rules,
+  waitMsOf,
   watchMs,
+  type Tempo,
   type BoardView,
   type TurnView,
 } from "../../../src/shared/board.ts";
@@ -445,4 +447,45 @@ test("a stew comes with a pot, and leaves nothing behind", () => {
   expect(stage.props.filter(isPot)).toHaveLength(before + 1);
   run(3000);
   expect(stage.props.filter(isPot)).toHaveLength(before);
+});
+
+describe("the way to somebody on the other side of the map", () => {
+  /** How high the camera gets once somebody far away has the turn. */
+  function measureFlight(tempo: Tempo, isCalm: boolean, pads = [5, 46]) {
+    const before = createBoard(pads, {
+      tempo,
+      turn: { figure: 0, stepsLeft: 0 },
+    });
+    const { show, run } = open(before);
+    run(3000, isCalm);
+    expect(show.overview).toBe(0);
+    show.receive({ ...before, turn: { figure: 1, stepsLeft: 0 } }, [
+      { type: "TURN_STARTED", figure: 1 },
+    ]);
+    let highest = 0;
+    let landedAfter = 0;
+    for (let time = 0; time < 3000; time += 20) {
+      run(20, isCalm);
+      highest = Math.max(highest, show.overview);
+      if (show.overview > 0.05) landedAfter = time;
+    }
+    expect(show.overview).toBeCloseTo(0, 2);
+    return { highest, landedAfter };
+  }
+
+  test("leads over the roofs, and is over before the dice lie there", () => {
+    const { highest, landedAfter } = measureFlight("EASY", false);
+    expect(highest).toBeGreaterThan(0.4);
+    const start = { type: "TURN_STARTED", figure: 1 } as const;
+    expect(landedAfter).toBeLessThan(waitMsOf(start, "EASY") + watchMs.ROLLED);
+  });
+
+  test("is a cut if the board is brisk or nothing should move", () => {
+    expect(measureFlight("BRISK", false).highest).toBe(0);
+    expect(measureFlight("EASY", true).highest).toBe(0);
+  });
+
+  test("stays low if it is not far", () => {
+    expect(measureFlight("EASY", false, [5, 6]).highest).toBe(0);
+  });
 });

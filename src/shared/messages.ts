@@ -3,10 +3,12 @@
 import {
   decisionKinds,
   rules,
+  tempoNames,
   type BoardEvent,
   type BoardView,
   type Choice,
   type DecisionKind,
+  type Tempo,
 } from "./board.ts";
 import type { ContestView } from "./contest.ts";
 import { gang } from "./gang.ts";
@@ -53,18 +55,31 @@ export interface RankedPlayer {
 
 export type RoundCount = (typeof rules.roundChoices)[number];
 
+/** After this time, the first round begins even if somebody still reads. */
+export const introLimitMs = 15_000;
+
+/** What the game is about, before its first round. */
+export interface IntroView {
+  remainingMs: number;
+  /** The figures of everybody who still reads. */
+  unready: readonly number[];
+}
+
 export type PhaseView =
   | {
       name: "WAITING";
       rounds: RoundCount;
+      tempo: Tempo;
       /** Whether this player may start right now. */
       canStart: boolean;
-      /** Whether this player decides about the rounds and when to start. */
+      /** Whether this player decides about all of that and when to start. */
       inCharge: boolean;
     }
   | {
       name: "PLAYING";
       board: BoardView;
+      /** Only before the first round. The board waits for it. */
+      intro?: IntroView;
       /** The minigame or duel the board waits for. */
       contest?: ContestView;
     }
@@ -118,9 +133,10 @@ export type ClientMessage =
   /** The position in `gang`, of a character nobody else picked. */
   | { type: "PICK_CHARACTER"; character: number }
   | { type: "SET_ROUNDS"; rounds: RoundCount }
+  | { type: "SET_TEMPO"; tempo: Tempo }
   /** Answers `BoardView.decision` with one of its options. */
   | { type: "DECIDE"; kind: DecisionKind; choice: Choice }
-  /** The player has read what the next contest is about. */
+  /** The player has read what the game or the next contest is about. */
   | { type: "READY" }
   /** The player tries it out on their own page, or is back from there. */
   | { type: "PRACTICE"; isPracticing: boolean }
@@ -246,6 +262,11 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
       const rounds = rules.roundChoices.find((one) => one === fields["rounds"]);
       const isValid = fieldCount === 2 && rounds !== undefined;
       return isValid ? { type: "SET_ROUNDS", rounds } : undefined;
+    }
+    case "SET_TEMPO": {
+      const tempo = tempoNames.find((one) => one === fields["tempo"]);
+      const isValid = fieldCount === 2 && tempo !== undefined;
+      return isValid ? { type: "SET_TEMPO", tempo } : undefined;
     }
     case "DECIDE": {
       const { choice } = fields;

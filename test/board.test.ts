@@ -6,6 +6,8 @@ import {
   districtMap,
   pauseMs,
   rules,
+  tempoNames,
+  tempos,
   watchMs,
   waitMsOf,
   watchMsOf,
@@ -15,6 +17,7 @@ import {
   type Choice,
   type DecisionKind,
   type GameRequest,
+  type Tempo,
 } from "../src/shared/board.ts";
 import type { PadKind } from "../src/shared/map.ts";
 import {
@@ -57,6 +60,7 @@ function startBoard({
   pads,
   forks,
   dice,
+  tempo,
 }: {
   pads: readonly PadKind[];
   forks?: Record<number, readonly number[]>;
@@ -65,6 +69,7 @@ function startBoard({
    * the figure. Traps draw from the same luck, so nothing follows after one.
    */
   dice: readonly (readonly (number | readonly [number, number])[])[];
+  tempo?: Tempo;
 }) {
   const faces = dice
     .flatMap((round, index) => {
@@ -79,6 +84,7 @@ function startBoard({
     random: () => ((faces.shift() ?? 1) - 0.5) / 6,
     now: 0,
     map: createMap(pads, forks),
+    ...(tempo && { tempo }),
   });
   const events: BoardEvent[] = [];
   let now = 0;
@@ -140,6 +146,8 @@ const fill = (count: number, kind: PadKind = "CASH") =>
 
 /** Until then, everybody only watches how somebody rolls. */
 const rollingMs = waits.TURN_STARTED + waits.ROLLED;
+/** So long somebody has to decide in the first round. */
+const firstLimitMs = tempos.BRISK.firstDecisionLimitMs;
 
 describe("rolling", () => {
   const dice = [
@@ -156,6 +164,7 @@ describe("rolling", () => {
       you: 1,
       round: 1,
       rounds: 5,
+      tempo: "BRISK",
       phase: "ROLL",
       order: [0, 1, 2],
       turn: { figure: 0, stepsLeft: 0 },
@@ -171,18 +180,19 @@ describe("rolling", () => {
     expect(view(1).turn).toEqual({ figure: 0, stepsLeft: 0, dice: [2, 5] });
     pass(waits.ROLLED);
     const turn = { figure: 0, stepsLeft: 0, dice: [2, 5], deciding: "DIE" };
-    expect(view(1)).toEqual({ ...before, turn });
-    expect(view(0)).toEqual({
+    const decision = {
+      kind: "DIE",
+      options: [2, 5],
+      fallback: 5,
+      remainingMs: firstLimitMs,
+    };
+    // Everybody else sees the same offer, and whose it is.
+    expect(view(1)).toEqual({
       ...before,
-      you: 0,
       turn,
-      decision: {
-        kind: "DIE",
-        options: [2, 5],
-        fallback: 5,
-        remainingMs: 10_000,
-      },
+      othersDecision: { ...decision, figure: 0 },
     });
+    expect(view(0)).toEqual({ ...before, you: 0, turn, decision });
   });
 
   test("only whoever has the turn may pick, and everybody sees what", () => {
@@ -207,15 +217,68 @@ describe("rolling", () => {
     ]);
   });
 
-  test("after 10 seconds, the higher die is picked", () => {
+  test("the higher die is picked once the time is up", () => {
     const { pass, view } = startBoard({ pads: fill(6), dice });
-    pass(rollingMs + 9999);
+    pass(rollingMs + firstLimitMs - 1);
     expect(view()).toMatchObject({
       phase: "ROLL",
       decision: { remainingMs: 1 },
     });
     pass(1);
     expect(view()).toMatchObject({ phase: "WALK", turn: { picked: 5 } });
+  });
+});
+
+describe("the tempo", () => {
+  const dice = [[5, 2]];
+  const startAt = (tempo: Tempo) =>
+    startBoard({ pads: ["CASH", "CASH", "KIOSK", ...fill(3)], dice, tempo });
+
+  test("gives more time to decide, most of all in the first round", () => {
+    const limits = tempoNames.map((tempo) => {
+      const { untilAsked, view, playMinigame } = startAt(tempo);
+      untilAsked(0, "DIE");
+      const first = view().decision?.remainingMs ?? 0;
+      playMinigame([[0], [1]]);
+      untilAsked(1, "DIE");
+      const later = view(1).decision?.remainingMs ?? 0;
+      expect(first).toBeGreaterThan(later);
+      return later;
+    });
+    // Time only passes in tenths of a second.
+    expect(Math.min(...limits)).toBeGreaterThan(20_000 - 100);
+    expect(limits).toEqual(limits.toSorted((a, b) => b - a));
+  });
+
+  test("makes everything wait longer that somebody has to read", () => {
+    for (const type of Object.keys(watchMs) as BoardEvent["type"][]) {
+      const [easy = 0, normal = 0, brisk = 0] = tempoNames.map((tempo) =>
+        waitMsOf({ type } as BoardEvent, tempo),
+      );
+      expect(easy).toBeGreaterThanOrEqual(normal);
+      expect(normal).toBeGreaterThanOrEqual(brisk);
+      expect(brisk).toBe(watchMs[type] + (pauseMs[type] ?? 0));
+    }
+  });
+
+  test("shows an answer before anything comes of it, also if it is no", () => {
+    const { board, untilAsked, pass, seen, view, cash } = startAt("EASY");
+    untilAsked(0, "DIE");
+    expect(view(1).othersDecision).toMatchObject({ figure: 0, kind: "DIE" });
+    expect(view(0).othersDecision).toBeUndefined();
+    board.decide(0, "DIE", 5);
+    untilAsked(0, "KIOSK");
+    const options = view(0).decision?.options;
+    expect(view(1).othersDecision?.options).toEqual(options);
+    board.decide(0, "KIOSK", "PASS");
+    const answer = { type: "DECIDED", figure: 0, kind: "KIOSK" } as const;
+    pass(0);
+    expect(seen("DECIDED")).toEqual([{ ...answer, choice: "PASS" }]);
+    expect(view(1).othersDecision).toBeUndefined();
+    expect(cash()[0]).toBe(rules.startCash);
+    expect(view().figures[0]?.pad).toBe(2);
+    pass(waitMsOf({ ...answer, choice: "PASS" }, "EASY"));
+    expect(view().figures[0]?.pad).toBe(3);
   });
 });
 
@@ -384,7 +447,7 @@ describe("walking", () => {
     expect(game.seen("STEPPED")).toHaveLength(6);
   });
 
-  test("after 10 seconds at a fork, the first way is taken", () => {
+  test("once the time is up at a fork, the first way is taken", () => {
     const { untilAsked, pass, positions, view } = startBoard({
       pads: fill(6),
       forks: { 0: [3, 1] },
@@ -606,7 +669,7 @@ describe("a turf on the way", () => {
     expect(game.positions()).toEqual([2, 0]);
     untilAsked(1, "TURF");
     // Whoever says nothing goes on as well.
-    pass(10_000);
+    pass(firstLimitMs);
     expect(game.positions()).toEqual([3, 2]);
     untilPhase("MINIGAME");
     expect(seen("PASSED", "TURF_TOO_EXPENSIVE")).toEqual([]);
@@ -1367,7 +1430,7 @@ describe("whole games", () => {
     // A clock that was set back does not turn back the game.
     expect(play([5000, 0])).toEqual(play([5000]));
     expect(play([5000, 0]).view.decision?.remainingMs).toBe(
-      rollingMs + 10_000 - 5000,
+      rollingMs + firstLimitMs - 5000,
     );
   });
 

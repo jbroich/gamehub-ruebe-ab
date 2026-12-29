@@ -155,7 +155,13 @@ function Page() {
   if (isWaiting) {
     return (
       <WaitingRoom
-        phase={{ name: "WAITING", rounds: 8, canStart: false, inCharge: false }}
+        phase={{
+          name: "WAITING",
+          tempo: "EASY",
+          rounds: 8,
+          canStart: false,
+          inCharge: false,
+        }}
         players={players}
         send={connection.send}
       />

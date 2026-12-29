@@ -4,9 +4,8 @@ import {
   districtMap,
   itemKinds,
   rules,
+  tempos,
   tollOf,
-  pauseMs,
-  watchMs,
   waitMsOf,
   type AwardKind,
   type AwardView,
@@ -21,6 +20,7 @@ import {
   type GameRequest,
   type ItemKind,
   type Teams,
+  type Tempo,
 } from "../shared/board.ts";
 import type { Pad } from "../shared/map.ts";
 import { findPrizes, placementsIn, type Ranking } from "../shared/prizes.ts";
@@ -83,6 +83,7 @@ interface Offer {
 export class Board {
   readonly #map: BoardMap;
   readonly #rounds: number;
+  readonly #tempo: Tempo;
   readonly #random: Random;
   readonly #schedule: Schedule;
   readonly #figures: readonly Figure[];
@@ -120,6 +121,7 @@ export class Board {
     /** The time at which the first round starts. */
     now: number;
     map?: BoardMap;
+    tempo?: Tempo;
   }) {
     const { figureCount, rounds, random, now, map = districtMap } = options;
     if (
@@ -134,6 +136,7 @@ export class Board {
     }
     this.#map = map;
     this.#rounds = rounds;
+    this.#tempo = options.tempo ?? "BRISK";
     this.#random = random;
     this.#schedule = new Schedule(now);
     this.#figures = Array.from({ length: figureCount }, (_, number) => ({
@@ -233,10 +236,12 @@ export class Board {
   viewFor(figure: number): BoardView {
     const viewer = this.#find(figure);
     const open = this.#openFor(figure);
+    const others = open ? undefined : this.#open;
     return {
       you: viewer.number,
       round: this.#round,
       rounds: this.#rounds,
+      tempo: this.#tempo,
       phase: this.#phase,
       ...(this.#isStewEaten && { isStewEaten: true as const }),
       order: this.#order.map(({ number }) => number),
@@ -267,6 +272,13 @@ export class Board {
         ...open.decision,
         remainingMs: open.endsAt - this.#schedule.now,
       },
+      ...(others && {
+        othersDecision: {
+          ...others.decision,
+          figure: others.figure.number,
+          remainingMs: others.endsAt - this.#schedule.now,
+        },
+      }),
       game: this.#game?.request,
     };
   }
@@ -278,15 +290,24 @@ export class Board {
   /** Goes on as soon as everybody has seen what happened. */
   #show(event: BoardEvent, proceed: () => void): void {
     this.#events.push(event);
-    this.#schedule.after(waitMsOf(event), proceed);
+    this.#schedule.after(waitMsOf(event, this.#tempo), proceed);
+  }
+
+  /** The same for what takes no time at all if the tempo is brisk. */
+  #mention(event: BoardEvent, proceed: () => void): void {
+    if (waitMsOf(event, this.#tempo) > 0) return this.#show(event, proceed);
+    this.#events.push(event);
+    proceed();
   }
 
   #startRound(): void {
     this.#round++;
-    this.#events.push({ type: "ROUND_STARTED", round: this.#round });
+    this.#phase = "ROLL";
     this.#order = this.#arrangeOrder();
     this.#upcoming = [...this.#order];
-    this.#startNextTurn();
+    this.#mention({ type: "ROUND_STARTED", round: this.#round }, () =>
+      this.#startNextTurn(),
+    );
   }
 
   /** Whoever comes first in one round comes last in the next one. */
@@ -548,11 +569,11 @@ export class Board {
       else this.#passPad(figure, () => this.#walkOn(turn));
     };
     this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
-      if (!hasPaid) return proceed();
+      if (!toll || toll.amount === 0) return proceed();
       // Nobody should lose cash without noticing it.
-      this.#schedule.after(pauseMs.TOLL_PAID ?? 0, proceed);
+      this.#schedule.after(waitMsOf(toll, this.#tempo), proceed);
     });
-    const hasPaid = this.#collectToll(figure);
+    const toll = this.#collectToll(figure);
   }
 
   /** Nobody has to hear about it if there is nothing to buy on the way. */
@@ -571,24 +592,27 @@ export class Board {
     }
   }
 
-  /** @returns whether there was anything to collect. */
-  #collectToll(figure: Figure): boolean {
+  /** @returns what everybody hears about it, if the turf is not their own. */
+  #collectToll(
+    figure: Figure,
+  ): Extract<BoardEvent, { type: "TOLL_PAID" }> | undefined {
     this.#paidToll = 0;
     const turf = this.#turfs.get(figure.pad);
-    if (!turf || turf.owner === figure) return false;
+    if (!turf || turf.owner === figure) return undefined;
     const { owner } = turf;
     const toll = tollOf(this.#stateOf(turf));
     const amount = transferCash(figure, owner, toll);
     this.#paidToll = amount;
     figure.tally.TOLL_PAID += amount;
-    this.#events.push({
+    const event = {
       type: "TOLL_PAID",
       figure: figure.number,
       owner: owner.number,
       pad: figure.pad,
       amount,
-    });
-    return amount > 0;
+    } as const;
+    this.#events.push(event);
+    return event;
   }
 
   #arrive(figure: Figure): void {
@@ -981,22 +1005,23 @@ export class Board {
       },
       end: (ranking, hasTeams) => {
         const prizes = findPrizes(kind, ranking, hasTeams);
+        const events: BoardEvent[] = [];
         for (const [number, placement] of placementsIn(ranking, hasTeams)) {
           const amount = prizes.get(number) ?? 0;
           const figure = this.#find(number);
           figure.cash += amount;
           if (placement === 1) figure.tally.MINIGAMES_WON++;
-          this.#events.push({
+          events.push({
             type: "PAID_OUT",
             figure: number,
             placement,
             amount,
           });
         }
-        this.#schedule.after(
-          watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0),
-          proceed,
-        );
+        this.#events.push(...events);
+        // All of them are paid at the same moment.
+        const waits = events.map((event) => waitMsOf(event, this.#tempo));
+        this.#schedule.after(Math.max(...waits), proceed);
       },
     };
   }
@@ -1095,12 +1120,20 @@ export class Board {
     decision: Decision<Option>,
     proceed: (option: Option) => void,
   ): void {
+    const { kind } = decision;
     const close = (option: Option) => {
       this.#schedule.cancel(timeout);
       this.#open = undefined;
-      proceed(option);
+      // `PICKED` says the same about the dice.
+      if (kind === "DIE") return proceed(option);
+      this.#mention(
+        { type: "DECIDED", figure: figure.number, kind, choice: option },
+        () => proceed(option),
+      );
     };
-    const timeout = this.#schedule.after(rules.decisionLimitMs, () =>
+    const { firstDecisionLimitMs, decisionLimitMs } = tempos[this.#tempo];
+    const limitMs = this.#round === 1 ? firstDecisionLimitMs : decisionLimitMs;
+    const timeout = this.#schedule.after(limitMs, () =>
       close(decision.fallback),
     );
     this.#open = {

@@ -22,3 +22,25 @@ export function Countdown({
     </p>
   );
 }
+
+/** Earlier, a clock would only push whoever still reads. */
+const lastSeconds = 8;
+
+/** @returns the seconds that are left, as soon as they are few. */
+export function useLastSeconds(
+  remainingMs: number,
+  receivedAt: number,
+): number | undefined {
+  const [secondsLeft, setSecondsLeft] = useState<number>();
+  useEffect(() => {
+    const count = () => {
+      const left = remainingMs - (performance.now() - receivedAt);
+      const seconds = Math.max(0, Math.ceil(left / 1000));
+      setSecondsLeft(seconds <= lastSeconds ? seconds : undefined);
+    };
+    count();
+    const timer = setInterval(count, 100);
+    return () => clearInterval(timer);
+  }, [remainingMs, receivedAt]);
+  return secondsLeft;
+}

@@ -19,8 +19,12 @@ import { Rings } from "./rings.ts";
 import { chooseShot, type Shot } from "./shot.ts";
 import { Trap } from "./trap.ts";
 
-/** Further than what fits into the picture, gliding there would only blur. */
+/**
+ * Further than what fits into the picture, gliding there would only blur. So the
+ * camera rises, flies there and comes down again.
+ */
 const longestGlide = 16;
+const flight = { height: 0.6, risingSeconds: 0.62 };
 
 /** In meters. The figure itself must not leave the picture. */
 const mostSideways = 6;
@@ -68,6 +72,8 @@ export class BoardShow implements Show {
   #pointedAt: number | undefined;
   #shot: Shot | undefined;
   readonly #lastFocus = new Vector3();
+  /** How long the camera still rises, in seconds. */
+  #risingLeft = 0;
   readonly #place = new Vector3();
 
   /**
@@ -230,7 +236,7 @@ export class BoardShow implements Show {
       this.#board.phase === "FINISHED",
       (figure) => gang.positionOf(figure),
     );
-    this.#aim();
+    this.#aim(seconds, isCalm);
     return changes.includes(true);
   }
 
@@ -250,7 +256,7 @@ export class BoardShow implements Show {
     this.onFrame?.();
   }
 
-  #aim(): void {
+  #aim(seconds: number, isCalm: boolean): void {
     const { view } = this.#scene;
     const { you, decision } = this.#board;
     // The pads to choose from may be far apart.
@@ -275,9 +281,15 @@ export class BoardShow implements Show {
     const focus = this.#gang.focusOf(this.#director, shot).clone();
     if (this.#pointedAt === undefined) focus.x += this.#findSideways(focus);
     const isFarAway = focus.distanceTo(this.#lastFocus) > longestGlide;
-    if (isFarAway && before !== undefined && before !== "MAP") view.cut();
+    this.#risingLeft = Math.max(0, this.#risingLeft - seconds);
+    if (isFarAway && before !== undefined && before !== "MAP") {
+      // Whoever wants less motion is there at once, and so is a brisk board.
+      if (isCalm || this.#board.tempo === "BRISK") view.cut();
+      else this.#risingLeft = flight.risingSeconds;
+    }
     this.#lastFocus.copy(focus);
     view.focusOn(focus, this.#findForeground(focus));
+    if (this.#risingLeft > 0) view.rise(flight.height);
   }
 
   /**

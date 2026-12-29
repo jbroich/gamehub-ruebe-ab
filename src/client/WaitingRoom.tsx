@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { rules } from "../shared/board.ts";
+import { rules, tempoNames, type Tempo } from "../shared/board.ts";
 import { gang } from "../shared/gang.ts";
 import type {
   ClientMessage,
@@ -17,6 +17,12 @@ const roundNames: Record<RoundCount, string> = {
   5: "kurz",
   8: "normal",
   12: "lang",
+};
+
+const tempoTexts: Record<Tempo, { name: string; note: string }> = {
+  EASY: { name: "Gemütlich", note: "Zeit zum Lesen" },
+  NORMAL: { name: "Normal", note: "schon mal da" },
+  BRISK: { name: "Flott", note: "für Profis" },
 };
 
 export function WaitingRoom({
@@ -61,6 +67,10 @@ export function WaitingRoom({
             rounds={phase.rounds}
             choose={(rounds) => send({ type: "SET_ROUNDS", rounds })}
           />
+          <TempoChoice
+            tempo={phase.tempo}
+            choose={(tempo) => send({ type: "SET_TEMPO", tempo })}
+          />
           <div>
             {!phase.canStart && (
               <p role="status">Es muss noch jemand dazukommen.</p>
@@ -73,7 +83,8 @@ export function WaitingRoom({
       ) : (
         <p role="status">
           {players.find((player) => player.host)?.name} startet gleich das
-          Spiel: {phase.rounds} Runden.
+          Spiel: {phase.rounds} Runden,{" "}
+          {tempoTexts[phase.tempo].name.toLowerCase()}.
         </p>
       )}
       <div className="practice-offer">
@@ -182,6 +193,34 @@ function RoundChoice({
             />
             <b>{count}</b>
             <span>{roundNames[count]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function TempoChoice({
+  tempo,
+  choose,
+}: {
+  tempo: Tempo;
+  choose: (tempo: Tempo) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>Wie schnell?</legend>
+      <div className="choices three">
+        {tempoNames.map((one) => (
+          <label key={one} className="choice">
+            <input
+              type="radio"
+              name="tempo"
+              checked={one === tempo}
+              onChange={() => choose(one)}
+            />
+            <b>{tempoTexts[one].name}</b>
+            <span>{tempoTexts[one].note}</span>
           </label>
         ))}
       </div>

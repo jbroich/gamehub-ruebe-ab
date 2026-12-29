@@ -217,6 +217,7 @@ test("whoever comes back late does not hear the past", () => {
     startsAt: 0,
     arrivesAt: 1200,
     endsAt: 1200,
+    stretch: 1,
     receivedAt: 0,
   };
   // The page was hidden, and the next frame came a minute later.

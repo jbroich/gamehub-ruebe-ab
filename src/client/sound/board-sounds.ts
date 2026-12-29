@@ -164,6 +164,10 @@ export function planSounds(
         // The chosen one comes down in front of the feet.
         { at: 330, design: board.dieHit, volume: 0.8, pitch: 1.2 },
       ];
+    case "DECIDED":
+      return event.choice === "PASS"
+        ? []
+        : [{ at: 0, design: board.diePicked, volume: 0.6 }];
     case "STEPPED": {
       const name = characterNameOf(characters[event.figure] ?? 0);
       const { figure } = event;

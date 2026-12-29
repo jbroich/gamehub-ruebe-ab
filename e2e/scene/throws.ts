@@ -46,6 +46,7 @@ window.throws = {
       you: 0,
       round: 1,
       rounds: 5,
+      tempo: "BRISK",
       phase: "ROLL",
       order: [...pads.keys()],
       figures: pads.map((place) => ({ pad: place, cash: 10 })),

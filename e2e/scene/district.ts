@@ -47,6 +47,7 @@ function createBoard(request: DistrictRequest) {
     you: 0,
     round: 1,
     rounds: 5,
+    tempo: "BRISK",
     phase: turn === undefined ? "PAD" : "ROLL",
     order: [...places.keys()],
     figures: places.map((pad) => ({ pad, cash: 10 })),

@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BoardEvent, BoardView, Choice } from "../shared/board.ts";
 import type { ClientMessage, PlayerView } from "../shared/messages.ts";
+import { announce } from "./announcement.ts";
+import { AnnouncementLine } from "./AnnouncementLine.tsx";
 import { AwardPanel } from "./AwardPanel.tsx";
 import { BoardSigns } from "./BoardSigns.tsx";
 import { DecisionPanel } from "./DecisionPanel.tsx";
 import { News } from "./News.tsx";
 import { areaOf } from "./news.ts";
+import { OfferPanel } from "./OfferPanel.tsx";
+import { OfferMemory } from "./offers.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { choose as chooseSound, unfold } from "./sound/effects/house.ts";
 import { pageSound } from "./sound/page-sound.ts";
 import { StewHeadline } from "./StewHeadline.tsx";
 import { Standings } from "./Standings.tsx";
-import { describeTurn } from "./turns.ts";
 import { useCover } from "./useBoardShow.ts";
 
 /** In angles, for every press of an arrow key */
@@ -28,6 +31,7 @@ export function BoardScreen({
   board,
   players,
   events,
+  running,
   receivedAt,
   show,
   host,
@@ -36,6 +40,8 @@ export function BoardScreen({
   board: BoardView;
   players: PlayerView[];
   events: readonly BoardEvent[];
+  /** What everybody sees happen right now. */
+  running: readonly BoardEvent[];
   receivedAt: number;
   /** Missing until the scene runs, or if it never does. */
   show: BoardShow | undefined;
@@ -52,11 +58,13 @@ export function BoardScreen({
     pageSound.mixer.play(chooseSound);
     send({ type: "DECIDE", kind: decision.kind, choice });
   };
-  const latest = events.at(-1);
-  const isStewServed =
-    latest?.type === "STEW_STARTED" || latest?.type === "TEAMS_DRAWN";
+  const announcement = announce(board, players, running);
+  const [memory] = useState(() => new OfferMemory());
+  const offer = memory.follow(board, players, running);
+  // The only event that needs more room than a line: who is with whom.
+  const teamsDrawn = running.findLast(({ type }) => type === "TEAMS_DRAWN");
   const hud = useRef<HTMLElement>(null);
-  useCover(show, hud, question);
+  useCover(show, hud, question ?? (offer && `${offer.figure} ${offer.kind}`));
   // The panel and the pads show the same options, so they light up together.
   const [aim, setAim] = useState<{ question?: string; option?: number }>({});
   const aimed = aim.question === question ? aim.option : undefined;
@@ -77,19 +85,23 @@ export function BoardScreen({
           choose={choose}
         />
       )}
-      {!show && isStewServed && (
-        <StewHeadline event={latest} players={players} />
+      {teamsDrawn?.type === "TEAMS_DRAWN" && (
+        <StewHeadline event={teamsDrawn} players={players} />
       )}
-      <main ref={hud} className="hud">
+      <main ref={hud} className={turn?.figure === you ? "hud own-turn" : "hud"}>
         <header className="round">
           <h1>
             Runde {round} von {board.rounds}
           </h1>
           <p>{areaOf(pad)}</p>
         </header>
-        <News events={events} players={players}>
+        <div className="news">
+          {announcement && (
+            <AnnouncementLine announcement={announcement} players={players} />
+          )}
+          <News events={events} players={players} />
           {host}
-        </News>
+        </div>
         {show && <MapSwitch show={show} question={question} />}
         <Standings board={board} players={players} />
         {decision ? (
@@ -105,7 +117,7 @@ export function BoardScreen({
             choose={choose}
           />
         ) : (
-          <Waiting board={board} players={players} />
+          offer && <OfferPanel offer={offer} players={players} />
         )}
         {board.phase === "AWARDS" && (
           <AwardPanel board={board} players={players} />
@@ -161,23 +173,5 @@ function MapSwitch({
       <kbd>K</kbd>
       Karte
     </button>
-  );
-}
-
-/** Whoever has nothing to decide at least sees what the others are up to. */
-function Waiting({
-  board,
-  players,
-}: {
-  board: BoardView;
-  players: PlayerView[];
-}) {
-  const turn = describeTurn(board, players);
-  if (!turn) return null;
-  return (
-    <p className="panel waiting">
-      {turn.now}
-      <small>{turn.next}</small>
-    </p>
   );
 }

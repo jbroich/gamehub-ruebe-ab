@@ -287,6 +287,9 @@ export function createWebServer(options: {
         case "SET_ROUNDS":
           session.setRounds(playerId, message.rounds);
           return update();
+        case "SET_TEMPO":
+          session.setTempo(playerId, message.tempo);
+          return update();
         case "START":
           session.start(playerId);
           return update();

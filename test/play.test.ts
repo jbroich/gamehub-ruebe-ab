@@ -18,8 +18,12 @@ async function startPlaying({ players = 2, ...options }: Options = {}) {
   if (!mia || !jonas) throw new Error("At least two have to play");
   await mia.sees({ canStart: true });
   mia.send({ type: "SET_ROUNDS", rounds: 5 });
+  mia.send({ type: "SET_TEMPO", tempo: "BRISK" });
   mia.send({ type: "START" });
   await Promise.all(pages.map((page) => page.sees({ name: "PLAYING" })));
+  // Nobody has to read what it is about.
+  for (const page of pages) page.send({ type: "READY" });
+  await Promise.all(pages.map((page) => page.sync()));
   return { ...game, pages, mia, jonas };
 }
 

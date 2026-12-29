@@ -82,7 +82,7 @@ What single habits are worth, measured before the Eintopf with four figures over
 
 All numbers are starting values. Bots play thousands of games without graphics to find obvious imbalance, friends do the rest (3.1).
 
-**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames, comments on everything and never stops talking. The name of the game is a pun on her and on what the gang does to each other. She does not take part. Everything she says is in `src/client/host/lines.ts`. Pages choose from it on their own, but only depending on the events of the session, so that everybody reads the same at the same time.
+**The host:** Kresse, a tray of cress with a megaphone. She announces the rounds and minigames and has a comment on everything, but on the board only while nobody has to read anything else. The name of the game is a pun on her and on what the gang does to each other. She does not take part. Everything she says is in `src/client/host/lines.ts`. Pages choose from it on their own, but only depending on the events of the session, so that everybody reads the same at the same time.
 
 **Players:** two to six, decided by the owner on 2026-12-27. Bots fill up to four figures. If five people play, one bot joins, so that teams are even.
 
@@ -114,7 +114,21 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 | Bluff | Schwarzmarkt, Maulwurf, Finte, Zwiebeltränen |
 | Stack and connect | Stapelwahn, Rohrbruch, Wackelstapel |
 
-**Length:** the host chooses 5, 8 or 12 rounds. Target: at most 8 seconds per turn and 60 seconds per minigame.
+**Length:** the host chooses 5, 8 or 12 rounds. Target: 60 seconds per minigame, and per turn what the tempo below says.
+
+**Tempo,** since the first evening with real players on 2026-12-29 was too fast and confusing. The host chooses it in the waiting room. It changes walks, dice, pauses, how long everything stays that has to be read, how long bots think and the limit for decisions, but no minigame. All numbers are in `tempos` in `src/shared/board.ts`. Measured with 100 sessions of bots each, where a session counts 60 seconds per minigame and 25 per duel:
+
+| | Gemütlich (default) | Normal | Flott (as before) |
+|---|---|---|---|
+| Time for a decision, in the first round | 45 s | 40 s | 30 s |
+| Later | 30 s | 25 s | 20 s |
+| A turn, 4 figures | 15.8 s | 11.8 s | 8.0 s |
+| Session of 8 rounds, 4 figures | 18 min | 16 min | 14 min |
+| Session of 8 rounds, 6 figures | 23 min | 20 min | 16 min |
+
+**One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
+
+**Before the first round,** one page explains the goal, a turn and every kind of pad, for at most 15 seconds or until all are ready. The kinds come from the map, their words from `src/client/pads.ts`.
 
 **Practicing,** wished for after the first evening with real players on 2026-12-29:
 - **Before every minigame and duel.** "Erst üben" next to "Bereit!" runs the very same game against bots on the page of the player, at the same place and in the same team, as often as they want. A yellow tape and a large "Übung" say that it does not count. Enter says "Bereit!" at any time, and whoever is ready may go on until everybody else is. The portraits show who is ready, who reads and who practices. When the real one begins, it interrupts every practice.
@@ -160,7 +174,7 @@ prototype      the district in real time, starting point for src/client
 | **The look must stay exactly as in the mockups.** This is a requirement of the owner. The way the still images were rendered is far too slow for a game | The way of rendering changes, the picture does not. A real-time version exists in `prototype`: one pass instead of four, same outlines, hatching and light. Compared with the still image, 0.3 % of the pixels differ noticeably. If a computer is too slow, only the resolution goes down, never the outlines, hatching or light |
 | **The figures cannot move yet.** They are built in one fixed pose | Rebuilt with joints (1.1). Every point follows its joints on the graphics card, which needs four draw calls per figure and lets coat and leaves bend without gaps |
 | **Shoving feels unfair with delay** | 0.3 tests with 100 ms of artificial delay before a minigame is built on it |
-| **Waiting is boring** | Since turns go one after another, every second counts: short time limits, brisk walks, quick bots, and something to see in every turn. Target: at most 8 seconds per turn on average, so less than 50 seconds for six |
+| **Waiting is boring** | Since turns go one after another, every second counts: something to see in every turn, also what the others choose from, and a tempo for whoever knows the game. Target there: at most 8 seconds per turn on average, so less than 50 seconds for six |
 | **40 games become 40 half-finished games** | Built in waves by block. A game only counts once it passes the list in 2.x. Whatever is not fun on a test evening is replaced, not patched |
 | **The big map costs speed** | Only what the camera sees is drawn. Close up that is about as much as the small market, the overview needs about 230 draw calls |
 | **Speed cannot be measured in the cloud session**, it has no graphics card | The owner checks 0.2 on a real computer, the page shows the frame rate |
@@ -233,7 +247,7 @@ The whole district from the prototype.
 - [x] Only the figure whose turn it is rolls, walks and decides, on the server and in the scene
 - [x] Everybody sees whose turn it is, and who comes next
 - [x] The camera follows the figure whose turn it is
-- [x] A turn of a bot takes at most 8 seconds on average, measured
+- [x] A turn of a bot takes at most 8 seconds on average if the tempo is "Flott", measured
 
 A turn of a bot takes 6.0 s on average with four and with six figures, 95 % take less than 7.9 s. With people who think for 4 s, 8 rounds take 15 minutes for four figures and 19 minutes for six. If six people answer everything at the last moment, 12 rounds take 41 minutes on average, and up to 64 with a duel at every chance, because a duel is a whole Häcksler until 2.1. That is why the manifest allows 90 minutes. The owner played it on 2026-12-28 and is fine with the pace.
 
