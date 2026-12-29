@@ -20,8 +20,6 @@ import { hidePiece, Pieces } from "../minigame/pieces.ts";
 import { BarrelView } from "./barrel.ts";
 import { buildColdStore, findHookPlace } from "./cold-store.ts";
 import { buildFish } from "./fish.ts";
-import { teamColors } from "./measures.ts";
-import { Scarf } from "./scarf.ts";
 
 export const fieldOfView = 34;
 
@@ -60,10 +58,6 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
   const barrelViews = Array.from(
     { length: countBarrels(cast.length) },
     () => new BarrelView(pieces),
-  );
-  const scarves = cast.map(
-    (name, position) =>
-      new Scarf(pieces, name, teamColors[rink.teamOf(position)]),
   );
   const fish = ([0, 1] as const).map((team) =>
     Array.from({ length: barrelHockey.goalsToWin }, (_, goal) => {
@@ -157,7 +151,6 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
   }
 
   return {
-    hasOwnTeamWear: true,
     objects: [materials.createGroup(baker.bake(store)), pieces.object],
     framing: {
       center: new Vector3(0, 0, -0.4),
@@ -203,7 +196,6 @@ function createScenery(workshop: Workshop, rink: Rink): Scenery {
       const size = figure.object.scale.x;
       figure.object.scale.y = size * heightOf(pawn);
       figure.object.updateMatrix();
-      scarves[position]?.wear(figure, beat);
     },
   };
 }

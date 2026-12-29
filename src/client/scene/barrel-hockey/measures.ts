@@ -1,4 +1,5 @@
 import { barrelHockey } from "../../../shared/minigames/barrel-hockey.ts";
+import { teamLooks } from "../../minigames/team-looks.ts";
 
 /** Lengths in meters that several parts of the scene share. */
 
@@ -14,7 +15,4 @@ const { halfLength, radius } = barrelHockey.barrel;
 export const barrelLength = 2 * (halfLength + radius) * 0.9;
 
 /** The team on the left is light, the one on the right dark. */
-export const teamColors = [
-  { main: "#efe4c8", stripe: "#2c93b8" },
-  { main: "#2a1c30", stripe: "#e5341c" },
-] as const;
+export const teamColors = teamLooks;
