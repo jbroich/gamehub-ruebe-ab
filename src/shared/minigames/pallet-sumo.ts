@@ -1,30 +1,34 @@
 // Palettensumo: two figures on a single pallet that lies on a pile in the harbor
-// basin. Whoever falls off gets back once, the second bath is the last one. And
-// the pallet does not wait forever: its planks break off from the outside, until
-// only one can stand on what is left.
+// basin. Whoever falls off gives the other one a point, and three points win.
+// Between two rounds, the crane fishes the wet one out, and the pallet is whole
+// again. It does not wait forever, either: its planks break off from the outside,
+// until only one can stand on what is left. The first round takes its time.
 
 import {
   createPawn,
   hasFallen,
+  idle,
   movePawns,
   round,
   stepsPerSecond,
   type Arena,
+  type Input,
   type MovePawns,
   type Pawn,
 } from "../movement.ts";
 import { drawInteger, type Random } from "../random.ts";
+import { duelPace, findLeader, type Pair, rankPair } from "./duel.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Lengths are in meters. */
 export const palletSumo = {
-  /** Falling off for the second time is one bath too many. */
-  mostBaths: 2,
+  /** So often, the other one has to fall off. */
+  pointsToWin: 3,
   /** Next to each other, from left to right. Odd, because the middle one stays. */
   plankCount: 9,
   plankWidth: 0.9,
   /** Of a plank, from the back to the front. */
-  halfLength: 2.35,
+  halfLength: 2.7,
   /**
    * What the pile carries in the end. Its diagonal is shorter than two bodies are
    * apart, so there is room for one, and hiding is no way to a draw.
@@ -32,19 +36,28 @@ export const palletSumo = {
   stumpHalfLength: 0.2,
   /** So far from the middle, both begin. Nobody gets shoved off from there. */
   startX: 1.5,
-  /** Time to get at each other before anything breaks. */
-  firstBreakStep: 2.5 * stepsPerSecond,
-  stepsBetweenBreaks: 26,
+  /**
+   * Time to get at each other before anything breaks, and from one break to the
+   * next one. By the number of the round, and the last ones are for all others.
+   */
+  breaking: [
+    { first: 5 * stepsPerSecond, pace: 1.3 * stepsPerSecond },
+    { first: 3.5 * stepsPerSecond, pace: 1.1 * stepsPerSecond },
+    { first: 2.5 * stepsPerSecond, pace: 0.9 * stepsPerSecond },
+  ],
   /** So long before it breaks, a plank begins to shake. */
   announcedSteps: 40,
   /** Pages have to know that nothing breaks anymore before it does not. */
   runOutSteps: 12,
-  /** The crane drops whoever returns from up there, */
+  /** From a fall to the next round. After it, in steps: */
+  breakSteps: duelPace.breakSteps,
+  /** the pallet is whole again, and whoever still stands walks to their place, */
+  repairSteps: 30,
+  /** and the crane drops the other one from up there. */
+  dropSteps: 50,
   dropHeight: 3.4,
-  /** and so far from the middle, on the side where the other one is not. */
-  dropDistance: 1.1,
-  /** With fewer planks than that, nobody returns. */
-  fewestPlanks: 3,
+  /** After the last fall, until the ranking. */
+  finaleSteps: duelPace.finaleSteps,
   /** How far the winner scrambles back onto the pallet in every step. */
   scrambleLength: 0.12,
 } as const;
@@ -58,21 +71,46 @@ export interface PalletBreak {
   step: number;
 }
 
+/** SHOVED by the other one, or the plank BROKE away, or they went too FAR. */
+export type FallReason = "SHOVED" | "BROKE" | "FAR";
+
+/** The end of a round. */
+export interface Fall {
+  readonly step: number;
+  readonly loser: 0 | 1;
+  readonly reason: FallReason;
+}
+
 /** What pages have to know. Everything else follows from the number of the step. */
 export interface PalletSumoDetails {
   /**
-   * What breaks off, in this order. A new one is only added once it can be seen,
-   * so nobody learns from a message where it is safe to stand.
+   * What breaks off in this round, in this order. A new one is only added once it
+   * can be seen, so nobody learns from a message where it is safe to stand.
    */
   breaks: readonly PalletBreak[];
-  /** How often everybody fell off, by the position of the pawns. */
-  baths: readonly number[];
-  /** Who will not get back anymore. */
-  loser?: number;
+  /** Everything that is decided. */
+  falls: readonly Fall[];
 }
 
-/** A pawn that has fallen this deep is out of sight. */
-const lowestHeight = -20;
+/** Everybody gets a point for every fall of the other one. */
+export function countPoints(falls: readonly Fall[]): Pair<number> {
+  const countFor = (loser: number) =>
+    falls.filter((fall) => fall.loser === loser).length;
+  return [countFor(1), countFor(0)];
+}
+
+export function isWon(falls: readonly Fall[]): boolean {
+  return Math.max(...countPoints(falls)) >= palletSumo.pointsToWin;
+}
+
+/** When the last round has ended, for whoever is not in the middle of one. */
+export interface Interval {
+  readonly fall: Fall;
+  /** Whether there is no other round. */
+  readonly isLast: boolean;
+  /** Since the fall. */
+  readonly stepsPast: number;
+}
 
 /** The pallet and what happens to everybody on it, as far as it is known. */
 export class Pallet {
@@ -83,9 +121,20 @@ export class Pallet {
     this.details = details;
   }
 
+  /** Everything that belongs to the pallet that lies there in this step. */
+  breaksOf(step: number): readonly PalletBreak[] {
+    const { breaks, falls } = this.details;
+    const repairedAt = falls.reduce((latest, fall, index) => {
+      const at = fall.step + palletSumo.repairSteps;
+      const isNew = at <= step && !isWon(falls.slice(0, index + 1));
+      return isNew ? at : latest;
+    }, -Infinity);
+    return breaks.filter((broken) => broken.step > repairedAt);
+  }
+
   /** How many pieces are missing on a side. */
   countBroken(side: PalletSide, step: number): number {
-    return this.details.breaks.filter(
+    return this.breaksOf(step).filter(
       (broken) => broken.side === side && broken.step <= step,
     ).length;
   }
@@ -120,47 +169,79 @@ export class Pallet {
     };
   }
 
+  /** Nothing while both are fighting. */
+  findInterval(step: number): Interval | undefined {
+    const { falls } = this.details;
+    // Whatever a fall changes, it does so from the next step on.
+    const index = falls.findLastIndex((fall) => fall.step < step);
+    const fall = falls[index];
+    if (!fall) return undefined;
+    const stepsPast = step - fall.step;
+    const isLast = isWon(falls.slice(0, index + 1));
+    if (!isLast && stepsPast > palletSumo.breakSteps) return undefined;
+    return { fall, isLast, stepsPast };
+  }
+
   readonly move: MovePawns = (pawns, inputs, step) => {
-    const { loser } = this.details;
     const arena = this.arenaAt(step);
-    const returned = pawns.map((pawn, position) =>
-      pawn.y <= lowestHeight && position !== loser
-        ? this.#drop(position, pawns, arena)
+    const interval = this.findInterval(step);
+    if (!interval) return movePawns(pawns, inputs, arena);
+    const { fall, isLast, stepsPast } = interval;
+    const { dropSteps, repairSteps } = palletSumo;
+    const isRepaired = stepsPast >= repairSteps && !isLast;
+    const placed = pawns.map((pawn, position) =>
+      position === fall.loser && stepsPast === dropSteps && !isLast
+        ? { ...createHomePawn(position), y: palletSumo.dropHeight }
         : pawn,
     );
-    const moved = movePawns(returned, inputs, arena);
-    if (loser === undefined) return moved;
-    // Whoever has won must not end like the other one just afterwards.
-    return moved.map((pawn, position) =>
-      position === loser || hasFallen(returned[position] as Pawn)
-        ? pawn
-        : scrambleBack(pawn, arena),
-    );
+    // Nobody can do anything until the next round begins.
+    const wishes = placed.map((pawn, position) => {
+      const isWalking = isRepaired && position !== fall.loser;
+      return isWalking ? walkHome(pawn, position) : idle;
+    });
+    return placed.map((before, position) => {
+      // One by one, because nobody may be in the way of anybody now.
+      const wish = wishes[position] ?? idle;
+      const pawn = movePawns([before], [wish], arena)[0] as Pawn;
+      const isWet = position === fall.loser && stepsPast < dropSteps;
+      if (isWet || (isLast && position === fall.loser)) return pawn;
+      // Whoever has got the point must not end like the other one afterwards.
+      const isOff = hasFallen(before) && isRepaired;
+      const safe = isOff ? pawn : scrambleBack(pawn, arena);
+      const { x, z } = createHomePawn(position);
+      const isHome = Math.hypot(safe.x - x, safe.z - z) < homeTolerance;
+      return isRepaired && isHome
+        ? { ...safe, ...faceMiddle(sideOf(position)) }
+        : safe;
+    });
   };
+}
 
-  /** The crane fishes them out and lets go above the pallet. */
-  #drop(
-    position: number,
-    pawns: readonly Pawn[],
-    { center, halfWidth }: ReturnType<Pallet["arenaAt"]>,
-  ): Pawn {
-    const other = pawns[1 - position];
-    const isLeftFree =
-      other && !hasFallen(other) ? other.x > center.x : position === 0;
-    const side = isLeftFree ? -1 : 1;
-    const { dropDistance, dropHeight } = palletSumo;
-    const distance = Math.min(dropDistance, halfWidth / 2);
-    const pawn = createPawn(center.x + side * distance, center.z);
-    return { ...pawn, ...faceMiddle(side), y: dropHeight };
-  }
+/** So close, nobody takes another step. */
+const homeTolerance = 0.05;
+
+function walkHome(pawn: Pawn, position: number): Input {
+  const home = createHomePawn(position);
+  // Slower and slower, so that nobody runs past it.
+  const wish = (missing: number) =>
+    Math.abs(missing) < homeTolerance / 2
+      ? 0
+      : Math.min(1, Math.max(-1, 2.5 * missing));
+  return { ...idle, x: wish(home.x - pawn.x), z: wish(home.z - pawn.z) };
 }
 
 /** Facing each other, the first one on the left like its card on the page. */
 export function createPalletSumoPawns(): Pawn[] {
-  return [0, 1].map((position) => {
-    const side = position === 0 ? -1 : 1;
-    return { ...createPawn(side * palletSumo.startX, 0), ...faceMiddle(side) };
-  });
+  return [0, 1].map(createHomePawn);
+}
+
+function createHomePawn(position: number): Pawn {
+  const side = sideOf(position);
+  return { ...createPawn(side * palletSumo.startX, 0), ...faceMiddle(side) };
+}
+
+function sideOf(position: number): number {
+  return position === 0 ? -1 : 1;
 }
 
 function faceMiddle(side: number): Pick<Pawn, "facingX" | "facingZ"> {
@@ -170,46 +251,60 @@ function faceMiddle(side: number): Pick<Pawn, "facingX" | "facingZ"> {
 export function createPalletSumoRules({
   figureCount,
   random,
-}: MinigameStart): MinigameRules & { pallet: Pallet } {
+}: MinigameStart): MinigameRules & {
+  readonly details: PalletSumoDetails;
+  readonly pallet: Pallet;
+} {
   if (figureCount !== 2) throw new RangeError("Two figures fit on a pallet");
-  const pallet = new Pallet({ breaks: [], baths: [0, 0] });
-  const plan = planBreaks(random);
+  const pallet = new Pallet({ breaks: [], falls: [] });
+  let plan = planBreaks(random, 0, 0);
   /** Who holds on if nothing else tells the two apart. */
   const luckyPosition = drawInteger(random, 0, 1);
+  /** When somebody was shoved for the last time. */
+  const shovedAt = [-Infinity, -Infinity];
+  let now = 0;
 
   /** Tells everybody about the next break as soon as it can be seen. */
   function announceBreak(step: number): void {
-    const { breaks } = pallet.details;
-    const next = plan[breaks.length];
+    const [next] = plan;
     if (!next || next.step - palletSumo.announcedSteps > step) return;
-    pallet.details = { ...pallet.details, breaks: [...breaks, next] };
+    plan = plan.slice(1);
+    // What is left of the last pallet has gone down long ago.
+    const breaks = [...pallet.breaksOf(step), next];
+    pallet.details = { ...pallet.details, breaks };
   }
 
-  /** Counts the baths of whoever falls in this step, and ends the game. */
+  function findReason(pawn: Pawn, position: number, step: number): FallReason {
+    if (step - (shovedAt[position] ?? 0) < blameSteps) return "SHOVED";
+    const { center, halfWidth, halfDepth } = pallet.arenaAt(step - breakSteps);
+    const wasSafe =
+      Math.abs(pawn.x - center.x) <= halfWidth &&
+      Math.abs(pawn.z - center.z) <= halfDepth;
+    return wasSafe ? "BROKE" : "FAR";
+  }
+
+  /** Whoever falls in this step ends the round. */
   function judge(moved: Pawn[], fallen: readonly number[], step: number): void {
-    const baths = pallet.details.baths.map(
-      (count, position) => count + (fallen.includes(position) ? 1 : 0),
-    );
-    pallet.details = { ...pallet.details, baths };
-    const canReturn = pallet.countPlanks(step) >= palletSumo.fewestPlanks;
-    const losers = fallen.filter(
-      (position) =>
-        !canReturn || (baths[position] ?? 0) >= palletSumo.mostBaths,
-    );
-    // If it is over for both in the same step, whoever was further in holds on.
+    // If it happens to both in the same step, whoever was further in holds on.
     const winner =
-      losers.length > 1 ? findInnermost(moved, luckyPosition) : undefined;
-    const loser = losers.find((position) => position !== winner);
-    if (loser === undefined) return;
-    if (winner !== undefined) {
-      const pawn = moved[winner] as Pawn;
+      fallen.length > 1
+        ? findInnermost(moved, luckyPosition)
+        : 1 - (fallen[0] ?? 0);
+    const loser = winner === 0 ? 1 : 0;
+    const pawn = moved[winner] as Pawn;
+    if (hasFallen(pawn)) {
       moved[winner] = scrambleBack(pawn, pallet.arenaAt(step));
     }
+    const reason = findReason(moved[loser] as Pawn, loser, step);
     const last = step + palletSumo.runOutSteps;
+    const falls = [...pallet.details.falls, { step, loser, reason } as const];
     const breaks = pallet.details.breaks.filter(
       (broken) => broken.step <= last,
     );
-    pallet.details = { ...pallet.details, breaks, loser };
+    pallet.details = { breaks, falls };
+    plan = isWon(falls)
+      ? []
+      : planBreaks(random, falls.length, step + palletSumo.breakSteps);
   }
 
   return {
@@ -219,45 +314,58 @@ export function createPalletSumoRules({
       return pallet.details;
     },
     step(pawns, inputs, step) {
-      const isRunning = pallet.details.loser === undefined;
+      now = step;
+      const isRunning = pallet.findInterval(step) === undefined;
       if (isRunning) announceBreak(step);
       const moved = pallet.move(pawns, inputs, step);
-      const fallen = [0, 1].filter(
-        (position) =>
-          hasFallen(moved[position] as Pawn) &&
-          !hasFallen(pawns[position] as Pawn),
+      moved.forEach(({ shovedBy }, position) => {
+        if (shovedBy !== undefined) shovedAt[position] = step;
+      });
+      const fallen = [0, 1].filter((position) =>
+        hasFallen(moved[position] as Pawn),
       );
       if (isRunning && fallen.length > 0) judge(moved, fallen, step);
       return moved;
     },
     get isOver() {
-      return pallet.details.loser !== undefined;
+      const { falls } = pallet.details;
+      const { step = Infinity } = falls.at(-1) ?? {};
+      return isWon(falls) && now >= step + palletSumo.finaleSteps;
     },
     rank() {
-      const { loser, baths } = pallet.details;
-      if (loser !== undefined) return [[1 - loser], [loser]];
-      const [first = 0, second = 0] = baths;
-      if (first === second) return [[0, 1]];
-      return first < second ? [[0], [1]] : [[1], [0]];
+      return rankPair(findLeader(countPoints(pallet.details.falls)));
     },
   };
 }
+
+/** Whoever falls so soon after a shove did not do it on their own. */
+const blameSteps = 24;
+/** So long, somebody hangs in the air above a plank that is not there. */
+const breakSteps = 4;
 
 /**
  * Always one from the left and one from the right, but nobody knows which one
  * comes first. In the end, the middle plank loses its ends the same way.
  */
-function planBreaks(random: Random): PalletBreak[] {
+function planBreaks(
+  random: Random,
+  round: number,
+  opensAt: number,
+): PalletBreak[] {
   const pairs = (palletSumo.plankCount - 1) / 2;
   const sides: PalletSide[] = [];
   const addPair = (one: PalletSide, other: PalletSide) =>
     sides.push(...(random() < 0.5 ? [one, other] : [other, one]));
   for (let pair = 0; pair < pairs; pair++) addPair("LEFT", "RIGHT");
   addPair("BACK", "FRONT");
-  const { firstBreakStep, stepsBetweenBreaks } = palletSumo;
+  const { breaking } = palletSumo;
+  const { first, pace } = breaking[Math.min(round, breaking.length - 1)] ?? {
+    first: 0,
+    pace: 0,
+  };
   return sides.map((side, index) => ({
     side,
-    step: firstBreakStep + index * stepsBetweenBreaks,
+    step: Math.round(opensAt + first + index * pace),
   }));
 }
 

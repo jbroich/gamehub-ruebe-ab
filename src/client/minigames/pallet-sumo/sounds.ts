@@ -1,4 +1,5 @@
 import {
+  isWon,
   type Pallet,
   palletSumo,
   type PalletSide,
@@ -104,6 +105,20 @@ const plankBreaks: SoundDesign = {
   },
 };
 
+/** One plank after the other, and somebody has a hammer. */
+const planksReturn: SoundDesign = {
+  name: "Palettensumo planks return",
+  seconds: 0.5,
+  level: "ACTION",
+  build(studio) {
+    for (const [index, pitch] of [260, 300, 340, 390].entries()) {
+      const at = index * 0.085;
+      studio.strike(materials.wood, { at, pitch, force: 0.7 });
+      studio.strike(materials.iron, { at, pitch: pitch * 4, force: 0.2 });
+    }
+  },
+};
+
 /** The crane lets go of somebody it has fished out. */
 const craneDrops: SoundDesign = {
   name: "Palettensumo crane",
@@ -135,13 +150,14 @@ const pans: Readonly<Record<PalletSide, number>> = {
 };
 
 export function createPalletSumoSounds(pallet: Pallet): MinigameSounds {
-  /** How many breaks this page already knew. */
-  let knownCount: number | undefined;
+  /** The latest break that this page already knew, by its step. */
+  let latestBreak: number | undefined;
   return {
     designs: [
       waterLaps,
       plankCreaks,
       plankBreaks,
+      planksReturn,
       craneDrops,
       splash,
       smallSplash,
@@ -149,14 +165,23 @@ export function createPalletSumoSounds(pallet: Pallet): MinigameSounds {
 
     play(speaker, { now, before }) {
       speaker.keep(waterLaps);
-      const { breaks } = pallet.details;
-      for (const { side, step } of breaks.slice(knownCount)) {
+      const { breaks, falls } = pallet.details;
+      latestBreak ??= breaks.at(-1)?.step ?? 0;
+      for (const { side, step } of breaks) {
+        if (step <= latestBreak) continue;
+        latestBreak = step;
         // The news came a bit late, but it breaks when it breaks.
         const left = Math.max(1, step - now.step);
         const pitch = Math.max(1, palletSumo.announcedSteps / left);
         if (pitch < 2) speaker.play(plankCreaks, { pan: pans[side], pitch });
       }
-      knownCount = breaks.length;
+      for (const [index, { step }] of falls.entries()) {
+        const isLast = isWon(falls.slice(0, index + 1));
+        const at = step + palletSumo.repairSteps;
+        if (!isLast && hasPassed(at, before.step, now.step)) {
+          speaker.play(planksReturn);
+        }
+      }
       for (const { side, step } of breaks) {
         const pan = pans[side];
         const happens = (at: number) => hasPassed(at, before.step, now.step);

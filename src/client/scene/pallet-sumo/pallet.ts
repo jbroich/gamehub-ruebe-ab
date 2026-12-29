@@ -52,6 +52,8 @@ export class PalletScenery {
   readonly #segments: readonly Segment[];
   readonly #signs: readonly Bone[];
   readonly #sunk = new Set<Segment>();
+  /** New ones, on their way to where the old ones were. */
+  readonly #returning = new Set<Segment>();
 
   constructor(pieces: Pieces) {
     this.#segments = Array.from({ length: plankCount }, (_, plank) =>
@@ -68,15 +70,29 @@ export class PalletScenery {
     reportSplash: ReportSplash,
   ): void {
     const shaking: { segment: Segment; urgency: number }[] = [];
+    const breaks = pallet.breaksOf(step);
+    // Between two rounds, it still looks like it did at the end of the last one.
+    const interval = pallet.findInterval(step);
+    const isRepaired =
+      interval !== undefined &&
+      !interval.isLast &&
+      interval.stepsPast >= palletSumo.repairSteps;
     for (const segment of this.#segments) {
-      const broken = findBreak(pallet, segment);
+      const broken = findBreak(breaks, segment);
       const age = broken ? (step - broken.step) / stepsPerSecond : -Infinity;
       if (age < 0) {
         const urgency = broken
           ? Math.min(1, 1 + (age * stepsPerSecond) / palletSumo.announcedSteps)
           : 0;
         placeSegment(segment, urgency, step, isCalm);
-        this.#sunk.delete(segment);
+        if (this.#sunk.delete(segment) && isRepaired) {
+          this.#returning.add(segment);
+        }
+        if (this.#returning.has(segment)) {
+          const { stepsPast = Infinity } = interval ?? {};
+          const seconds = (stepsPast - palletSumo.repairSteps) / stepsPerSecond;
+          if (!returnSegment(segment, seconds)) this.#returning.delete(segment);
+        }
         if (urgency > 0) shaking.push({ segment, urgency });
         continue;
       }
@@ -97,11 +113,30 @@ export class PalletScenery {
 
 /** The breaks of a side in their order belong to its planks from outside in. */
 function findBreak(
-  pallet: Pallet,
+  breaks: readonly PalletBreak[],
   { side, order }: Segment,
 ): PalletBreak | undefined {
   if (!side) return undefined;
-  return pallet.details.breaks.filter((broken) => broken.side === side)[order];
+  return breaks.filter((broken) => broken.side === side)[order];
+}
+
+/** Until a new plank lies where the old one was. */
+const returnSeconds = 0.4;
+
+/**
+ * Comes up from below, the inner ones first.
+ * @returns whether it is still on its way.
+ */
+function returnSegment(segment: Segment, seconds: number): boolean {
+  const { joint, order } = segment;
+  const delay = isEnd(segment) ? 0 : 0.05 * (middlePlank - 1 - order);
+  const share = Math.min(1, Math.max(0, (seconds - delay) / returnSeconds));
+  // A bit too far, and back.
+  const height = Math.sin(share * Math.PI * 0.5) ** 0.5;
+  const swing = 0.12 * Math.sin(share * Math.PI);
+  joint.position.y += (waterY - 0.4) * (1 - height) + swing;
+  joint.scale.setScalar(share > 0 ? 1 : 0);
+  return share < 1;
 }
 
 function directionOf({ side }: Segment): number {

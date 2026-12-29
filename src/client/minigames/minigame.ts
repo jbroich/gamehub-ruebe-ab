@@ -164,6 +164,13 @@ export interface MinigameRound {
    */
   tellNews?(moment: Moment, names: readonly string[]): string;
   /**
+   * Only for duels, which consist of rounds: what everybody reads between two of
+   * them, and after the last one. Nothing while a round is running.
+   */
+  readBreak?(moment: Moment, names: readonly string[]): RoundBreak | undefined;
+  /** Whether it can be over any moment. From then on, the music gets urgent. */
+  isDecisive?(moment: Moment): boolean;
+  /**
    * Whatever else has to be read, such as a choice between several things. Lies
    * above the scene and above the flat picture, so neither has to show it.
    */
@@ -184,6 +191,25 @@ export interface Score {
   readonly text?: string;
   /** For blisters and mistakes: whoever has the fewest is ahead. */
   readonly isLowBest?: boolean;
+}
+
+/** What everybody reads as long as nobody plays. Every text is a short one. */
+export interface RoundBreak {
+  /**
+   * START before the first round, RESULT for how a round has ended, NEXT shortly
+   * before another one begins, and END if there is no other one.
+   */
+  readonly kind: "START" | "RESULT" | "NEXT" | "END";
+  /** Such as "Punkt für Mia!" or "Runde 3". */
+  readonly title: string;
+  /** Why, in one sentence. */
+  readonly reason: string;
+  /** What that means for the rest of the duel. */
+  readonly outlook?: string | undefined;
+  /** For whom it is good, by the position of the pawns. */
+  readonly winner?: number | undefined;
+  /** Whether the next round is the last one for sure. */
+  readonly isDecisive?: boolean | undefined;
 }
 
 export type ScenePlace = readonly [x: number, y: number, z: number];

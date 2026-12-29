@@ -7,16 +7,16 @@ import {
 import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
 /** Whole duels take a while on a busy computer. */
-test("equal bots win equally often on both sides, after about eight seconds", () => {
+test("equal bots win equally often on both sides, after about half a minute", () => {
   for (const strength of ["WEAK", "AVERAGE", "STRONG"] as const) {
     const pair = comparePair(marketBell, 400, [strength, strength]);
     expect(pair.winShare, strength).toBeGreaterThan(0.43);
     expect(pair.winShare, strength).toBeLessThan(0.57);
-    expect(pair.drawCount).toBeLessThan(6);
-    expect(pair.averageSeconds).toBeGreaterThan(6.5);
-    expect(pair.averageSeconds).toBeLessThan(9.5);
-    expect(pair.shortestSeconds).toBeGreaterThan(3);
-    expect(pair.longestSeconds).toBeLessThan(20);
+    expect(pair.drawCount).toBe(0);
+    expect(pair.averageSeconds).toBeGreaterThan(24);
+    expect(pair.averageSeconds).toBeLessThan(33);
+    expect(pair.shortestSeconds).toBeGreaterThan(12);
+    expect(pair.longestSeconds).toBeLessThan(60);
   }
 });
 

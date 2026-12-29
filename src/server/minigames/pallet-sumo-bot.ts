@@ -7,6 +7,7 @@ import {
   type Input,
   type Pawn,
 } from "../../shared/movement.ts";
+import { drawInteger } from "../../shared/random.ts";
 import type { Autopilot } from "../room.ts";
 import type { BotOptions, BotStrength } from "./minigame.ts";
 
@@ -27,22 +28,22 @@ interface Weaknesses {
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
     reaction: 13,
-    aggression: 0.07,
-    impatience: 0.05,
+    aggression: 0.05,
+    impatience: 0.035,
     agility: 0.03,
     attention: 0.4,
   },
   AVERAGE: {
     reaction: 11,
-    aggression: 0.1,
-    impatience: 0.04,
+    aggression: 0.08,
+    impatience: 0.028,
     agility: 0.05,
     attention: 0.65,
   },
   STRONG: {
     reaction: 8,
-    aggression: 0.16,
-    impatience: 0.03,
+    aggression: 0.13,
+    impatience: 0.02,
     agility: 0.09,
     attention: 0.9,
   },
@@ -62,6 +63,9 @@ const respect = 0.4;
 const shortestMood = 0.4 * stepsPerSecond;
 const longestMood = 1.2 * stepsPerSecond;
 const tolerance = 0.15;
+/** So long, it waits once a round begins. */
+const shortestLook = 0.4 * stepsPerSecond;
+const longestLook = 1.4 * stepsPerSecond;
 
 interface Place {
   readonly x: number;
@@ -79,6 +83,8 @@ export function createPalletSumoBot(
   let detour = 0;
   let isAttentive = true;
   let moodEndsAt = -Infinity;
+  /** When it begins to fight in this round. */
+  let startsAt: number | undefined;
 
   function changeMood(step: number): void {
     detour = 2.4 * random() - 1.2;
@@ -145,6 +151,15 @@ export function createPalletSumoBot(
     const me = pawns[position];
     const rival = memory[0]?.[1 - position];
     if (!me || !rival || hasFallen(me)) return idle;
+    // What happened in the last round says nothing about this one.
+    if (pallet.findInterval(step)) {
+      memory.length = 0;
+      startsAt = undefined;
+      return idle;
+    }
+    // At first, both look each other up and down.
+    startsAt ??= step + drawInteger(random, shortestLook, longestLook);
+    if (step < startsAt) return idle;
     if (step >= moodEndsAt) changeMood(step);
     // What will be left once everything has broken off that already shakes
     const ground = pallet.arenaAt(step + palletSumo.announcedSteps);

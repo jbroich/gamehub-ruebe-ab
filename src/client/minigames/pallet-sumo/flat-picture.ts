@@ -85,6 +85,11 @@ function drawPallet(
       if (isShaking) drawWarning(canvas, x + plank / 2, top + length / 2);
     }
   };
+  // Between two rounds, nobody has to be warned of anything.
+  if (pallet.findInterval(step)) {
+    drawBoards(step, false);
+    return;
+  }
   // First everything that is still there, then what will be left soon. So only
   // what is about to break keeps its warning.
   drawBoards(step, true);

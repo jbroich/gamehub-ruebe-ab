@@ -204,10 +204,10 @@ export class Band {
     const offset = fromBar === undefined ? at : 0;
     const startedAt = now + breathSeconds;
     source.start(startedAt, tape.from + offset);
-    if (Number.isFinite(seconds) && seconds > urgentFromSeconds) {
+    if (Number.isFinite(seconds)) {
       source.playbackRate.setTargetAtTime(
         urgentTapeSpeed,
-        startedAt + seconds - urgentFromSeconds,
+        startedAt + Math.max(0, seconds - urgentFromSeconds),
         0.25,
       );
     }

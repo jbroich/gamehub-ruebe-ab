@@ -1,20 +1,24 @@
+import { isDecisive } from "../../../shared/minigames/duel.ts";
 import {
+  countPoints,
   createPalletSumoPawns,
+  isWon,
   Pallet,
+  palletSumo as rules,
   type PalletSumoDetails,
 } from "../../../shared/minigames/pallet-sumo.ts";
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import type { Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
-import { Baths } from "./baths.ts";
 import { palletSumoDemo } from "./demo.ts";
+import { Falls } from "./falls.ts";
 import { createFlatPalletSumo } from "./flat-picture.ts";
 import { createPalletSumoSounds } from "./sounds.ts";
 
 export const palletSumo: Minigame = {
   title: "Palettensumo",
   motto: "Schubs die Konkurrenz ins Hafenbecken",
-  goal: "Schubs die Konkurrenz zweimal ins Wasser!",
+  goal: "Schubs die Konkurrenz dreimal ins Wasser!",
   demo: palletSumoDemo,
   explanation: "Beeil dich: Die Palette bröckelt von außen weg.",
   keys: [
@@ -31,24 +35,24 @@ export const palletSumo: Minigame = {
 
   start(details) {
     const pallet = new Pallet(details as PalletSumoDetails);
-    const baths = new Baths(pallet);
+    const falls = new Falls(pallet);
     return {
       move: pallet.move,
       waitingPawns: createPalletSumoPawns(),
       update(news) {
         pallet.details = news as PalletSumoDetails;
       },
-      readMeter({ step }) {
-        const count = pallet.countPlanks(step);
-        return {
-          value: String(count),
-          caption: count === 1 ? "Brett" : "Bretter",
-        };
-      },
+      readMeter: (moment) => ({
+        value: countPoints(falls.list(moment)).join(":"),
+        caption: `${rules.pointsToWin} Punkte gewinnen`,
+      }),
       describePawn: (position, moment) =>
         describePawn(pallet, position, moment),
-      readScore: (position, moment) => baths.readScore(position, moment),
-      findHappenings: (moment, before) => baths.findHappenings(moment, before),
+      readScore: (position, moment) => falls.readScore(position, moment),
+      readBreak: (moment, names) => falls.readBreak(moment, names),
+      isDecisive: (moment) =>
+        isDecisive(countPoints(falls.list(moment)), rules.pointsToWin),
+      findHappenings: (moment, before) => falls.findHappenings(moment, before),
       async loadScenery() {
         const { buildPalletSumoScenery, fieldOfView } =
           await import("../../scene/pallet-sumo/pallet-sumo-scenery.ts");
@@ -71,15 +75,15 @@ function describePawn(
   { phase, pawns, step, winners }: Moment,
 ): string {
   const pawn = pawns[position];
-  const { loser, baths } = pallet.details;
+  const { falls } = pallet.details;
   if (!pawn) return "";
-  if (position === loser) return "säuft ab";
-  if (hasFallen(pawn)) return "geht baden";
+  if (hasFallen(pawn)) return isWon(falls) ? "säuft ab" : "geht baden";
   if (phase === "RANKING" && winners.includes(position)) return "steht noch";
   if (pawn.y > droppedFrom) return "am Haken";
   if (pawn.staggerSteps > 0) return "wird geschubst";
   if (phase === "PLAYING" && isAtEdge(pallet, pawn, step)) return "am Abgrund";
-  return baths[position] ? "klatschnass" : "noch trocken";
+  const isWet = falls.some(({ loser }) => loser === position);
+  return isWet ? "klatschnass" : "noch trocken";
 }
 
 function isAtEdge(pallet: Pallet, { x, z }: Pawn, step: number): boolean {

@@ -1,3 +1,4 @@
+import { isDecisive } from "../../../shared/minigames/duel.ts";
 import {
   countPoints,
   createMarketBellPawns,
@@ -5,9 +6,11 @@ import {
   type MarketBellDetails,
   type MarketBellEvent,
   moveAtMarketBell,
+  type RoundResult,
   type Signal,
 } from "../../../shared/minigames/market-bell.ts";
-import type { Happening, Minigame } from "../minigame.ts";
+import { describeRoundEnd } from "../duel-words.ts";
+import type { Happening, Minigame, RoundBreak } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { marketBellDemo } from "./demo.ts";
 import { createFlatMarketBell } from "./flat-picture.ts";
@@ -16,7 +19,7 @@ import { createMarketBellSounds } from "./sounds.ts";
 export const marketBell: Minigame = {
   title: "Marktglocke",
   motto: "Schlag zu, sobald die Glocke läutet",
-  goal: "Wer bei der Glocke zuerst zuschlägt, kriegt den Punkt",
+  goal: "Schlag bei der Glocke zuerst zu. Drei Punkte gewinnen",
   explanation:
     "Pfanne und Hupe zählen nicht. Wer da zuckt, verschenkt den Punkt.",
   demo: marketBellDemo,
@@ -24,7 +27,6 @@ export const marketBell: Minigame = {
   verdicts: {
     winner: "Hellwach",
     others: "Hat Beulen",
-    draw: "Nehmen sich nichts",
   },
 
   // Nobody ever is.
@@ -43,7 +45,7 @@ export const marketBell: Minigame = {
         const points = countPoints(known.log, seenStep);
         return {
           value: points.join(":"),
-          caption: `${rules.pointsToWin} Treffer reichen`,
+          caption: `${rules.pointsToWin} Punkte gewinnen`,
         };
       },
       describePawn: (position, moment) =>
@@ -54,8 +56,10 @@ export const marketBell: Minigame = {
       }),
       findHappenings: (moment, before) =>
         findBlows(known.log, before.seenStep, moment.seenStep),
-      tellNews: ({ seenStep }, names) =>
-        describeResult(known.log, seenStep, names),
+      readBreak: ({ seenStep }, names) =>
+        describeBreak(known.log, seenStep, names),
+      isDecisive: ({ seenStep }) =>
+        isDecisive(countPoints(known.log, seenStep), rules.pointsToWin),
       async loadScenery() {
         const { buildMarketBellScenery, fieldOfView } =
           await import("../../scene/market-bell/market-bell-scenery.ts");
@@ -95,7 +99,7 @@ export function findBlows(
     if (!("reason" in event) || event.step <= from || event.step > to) {
       return [];
     }
-    if (event.reason === "ASLEEP") return [];
+    if (event.reason === "ASLEEP" || event.reason === "LOT") return [];
     const isBlunder =
       event.reason === "FOOLED" || event.reason === "BOTH_FOOLED";
     const last = log[index - 1];
@@ -111,15 +115,43 @@ export function findBlows(
   });
 }
 
-/** The last thing that was decided, until the next noise. */
-export function describeResult(
+/** Who got the last point, until the next round begins. */
+export function describeBreak(
   log: readonly MarketBellEvent[],
   seenStep: number,
   names: readonly string[],
+): RoundBreak | undefined {
+  const results = log.flatMap((event) =>
+    "reason" in event && event.step <= seenStep ? [event] : [],
+  );
+  const result = results.at(-1);
+  if (!result) return undefined;
+  const score = countPoints(log, seenStep);
+  const isOver =
+    result.reason === "LOT" ||
+    results.length >= rules.mostRounds ||
+    Math.max(...score) >= rules.pointsToWin;
+  const stepsLeft = result.step + rules.breakLength - seenStep;
+  if (!isOver && stepsLeft <= 0) return undefined;
+  return describeRoundEnd(
+    {
+      score,
+      goal: rules.pointsToWin,
+      winner: "winner" in result ? (result.winner === 0 ? 0 : 1) : undefined,
+      reason: explainResult(log, result, names),
+      stepsPast: seenStep - result.step,
+      next: results.length + 1,
+      ...(!isOver && { stepsLeft }),
+    },
+    names,
+  );
+}
+
+function explainResult(
+  log: readonly MarketBellEvent[],
+  result: MarketBellEvent & RoundResult,
+  names: readonly string[],
 ): string {
-  const seen = log.filter(({ step }) => step <= seenStep);
-  const result = seen.at(-1);
-  if (!result || !("reason" in result)) return "";
   switch (result.reason) {
     case "FASTER": {
       const seconds = (result.milliseconds / 1000).toFixed(2);
@@ -128,17 +160,19 @@ export function describeResult(
     }
     case "FOOLED": {
       const loser = names[1 - result.winner];
-      const before = seen.at(-2);
+      const before = log[log.indexOf(result) - 1];
       return before && "signal" in before
         ? `${loser} ${blunders[before.signal]}.`
         : `${loser} zuckt ganz ohne Grund.`;
     }
     case "BOTH_FOOLED":
-      return "Beide reingefallen. Kein Punkt.";
+      return "Beide reingefallen.";
     case "TIE":
-      return "Auf die Millisekunde gleich. Kein Punkt.";
+      return "Beide gleich schnell.";
     case "ASLEEP":
       return "Es hat geläutet. Jemand wach?";
+    case "LOT":
+      return "Keiner war besser. Das Los entscheidet.";
   }
 }
 
@@ -149,11 +183,11 @@ function describePawn(
 ): string {
   if (phase === "EXPLAINING" || phase === "COUNTDOWN") return "lauscht";
   if (phase === "RANKING") {
-    if (winners.length !== 1) return "halb wach";
     return winners.includes(position) ? "hellwach" : "hört Glocken";
   }
   if ((pawns[position]?.staggerSteps ?? 0) > 0) return "kassiert eine";
   const count = countPoints(log, seenStep)[position === 0 ? 0 : 1];
+  if (count === rules.pointsToWin - 1) return "fast geschafft";
   if (count === 0) return "kein Treffer";
   return count === 1 ? "ein Treffer" : `${count} Treffer`;
 }

@@ -1,6 +1,7 @@
 // Marktglocke: two figures wait for the bell of the market. Whoever strikes first
 // once it rings gets a point. But a pan and a horn make noise as well, and whoever
-// strikes without the bell loses the round.
+// strikes without the bell loses the round. The first round is slow and simple,
+// and the closer somebody is to winning, the more noise there is.
 //
 // How two reactions are compared fairly
 //
@@ -39,38 +40,51 @@ import {
   type MovePawns,
   type Pawn,
 } from "../movement.ts";
-import { drawFrom, type Random } from "../random.ts";
+import { drawFrom, drawInteger, type Random } from "../random.ts";
+import {
+  duelPace,
+  findLeader,
+  isDecisive,
+  type Pair,
+  rankPair,
+} from "./duel.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Lengths are in meters, times in steps. */
 export const marketBell = {
-  pointsToWin: 2,
-  /** If both keep falling for everything, somebody has to end it. */
-  mostRounds: 5,
+  pointsToWin: 3,
   /** If nobody strikes that often, nobody will. */
   mostNaps: 2,
+  /** If both keep falling for everything, somebody has to end it. */
+  mostRounds: 9,
   /** So far from the middle, both wait. A shove reaches less than that. */
   homeX: 1.02,
   /** As on the running track: whoever is faster than this has guessed. */
   fastestReaction: 0.1 * stepsPerSecond,
   /** After that, nobody strikes anymore. */
-  longestReaction: 1.4 * stepsPerSecond,
+  longestReaction: 1.8 * stepsPerSecond,
   /** Whoever falls for the same thing so much later was no better. */
   sharedMistake: 0.27 * stepsPerSecond,
   /** Before the first signal of a round. */
-  silence: { least: 0.5 * stepsPerSecond, most: 1.4 * stepsPerSecond },
-  /** From one signal to the next one. */
-  gap: { least: 0.8 * stepsPerSecond, most: 1.5 * stepsPerSecond },
-  /** How many false signals a round may have. Drawn from this list. */
-  fakeCounts: [0, 1, 1, 1, 2, 2],
-  /** To see who got hit, and to get back up. */
-  breakLength: 1.1 * stepsPerSecond,
+  silence: { least: 1.4 * stepsPerSecond, most: 2.8 * stepsPerSecond },
+  /** From one signal to the next one. Everybody has to recognize it before. */
+  gap: { least: 1.4 * stepsPerSecond, most: 2.3 * stepsPerSecond },
+  /** How many false signals a round may have. Drawn from these lists. */
+  fakeCounts: {
+    /** Everybody hears the pan or the horn once before it gets serious. */
+    first: [1],
+    usual: [0, 1, 1, 2],
+    /** Once the next point can end it. */
+    decisive: [1, 2, 2, 3],
+  },
+  /** To see who got hit and why, and to get back up. */
+  breakLength: duelPace.breakSteps,
   /** The last blow has to land before the ranking covers it. */
-  finaleLength: 0.6 * stepsPerSecond,
+  finaleLength: duelPace.finaleSteps,
   /** How fast whoever is hit flies off, and how fast the other one follows. */
   blowSpeed: 6.5,
   lungeSpeed: 3.5,
-  staggerSteps: 12,
+  staggerSteps: 20,
 } as const;
 
 /** What can be heard. Only the bell counts. */
@@ -82,6 +96,8 @@ export type RoundResult =
   | { reason: "FASTER"; winner: number; milliseconds: number }
   /** The other one struck without the bell. */
   | { reason: "FOOLED"; winner: number }
+  /** Nobody was better until the end, and somebody has to win. */
+  | { reason: "LOT"; winner: number }
   /** Nobody gets a point for these. */
   | { reason: "BOTH_FOOLED" | "TIE" | "ASLEEP" };
 
@@ -141,7 +157,7 @@ export const moveAtMarketBell: MovePawns = (pawns, inputs) => {
 export function countPoints(
   log: readonly MarketBellEvent[],
   seenStep = Infinity,
-): [number, number] {
+): Pair<number> {
   const points: [number, number] = [0, 0];
   for (const event of log) {
     if (!("winner" in event) || event.step > seenStep) continue;
@@ -175,9 +191,7 @@ export function createMarketBellRules({
       return umpire.isOver;
     },
     rank() {
-      const [first, second] = countPoints(umpire.log);
-      if (first === second) return [[0, 1]];
-      return first > second ? [[0], [1]] : [[1], [0]];
+      return rankPair(findLeader(countPoints(umpire.log)));
     },
   };
 }
@@ -280,11 +294,15 @@ class Umpire {
   #closeRound(result: RoundResult, step: number): void {
     this.log = [...this.log, { step, ...result }];
     if (result.reason === "ASLEEP") this.#napCount++;
-    const isDecided =
-      Math.max(...countPoints(this.log)) >= marketBell.pointsToWin ||
+    const isHopeless =
       this.#roundCount >= marketBell.mostRounds ||
       this.#napCount >= marketBell.mostNaps;
-    if (isDecided) this.#endsAt = step + marketBell.finaleLength;
+    if (isHopeless && findLeader(countPoints(this.log)) === undefined) {
+      const winner = drawInteger(this.#random, 0, 1);
+      this.log = [...this.log, { step, reason: "LOT", winner }];
+    }
+    const isWon = Math.max(...countPoints(this.log)) >= marketBell.pointsToWin;
+    if (isHopeless || isWon) this.#endsAt = step + marketBell.finaleLength;
     this.#roundCount++;
     this.#opensAt = step + marketBell.breakLength;
     this.#plan = this.#planRound(this.#opensAt);
@@ -292,12 +310,20 @@ class Umpire {
     this.#strikes = [undefined, undefined];
   }
 
+  #findFakeCounts(): readonly number[] {
+    const { fakeCounts, pointsToWin } = marketBell;
+    if (this.#roundCount === 1) return fakeCounts.first;
+    return isDecisive(countPoints(this.log), pointsToWin)
+      ? fakeCounts.decisive
+      : fakeCounts.usual;
+  }
+
   #planRound(opensAt: number): PlannedSignal[] {
     const drawTime = ({ least, most }: { least: number; most: number }) =>
       Math.round(least + this.#random() * (most - least));
     let step = Math.ceil(opensAt) + drawTime(marketBell.silence);
     const plan: PlannedSignal[] = [];
-    const fakeCount = drawFrom(this.#random, marketBell.fakeCounts);
+    const fakeCount = drawFrom(this.#random, this.#findFakeCounts());
     for (let fake = 0; fake < fakeCount; fake++) {
       plan.push({ signal: drawFrom(this.#random, fakes), step });
       step += drawTime(marketBell.gap);

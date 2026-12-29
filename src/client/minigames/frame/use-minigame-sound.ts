@@ -78,10 +78,16 @@ export function useMinigameSound(
   const phase = useMoment(play, (moment) => moment.phase);
   // Counting down belongs to waiting, and must not start anything again.
   const stage = phase === "COUNTDOWN" ? "EXPLAINING" : phase;
+  const isDecisive = useMoment(
+    play,
+    (moment) => play.round.isDecisive?.(moment) ?? false,
+  );
   useEffect(
     () =>
-      pageSound.mixer.requestMusic(findMusic(game, stage, play.moment.step)),
-    [play, game, stage],
+      pageSound.mixer.requestMusic(
+        findMusic(game, stage, play.moment.step, isDecisive),
+      ),
+    [play, game, stage, isDecisive],
   );
   // It has to begin with the picture, so nothing may be missing by then.
   useEffect(() => pageSound.mixer.prepareMusic(stageMusic), []);
