@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { counterfeit } from "../src/server/minigames/counterfeit.ts";
 import { createCounterfeitBot } from "../src/server/minigames/counterfeit-bot.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
@@ -7,8 +7,6 @@ import { stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 const strengths: BotStrength[] = ["WEAK", "AVERAGE", "STRONG"];
 

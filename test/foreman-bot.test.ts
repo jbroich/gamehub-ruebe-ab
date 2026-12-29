@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { foreman } from "../src/server/minigames/foreman.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { rules as boardRules } from "../src/shared/board.ts";
@@ -8,8 +8,6 @@ import { hasFallen, idle, type Input } from "../src/shared/movement.ts";
 import { playWithBots, type PlayedRound } from "./play-with-bots.ts";
 
 /** Whole shifts take a while on a busy computer. */
-vi.setConfig({ testTimeout: 40_000 });
-
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 function play(

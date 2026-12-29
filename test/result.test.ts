@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { Result } from "../src/server/hub.ts";
 import { awardScore, mostCash, turfScore } from "../src/server/session.ts";
 import { rules } from "../src/shared/board.ts";
@@ -6,8 +6,6 @@ import type { RoundCount } from "../src/shared/messages.ts";
 import { startLocalSession } from "./local.ts";
 
 /** Hundreds of whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 type Options = Parameters<typeof startLocalSession>[0];
 
 /** A running session, after which only the end is missing. */

@@ -28,8 +28,6 @@ import {
 } from "../../src/shared/minigames/rat-race.ts";
 import { idle, type Pawn } from "../../src/shared/movement.ts";
 
-vi.setConfig({ testTimeout: 30_000 });
-
 /** The evening is painted on a canvas, and here is none. */
 beforeEach(() => {
   const paper = new Proxy({}, { get: () => () => undefined, set: () => true });

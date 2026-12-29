@@ -1,11 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { wobblyStack } from "../src/server/minigames/wobbly-stack.ts";
 import type { WobblyStackDetails } from "../src/shared/minigames/wobbly-stack.ts";
 import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
 /** Whole duels take a while on a busy computer. */
-vi.setConfig({ testTimeout: 60_000 });
-
 test("equal bots win equally often on both sides, after about a quarter of a minute", () => {
   const pair = comparePair(wobblyStack, 100, ["AVERAGE", "AVERAGE"]);
   expect(pair.winShare).toBeGreaterThan(0.36);

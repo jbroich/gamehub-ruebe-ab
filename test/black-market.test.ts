@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { blackMarket as game } from "../src/server/minigames/black-market.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import {
@@ -18,8 +18,6 @@ import { idle, stepsPerSecond, type Input } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 /** Hundreds of rounds take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 const more: Input = { ...idle, x: 1 };
 const done: Input = { ...idle, jump: true };

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   createForemanPawns,
   createForemanRules,
@@ -26,8 +26,6 @@ import { countSmallerTeam } from "../src/shared/minigames/teams.ts";
 import { badConnection, createWanderers, World } from "./network.ts";
 
 /** Many whole shifts take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const figureCounts = [4, 6];
 const run: Input = { ...idle, x: 1 };
 const light: Input = { ...idle, jump: true };

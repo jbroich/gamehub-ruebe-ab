@@ -1,11 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { palletSumo } from "../src/server/minigames/pallet-sumo.ts";
 import type { PalletSumoDetails } from "../src/shared/minigames/pallet-sumo.ts";
 import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
 /** Whole duels take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 test("equal bots win equally often on both sides, after about eight seconds", () => {
   for (const strength of ["WEAK", "AVERAGE", "STRONG"] as const) {
     const pair = comparePair(palletSumo, 400, [strength, strength]);

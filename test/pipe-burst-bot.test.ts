@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { pipeBurst } from "../src/server/minigames/pipe-burst.ts";
 import {
@@ -9,8 +9,6 @@ import { idle, type Input } from "../src/shared/movement.ts";
 import { playWithBots } from "./play-with-bots.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 60_000 });
-
 /**
  * How often one side wins. In every second round, it is the other side.
  * @param trick What one of them presses all the time instead of being a bot.

@@ -1,11 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { minigames as looks } from "../src/client/minigames/list.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import { idle, walkSpeed, type Input } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { World } from "./network.ts";
-
-vi.setConfig({ testTimeout: 30_000 });
 
 /** On the practice page, the server runs right next to the page. */
 const noDelay = { delayMs: 0, jitterMs: 0, slowShare: 0, slowMs: 0 };

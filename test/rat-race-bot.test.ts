@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { ratRace } from "../src/server/minigames/rat-race.ts";
 import type { Yard } from "../src/shared/minigames/rat-race.ts";
@@ -16,8 +16,6 @@ import { playWithBots, type Trick } from "./play-with-bots.ts";
 import { createPerson, thirdTime, type Habits } from "./rat-rider.ts";
 
 /** Whole races take a while on a busy computer. */
-vi.setConfig({ testTimeout: 60_000 });
-
 test("races end in time and close, with all numbers of figures", () => {
   const winners = new Set<number | undefined>();
   const lengths: number[] = [];

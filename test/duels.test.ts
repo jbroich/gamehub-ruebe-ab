@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { StartContest } from "../src/server/contest.ts";
 import { Match } from "../src/server/match.ts";
 import { minigames } from "../src/server/minigames/list.ts";
@@ -12,8 +12,6 @@ import { range } from "./duel.ts";
 import { startGame, type Player } from "./game.ts";
 
 /** Whole sessions take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const duels = minigames.filter(({ kind }) => kind === "DUEL");
 
 /** Real duels, but everything for the whole round ends at once. */

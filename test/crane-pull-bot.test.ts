@@ -1,12 +1,10 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { cranePull } from "../src/server/minigames/crane-pull.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import type { Autopilot } from "../src/server/room.ts";
 import type { CranePullDetails } from "../src/shared/minigames/crane-pull.ts";
 import { idle, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
-
-vi.setConfig({ testTimeout: 30_000 });
 
 type Hand = BotStrength | Autopilot | { readonly trick: Trick };
 /** As fast as somebody can, without looking at anything. */

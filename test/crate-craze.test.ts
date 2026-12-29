@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   crateCraze,
   createCrateCrazeRules,
@@ -21,8 +21,6 @@ import { wantsToDrop } from "./careless-builder.ts";
 import { badConnection, World } from "./network.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const press: Input = { ...idle, jump: true };
 const { buildSteps, stormSteps, waitSteps } = crateCraze;
 

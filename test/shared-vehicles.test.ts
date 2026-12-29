@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { minigames as looks } from "../src/client/minigames/list.ts";
 import type { MinigameRound } from "../src/client/minigames/minigame.ts";
 import { forklift } from "../src/server/minigames/forklift.ts";
@@ -8,8 +8,6 @@ import { smugglerBoat } from "../src/server/minigames/smuggler-boat.ts";
 import { idle, type Pawn } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { badConnection, World, type Conditions } from "./network.ts";
-
-vi.setConfig({ testTimeout: 30_000 });
 
 const usualConnection: Conditions = {
   delayMs: 30,

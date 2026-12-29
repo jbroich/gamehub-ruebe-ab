@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { createScrapMagnetBot } from "../src/server/minigames/scrap-magnet-bot.ts";
 import { scrapMagnet } from "../src/server/minigames/scrap-magnet.ts";
@@ -17,8 +17,6 @@ import {
 import { createRandom } from "../src/shared/random.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 60_000 });
-
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 const strengths: BotStrength[] = ["WEAK", "AVERAGE", "STRONG"];
 

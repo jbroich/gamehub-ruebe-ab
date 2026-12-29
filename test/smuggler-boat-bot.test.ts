@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { smugglerBoat } from "../src/server/minigames/smuggler-boat.ts";
 import {
@@ -9,8 +9,6 @@ import {
 import { idle, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { playRound, range } from "./bots.ts";
-
-vi.setConfig({ testTimeout: 30_000 });
 
 const teamOf = (position: number, figureCount: number) =>
   position < figureCount / 2 ? 0 : 1;

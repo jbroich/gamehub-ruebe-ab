@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { peeler as peelerGame } from "../src/server/minigames/peeler.ts";
 import { riggedScales } from "../src/server/minigames/rigged-scales.ts";
@@ -16,8 +16,6 @@ import type { MinigameRules } from "../src/shared/minigames/rules.ts";
 import { idle, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "./network.ts";
 import { playWithBots, type Trick } from "./play-with-bots.ts";
-
-vi.setConfig({ testTimeout: 30_000 });
 
 const range = (count: number) =>
   Array.from({ length: count }, (_, index) => index);

@@ -1,12 +1,10 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { sewer } from "../src/server/minigames/sewer.ts";
 import { idle } from "../src/shared/movement.ts";
 import { playWithBots } from "./play-with-bots.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 const strengths: BotStrength[] = ["WEAK", "AVERAGE", "STRONG"];
 const alike = (count: number, strength: BotStrength = "AVERAGE") =>
