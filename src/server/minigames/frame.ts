@@ -59,19 +59,21 @@ const usualDurations: Durations = {
  * challenges whom.
  */
 const duelDurations: Durations = {
-  // Whoever only watches two bots does not have to know the keys.
-  explanationMs: 5000,
-  patienceMs: 20_000,
+  // Whoever only watches two bots does not have to know the keys, but what the two
+  // are up to. The example says so in three captions.
+  explanationMs: 10_000,
+  patienceMs: 30_000,
   // Long enough for two or three rounds.
   practiceMs: 60_000,
-  countdownSteps: 2 * stepsPerSecond,
+  // Long enough to read what it takes to win, and what is at stake.
+  countdownSteps: 3 * stepsPerSecond,
   rankingSteps: 5 * stepsPerSecond,
   botRankingSteps: 2.5 * stepsPerSecond,
 };
 /** Whoever comes back from practicing still has so much time to read. */
 export const returnMs = 15_000;
-/** Whoever has already seen it only has to see which one it is. */
-const knownDuelMs = 3800;
+/** Whoever has already seen it only has to see who fights, and remember how. */
+const knownDuel = { explanationMs: 6000, patienceMs: 20_000 } as const;
 
 /**
  * @param isKnown Whether it was already played in this session.
@@ -82,11 +84,10 @@ export function findDurations(
   { isKnown, hasPlayers }: { isKnown: boolean; hasPlayers: boolean },
 ): Durations {
   const durations = kind === "DUEL" ? duelDurations : usualDurations;
-  const { explanationMs, countdownSteps } = durations;
   return {
     ...durations,
-    explanationMs: kind === "DUEL" && isKnown ? knownDuelMs : explanationMs,
-    countdownSteps: countdownSteps + (hasPlayers ? openingSteps : 0),
+    ...(kind === "DUEL" && isKnown && knownDuel),
+    countdownSteps: durations.countdownSteps + (hasPlayers ? openingSteps : 0),
   };
 }
 

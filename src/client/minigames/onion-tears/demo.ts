@@ -12,7 +12,7 @@ import type { Demo } from "../minigame.ts";
  */
 const starMargins = [24, 14];
 const rivalMargins = [8, -8];
-const length = 372;
+const length = 364;
 /** So long after the first slice, the other one rubs their eyes. */
 const rubsAfter = 66;
 
