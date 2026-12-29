@@ -370,6 +370,9 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
   "crate-craze": ["Stapelwahn! Statik ist was für Feiglinge."],
   crosscut: ["Baumsäge! Der Kürbis hat euch nichts getan. Egal."],
   floodlight: ["Flutlicht! Wer leuchtet, petzt. Wer klaut, rennt."],
+  "fly-swatter": [
+    "Fliegenklatsche! Die Torte ist schon verkauft. Also zackig.",
+  ],
   foreman: ["Schichtleiter! Kühlschrank von oben. Arbeitsschutz? Pah."],
   forklift: ["Staplerfahrer! Den Schein hat hier keiner. Gas!"],
   "frying-pan": ["Bratfett! Lauft, bevor ihr knusprig werdet."],

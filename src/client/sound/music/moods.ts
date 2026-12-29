@@ -5,6 +5,7 @@ import { cranePull } from "../../../shared/minigames/crane-pull.ts";
 import { crateChain } from "../../../shared/minigames/crate-chain.ts";
 import { lastStep as crateCrazeEnds } from "../../../shared/minigames/crate-craze.ts";
 import { crosscut } from "../../../shared/minigames/crosscut.ts";
+import { flySwatter } from "../../../shared/minigames/fly-swatter.ts";
 import { floodlight } from "../../../shared/minigames/floodlight.ts";
 import { forklift } from "../../../shared/minigames/forklift.ts";
 import { lastStep as fryingPanEnds } from "../../../shared/minigames/frying-pan.ts";
@@ -79,6 +80,7 @@ export const moods: Readonly<Record<string, Mood>> = {
 
   "black-market": { piece: kitchen },
   "bottle-hunt": { piece: kitchen, endsAt: bottleHunt.lastStep },
+  "fly-swatter": { piece: kitchen, endsAt: flySwatter.duration },
   "last-order": { piece: kitchen, endsAt: lastOrderEnds },
   "pickle-jar": { piece: kitchen, endsAt: pickleJar.lastStep },
   "rigged-scales": { piece: kitchen },

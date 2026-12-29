@@ -10,6 +10,7 @@ import { crateChain } from "./crate-chain/crate-chain.ts";
 import { crateCraze } from "./crate-craze/crate-craze.ts";
 import { crosscut } from "./crosscut/crosscut.ts";
 import { feint } from "./feint/feint.ts";
+import { flySwatter } from "./fly-swatter/fly-swatter.ts";
 import { floodlight } from "./floodlight/floodlight.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { forklift } from "./forklift/forklift.ts";
@@ -87,4 +88,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   cleaver,
   mole,
   "tray-ride": trayRide,
+  "fly-swatter": flySwatter,
 };

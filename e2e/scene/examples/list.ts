@@ -10,6 +10,7 @@ import { crateChain } from "./crate-chain.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { crosscut } from "./crosscut.ts";
 import { feint } from "./feint.ts";
+import { flySwatter } from "./fly-swatter.ts";
 import { floodlight } from "./floodlight.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
@@ -87,4 +88,5 @@ export const examples: Readonly<Record<string, Example>> = {
   cleaver,
   mole,
   "tray-ride": trayRide,
+  "fly-swatter": flySwatter,
 };
