@@ -6,6 +6,7 @@ import type { Moment } from "../../minigames/moment.ts";
 import { actionOf } from "../figures/follow-pawn.ts";
 import { palette } from "../ink/palette.ts";
 import { chip, cloud, Debris } from "../minigame/debris.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import { type Shot, stepBack } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -53,6 +54,7 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
   const { dogCount, plan } = yard;
   const introShot = createIntroShot(yard);
   const gameShot = createGameShot(cast.length);
+  const toneOf = emphasizeField(baker);
   const place = new Group();
   buildButchersYard(place, plan);
 
@@ -121,7 +123,7 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
   return {
     hasOwnTeamWear: true,
     objects: [
-      materials.createGroup(baker.bake(place)),
+      materials.createGroup(baker.bake(place, { toneOf })),
       goods.object,
       pieces.object,
     ],

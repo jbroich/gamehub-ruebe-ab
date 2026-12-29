@@ -10,6 +10,7 @@ import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addThing,
   layDown,
@@ -26,6 +27,7 @@ import {
   createTube,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addHangingLamp } from "../minigame/hall-props.ts";
 import { boltSign } from "./bolt.ts";
 import { pitY, stepHeight, stepZ, wallZ } from "./measures.ts";
@@ -33,12 +35,19 @@ import { pitY, stepHeight, stepZ, wallZ } from "./measures.ts";
 const { matWidth, plateSize, columnCount } = shortCircuit;
 const depth = 2 * roomHalfDepth;
 
+const cellarTone = createTone("surroundings", "#4b3f63");
+const machineTone = createTone("setting", "#5f7a72");
+
 /** The cellar below the market, where its current comes from. Nothing moves. */
 export function buildRoom(room: Object3D): void {
-  addShell(room);
   addPit(room);
   for (const side of [-1, 1]) addMat(room, side);
-  addTransformer(room);
+  addTransformer(giveTone(addGroup(room), machineTone));
+  buildSurroundings(giveTone(addGroup(room), cellarTone));
+}
+
+function buildSurroundings(room: Object3D): void {
+  addShell(room);
   addPipes(room);
   for (const side of [-1, 1]) {
     addHangingLamp(room, [side * 7.4, 5.4, -4.8], stepHeight);
@@ -107,16 +116,16 @@ function addPit(room: Object3D): void {
   }
 }
 
-/** Rubber. The only place where a shock is somebody else's problem. */
+/** Rubber, and green like every way out. The only place where a shock is somebody else's problem. */
 function addMat(room: Object3D, side: number): void {
   const x = side * (floorHalfWidth + matWidth / 2);
   const mat = addThing(room, [x, -0.05, 0]);
-  addPart(mat, createBox(matWidth - 0.06, 0.12, depth, 0.03), cel("#262130"));
+  addPart(mat, createBox(matWidth - 0.06, 0.12, depth, 0.03), cel("#5d8a74"));
   const ribCount = 15;
   for (let rib = 0; rib < ribCount; rib++) {
     const z = ((rib + 0.5) / ribCount - 0.5) * (depth - 0.3);
     const shape = createPanel(matWidth - 0.75, 0.13);
-    layDown(addDecal(mat, shape, cel("#393246"), [side * 0.12, 0.066, z]));
+    layDown(addDecal(mat, shape, cel("#74a088"), [side * 0.12, 0.066, z]));
   }
   const stripes = createHazardStripes(depth, 0.26, 20);
   const edge = createPanel(depth, 0.26);

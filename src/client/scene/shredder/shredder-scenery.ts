@@ -3,7 +3,8 @@ import { bladesZ, type Belt } from "../../../shared/minigames/shredder.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import { flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, layDown } from "../ink/parts.ts";
+import { addDecal, addGroup, layDown } from "../ink/parts.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type {
   BuildScenery,
   Exit,
@@ -55,8 +56,9 @@ export function buildShredderScenery(belt: Belt): BuildScenery {
 function createScenery(workshop: Workshop, belt: Belt): Scenery {
   const { halfWidth } = belt;
   const { baker, materials, camera, cast } = workshop;
+  const toneOf = emphasizeField(baker);
   const hall = new Group();
-  buildHall(hall, halfWidth);
+  buildHall(addGroup(hall), halfWidth);
   addRails(hall, { halfWidth, from: teethZ, to: beltEndZ }, floorY);
   addLightBarrier(hall, halfWidth);
   const beltScenery = buildBelt(workshop, {
@@ -84,7 +86,7 @@ function createScenery(workshop: Workshop, belt: Belt): Scenery {
 
   return {
     objects: [
-      materials.createGroup(baker.bake(hall)),
+      materials.createGroup(baker.bake(hall, { toneOf })),
       beltScenery.object,
       machine.object,
       pieces.object,

@@ -17,6 +17,7 @@ import { flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart } from "../ink/parts.ts";
 import { chip, cloud, Debris } from "../minigame/debris.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import { buildCrate } from "../minigame/goods.ts";
 import { type Shot, stepBack } from "../minigame/minigame-camera.ts";
 import type {
@@ -27,7 +28,7 @@ import type {
 import { hidePiece, Pieces } from "../minigame/pieces.ts";
 import { minigameScale } from "../minigame/sizes.ts";
 import { createBall } from "../shapes/geometries.ts";
-import { buildLoadingYard, scoreY, wallZ } from "./loading-yard.ts";
+import { buildLoadingYard, scoreY, wallZ, yardTone } from "./loading-yard.ts";
 import { carPaints, Forklift, seatHeights } from "./truck.ts";
 
 export const fieldOfView = 33;
@@ -71,7 +72,13 @@ function createScenery(workshop: Workshop, yard: CrateYard): Scenery {
   const { baker, materials, camera, cast } = workshop;
   const place = new Group();
   buildLoadingYard(place, yard);
-  const surroundings = materials.createGroup(baker.bake(place));
+  const { halfWidth, halfDepth } = yard;
+  const toneOf = emphasizeField(baker, {
+    isInField: ({ x, z }) =>
+      Math.abs(x) <= halfWidth && Math.abs(z) <= halfDepth,
+    surroundings: yardTone,
+  });
+  const surroundings = materials.createGroup(baker.bake(place, { toneOf }));
 
   const pieces = new Pieces();
   const cars: Car[] = carPaints.map((paint, team) => ({

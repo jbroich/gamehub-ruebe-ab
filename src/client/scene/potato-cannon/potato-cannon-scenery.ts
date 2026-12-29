@@ -13,6 +13,7 @@ import {
 import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart, type Thing } from "../ink/parts.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import { buildCrate } from "../minigame/goods.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
@@ -67,6 +68,7 @@ function createScenery(
   yard: Yard,
   readOwn: () => number,
 ): Scenery {
+  const toneOf = emphasizeField(baker);
   const ground = new Group();
   buildPotatoYard(ground);
   const pieces = new Pieces();
@@ -125,7 +127,7 @@ function createScenery(
 
   return {
     objects: [
-      materials.createGroup(baker.bake(ground)),
+      materials.createGroup(baker.bake(ground, { toneOf })),
       pieces.object,
       flying.object,
     ],

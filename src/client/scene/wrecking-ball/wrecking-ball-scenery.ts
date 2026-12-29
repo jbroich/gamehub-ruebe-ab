@@ -8,6 +8,7 @@ import {
 } from "../../../shared/minigames/wrecking-ball.ts";
 import { hasFallen, type Pawn } from "../../../shared/movement.ts";
 import { cloud, Debris, chip } from "../minigame/debris.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -74,6 +75,7 @@ export function buildWreckingBallScenery(ball: Ball): BuildScenery {
 
 function createScenery(workshop: Workshop, ball: Ball): Scenery {
   const { baker, materials, camera, cast } = workshop;
+  const toneOf = emphasizeField(baker);
   const site = new Group();
   buildSite(site, ball);
   const strokes = new Pieces();
@@ -125,7 +127,7 @@ function createScenery(workshop: Workshop, ball: Ball): Scenery {
 
   return {
     objects: [
-      materials.createGroup(baker.bake(site)),
+      materials.createGroup(baker.bake(site, { toneOf })),
       strokes.object,
       pieces.object,
     ],

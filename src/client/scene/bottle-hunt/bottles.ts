@@ -30,6 +30,8 @@ const bottleHeight = 0.56;
 /** More than that never lie around at once. */
 const mostOnGround = 48;
 const fallHeight = 8;
+/** Down there, a bottle is larger than in a crate, or nobody would find it. */
+const groundSize = 1.45;
 
 const crateHeight = 0.26;
 const [column, row] = [0.17, 0.13];
@@ -66,10 +68,10 @@ export class Bottles {
       bottle: pieces.add((piece) => buildBottle(piece, index)),
       ring: pieces.add((piece) => {
         const paint = flat(palette.acid, { isPulledForward: true });
-        layDown(addDecal(piece, createRing(0.3, 0.035, 4, 18), paint)).scale.z =
+        layDown(addDecal(piece, createRing(0.4, 0.05, 4, 24), paint)).scale.z =
           0.1;
-        const shade = flat("#171320", { isPulledForward: true });
-        layDown(addDecal(piece, createDisc(0.2, 14), shade, [0, 0.004, 0]));
+        const shade = flat("#5f5769", { isPulledForward: true });
+        layDown(addDecal(piece, createDisc(0.48, 24), shade, [0, -0.004, 0]));
       }),
     }));
     this.#towers = cast.map((name, position) => {
@@ -109,7 +111,7 @@ export class Bottles {
         : fallHeight * (1 - share ** 2);
       joint.position.set(
         from.x + (x - from.x) * share,
-        up + (bottle.from ? 0.13 * share : 0),
+        up + (bottle.from ? 0.13 * groundSize * share : 0),
         from.z + (z - from.z) * share,
       );
       const isLying = bottle.from !== undefined;
@@ -120,7 +122,7 @@ export class Bottles {
         isLying ? Math.PI / 2 + spin : 0,
         "YXZ",
       );
-      joint.scale.setScalar(1);
+      joint.scale.setScalar(groundSize);
       // Where it comes down, or where it can be picked up.
       ring.position.set(x, 0.015, z);
       ring.scale.setScalar(share < 1 ? 0.5 + 0.5 * share : 1);

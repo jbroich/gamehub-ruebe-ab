@@ -12,12 +12,14 @@ import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addRod,
   addThing,
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addStandingBarrel } from "../minigame/hall-props.ts";
 import {
   createBall,
@@ -36,28 +38,33 @@ import { createRandom } from "../shapes/random.ts";
 import { writeStencil } from "../shapes/stencil.ts";
 import { crownRadius, crownY, trunkRadius, wallZ } from "./measures.ts";
 
+const shopTone = createTone("surroundings", "#66485a");
+const kennelTone = createTone("setting", "#a07a66");
+const grassTone = createTone("ground", "#8c9c68");
+
 /** Behind the butcher's shop, where the good things hang. Nothing in here moves. */
 export function buildButchersYard(yard: Object3D, plan: YardPlan): void {
   addGround(yard, plan);
-  addShop(yard);
-  addFence(yard, plan);
+  const around = giveTone(addGroup(yard), shopTone);
+  addShop(around);
+  addFence(around, plan);
   plan.anchors.forEach((anchor, dog) => addKennel(yard, anchor, dog));
   for (const tree of plan.trees) addSausageTree(yard, tree);
   for (const hydrant of plan.hydrants) addHydrant(yard, hydrant);
   for (const barrow of plan.barrows) addBarrow(yard, barrow);
   const side = plan.halfWidth + 0.9;
-  addLamp(yard, -side - 0.4, -4.6);
-  addLamp(yard, side + 0.4, -4.6);
-  addCrate(yard, [-side - 0.5, 0, -2.6], 1, 0.2);
-  addCrate(yard, [-side - 0.4, 1, -2.7], 0.8, -0.25, palette.palePlank);
-  addCrate(yard, [side + 0.4, 0, -2.2], 1.1, -0.3);
-  addStandingBarrel(yard, [side + 0.3, 0, -3.5]);
-  addStandingBarrel(yard, [-side - 0.3, 0, -0.9]);
+  addLamp(around, -side - 0.4, -4.6);
+  addLamp(around, side + 0.4, -4.6);
+  addCrate(around, [-side - 0.5, 0, -2.6], 1, 0.2);
+  addCrate(around, [-side - 0.4, 1, -2.7], 0.8, -0.25, palette.palePlank);
+  addCrate(around, [side + 0.4, 0, -2.2], 1.1, -0.3);
+  addStandingBarrel(around, [side + 0.3, 0, -3.5]);
+  addStandingBarrel(around, [-side - 0.3, 0, -0.9]);
 }
 
 function addGround(yard: Object3D, plan: YardPlan): void {
   const ground = createPanel(90, 40);
-  layDown(addPart(yard, ground, cel("#4c6b3a"), [0, 0, 5]));
+  layDown(addPart(yard, ground, cel("#8c9c68"), [0, 0, 5]));
   const { between, pick } = createRandom(33);
   // As far as the chain reaches, nothing grows any more.
   plan.anchors.forEach((anchor, dog) => {
@@ -66,7 +73,7 @@ function addGround(yard: Object3D, plan: YardPlan): void {
       const reach = plan.chainLength + 0.55 + between(-0.14, 0.18);
       return [Math.sin(angle) * reach, Math.cos(angle) * reach];
     });
-    const earth = cel("#8a6238");
+    const earth = cel("#c9ab7c");
     const place = [anchor.x, 0.003 + dog * 0.0004, anchor.z] as const;
     layDown(addDecal(yard, createCutout(corners), earth, place));
   });
@@ -75,7 +82,7 @@ function addGround(yard: Object3D, plan: YardPlan): void {
     const angle = between(0, 2 * Math.PI);
     const distance = plan.chainLength * Math.sqrt(between(0.03, 0.95));
     const spot = createDisc(between(0.1, 0.42), 9, between(0, 3));
-    const paint = cel(pick(["#7a5430", "#9a7044", "#7a5430"]));
+    const paint = cel(pick(["#bb9c6c", "#d3b88c", "#bb9c6c"]));
     const place = [
       x + Math.sin(angle) * distance,
       0.005,
@@ -83,7 +90,7 @@ function addGround(yard: Object3D, plan: YardPlan): void {
     ] as const;
     layDown(addDecal(yard, spot, paint, place)).scale.y = 0.5;
   }
-  for (let tuft = 0; tuft < 90; tuft++) {
+  for (let tuft = 0; tuft < 40; tuft++) {
     const x = between(-plan.halfWidth - 3, plan.halfWidth + 3);
     const z = between(-4.4, 5);
     const isWorn = plan.anchors.some(
@@ -92,13 +99,14 @@ function addGround(yard: Object3D, plan: YardPlan): void {
     );
     if (isWorn) continue;
     const grass = addThing(yard, [x, 0, z], between(0, 3));
+    giveTone(grass, grassTone);
     for (const [offset, height, lean] of [
       [-0.07, 0.2, 0.3],
       [0, 0.3, 0],
       [0.08, 0.22, -0.35],
     ] as const) {
       const blade = createCone(0.045, height, 4);
-      const color = pick(["#5f8a3c", "#76a044", "#507a35"]);
+      const color = pick(["#7f9558", "#93a765", "#768c50"]);
       const part = addPart(grass, blade, cel(color), [offset, height / 2, 0]);
       part.rotation.z = lean;
     }
@@ -118,6 +126,7 @@ function addBones(yard: Object3D, plan: YardPlan): void {
   );
   for (const [{ x, z }, turn] of spots) {
     const bone = addThing(yard, [x, 0.06, z], turn);
+    giveTone(bone, kennelTone);
     const paint = cel(palette.bone);
     const shaft = createCylinder(0.035, 0.035, 0.36, 9);
     addPart(bone, shaft, paint).rotation.z = Math.PI / 2;
@@ -282,6 +291,7 @@ function addFence(yard: Object3D, plan: YardPlan): void {
 /** Every dog has a home, and a stake that keeps it there. */
 function addKennel(yard: Object3D, { x, z }: Spot, dog: number): void {
   const kennel = addThing(yard, [x, 0, z - 1.55], dog ? 0.08 : -0.05);
+  giveTone(kennel, kennelTone);
   const [width, depth, height] = [2, 1.7, 1.15];
   const wood = cel(dog ? "#3f7f8c" : "#c9402a");
   const dark = cel(dog ? "#2f606b" : "#9a2f1e");
@@ -417,7 +427,8 @@ function addHydrant(yard: Object3D, { x, z }: Spot): void {
 /** For the way home. The pile in it grows, so it is built elsewhere. */
 function addBarrow(yard: Object3D, { x, z }: Spot): void {
   const barrow = addThing(yard, [x, 0, z], x > 0 ? 0.35 : -0.35);
-  const metal = cel("#3f7f5a");
+  // Neither grass nor earth look like that, so everybody finds the way home.
+  const metal = cel(palette.blue);
   const iron = cel(palette.iron);
   const wood = cel(palette.plank);
   const tray: FlatPoint[] = [

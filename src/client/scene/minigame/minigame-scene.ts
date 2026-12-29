@@ -29,6 +29,7 @@ import { Answers, type SceneFeedback } from "./answers.ts";
 import type { Team } from "../../minigames/minigame.ts";
 import { needsTeamRings } from "../../minigames/team-looks.ts";
 import { Blows } from "./blows.ts";
+import { emphasis } from "./emphasis.ts";
 import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
 import {
@@ -214,6 +215,10 @@ export class MinigameScene implements StageScene {
     const { own } = options;
     const workshop = { baker, materials, camera, cast, own };
     this.#scenery = options.build(workshop);
+    // Only some minigames have scenery that steps back.
+    if (baker.quietThings > 0) {
+      this.#renderer.softenLines(baker.quietThings, emphasis.quietLines);
+    }
     this.figures = cast.map((name, position) =>
       createFigure(
         name,

@@ -47,10 +47,10 @@ describe("what the page says", () => {
   test("tells who has fallen how often, and who has the light", () => {
     const game = loadingRamp.start(details, 3);
     const texts = [0, 1, 2].map((at) => game.describePawn(at, moment));
-    expect(texts).toEqual(["1× gefallen", "im Rampenlicht", "3× gefallen"]);
+    expect(texts).toEqual(["1x gefallen", "im Rampenlicht", "3x gefallen"]);
     expect(game.readScore?.(2, moment)).toEqual({
       value: 3,
-      text: "3×",
+      text: "3x",
       isLowBest: true,
     });
   });

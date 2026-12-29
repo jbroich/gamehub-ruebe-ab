@@ -100,7 +100,8 @@ function addUnloading(yard: Object3D, { halfWidth }: Plan, side: Side): void {
   // Whoever touches the line is already there.
   const inner = halfWidth - rules.pressDepth - 0.2;
   const length = halfWidth - inner;
-  const paint = flat(palette.acid);
+  // Red like the press it belongs to, because yellow is where the magnet is.
+  const paint = flat(palette.rust);
   const halfDepth = pressHalfDepth;
   for (const z of [-halfDepth, halfDepth]) {
     const line = createPanel(length, 0.1);

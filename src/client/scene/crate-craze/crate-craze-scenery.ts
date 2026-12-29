@@ -15,6 +15,7 @@ import {
 } from "../../minigames/crate-craze/site-view.ts";
 import type { Moment } from "../../minigames/moment.ts";
 import type { Performance } from "../figures/follow-pawn.ts";
+import { emphasizeField } from "../minigame/emphasis.ts";
 import type {
   BuildScenery,
   Scenery,
@@ -51,6 +52,7 @@ export function buildCrateCrazeScenery(yard: Yard): BuildScenery {
 function createScenery(workshop: Workshop, yard: Yard): Scenery {
   const { baker, materials, camera, own } = workshop;
   const { figureCount } = yard;
+  const toneOf = emphasizeField(baker);
   const quay = new Group();
   buildQuay(quay, figureCount);
   const pieces = new Pieces();
@@ -171,7 +173,7 @@ function createScenery(workshop: Workshop, yard: Yard): Scenery {
 
   return {
     objects: [
-      materials.createGroup(baker.bake(quay)),
+      materials.createGroup(baker.bake(quay, { toneOf })),
       pieces.object,
       air.object,
       flying.object,

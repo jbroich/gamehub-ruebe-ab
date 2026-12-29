@@ -14,6 +14,7 @@ import {
   type Position,
   type Thing,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
 import {
   createBox,
@@ -34,6 +35,9 @@ const lampCount = 16;
 const waveCount = 3;
 const waveSteps = 26;
 const up = new Vector3(0, 1, 0);
+
+/** Only the magnet matters, not what it hangs on. */
+const craneTone = createTone("surroundings", "#7a5a50");
 
 /** A crane that stands behind the yard, with the magnet and its operators. */
 export class Crane {
@@ -80,8 +84,8 @@ export class Crane {
       const shape = createCylinder(0.045, 0.045, 1, 8);
       addPart(cable, shape, cel(palette.ink), [0, 0.5, 0]);
     });
-    this.#boom = pieces.add(buildBoom);
-    this.#cab = pieces.add(buildCab);
+    this.#boom = pieces.add((boom) => buildBoom(giveTone(boom, craneTone)));
+    this.#cab = pieces.add((cab) => buildCab(giveTone(cab, craneTone)));
     this.#glow = pieces.add((glow) => {
       const cone = createCylinder(plateRadius / plan.reach, 0.96, 1, 40);
       // Everybody in there still has to look like themselves.
@@ -241,6 +245,7 @@ function buildBolt(bolt: Thing, number: number): void {
   }
 }
 
+/** The brightest thing in the yard, because everything depends on where it is. */
 function buildMagnet(magnet: Thing): void {
   const { plateHeight } = rules;
   const add = (size: number, height: number, y: number, color: string) => {
@@ -248,8 +253,8 @@ function buildMagnet(magnet: Thing): void {
     addPart(magnet, shape, cel(color), [0, y, 0]);
   };
   add(plateRadius * 0.93, 0.12, 0.06, palette.steel);
-  add(plateRadius, plateHeight - 0.16, plateHeight / 2 + 0.02, palette.rust);
-  add(plateRadius * 0.9, 0.06, plateHeight - 0.03, "#7d3026");
+  add(plateRadius, plateHeight - 0.16, plateHeight / 2 + 0.02, palette.acid);
+  add(plateRadius * 0.9, 0.06, plateHeight - 0.03, "#f3dc6a");
   // Behind the lamps, so that everybody sees how many are missing.
   add(plateRadius + 0.015, 0.22, plateHeight / 2 + 0.02, palette.signboard);
   const hook = new Vector3(0, plateHeight + hookHeight, 0);

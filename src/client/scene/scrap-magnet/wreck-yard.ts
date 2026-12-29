@@ -11,11 +11,13 @@ import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addThing,
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addStandingBarrel } from "../minigame/hall-props.ts";
 import { addSunset } from "../minigame/yard-props.ts";
 import {
@@ -29,6 +31,12 @@ import {
 import { createRandom } from "../shapes/random.ts";
 import { buildCube, buildPress, pressHalfDepth, pressSides } from "./press.ts";
 
+const fieldColor = "#d2b98f";
+/** Still red, but they never go away, and the magnet does. */
+const pressTone = createTone("setting", "#8f4a3c");
+/** Of whatever is piled up behind the yard, and of the crane as well */
+export const wreckTone = createTone("surroundings", "#6b4a5a");
+
 /** Everything that stands still in the scrapyard behind the market. */
 export function buildWreckYard(yard: Object3D, { plan }: Scrapyard): void {
   addSunset(yard, { backZ: -24 });
@@ -39,9 +47,13 @@ export function buildWreckYard(yard: Object3D, { plan }: Scrapyard): void {
   yard.add(behind);
   const ground = createPanel(90, 60);
   layDown(addPart(yard, ground, cel("#a9805a"), [0, 0, 6]));
+  // Brighter than whatever lies on it and whoever runs over it
+  const field = createPanel(2 * plan.halfWidth + 0.3, 2 * plan.halfDepth + 0.3);
+  layDown(addPart(yard, field, cel(fieldColor), [0, 0.002, 0]));
   addDirt(yard);
   addBorder(yard, plan);
-  for (const side of pressSides) buildPress(yard, plan, side);
+  const goals = giveTone(addGroup(yard), pressTone);
+  for (const side of pressSides) buildPress(goals, plan, side);
   addHeap(behind);
   addWrecks(behind);
   addLamp(behind, -9.9, -3.2);
@@ -100,11 +112,11 @@ function addMountains(yard: Object3D): void {
 function addDirt(yard: Object3D): void {
   const { between } = createRandom(31);
   for (const [x, z, size, color] of [
-    [-2.6, -1.9, 0.9, "#7d5a42"],
-    [3.6, 1.7, 1.1, "#7d5a42"],
-    [0.4, 2.4, 0.55, "#3a2a32"],
-    [5.2, -2.2, 0.6, "#3a2a32"],
-    [-4.1, 2.5, 0.7, "#7d5a42"],
+    [-2.6, -1.9, 0.9, "#bb9f76"],
+    [3.6, 1.7, 1.1, "#bb9f76"],
+    [0.4, 2.4, 0.55, "#bb9f76"],
+    [5.2, -2.2, 0.6, "#bb9f76"],
+    [-4.1, 2.5, 0.7, "#bb9f76"],
     [-2.2, 5.5, 1.5, "#7d5a42"],
     [5.4, 5.6, 1.2, "#7d5a42"],
   ] as const) {
@@ -116,7 +128,7 @@ function addDirt(yard: Object3D): void {
     const place: Position = [x, 0.004, z];
     layDown(addDecal(yard, createCutout(corners), flat(color), place));
   }
-  const track = flat("#86624a");
+  const track = flat("#bfa47b");
   for (const [z, slope] of [
     [0.9, 0.12],
     [1.9, 0.12],

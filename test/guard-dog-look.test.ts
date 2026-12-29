@@ -129,7 +129,7 @@ describe("what happens", () => {
     const nothing = createMoment(pawns);
     const loaded = change(2, { loot: 2 });
     expect(round.findHappenings?.(loaded, change(2, { loot: 1 }))).toEqual([
-      { kind: "TAKE", position: 2, text: "2× Wurst" },
+      { kind: "TAKE", position: 2, text: "2x Wurst" },
     ]);
     const bitten = change(2, { staggerSteps: rules.biteSteps });
     expect(round.findHappenings?.(bitten, loaded)).toEqual([

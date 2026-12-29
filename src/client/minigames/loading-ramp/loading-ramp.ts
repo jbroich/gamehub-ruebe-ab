@@ -60,7 +60,7 @@ export const loadingRamp: Minigame = {
       describePawn: (position) => describeFalls(ramp, position),
       readScore(position) {
         const value = ramp.details.falls[position] ?? 0;
-        return { value, text: `${value}×`, isLowBest: true };
+        return { value, text: `${value}x`, isLowBest: true };
       },
       findHappenings: (moment) => reporter.findHappenings(moment),
       findTarget: (own, moment) => findWayOut(ramp, own, moment),
@@ -96,7 +96,7 @@ export function rideAlong(
 function describeFalls(ramp: Ramp, position: number): string {
   if (ramp.leader === position) return "im Rampenlicht";
   const count = ramp.details.falls[position] ?? 0;
-  return count === 0 ? "noch nie gefallen" : `${count}× gefallen`;
+  return count === 0 ? "noch nie gefallen" : `${count}x gefallen`;
 }
 
 /** From a platform that is about to leave to the closest one that stays. */

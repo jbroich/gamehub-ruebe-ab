@@ -4,11 +4,13 @@ import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addThing,
   layDown,
   type Position,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addHangingLamp, addStandingBarrel } from "../minigame/hall-props.ts";
 import {
   createBlock,
@@ -47,8 +49,12 @@ const brickwork: Drawing = {
   },
 };
 
+const hallTone = createTone("surroundings", "#5d4550");
+const wasteTone = createTone("setting", "#96583f");
+
 /** The packing hall around the belt. Nothing in here moves. */
-export function buildHall(hall: Object3D): void {
+export function buildHall(place: Object3D): void {
+  const hall = giveTone(addGroup(place), hallTone);
   const wallY = floorY + wallHeight / 2;
   const wall = createPanel(hallWidth, wallHeight);
   const bricks = cel("#ffffff", { drawing: brickwork });
@@ -77,7 +83,7 @@ export function buildHall(hall: Object3D): void {
   addLamp(hall, [-1.4, 6.4, -3.6]);
   addLamp(hall, [-8, 6.4, -3.2]);
   addStores(hall);
-  addWaste(hall);
+  addWaste(giveTone(addGroup(place), wasteTone));
 }
 
 /** Trucks wait behind some of them, with their lights on. */
@@ -145,7 +151,7 @@ function addLamp(hall: Object3D, position: Position): void {
   addHangingLamp(hall, position, floorY).castShadow = false;
 }
 
-/** What is still to be packed tonight. */
+/** What is still to be packed tonight. Only behind the belt, where nobody runs. */
 function addStores(hall: Object3D): void {
   for (const [x, height, z, size, turn] of [
     [-4.4, 0, -5.6, 1.4, 0.1],
@@ -154,8 +160,6 @@ function addStores(hall: Object3D): void {
     [5.9, 0, -5.9, 1.4, 0.2],
     [7.6, 0, -5.7, 1.4, -0.1],
     [6.8, 1.4, -5.8, 1.15, 0.4],
-    [2.2, 0, 5.2, 1.2, 0.3],
-    [-2.6, 0, 5.4, 1.1, -0.3],
   ] as const) {
     addCrate(hall, [x, floorY + height, z], size, turn);
   }
@@ -163,7 +167,6 @@ function addStores(hall: Object3D): void {
     [0.3, -5.8],
     [1.2, -6.3],
     [9.6, -4.6],
-    [3.6, 5.6],
   ] as const) {
     addStandingBarrel(hall, [x, floorY, z]);
   }

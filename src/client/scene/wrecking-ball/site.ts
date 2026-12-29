@@ -10,6 +10,7 @@ import {
   addThing,
   layDown,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import {
   createBlock,
   createBox,
@@ -58,11 +59,22 @@ const nightSky: Drawing = {
   },
 };
 
+const cityTone = createTone("surroundings", "#3f4766");
+/** Nobody is ever down there, only the roof matters. */
+const wallTone = createTone("surroundings", "#7d4a48");
+
 /** What is left of a house, and what it stood on. */
 export function buildSite(
   plan: Object3D,
   { halfWidth, halfDepth }: { halfWidth: number; halfDepth: number },
 ): void {
+  buildSurroundings(giveTone(addGroup(plan), cityTone), halfWidth);
+  buildContainers(plan, halfWidth, halfDepth);
+  buildBarrier(plan, halfWidth, halfDepth);
+}
+
+/** Everything that is far below or far away */
+function buildSurroundings(plan: Object3D, halfWidth: number): void {
   const sky = createPanel(130, 44);
   addPart(
     plan,
@@ -82,8 +94,6 @@ export function buildSite(
   addCrate(crates, [0, 0, 0], 1.5, 0.3);
   addCrate(crates, [1.7, 0, -0.5], 1.3, -0.2, palette.palePlank);
   addCrate(crates, [0.4, 1.5, -0.1], 1.1, 0.7);
-  buildContainers(plan, halfWidth, halfDepth);
-  buildBarrier(plan, halfWidth, halfDepth);
 }
 
 const rooms = [
@@ -277,21 +287,23 @@ function buildContainers(
   roofHalfDepth: number,
 ): void {
   const looks = [
-    { z: -roofHalfDepth / 2, roof: "#3b8794", wall: "#2f7f92", rib: "#1f5a6c" },
-    { z: roofHalfDepth / 2, roof: "#d9693a", wall: "#c9502a", rib: "#9a3a1c" },
+    { z: -roofHalfDepth / 2, roof: "#aeb8b2", wall: "#2f7f92", rib: "#1f5a6c" },
+    { z: roofHalfDepth / 2, roof: "#c4bda8", wall: "#c9502a", rib: "#9a3a1c" },
   ] as const;
   const width = 2 * halfWidth;
   for (const { z, roof, wall, rib } of looks) {
     const container = addThing(plan, [0, 0, z]);
+    giveTone(container, wallTone);
     const box = createBlock(width, containerHeight, roofHalfDepth);
     addPart(container, box, cel(wall), [0, -containerHeight / 2, 0]);
     const top = createBlock(width, 0.06, roofHalfDepth - 0.01);
-    addPart(container, top, cel(roof), [0, -0.03, 0]);
-    const groove = flat(rib, { isPulledForward: true });
+    giveTone(addPart(container, top, cel(roof), [0, -0.024, 0]), "NONE");
+    const groove = flat("#94968c", { isPulledForward: true });
     for (let line = 1; line < width / 0.62; line++) {
       const x = line * 0.62 - halfWidth;
       const strip = createPanel(0.05, roofHalfDepth - 0.5);
-      layDown(addDecal(container, strip, groove, [x, 0.006, 0]));
+      const place = [x, 0.006, 0] as const;
+      giveTone(layDown(addDecal(container, strip, groove, place)), "NONE");
     }
     for (const end of [-1, 1]) {
       const beam = createBlock(width + 0.08, 0.2, 0.16);
@@ -310,6 +322,7 @@ function buildContainers(
     }
   }
   const lower = addThing(plan, [0.5, -1.5 * containerHeight, 0]);
+  giveTone(lower, cityTone);
   const below = createBlock(width - 0.4, containerHeight - 0.1, 5.4);
   addPart(lower, below, cel("#6b7a3a"));
 }

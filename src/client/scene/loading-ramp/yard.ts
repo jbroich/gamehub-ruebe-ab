@@ -17,6 +17,7 @@ import {
   layDown,
   type Thing,
 } from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import { addHangingLamp, addStandingBarrel } from "../minigame/hall-props.ts";
 import { type Pieces } from "../minigame/pieces.ts";
 import {
@@ -36,6 +37,9 @@ const wallTop = 5.4;
 const gateHeight = 2.75;
 const gateWidth = 1.66;
 
+/** The hall and everything beside the ramp, also the doors behind it */
+const hallTone = createTone("surroundings", "#35505c");
+
 const colors = {
   wall: "#2f5d68",
   darkWall: "#27505a",
@@ -49,6 +53,7 @@ const colors = {
 
 /** The back of the market hall, where everything arrives and leaves. */
 export function buildYard(plan: Object3D, ramp: Ramp): void {
+  giveTone(plan, hallTone);
   const road = createPanel(60, 40);
   layDown(
     addPart(plan, road, cel("#ffffff", { drawing: asphalt }), [0, roadY, 14]),
@@ -191,7 +196,7 @@ export class Gates {
 
   constructor(pieces: Pieces, ramp: Ramp) {
     this.#doors = Array.from({ length: ramp.bayCount }, (_, bay) => ({
-      joint: pieces.add(buildDoor),
+      joint: pieces.add((door) => buildDoor(giveTone(door, hallTone))),
       x: ramp.findBayX(bay),
       openness: 0,
     }));
@@ -229,6 +234,9 @@ function buildDoor(door: Thing): void {
   addPart(door, handle, cel(palette.iron), [0, 0.42, 0.05]);
 }
 
+/** From the front, they are far away. */
+const signalSize = 1.4;
+
 /** Above every gate: green as long as nobody wants the platform. */
 export class Signals {
   readonly #lights: readonly { green: Bone; red: Bone; glow: Bone }[];
@@ -249,7 +257,7 @@ export class Signals {
       for (const joint of [green, red]) {
         joint.position.set(x, gateHeight + 0.62, wallZ + 0.16);
       }
-      glow.position.set(x - 0.22, gateHeight + 0.62, wallZ + 0.4);
+      glow.position.set(x - 0.22 * signalSize, gateHeight + 0.62, wallZ + 0.4);
       return { green, red, glow };
     });
   }
@@ -258,8 +266,8 @@ export class Signals {
     this.#lights.forEach(({ green, red, glow }, bay) => {
       const urgency = ramp.findUrgency(bay, step);
       const isSafe = urgency === 0 && ramp.offsetAt(bay, step) === 0;
-      green.scale.setScalar(isSafe ? 1 : 0);
-      red.scale.setScalar(isSafe ? 0 : 1);
+      green.scale.setScalar(isSafe ? signalSize : 0);
+      red.scale.setScalar(isSafe ? 0 : signalSize);
       const isLit = urgency > 0 && Math.floor(step / 4) % 2 === 0;
       glow.scale.setScalar(isLit ? 1 : 0);
     });

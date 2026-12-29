@@ -3,13 +3,19 @@ import { findFoot } from "../../../shared/minigames/crate-craze.ts";
 import { palletHalfWidth } from "../../../shared/minigames/crate-tower.ts";
 import {
   addContainer,
-  addCrate,
   type ContainerColors,
   createHazardStripes,
 } from "../district/props.ts";
 import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
-import { addDecal, addPart, addThing, layDown } from "../ink/parts.ts";
+import {
+  addDecal,
+  addGroup,
+  addPart,
+  addThing,
+  layDown,
+} from "../ink/parts.ts";
+import { createTone, giveTone } from "../minigame/emphasis.ts";
 import {
   createBlock,
   createBox,
@@ -31,17 +37,22 @@ const cargoColors = {
   slate: ["#3f545c", "#2c3d45"],
 } as const satisfies Record<string, ContainerColors>;
 
+/** Cold, because nearly all crates are red and brown */
+const harborTone = createTone("surroundings", "#4a6a80");
+const groundTone = createTone("ground", "#7d9694");
+
 /** The quay at night, with the ship that brought the wind along. */
 export function buildQuay(quay: Object3D, figureCount: number): void {
-  addSky(quay);
-  addGround(quay);
-  addShip(quay);
+  const harbor = giveTone(addGroup(quay), harborTone);
+  addSky(harbor);
+  addGround(harbor);
+  addShip(harbor);
   for (let position = 0; position < figureCount; position++) {
     const { x, z } = findFoot(position, figureCount);
     addPallet(quay, x, z);
   }
   const edge = findFoot(figureCount - 1, figureCount).x;
-  addStores(quay, edge);
+  addStores(harbor, edge);
 }
 
 const skyBottom = 0;
@@ -111,8 +122,9 @@ function addSky(quay: Object3D): void {
 function addGround(quay: Object3D): void {
   const depth = 40;
   const slab = createPanel(80, depth);
-  const paint = cel("#4a7570");
-  layDown(addPart(quay, slab, paint, [0, groundY, quayEdgeZ + depth / 2]));
+  const paint = cel("#8aa39c");
+  const place = [0, groundY, quayEdgeZ + depth / 2] as const;
+  giveTone(layDown(addPart(quay, slab, paint, place)), groundTone);
   const water = createPanel(80, 12);
   layDown(addPart(quay, water, cel(palette.water), [0, -1.6, hullZ]));
   // The joints between the slabs of concrete.
@@ -356,19 +368,11 @@ function addPallet(quay: Object3D, x: number, z: number): void {
   }
 }
 
-/** What else stands around on both sides. */
+/** What else stands around on both sides. No crates, they belong on the towers. */
 function addStores(quay: Object3D, edge: number): void {
   const { teal, rust } = cargoColors;
   addContainer(quay, [-edge - 5.4, groundY, -2.6], 4, teal);
   addContainer(quay, [-edge - 5.8, groundY + 1.5, -2.6], 4, rust);
-  for (const [x, y, z, size, turn] of [
-    [2.6, 0, -2.3, 1, 0.2],
-    [3.8, 0, -2.7, 1, -0.15],
-    [3.1, 1, -2.5, 0.85, 0.5],
-    [4.2, 0, 1.4, 1, 0.4],
-  ] as const) {
-    addCrate(quay, [edge + x, groundY + y, z], size, turn);
-  }
   for (const [x, z] of [
     [-2.7, 1.6],
     [-3.5, 0.9],

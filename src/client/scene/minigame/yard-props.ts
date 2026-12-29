@@ -47,10 +47,14 @@ export function addStreet(
     right: number;
     back: number;
     front: number;
+    /** Of the ground, and of the cracks in it */
+    colors?: readonly [ground: string, crack: string];
   },
 ): void {
+  const { colors: [groundColor, crackColor] = ["#4b7a86", "#264752"] } =
+    options;
   const street = createPanel(80, 44);
-  layDown(addPart(yard, street, cel("#4b7a86"), [0, 0, 6]));
+  layDown(addPart(yard, street, cel(groundColor), [0, 0, 6]));
   const { seed, left, right, back, front } = options;
   const { between } = createRandom(seed);
   for (let crack = 0; crack < 16; crack++) {
@@ -63,7 +67,7 @@ export function addStreet(
         z + Math.sin(heading) * length,
       ] as const;
       if (to[0] > right || to[1] < back) break;
-      const paint = flat("#264752");
+      const paint = flat(crackColor);
       const from = toVector([x, 0.004, z]);
       addRodDecal(yard, from, toVector([to[0], 0.004, to[1]]), 0.012, paint);
       [x, z] = to;

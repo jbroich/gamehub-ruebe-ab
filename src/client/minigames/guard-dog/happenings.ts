@@ -30,7 +30,7 @@ export function createHappeningFinder(
         const text = isBitten ? "Happs!" : "Hoppla";
         happenings.push({ kind: had > 0 ? "LOSE" : "HIT", position, text });
       } else if (loot > had) {
-        happenings.push({ kind: "TAKE", position, text: `${loot}× Wurst` });
+        happenings.push({ kind: "TAKE", position, text: `${loot}x Wurst` });
       } else if (loot < had) arrived.push(position);
     });
     const { details } = yard;
