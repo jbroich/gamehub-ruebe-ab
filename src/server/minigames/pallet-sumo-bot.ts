@@ -17,7 +17,7 @@ interface Weaknesses {
   reaction: number;
   /** How likely it shoves in every step in which that would throw somebody off. */
   aggression: number;
-  /** How likely it does so just because it can. That leaves it helpless. */
+  /** How likely it shoves outwards just because it can. */
   impatience: number;
   /** How likely it jumps in every step in which it is about to be thrown off. */
   agility: number;
@@ -28,22 +28,22 @@ interface Weaknesses {
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
     reaction: 13,
-    aggression: 0.05,
-    impatience: 0.035,
+    aggression: 0.1,
+    impatience: 0.07,
     agility: 0.03,
     attention: 0.4,
   },
   AVERAGE: {
     reaction: 11,
-    aggression: 0.08,
-    impatience: 0.028,
+    aggression: 0.3,
+    impatience: 0.25,
     agility: 0.05,
     attention: 0.65,
   },
   STRONG: {
     reaction: 8,
-    aggression: 0.13,
-    impatience: 0.02,
+    aggression: 0.5,
+    impatience: 0.4,
     agility: 0.09,
     attention: 0.9,
   },
@@ -54,18 +54,18 @@ const shoveRange = 1.75;
 /** Close enough to get hit soon. */
 const dangerRange = 2.6;
 /** About as far, somebody slides after a shove. */
-const slideLength = 2.1;
-/** Whoever has just shoved keeps this distance until the next one. */
-const safeDistance = 2.6;
+const slideLength = 1.7;
 /** It stays so far away from what is about to break. */
 const respect = 0.4;
 /** Nobody has the same idea for long. */
 const shortestMood = 0.4 * stepsPerSecond;
 const longestMood = 1.2 * stepsPerSecond;
 const tolerance = 0.15;
+/** How much of the way of somebody it expects, because they may stop as well. */
+const foresight = 0.7;
 /** So long, it waits once a round begins. */
-const shortestLook = 0.4 * stepsPerSecond;
-const longestLook = 1.4 * stepsPerSecond;
+const shortestLook = 0.2 * stepsPerSecond;
+const longestLook = 0.7 * stepsPerSecond;
 
 interface Place {
   readonly x: number;
@@ -114,10 +114,8 @@ export function createPalletSumoBot(
       };
     }
     if (me.shoveCoolDownSteps > 0) {
-      return {
-        x: rival.x + away.x * safeDistance,
-        z: rival.z + away.z * safeDistance + detour,
-      };
+      // Back to the middle, because whoever has it only has to push outwards.
+      return { x: center.x, z: center.z + 0.4 * detour };
     }
     // Whoever is closer to the middle shoves towards the edge, and not the other
     // way around. So it tries to get in between.
@@ -142,14 +140,19 @@ export function createPalletSumoBot(
       z: (rival.z - me.z) / distance,
     };
     const isDecisive = findRunway(rival, direction, ground) < slideLength;
-    return random() < (isDecisive ? weakness.aggression : weakness.impatience);
+    if (isDecisive) return random() < weakness.aggression;
+    // Whoever shoves the other one to the middle has only wasted a shove.
+    const { x, z } = ground.center ?? { x: 0, z: 0 };
+    const outward = (rival.x - x) * direction.x + (rival.z - z) * direction.z;
+    return outward > 0 && random() < weakness.impatience;
   }
 
   return (pawns, step) => {
     memory.push(pawns);
     if (memory.length > weakness.reaction + 1) memory.shift();
     const me = pawns[position];
-    const rival = memory[0]?.[1 - position];
+    const seen = memory[0]?.[1 - position];
+    const rival = seen && thinkAhead(seen, memory.length - 1);
     if (!me || !rival || hasFallen(me)) return idle;
     // What happened in the last round says nothing about this one.
     if (pallet.findInterval(step)) {
@@ -173,6 +176,20 @@ export function createPalletSumoBot(
       distanceOf(me, rival) < shoveRange && rival.shoveCoolDownSteps === 0;
     const jump = isInDanger && random() < weakness.agility;
     return { ...walkTo(goal, me), jump };
+  };
+}
+
+/**
+ * Where somebody is by now if they went on like that. Without it, whoever runs
+ * straight at a bot always seems to be too far away for a shove.
+ */
+function thinkAhead(seen: Pawn, steps: number): Pawn {
+  if (hasFallen(seen) || seen.staggerSteps > 0) return seen;
+  const seconds = (foresight * steps) / stepsPerSecond;
+  return {
+    ...seen,
+    x: seen.x + seen.velocityX * seconds,
+    z: seen.z + seen.velocityZ * seconds,
   };
 }
 

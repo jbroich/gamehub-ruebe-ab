@@ -44,6 +44,7 @@ export const palletSumo = {
     { first: 5 * stepsPerSecond, pace: 1.3 * stepsPerSecond },
     { first: 3.5 * stepsPerSecond, pace: 1.1 * stepsPerSecond },
     { first: 2.5 * stepsPerSecond, pace: 0.9 * stepsPerSecond },
+    { first: 2 * stepsPerSecond, pace: 0.7 * stepsPerSecond },
   ],
   /** So long before it breaks, a plank begins to shake. */
   announcedSteps: 40,
@@ -58,6 +59,8 @@ export const palletSumo = {
   dropHeight: 3.4,
   /** After the last fall, until the ranking. */
   finaleSteps: duelPace.finaleSteps,
+  /** What is left of the speed of whoever slides, after every step. */
+  slideBrake: 0.97,
   /** How far the winner scrambles back onto the pallet in every step. */
   scrambleLength: 0.12,
 } as const;
@@ -185,7 +188,7 @@ export class Pallet {
   readonly move: MovePawns = (pawns, inputs, step) => {
     const arena = this.arenaAt(step);
     const interval = this.findInterval(step);
-    if (!interval) return movePawns(pawns, inputs, arena);
+    if (!interval) return movePawns(pawns, inputs, arena).map(brakeSlide);
     const { fall, isLast, stepsPast } = interval;
     const { dropSteps, repairSteps } = palletSumo;
     const isRepaired = stepsPast >= repairSteps && !isLast;
@@ -214,6 +217,20 @@ export class Pallet {
         ? { ...safe, ...faceMiddle(sideOf(position)) }
         : safe;
     });
+  };
+}
+
+/**
+ * Rough wood. Nobody flies off the pallet from its middle by a single shove, so
+ * a round is a fight and no accident.
+ */
+function brakeSlide(pawn: Pawn): Pawn {
+  if (pawn.staggerSteps === 0 || pawn.y !== 0) return pawn;
+  const { slideBrake } = palletSumo;
+  return {
+    ...pawn,
+    velocityX: round(pawn.velocityX * slideBrake),
+    velocityZ: round(pawn.velocityZ * slideBrake),
   };
 }
 
@@ -259,7 +276,7 @@ export function createPalletSumoRules({
   const pallet = new Pallet({ breaks: [], falls: [] });
   let plan = planBreaks(random, 0, 0);
   /** Who holds on if nothing else tells the two apart. */
-  const luckyPosition = drawInteger(random, 0, 1);
+  const luckyPosition = drawInteger(random, 0, 1) === 0 ? 0 : 1;
   /** When somebody was shoved for the last time. */
   const shovedAt = [-Infinity, -Infinity];
   let now = 0;
@@ -333,7 +350,9 @@ export function createPalletSumoRules({
       return isWon(falls) && now >= step + palletSumo.finaleSteps;
     },
     rank() {
-      return rankPair(findLeader(countPoints(pallet.details.falls)));
+      // Only the safety net of all games ends it in between, but not in a draw.
+      const leader = findLeader(countPoints(pallet.details.falls));
+      return rankPair(leader ?? luckyPosition);
     },
   };
 }

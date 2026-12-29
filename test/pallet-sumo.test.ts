@@ -268,6 +268,28 @@ describe("whoever falls off", () => {
   });
 });
 
+test("a single shove throws nobody off from the middle, whatever the way", () => {
+  for (const [x, z] of [
+    [1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const duel = startDuel();
+    duel.place(0, { x: -x, z: -z });
+    duel.place(1, { x: 0.1 * x, z: 0.1 * z });
+    duel.pass(1, [{ x, z, shove: true }]);
+    duel.pass(40);
+    const { x: atX, z: atZ } = duel.pawnOf(1);
+    expect(Math.hypot(atX, atZ)).toBeGreaterThan(1.2);
+    expect(duel.details().falls).toEqual([]);
+  }
+});
+
+test("even if the safety net of all games ends it, there is a winner", () => {
+  const duel = startDuel();
+  expect(duel.rules.rank()).toHaveLength(2);
+});
+
 test("the first round is the calmest one", () => {
   const [first, ...others] = palletSumo.breaking;
   let before = first;

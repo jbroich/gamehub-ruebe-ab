@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 import { palletSumo } from "../src/server/minigames/pallet-sumo.ts";
+import type { Autopilot } from "../src/server/room.ts";
 import type { PalletSumoDetails } from "../src/shared/minigames/pallet-sumo.ts";
+import { hasFallen, idle, type Pawn } from "../src/shared/movement.ts";
+import { createRandom } from "../src/shared/random.ts";
 import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
 /** Whole duels take a while on a busy computer. */
@@ -34,6 +37,35 @@ test("a stronger bot wins more often, but not always", () => {
 test("whoever just stands there loses to every bot", () => {
   const { winShare } = comparePair(palletSumo, 60, [sleep, "WEAK"]);
   expect(winShare).toBeLessThan(0.1);
+});
+
+/**
+ * Somebody who plays it for the first time: sees everything a third of a second
+ * late, runs straight at the other one and shoves soon after that.
+ */
+function createNewcomer(): Autopilot {
+  const random = createRandom(5);
+  const memory: (readonly Pawn[])[] = [];
+  return (pawns) => {
+    memory.push(pawns);
+    if (memory.length > 11) memory.shift();
+    const [me] = pawns;
+    const rival = memory[0]?.[1];
+    if (!me || !rival || hasFallen(rival) || hasFallen(me)) return idle;
+    const [x, z] = [rival.x - me.x, rival.z - me.z];
+    const distance = Math.hypot(x, z);
+    const shove = distance < 1.65 && random() < 0.12;
+    const turnTo = (way: number) => (Math.abs(way) < 0.2 ? 0 : Math.sign(way));
+    return { ...idle, x: turnTo(x), z: turnTo(z), shove };
+  };
+}
+
+test("a newcomer has a fair chance against a bot", () => {
+  const fighters = [createNewcomer(), "AVERAGE"] as const;
+  const { winShare, averageSeconds } = comparePair(palletSumo, 300, fighters);
+  expect(winShare).toBeGreaterThan(0.3);
+  expect(winShare).toBeLessThan(0.65);
+  expect(averageSeconds).toBeGreaterThan(25);
 });
 
 test("whoever is behind still wins often enough", () => {
