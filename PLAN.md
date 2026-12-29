@@ -146,20 +146,20 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 
 **Length:** the host chooses 5, 8 or 12 rounds. Target: 60 seconds per minigame, and per turn what the tempo below says.
 
-**Tempo,** since the first evening with real players on 2026-12-29 was too fast and confusing. The host chooses it in the waiting room. It changes walks, dice, pauses, how long everything stays that has to be read, how long bots think and the limit for decisions, but no minigame. All numbers are in `tempos` in `src/shared/board.ts`. Measured with 100 sessions of bots each, where a session counts 60 seconds per minigame and 25 per duel:
+**Tempo,** since the first evening with real players on 2026-12-29 was too fast and confusing. The host chooses it in the waiting room. It changes walks, dice, pauses, how long everything stays that has to be read, how long bots think and the limit for decisions, but no minigame. All numbers are in `tempos` in `src/shared/board.ts`. Measured on 2026-12-29 with 30 sessions of bots each, where a session counts 60 seconds per minigame and 46 per duel, from the explanation to the result. A turn is everything that the board shows from the first turn to the show, divided by the number of turns:
 
 | | Gemütlich (default) | Normal | Flott (as before) |
 |---|---|---|---|
 | Time for a decision, in the first round | 45 s | 40 s | 30 s |
 | Later | 30 s | 25 s | 20 s |
-| A turn, 4 figures | 19.2 s | 14.0 s | 8.7 s |
-| Session of 8 rounds, 4 figures | 21 min | 18 min | 15 min |
-| Session of 8 rounds, 6 figures | 26 min | 22 min | 17 min |
+| A turn, 4 figures | 20.4 s | 15.0 s | 9.3 s |
+| Session of 8 rounds, 4 figures | 24 min | 21 min | 18 min |
+| Session of 8 rounds, 6 figures | 32 min | 28 min | 23 min |
 | The show after the last round, 4 figures | 46 s | 42 s | 38 s |
 
 Since the second feedback of 2026-12-29, everything that has to be read stays longer once more, and a second line below it says what the news mean, such as who gets the toll from now on.
 
-Since duels are decided in several rounds, one takes 46 seconds from the explanation to the result between bots, so a session is about half a minute longer than the table says.
+That is 3 to 6 minutes more than in 0.11.0, measured in the same way: first turfs one after another, the show, longer duels, and more time to read. People think longer than bots. If six of them play 12 rounds and need the whole time for every decision, a session lasts longer than the 90 minutes of the manifest.
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 
