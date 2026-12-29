@@ -51,10 +51,12 @@ import {
   createBox,
 } from "../../src/client/scene/shapes/geometries.ts";
 import { View } from "../../src/client/scene/view.ts";
-import { district as pads } from "../../src/shared/map.ts";
+import { district as pads, startPad } from "../../src/shared/map.ts";
 
 test("every pad lies in the color of its own area", () => {
-  for (const { x, y, z, area } of pads) {
+  for (const { x, y, z, area, kind } of pads) {
+    // The gang gets off a barge in the canal, to begin in the market.
+    if (kind === "START") continue;
     // Bridges reach a bit into the areas on both sides.
     if (area === "CANAL" && y < 0.05) continue;
     // North of the canal, some lie on the ground of the area next to theirs.
@@ -213,6 +215,8 @@ test("no sign on a pad hides a figure, and hardly ever any dice", () => {
 test("no sign hides the symbol of another pad", () => {
   const { parts } = buildSigns();
   const hidden = [...pads.keys()].filter((number) => {
+    // It is a deck without a symbol, and its sign stands on the wheelhouse.
+    if (number === startPad) return false;
     const camera = cameraAt(number);
     const middle = standingPlaceOn(number);
     const { x, y, z } = middle;
