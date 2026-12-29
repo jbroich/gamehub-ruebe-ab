@@ -23,7 +23,7 @@ export interface Question {
   warning: string;
 }
 
-const padNames: Record<PadKind, string> = {
+export const padNames: Record<PadKind, string> = {
   CASH: "Kohle",
   TURF: "Revier",
   DUEL: "Duell",

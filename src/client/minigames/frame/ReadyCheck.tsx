@@ -13,7 +13,7 @@ export function ReadyCheck({
   you,
   confirm,
 }: {
-  contest: ContestView;
+  contest: Pick<ContestView, "unready" | "remainingMs">;
   receivedAt: number;
   contenders: readonly Contender[];
   you: number;

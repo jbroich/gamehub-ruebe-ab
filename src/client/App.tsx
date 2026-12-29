@@ -1,13 +1,15 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { BoardView } from "../shared/board.ts";
+import type { BoardEvent, BoardView } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { ClientMessage, RankedPlayer } from "../shared/messages.ts";
+import { announce } from "./announcement.ts";
 import { BoardScreen } from "./BoardScreen.tsx";
 import { HostContext } from "./host/HostContext.ts";
 import { HostOnBoard } from "./host/HostOnBoard.tsx";
 import { findLastWords, usePerformance, useRemark } from "./host/use-host.ts";
 import type { Screen } from "./connection.ts";
 import { ContestScreen } from "./ContestScreen.tsx";
+import { Intro } from "./Intro.tsx";
 import { FinalRanking } from "./FinalRanking.tsx";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import type { DistrictScene } from "./scene/district-scene.ts";
@@ -16,6 +18,7 @@ import { BackToLobby, Sheet } from "./Sheet.tsx";
 import { SoundControl } from "./SoundControl.tsx";
 import { useBoardShow, useCover, useCurtain } from "./useBoardShow.ts";
 import { useBoardSound } from "./useBoardSound.ts";
+import { useRunning } from "./useRunning.ts";
 import { useMusic, useVolumes } from "./sound/use-sounds.ts";
 import { WaitingRoom } from "./WaitingRoom.tsx";
 
@@ -81,12 +84,21 @@ function Game({
   const isContestOpen = useCurtain(show, contest);
   const performance = usePerformance(board, players, screen.history);
   const { isHostQuiet } = useVolumes();
+  const running = useRunning(visibleShow, board, screen.events);
+  const tone = board && announce(board, players, running)?.tone;
+  const isAsked = board?.decision !== undefined;
+  const isSomebodyAsked = isAsked || board?.othersDecision !== undefined;
   const remark = useRemark({
-    show: visibleShow,
-    board,
-    events: screen.events,
+    running,
     performance,
-    isBusy: isContestOpen,
+    // The awards are her show, and nobody else says a word.
+    mayBegin:
+      !isContestOpen &&
+      !isSomebodyAsked &&
+      (tone === undefined ||
+        tone === "CALM" ||
+        running.some(({ type }) => type === "ROUND_STARTED")),
+    mustStop: isContestOpen || isAsked || tone === "LOUD",
   });
   // The end of the evening takes no time on the board, so it is never running.
   const isOver = phase.name === "FINISHED";
@@ -112,6 +124,7 @@ function Game({
         screen={screen}
         contest={isContestOpen ? contest : undefined}
         show={show}
+        running={running}
         host={host}
         send={send}
       />
@@ -123,6 +136,7 @@ function Phase({
   screen,
   contest,
   show,
+  running,
   host,
   send,
 }: {
@@ -130,6 +144,8 @@ function Phase({
   /** Missing as long as something is still to be seen on the board. */
   contest: ContestView | undefined;
   show: BoardShow | undefined;
+  /** What everybody sees happen on the board. */
+  running: readonly BoardEvent[];
   /** Kresse, if anybody wants to hear her. */
   host: ReactNode;
   send: (message: ClientMessage) => void;
@@ -141,12 +157,26 @@ function Phase({
       return <WaitingRoom phase={phase} players={players} send={send} />;
     case "PLAYING": {
       const common = { board: phase.board, players, receivedAt };
+      const { intro, board } = phase;
+      if (intro) {
+        return (
+          <Intro
+            intro={intro}
+            you={board.you}
+            players={players}
+            receivedAt={receivedAt}
+            show={show}
+            send={send}
+          />
+        );
+      }
       return contest ? (
         <ContestScreen {...common} contest={contest} />
       ) : (
         <BoardScreen
           {...common}
           events={events}
+          running={running}
           show={show}
           host={host}
           send={send}

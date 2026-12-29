@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { askPlayer } from "../src/client/decisions.ts";
 import { describeNews } from "../src/client/news.ts";
-import { describeTurn } from "../src/client/turns.ts";
 import { findOpening } from "../src/client/useBoardShow.ts";
 import type { BoardEvent, BoardView, Decision } from "../src/shared/board.ts";
 import type { PlayerView } from "../src/shared/messages.ts";
@@ -96,6 +95,7 @@ describe("a question", () => {
       you: 0,
       round: 1,
       rounds: 5,
+      tempo: "BRISK",
       phase: "WALK",
       order: [0, 1, 2, 3],
       turn: { figure: 0, stepsLeft },
@@ -206,50 +206,6 @@ describe("a question", () => {
   });
 });
 
-describe("whoever has to wait", () => {
-  function describeFor(changes: Partial<BoardView>) {
-    const board: BoardView = {
-      you: 0,
-      round: 3,
-      rounds: 5,
-      phase: "PAD",
-      order: [2, 3, 0, 1],
-      figures: players.map(() => ({ pad: 50, cash: 10 })),
-      turfs: [],
-      ...changes,
-    };
-    return describeTurn(board, players);
-  }
-
-  test("sees what the others think about", () => {
-    const turn = { figure: 2, dice: [3, 5], stepsLeft: 0 } as const;
-    const kinds = ["DIE", "WAY", "TURF", "EXTEND", "SWAP", "DUEL"] as const;
-    const texts = kinds.map(
-      (deciding) => describeFor({ turn: { ...turn, deciding } })?.now,
-    );
-    for (const text of texts) expect(text).toMatch(/^Baron überlegt/);
-    expect(new Set(texts).size).toBe(kinds.length);
-    expect(texts[0]).toContain("die 3 oder die 5");
-
-    const turfs = [{ pad: 50, owner: 1, takeoverPrice: 12 }];
-    const takeover = describeFor({
-      turn: { ...turn, deciding: "TURF" },
-      turfs,
-    });
-    expect(takeover?.now).toContain("Jonas");
-  });
-
-  test("knows who comes next, and what comes last", () => {
-    const after = (figure: number) =>
-      describeFor({ turn: { figure, stepsLeft: 0 } })?.next;
-    expect(after(2)).toContain("Splitter");
-    expect(after(3)).toBe("Danach bist du dran!");
-    expect(after(0)).toContain("Jonas");
-    expect(after(1)).toContain("Minispiel");
-    expect(describeFor({ phase: "MINIGAME" })).toBeUndefined();
-  });
-});
-
 describe("a scene that is ready later than the page", () => {
   const start = { type: "TURN_STARTED", figure: 0 } as const;
   const roll = { type: "ROLLED", figure: 0, dice: [1, 2] } as const;
@@ -257,6 +213,7 @@ describe("a scene that is ready later than the page", () => {
 
   test("still announces the turn that has just begun", () => {
     const before = { type: "ROUND_STARTED", round: 1 } as const;
+    expect(findOpening([before])).toBe(0);
     expect(findOpening([before, start])).toBe(1);
     expect(findOpening([before, start, roll])).toBe(1);
   });

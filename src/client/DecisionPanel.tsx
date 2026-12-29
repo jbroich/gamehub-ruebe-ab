@@ -1,11 +1,14 @@
 import { useEffect, useId, useRef } from "react";
 import type { BoardView, Choice, Decision } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
-import { Countdown } from "./Countdown.tsx";
+import { useLastSeconds } from "./Countdown.tsx";
 import { askPlayer } from "./decisions.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { useClock } from "./sound/use-sounds.ts";
+
+/** So long somebody has to stay on an option to see whom it is about. */
+const dwellMs = 300;
 
 /**
  * Asks for a decision, by mouse or with the number in front of an option. Needs
@@ -38,12 +41,20 @@ export function DecisionPanel({
   // Not the first option, or a key that was meant for something else picks it.
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const isAboutSomeone = ["SWAP", "DUEL", "GLUE"].includes(decision.kind);
+  const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Lets the player see whom an option is about. */
   const pointAt = (choice?: Choice, option?: number) => {
     aimAt(option);
     if (!isAboutSomeone) return;
-    show?.pointAt(typeof choice === "number" ? choice : undefined);
+    // The camera must not follow everything the mouse only passes.
+    clearTimeout(dwell.current);
+    dwell.current = setTimeout(
+      () => show?.pointAt(typeof choice === "number" ? choice : undefined),
+      dwellMs,
+    );
   };
+  useEffect(() => () => clearTimeout(dwell.current), []);
+  const secondsLeft = useLastSeconds(decision.remainingMs, receivedAt);
 
   const chooseByNumber = useRef<(number: number) => void>(undefined);
   useEffect(() => {
@@ -75,11 +86,11 @@ export function DecisionPanel({
     >
       <header>
         <h2 id={titleId}>{title}</h2>
-        <Countdown
-          remainingMs={decision.remainingMs}
-          receivedAt={receivedAt}
-          className="seconds"
-        />
+        {secondsLeft !== undefined && (
+          <p className="seconds" role="timer">
+            {secondsLeft}
+          </p>
+        )}
       </header>
       <ol className="options">
         {options.map(({ choice, label, detail, item }, position) => (
@@ -101,7 +112,7 @@ export function DecisionPanel({
           </li>
         ))}
       </ol>
-      <p>{warning}</p>
+      {secondsLeft !== undefined && <p>{warning}</p>}
     </section>
   );
 }

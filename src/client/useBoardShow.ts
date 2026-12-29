@@ -61,10 +61,13 @@ export function useBoardShow(
 
 /**
  * From which event on the show has something to tell. The scene is never ready
- * in time for the first turn, and nobody may miss whose turn it is.
+ * in time for the first turn, and nobody may miss that a round begins or whose
+ * turn it is.
  */
 export function findOpening(events: readonly BoardEvent[]): number {
-  const start = events.findLastIndex(({ type }) => type === "TURN_STARTED");
+  const start = events.findLastIndex(
+    ({ type }) => type === "TURN_STARTED" || type === "ROUND_STARTED",
+  );
   const hasBegun = events.slice(start).some(({ type }) => type === "PICKED");
   return start < 0 || hasBegun ? events.length : start;
 }

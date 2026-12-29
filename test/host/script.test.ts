@@ -201,11 +201,10 @@ describe("single remarks", () => {
     [2, lines.round],
     [4, lines.penultimate],
     [5, lines.last],
-  ])("open round %i, once the first turn of it begins", (number, pool) => {
-    const [first, second, third] = tell(round(number), turn(0), turn(1));
-    expect(first).toBeUndefined();
-    expect(matches(pool, second?.text)).toBe(true);
-    expect(third).toBeUndefined();
+  ])("open round %i, before its first turn", (number, pool) => {
+    const [first, second] = tell(round(number), turn(0));
+    expect(matches(pool, first?.text)).toBe(true);
+    expect(second).toBeUndefined();
   });
 
   test.each<[Dice, readonly string[] | undefined]>([
@@ -241,11 +240,9 @@ describe("single remarks", () => {
       claim(1, 2),
       claim(3, 3),
       round(3),
-      turn(0),
       claim(2, 4),
       claim(2, 5),
       round(4),
-      turn(0),
     );
     expect(matches(lines.comeback, said.at(-1)?.text)).toBe(true);
     expect(said.at(-1)?.text).toContain("Knarz");

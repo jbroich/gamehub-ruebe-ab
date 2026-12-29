@@ -1,22 +1,9 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-  type RefObject,
-} from "react";
-import type {
-  BoardEvent,
-  BoardView,
-  Choice,
-  ItemKind,
-} from "../shared/board.ts";
+import { useEffect, useRef, type PointerEvent, type RefObject } from "react";
+import type { BoardView, Choice } from "../shared/board.ts";
 import { areaNames, type Area } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
 import { askPlayer } from "./decisions.ts";
-import { itemTexts } from "./items.ts";
-import { ItemIcon } from "./ItemIcon.tsx";
 import { nameOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { findMarks } from "./scene/board/marks.ts";
@@ -53,7 +40,6 @@ export function BoardSigns({
   choose: (choice: Choice) => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
-  const [bigNews, setBigNews] = useState<BoardEvent>();
   const { decision } = board;
   const options = decision ? askPlayer(decision, board, players).options : [];
   const marks = decision ? findMarks(decision, board) : [];
@@ -61,10 +47,7 @@ export function BoardSigns({
   useEffect(() => {
     if (!layer.current) return;
     const painter = new SignPainter(layer.current, show);
-    show.onFrame = () => {
-      painter.paint();
-      setBigNews(findBigNews(show));
-    };
+    show.onFrame = () => painter.paint();
     return () => {
       show.onFrame = undefined;
       painter.close();
@@ -125,14 +108,6 @@ export function BoardSigns({
       {Array.from({ length: mostPayments }, (_, index) => (
         <p key={index} className="payment" data-payment={index} />
       ))}
-      {bigNews && (
-        <Headline
-          event={bigNews}
-          names={names}
-          players={players}
-          you={board.you}
-        />
-      )}
     </div>
   );
 }
@@ -161,164 +136,4 @@ function useDrag(show: BoardShow, layer: RefObject<HTMLElement | null>) {
     onPointerUp: stop,
     onPointerCancel: stop,
   };
-}
-
-/** What is so important that it has to stand across the picture. */
-function findBigNews({ running }: BoardShow): BoardEvent | undefined {
-  return running.findLast(({ event }) => headlineTypes.has(event.type))?.event;
-}
-
-const headlineTypes: ReadonlySet<BoardEvent["type"]> = new Set([
-  "TURN_STARTED",
-  "DUEL_STARTED",
-  "MINIGAME_STARTED",
-  "TRAPPED",
-  "SWAPPED",
-  "TOLL_PAID",
-  "TURF_CLAIMED",
-  "TURF_TAKEN_OVER",
-  "TURF_TOO_EXPENSIVE",
-  "DUEL_WON",
-  "DUEL_DRAWN",
-  "ITEM_BOUGHT",
-  "THIRD_DIE_USED",
-  "TURF_EXTENDED",
-  "TURF_LOCKED",
-  "CROWBAR_USED",
-  "CART_RIDDEN",
-  "GLUE_SPILLED",
-  "GLUE_FELT",
-  "TURF_BARRED",
-] satisfies BoardEvent["type"][]);
-
-function Headline({
-  event,
-  names,
-  players,
-  you,
-}: {
-  event: BoardEvent;
-  names: readonly string[];
-  players: readonly PlayerView[];
-  you: number;
-}) {
-  switch (event.type) {
-    case "TURN_STARTED": {
-      const isOwn = event.figure === you;
-      return (
-        <p
-          key={event.figure}
-          className={isOwn ? "headline turn own" : "headline turn"}
-          style={figureStyleOf(characterOf(players, event.figure))}
-        >
-          {isOwn ? "Du bist dran!" : names[event.figure]}
-        </p>
-      );
-    }
-    case "DUEL_STARTED":
-      return (
-        <p className="headline">
-          {names[event.challenger]} gegen {names[event.opponent]}!
-        </p>
-      );
-    case "MINIGAME_STARTED":
-      return <p className="headline">Alle antreten!</p>;
-    case "TRAPPED":
-      return <p className="headline">Falle!</p>;
-    case "SWAPPED":
-      return (
-        <p className="headline">
-          {names[event.figure]} tauscht mit {names[event.other]}!
-        </p>
-      );
-    case "TOLL_PAID":
-      if (event.amount === 0) return null;
-      return (
-        <p className="headline item">
-          <span>
-            {event.amount} Wegzoll an{" "}
-            {event.owner === you ? "dich" : names[event.owner]}
-          </span>
-        </p>
-      );
-    case "TURF_CLAIMED":
-      return (
-        <p className="headline item">
-          <span>
-            Neues Revier für{" "}
-            {event.figure === you ? "dich" : names[event.figure]}!
-          </span>
-        </p>
-      );
-    case "TURF_TAKEN_OVER":
-      return (
-        <p className="headline">
-          {event.previousOwner === you
-            ? `${names[event.figure]} klaut dein Revier!`
-            : `${names[event.figure]} klaut ein Revier von ${names[event.previousOwner]}!`}
-        </p>
-      );
-    case "TURF_TOO_EXPENSIVE":
-      return (
-        <p className="headline item">
-          <span>Zu teuer: {event.price} Kohle</span>
-        </p>
-      );
-    case "DUEL_WON":
-      return (
-        <p className="headline item">
-          <span>{names[event.winner]} gewinnt das Duell!</span>
-        </p>
-      );
-    case "DUEL_DRAWN":
-      return (
-        <p className="headline item">
-          <span>Unentschieden!</span>
-        </p>
-      );
-    case "ITEM_BOUGHT":
-      return <ItemHeadline item={event.item} />;
-    case "THIRD_DIE_USED":
-      return <ItemHeadline item="THIRD_DIE" />;
-    case "TURF_EXTENDED":
-      return (
-        <p className="headline item">
-          <span>Wachturm!</span>
-        </p>
-      );
-    case "TURF_LOCKED":
-      return <ItemHeadline item="PADLOCK" text="Abgesperrt!" />;
-    case "TURF_BARRED":
-      return <ItemHeadline item="PADLOCK" text="Schloss dran!" />;
-    case "CROWBAR_USED":
-      return (
-        <ItemHeadline
-          item="CROWBAR"
-          text={event.hasBrokenLock ? "Schloss geknackt!" : "Brecheisen!"}
-        />
-      );
-    case "CART_RIDDEN":
-      return <ItemHeadline item="HAND_CART" />;
-    case "GLUE_SPILLED":
-      return (
-        <ItemHeadline
-          item="GLUE"
-          text={`Kleister für ${names[event.other]}!`}
-        />
-      );
-    case "GLUE_FELT":
-      return <ItemHeadline item="GLUE" text="Klebt fest!" />;
-    default:
-      return null;
-  }
-}
-
-/** Smaller than what hurts somebody, and with a picture of the item. */
-function ItemHeadline({ item, text }: { item: ItemKind; text?: string }) {
-  return (
-    <p className="headline item">
-      <ItemIcon item={item} />
-      <span>{text ?? itemTexts[item].name}</span>
-    </p>
-  );
 }

@@ -33,7 +33,7 @@ interface Occasion {
 }
 
 /** After any remark, she lets so many small occasions pass. */
-const breather = 2;
+const breather = 4;
 /** Every how many of the things on the way are worth a word. */
 const asideShare = 3;
 /** From here on, two dice are good, and up to here they are bad. */
@@ -68,7 +68,6 @@ export class Script {
   /** Whoever was last at the beginning of a round, and not first since. */
   readonly #underdogs = new Set<number>();
   #round = 0;
-  #isNewRound = false;
   #duelCount = 0;
   /** What everybody plays or has just played. */
   #game: "MINIGAME" | "DUEL" = "MINIGAME";
@@ -88,10 +87,7 @@ export class Script {
     event: BoardEvent,
     later: readonly BoardEvent[] = [],
   ): Remark | undefined {
-    if (event.type === "ROUND_STARTED") {
-      this.#round = event.round;
-      this.#isNewRound = true;
-    }
+    if (event.type === "ROUND_STARTED") this.#round = event.round;
     this.#forgetVerdict(event, later);
     const wasRich = this.#cash.map((cash) => cash > 0);
     this.#count(event);
@@ -227,9 +223,8 @@ export class Script {
     later: readonly BoardEvent[],
   ): Occasion | undefined {
     switch (event.type) {
-      // Whoever comes late still sees the turn, but not what was before it.
-      case "TURN_STARTED":
-        return this.#isNewRound ? this.#openRound() : undefined;
+      case "ROUND_STARTED":
+        return this.#openRound();
       case "ROLLED":
         return judgeRoll(event.figure, event.dice);
       case "CASH_FOUND":
@@ -363,8 +358,9 @@ export class Script {
         };
       }
       // Either nothing happens, or she has already judged it on the stage.
-      case "ROUND_STARTED":
+      case "TURN_STARTED":
       case "PICKED":
+      case "DECIDED":
       case "STEPPED":
       case "MINIGAME_STARTED":
       case "DUEL_WON":
@@ -374,7 +370,6 @@ export class Script {
   }
 
   #openRound(): Occasion {
-    this.#isNewRound = false;
     const common = { mood: "TALK", isBig: true } as const;
     const round = this.#round;
     const comeback = this.#findComeback();

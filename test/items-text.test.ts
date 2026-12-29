@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { askPlayer } from "../src/client/decisions.ts";
 import { itemTexts } from "../src/client/items.ts";
 import { findRoute } from "../src/client/scene/board/cart.ts";
-import { describeTurn } from "../src/client/turns.ts";
+import { findOffer } from "../src/client/offers.ts";
 import {
   type BoardView,
   type Decision,
@@ -26,6 +26,7 @@ const board: BoardView = {
   you: 0,
   round: 2,
   rounds: 8,
+  tempo: "BRISK",
   phase: "ROLL",
   order: [0, 1],
   turn: { figure: 0, stepsLeft: 0 },
@@ -76,12 +77,17 @@ describe("an item", () => {
 });
 
 test("whoever waits always knows what for", () => {
-  const texts = decisionKinds.map((deciding) => {
-    const turn = { figure: 1, stepsLeft: 0, deciding };
-    return describeTurn({ ...board, turn }, players)?.now;
+  const titles = decisionKinds.map((kind) => {
+    const othersDecision = {
+      figure: 1,
+      kind,
+      options: ["PASS"] as const,
+      fallback: "PASS" as const,
+      remainingMs: 1000,
+    };
+    return findOffer({ ...board, othersDecision }, players)?.title;
   });
-  expect(new Set(texts).size).toBe(decisionKinds.length);
-  expect(texts.every((text) => text?.startsWith("Jonas "))).toBe(true);
+  expect(new Set(titles).size).toBe(decisionKinds.length);
 });
 
 test("the cart only takes ways that exist, and the shortest one", () => {

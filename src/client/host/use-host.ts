@@ -2,13 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { BoardEvent, BoardView } from "../../shared/board.ts";
 import type { PlayerView } from "../../shared/messages.ts";
 import { nameOf } from "../news.ts";
-import type { BoardShow } from "../scene/board/board-show.ts";
-import { Director } from "../scene/board/director.ts";
 import { readingMs } from "../sound/babble.ts";
-import { findOpening } from "../useBoardShow.ts";
 import { type Performance, type Remark, writeScript } from "./script.ts";
-
-const tickMs = 40;
 
 /** Everything Kresse says in this session, as far as it has been played. */
 export function usePerformance(
@@ -39,71 +34,60 @@ export function findLastWords(
   return end && remarks.get(end);
 }
 
+/** She may finish her sentence, but begins none after so long. */
+const longestSilenceMs = 4000;
+
 /**
- * What she says about the board right now. She says it in the moment in which
- * everybody sees it happen, and never twice.
- * @param events Only grows, see `Screen`.
- * @param isBusy Whether everybody looks at something else.
+ * What she says about the board right now. She never talks into anything that
+ * somebody has to read, but waits until that is over, and says nothing if that
+ * takes too long. Nothing is said twice.
+ * @param running What everybody sees happen.
+ * @param mayBegin Whether nobody has to read anything else.
+ * @param mustStop Whether everybody has to look at something else at once.
  */
-export function useRemark(options: {
-  show: BoardShow | undefined;
-  board: BoardView | undefined;
-  events: readonly BoardEvent[];
+export function useRemark({
+  running,
+  performance: known,
+  mayBegin,
+  mustStop,
+}: {
+  running: readonly BoardEvent[];
   performance: Performance;
-  isBusy: boolean;
+  mayBegin: boolean;
+  mustStop: boolean;
 }): Remark | undefined {
-  const { board, events, isBusy } = options;
   const [remark, setRemark] = useState<Remark>();
-  const latest = useRef(options);
-  /** Tells the time as long as there is no scene that does. */
-  const blind = useRef<{ director: Director; knownEvents: number }>(undefined);
-  const [spoken] = useState(() => new WeakSet<BoardEvent>());
-  useEffect(() => {
-    latest.current = options;
-  });
+  /** The latest thing she wants to say, and until when it is worth it. */
+  const [waiting, setWaiting] = useState<{ remark: Remark; until: number }>();
+  const [heard] = useState(() => new WeakSet<BoardEvent>());
 
   useEffect(() => {
-    if (!board) {
-      // The next session begins with a clock of its own.
-      blind.current = undefined;
-      return;
+    for (const event of running) {
+      if (heard.has(event)) continue;
+      heard.add(event);
+      const next = known.remarks.get(event);
+      const until = performance.now() + longestSilenceMs;
+      if (next) setWaiting({ remark: next, until });
     }
-    const now = performance.now();
-    blind.current ??= {
-      director: new Director(board, now),
-      knownEvents: findOpening(events),
-    };
-    const { director, knownEvents } = blind.current;
-    director.receive(board, events.slice(knownEvents), now);
-    blind.current.knownEvents = events.length;
-  }, [board, events]);
+  }, [running, known, heard]);
 
-  const hasBoard = board !== undefined;
   useEffect(() => {
-    if (!hasBoard) return;
-    let silence: ReturnType<typeof setTimeout> | undefined;
-    const ticks = setInterval(() => {
-      const director = blind.current?.director;
-      director?.advance(performance.now());
-      const { show, performance: known, isBusy } = latest.current;
-      for (const { event } of show?.running ?? director?.running ?? []) {
-        const next = known.remarks.get(event);
-        if (!next || spoken.has(event)) continue;
-        spoken.add(event);
-        if (isBusy) continue;
-        setRemark(next);
-        clearTimeout(silence);
-        silence = setTimeout(() => setRemark(undefined), readingMs(next.text));
-      }
-    }, tickMs);
-    return () => {
-      clearInterval(ticks);
-      clearTimeout(silence);
-      setRemark(undefined);
-    };
-  }, [hasBoard, spoken]);
+    if (!waiting || !mayBegin) return;
+    setWaiting(undefined);
+    if (performance.now() < waiting.until) setRemark(waiting.remark);
+  }, [waiting, mayBegin]);
+
   useEffect(() => {
-    if (isBusy) setRemark(undefined);
-  }, [isBusy]);
-  return remark;
+    if (!remark) return;
+    const silence = setTimeout(
+      () => setRemark(undefined),
+      readingMs(remark.text),
+    );
+    return () => clearTimeout(silence);
+  }, [remark]);
+
+  useEffect(() => {
+    if (mustStop) setRemark(undefined);
+  }, [mustStop]);
+  return mustStop ? undefined : remark;
 }

@@ -56,7 +56,7 @@ legend {
     right: 8px;
   }
   .charge {
-    grid-template-columns: 2fr 1fr;
+    grid-template-columns: 2fr 3fr;
     align-items: end;
   }
   .gang.final li {
@@ -75,6 +75,24 @@ legend {
 .charge > :last-child {
   display: grid;
   gap: 8px;
+}
+@media (min-width: 60rem) {
+  .charge > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+/* "Gemütlich" has to fit into a third of a phone. */
+.charge .choice {
+  padding-inline: 9px;
+}
+.charge .choice b {
+  font-size: clamp(17px, 5.4vw, 26px);
+}
+.charge .choice b::after {
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: 16px;
 }
 .choice {
   position: relative;
@@ -149,6 +167,7 @@ legend {
 }
 .round {
   grid-area: round;
+  align-self: start;
   justify-self: start;
   padding: 8px 22px 9px 14px;
   background: var(--ink);
@@ -353,7 +372,105 @@ svg.item {
   grid-area: news;
   position: relative;
 }
+/* The only place that says what is going on. Everything else only shows it. */
+.announcement {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.announcement p {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.22em 0.75em 0.32em 0.3em;
+  border: 4px solid var(--ink);
+  border-left: 10px solid var(--figure);
+  background: var(--ink);
+  font: 900 clamp(24px, 2.7vw, 38px) / 1.05 var(--headline);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  animation: stamp 0.16s ease-out;
+}
+.announcement p > span:first-child {
+  margin-left: 0.4em;
+}
+.announcement .portrait {
+  flex: none;
+  width: 1.45em;
+  height: 1.45em;
+  border: 3px solid var(--figure);
+}
+.announcement svg.item {
+  flex: none;
+  width: 1.25em;
+}
+.announcement small {
+  padding: 1px 12px 3px;
+  background: var(--ink);
+  color: var(--acid);
+  font: 400 19px/1.2 var(--headline);
+}
+.announcement:is([data-tone="NEWS"], [data-tone="OWN"]) p {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.announcement[data-tone="NEWS"] p {
+  background: var(--bone);
+}
+.announcement[data-tone="OWN"] p {
+  background: var(--acid);
+  font-size: clamp(30px, 3.6vw, 52px);
+}
+.announcement[data-tone="LOUD"] p {
+  border-color: var(--ink);
+  background: var(--red);
+  color: var(--bone);
+  font-size: clamp(27px, 3.4vw, 48px);
+  rotate: -1.2deg;
+}
+.announcement:is([data-tone="LOUD"], [data-tone="OWN"]) p {
+  animation: slam 0.22s ease-in;
+}
+@keyframes stamp {
+  from {
+    transform: translateY(-30%);
+    opacity: 0;
+  }
+}
+@keyframes slam {
+  from {
+    transform: scale(1.7) rotate(-5deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .announcement p {
+    animation: none;
+  }
+}
+/* Nobody has to look for a name to know that everybody waits for them. */
+.own-turn::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  border: 8px solid var(--acid);
+  box-shadow: inset 0 0 0 4px var(--ink);
+  pointer-events: none;
+}
+/* With a scene, only ears need the news. */
 .news [role="log"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.notice ~ .hud [role="log"] {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  margin-top: 6px;
   display: grid;
   gap: 3px;
   align-content: start;
@@ -370,21 +487,9 @@ svg.item {
   color: var(--ink);
   font-weight: 700;
 }
-.waiting,
+.offer,
 .decision {
   grid-area: question;
-}
-.waiting {
-  justify-self: center;
-  padding: 7px 18px 9px;
-  font-size: 18px;
-  line-height: 1.3;
-  text-align: center;
-}
-.waiting small {
-  display: block;
-  font-size: 15px;
-  color: var(--acid);
 }
 .decision {
   display: grid;
@@ -403,6 +508,72 @@ svg.item {
 }
 .decision > p {
   font-size: 15px;
+}
+/* What somebody else has to choose from. Nothing in it looks like a button. */
+.offer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 14px 20px;
+  box-shadow: inset 8px 0 var(--figure);
+}
+.offer header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.offer .portrait {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border: 3px solid var(--figure);
+}
+.offer header p {
+  font: 400 19px/1.1 var(--headline);
+}
+.offer header b {
+  display: block;
+  font-size: 24px;
+  color: var(--figure);
+}
+.offer ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.offer li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 3px 10px 5px;
+  border-left: 3px solid #5c5648;
+  background: #241c2c;
+}
+.offer li:has(svg) {
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: 9px;
+}
+.offer li svg {
+  background: var(--bone);
+  grid-row: span 2;
+  align-self: center;
+}
+.offer li b {
+  font: 900 19px/1.15 var(--headline);
+}
+.offer li small {
+  font-size: 14px;
+  line-height: 1.2;
+}
+.offer .left {
+  opacity: 0.35;
+}
+.offer .chosen {
+  border-left-color: var(--bone);
+  background: var(--figure);
+  color: var(--ink);
+}
+.offer .chosen b::after {
+  content: " ✓";
 }
 .options {
   list-style: none;
@@ -509,10 +680,11 @@ svg.item {
     grid-auto-columns: minmax(0, 15rem);
     justify-content: space-between;
   }
-  .waiting,
+  .offer,
   .decision {
     justify-self: end;
   }
+  .offer,
   .decision {
     width: 19rem;
   }
@@ -557,11 +729,12 @@ svg.item {
   .standings small {
     display: none;
   }
-  .waiting,
+  .offer,
   .decision {
     align-self: end;
     justify-self: end;
   }
+  .offer,
   .decision {
     width: 17rem;
     padding: 10px 14px;
@@ -586,7 +759,7 @@ svg.item {
 .signs:active {
   cursor: grabbing;
 }
-.signs > :not(.headline) {
+.signs > * {
   position: absolute;
   left: 0;
   top: 0;
@@ -604,6 +777,12 @@ svg.item {
 }
 .name.own {
   outline: 3px solid var(--bone);
+}
+/* Only one of them matters right now. */
+.name:not(.turn, .own) {
+  padding: 0 6px 2px;
+  border-width: 2px;
+  font-size: 15px;
 }
 .name.turn {
   font-size: 25px;
@@ -634,67 +813,6 @@ svg.item {
   background: var(--red);
   color: white;
 }
-.headline {
-  position: absolute;
-  top: 18%;
-  left: 50%;
-  /* Otherwise, it would only use the half to the right of its place. */
-  width: max-content;
-  max-width: 92%;
-  transform: translate(-50%, -50%) rotate(-2deg);
-  padding: 6px 24px 12px;
-  border: 5px solid var(--ink);
-  background: var(--red);
-  color: var(--bone);
-  font: 900 clamp(34px, 6vw, 68px) / 1 var(--headline);
-  text-align: center;
-  text-wrap: balance;
-  pointer-events: none;
-  animation: slam 0.22s ease-in;
-}
-/* Here, the standings are at the top, and the question comes later. */
-@media (max-width: 60rem) and (orientation: portrait) {
-  .headline {
-    top: 81%;
-  }
-}
-/* The name of whoever has the turn, quieter than what happens to somebody. */
-.headline.turn {
-  padding: 4px 20px 8px;
-  background: var(--figure);
-  color: var(--ink);
-  font-size: clamp(28px, 4vw, 46px);
-}
-.headline.turn.own {
-  padding: 6px 26px 13px;
-  outline: 5px solid var(--bone);
-  font-size: clamp(42px, 7.5vw, 84px);
-}
-/* What somebody bought or used, with a picture of it. */
-.headline.item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: var(--acid);
-  color: var(--ink);
-  font-size: clamp(28px, 4.5vw, 52px);
-}
-.headline svg.item {
-  flex: none;
-  width: 1.3em;
-}
-@keyframes slam {
-  from {
-    transform: translate(-50%, -50%) rotate(-9deg) scale(1.9);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .headline {
-    animation: none;
-  }
-}
-
 /* One award after the other. The gang waits for it below. */
 .award {
   position: fixed;
@@ -875,4 +993,97 @@ svg.item {
 }
 .tallies .given {
   color: var(--acid);
+}
+
+/* Before the first round. Has to be read in a few seconds. */
+main.intro {
+  width: min(100%, 56rem);
+  padding: clamp(16px, 3vw, 32px);
+  gap: 14px;
+}
+.intro h1 {
+  font-size: clamp(32px, 5vw, 52px);
+}
+.intro .goal {
+  font: 400 clamp(22px, 3vw, 32px) / 1.1 var(--headline);
+}
+.intro .goal b {
+  color: var(--acid);
+}
+.intro :is(ol, ul) {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.intro ol {
+  counter-reset: step;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+.intro ol li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  counter-increment: step;
+  font: 400 21px/1.1 var(--headline);
+}
+.intro ol li::before {
+  content: counter(step);
+  flex: none;
+  padding: 2px 10px 4px;
+  background: var(--acid);
+  color: var(--ink);
+  font-weight: 900;
+}
+.intro ul {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+.intro ul li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.intro ul b {
+  display: block;
+  font: 900 21px/1 var(--headline);
+}
+/* Eight corners, like on the ground. */
+.pad-sign {
+  flex: none;
+  width: 58px;
+  height: 58px;
+  clip-path: polygon(
+    29% 0,
+    71% 0,
+    100% 29%,
+    100% 71%,
+    71% 100%,
+    29% 100%,
+    0 71%,
+    0 29%
+  );
+}
+@media (max-width: 30rem) {
+  main.intro {
+    gap: 9px;
+  }
+  .intro ol {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .intro ol li {
+    font-size: 17px;
+  }
+  .intro ul {
+    gap: 5px;
+  }
+  .intro ul li {
+    font-size: 14px;
+  }
+  .pad-sign {
+    width: 44px;
+    height: 44px;
+  }
 }
