@@ -5,9 +5,12 @@ import {
   lieDownInTime,
 } from "../src/client/minigames/bulky-waste/bulky-waste.ts";
 import {
+  heave,
+  hold,
   isVisible,
   poseDrop,
   poseLoose,
+  poseThrow,
   sill,
 } from "../src/client/minigames/bulky-waste/flight.ts";
 import type { Moment } from "../src/client/minigames/moment.ts";
@@ -19,6 +22,7 @@ import { MinigameCamera } from "../src/client/scene/minigame/minigame-camera.ts"
 import { bulkyWaste as server } from "../src/server/minigames/bulky-waste.ts";
 import {
   type BulkyWasteDetails,
+  bulkyWaste as bulkyWasteRules,
   createBulkyWasteRules,
   createYardMove,
   type Drop,
@@ -104,6 +108,36 @@ test("everything flies from its window to its mark, and stays there", () => {
   expect(poseLoose(loose, 8).y).toBeGreaterThan(1);
 });
 
+test("everybody sees who throws before it flies, and it still lands in time", () => {
+  for (const figureCount of [4, 6]) {
+    for (const pause of [bulkyWasteRules.firstFall, bulkyWasteRules.lastFall]) {
+      const drop = { ...piano, thrownAt: 100, landsAt: 100 + pause };
+      const poseAt = (since: number) =>
+        poseThrow(drop, drop.thrownAt + since, figureCount);
+      const window = poseDrop(drop, drop.thrownAt, figureCount);
+      // Above the head, in front of the wall and upright.
+      for (let since = heave.lifted; since <= heave.letsGo; since++) {
+        const { x, y, z, spin } = poseAt(since);
+        expect(x).toBe(window.x);
+        expect(y).toBeCloseTo(sill.height + hold.up);
+        expect(z).toBeCloseTo(window.z + hold.ahead);
+        expect(spin).toBe(window.spin);
+      }
+      // From then on, it is where it has always been.
+      for (let since = heave.caughtUp; since <= pause; since++) {
+        const step = drop.thrownAt + since;
+        expect(poseAt(since)).toEqual(poseDrop(drop, step, figureCount));
+      }
+      // Without a jump on the way there.
+      for (let since = 1; since <= pause; since++) {
+        const [one, other] = [poseAt(since - 1), poseAt(since)];
+        expect(Math.hypot(one.y - other.y, one.z - other.z)).toBeLessThan(0.95);
+      }
+      expect(heave.caughtUp).toBeLessThan(pause * 0.65);
+    }
+  }
+});
+
 test("nobody else stands in the middle of a piano, only because they are late", () => {
   const yard = { details };
   const below = createPawn(0.3, 0.3);
@@ -173,10 +207,13 @@ test.each([2, 4, 5, 6])("the whole yard is in the picture (%i)", (count) => {
   expect(placeOf(0, 2.2, 0.5 - halfDepth).y).toBeGreaterThan(
     count > 4 ? 0.19 : 0.17,
   );
-  // And whoever throws something can be seen between them.
-  expect(placeOf(0, sill.height, -halfDepth - sill.behind).y).toBeGreaterThan(
-    0.08,
-  );
+  // Whoever throws something can be seen from the hips up, below the title,
+  const wall = -halfDepth - sill.behind;
+  expect(placeOf(0, sill.height, wall).y).toBeGreaterThan(0.24);
+  expect(placeOf(0, sill.height + 1.4, wall).y).toBeGreaterThan(0.12);
+  // and so can a whole piano above their head.
+  const held = sill.height + hold.up;
+  expect(placeOf(0, held + 1.4, wall + hold.ahead).y).toBeGreaterThan(0.01);
   const size = placeOf(0, 0, 0).y - placeOf(0, 1.8, 0).y;
   expect(size).toBeGreaterThan(count > 4 ? 0.13 : 0.16);
 });

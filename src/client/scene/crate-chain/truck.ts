@@ -19,23 +19,21 @@ const bed = {
 } as const;
 const columns = 4;
 const rows = 2;
-const colors = [palette.rust, palette.blue] as const;
+/** Like the scarves of the teams. */
+const colors = [palette.blue, palette.rust] as const;
 
 /** An open truck, so that everybody sees how full it is. */
 export class Truck {
   readonly #joint: Bone;
   readonly #team: 0 | 1;
-  readonly #x: number;
-  readonly #z: number;
+  readonly #chains: Chains;
   /** How much the springs still move after something landed, from 1 to 0. */
   #jolt = 0;
   #count = 0;
 
   constructor(pieces: Pieces, chains: Chains, team: 0 | 1) {
     this.#team = team;
-    const end = chains.findEnd(team, chains.length);
-    this.#x = end.x;
-    this.#z = end.z;
+    this.#chains = chains;
     this.#joint = pieces.add((truck) => buildTruck(truck, colors[team]));
   }
 
@@ -52,8 +50,10 @@ export class Truck {
     this.#count = load.length;
     this.#jolt = Math.max(0, this.#jolt - seconds * 3.2);
     const dip = -0.07 * this.#jolt * Math.sin(this.#jolt * 9) ** 2;
-    const x = this.#x + 1.6 * gone * gone;
-    this.#joint.position.set(x, dip, this.#z);
+    // Only once somebody has joined, it is clear which one stands in front.
+    const end = this.#chains.findEnd(this.#team, this.#chains.length);
+    const x = end.x + 1.6 * gone * gone;
+    this.#joint.position.set(x, dip, end.z);
     this.#joint.scale.setScalar(1);
     load.forEach((kind, index) => {
       const joint = stock.take(kind);
@@ -62,7 +62,7 @@ export class Truck {
       joint.position.set(
         x + slot.x,
         bed.height + dip + slot.layer * 0.5 + goodsReach[kind],
-        this.#z + slot.z,
+        end.z + slot.z,
       );
       // Nobody packs them with care, but the same game always looks alike.
       const mess = ((index * 37 + this.#team * 11) % 10) - 5;

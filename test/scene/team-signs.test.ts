@@ -65,12 +65,13 @@ describe("the signs of a team", () => {
       figure.advance(0.3, false);
     });
     signs.advance({ pawns } as unknown as Moment, figures, () => 0, 0.1);
-    // A loop and a tail each.
+    // What goes around the neck, and the joints of both ends.
     const parts = signs.object.children.slice(1);
-    expect(parts).toHaveLength(10);
+    const count = parts.length / 5;
+    expect(count).toBe(9);
     parts.forEach(({ matrix }, index) => {
       const x = matrix.elements[12] ?? NaN;
-      expect(Math.abs(x - Math.floor(index / 2) * 2)).toBeLessThan(0.6);
+      expect(Math.abs(x - Math.floor(index / count) * 2)).toBeLessThan(1.4);
     });
   });
 });

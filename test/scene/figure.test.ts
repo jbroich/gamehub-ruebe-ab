@@ -278,6 +278,29 @@ describe.each(everyone)("%s", (_, design) => {
     }
   });
 
+  test("no hand gets from one end to the other within a frame", () => {
+    for (const action of ["WALK", "RUN"] as const) {
+      const figure = new Figure(design);
+      figure.speed = speedFor(action, design);
+      figure.perform(action);
+      figure.advance(1, false);
+      const armLength =
+        (design.armLengths[0] + design.armLengths[1]) * design.size;
+      let before = placesOf(figure);
+      for (let frame = 0; frame < 180; frame++) {
+        figure.advance(1 / 60, false);
+        const now = placesOf(figure);
+        for (const hand of ["leftHand", "rightHand"] as const) {
+          const [from, to] = [before.get(hand), now.get(hand)];
+          // Otherwise, a runner looks as if the computer was too slow.
+          const way = from && to ? from.distanceTo(to) : Infinity;
+          expect(way).toBeLessThan(0.62 * armLength);
+        }
+        before = now;
+      }
+    }
+  });
+
   test("looks the same with 30 and with 144 frames per second", () => {
     const [slow, fast] = [new Figure(design), new Figure(design)];
     const plan: [Action, seconds: number, heading: number][] = [
@@ -515,4 +538,25 @@ test("kernels only pop when Kolben is hit, furious or has won", () => {
     if (figure.rig.jointOf("burst").scale.x > 0) popping.add(action);
   });
   expect([...popping]).toEqual(["STAGGER", "SHOVE", "SULK", "TRIUMPH"]);
+});
+
+test("the leaves of Splitter make room for whatever lies on the head", () => {
+  const splitter = figureDesigns.SPLITTER;
+  const { at, length } = splitter.crown;
+  const topOf = (action: Action) => {
+    const figure = new Figure(splitter);
+    figure.perform(action);
+    figure.advance(2, false);
+    figure.object.updateMatrixWorld(true);
+    const joint = jointNumbers.crownTip;
+    const undone = figure.rig.skeleton.boneInverses[joint];
+    const tip = new Vector3(at[0], at[1] + length, at[2]);
+    if (undone) tip.applyMatrix4(undone);
+    const top = figure.rig.jointOf("crownTip").localToWorld(tip);
+    return top.y - figure.placeOf("crown", new Vector3()).y;
+  };
+  expect(topOf("STAND")).toBeGreaterThan(0.85 * length * splitter.size);
+  // Baskets and crates stand at 0.62 of that height.
+  expect(topOf("BALANCE")).toBeLessThan(0.4 * length * splitter.size);
+  expect(topOf("HOIST")).toBeLessThan(0.4 * length * splitter.size);
 });

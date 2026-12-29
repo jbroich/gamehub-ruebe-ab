@@ -7,6 +7,7 @@
  *     figures=6      another number of them than in the reference image
  *     seed=3         another round than in the reference image
  *     characters=5,2 others than in the reference image
+ *     own=3          seen by somebody else than in the reference image
  */
 import { Feedback } from "../../src/client/minigames/frame/feedback.ts";
 import { minigames as looks } from "../../src/client/minigames/list.ts";
@@ -48,6 +49,7 @@ const look = looks[game];
 if (!example || !minigame || !look) throw new Error(`There is no ${game}`);
 const seed = Number(query.get("seed") ?? example.seed);
 const figureCount = Number(query.get("figures") ?? example.figureCount);
+const own = Number(query.get("own") ?? example.own);
 const characters = query.get("characters")?.split(",").map(Number);
 const everybody = Array.from({ length: figureCount }, (_, index) => index);
 
@@ -55,11 +57,11 @@ const { rules } = minigame.create({
   figureCount,
   random: example.createRandom(seed),
 });
-const describePrivately = () => rules.privateDetailsFor?.(example.own);
+const describePrivately = () => rules.privateDetailsFor?.(own);
 const round = look.start(rules.details, figureCount, describePrivately());
-round.join?.(example.own);
+round.join?.(own);
 const steer = example.steer(rules);
-const feedback = new Feedback({ round, own: example.own, figureCount });
+const feedback = new Feedback({ round, own, figureCount });
 
 const canvas = document.createElement("canvas");
 document.body.append(canvas);
@@ -73,7 +75,7 @@ let moment: Moment = {
   startsIn: 3,
   step: 0,
   seenStep: 0,
-  pawns,
+  pawns: round.arrange?.(pawns) ?? pawns,
   winners: [],
 };
 const scene = new MinigameScene(canvas, context, {
@@ -82,7 +84,7 @@ const scene = new MinigameScene(canvas, context, {
     0,
     figureCount,
   ),
-  own: example.own,
+  own,
   readMoment: () => moment,
   feedback,
   teams: round.teams,

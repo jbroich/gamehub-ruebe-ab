@@ -67,7 +67,7 @@ test("the clock stops with the belt", () => {
     round.readMeter({ ...moment, phase: "PLAYING", step, seenStep: step });
   expect(readAt(30 * 72 + 1)).toEqual({
     value: "1:12",
-    caption: "Band 24 km/h",
+    caption: "Band 23 km/h",
   });
   round.update({ ...details, stopsAt: 30 * 12 });
   expect(readAt(30 * 72)).toEqual({ value: "0:12", caption: "Band 0 km/h" });

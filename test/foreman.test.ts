@@ -9,6 +9,7 @@ import {
   foreman,
   type ForemanDetails,
   frontX,
+  refillStepsOf,
   Shift,
   shiftSteps,
 } from "../src/shared/minigames/foreman.ts";
@@ -120,20 +121,15 @@ describe("the shift", () => {
     expect(hasFallen(pawns()[0] as Pawn)).toBe(false);
   });
 
-  test("in the end, the belt outruns everybody, but not by much", () => {
+  test("the belt never gets as fast as somebody who runs", () => {
     const { shift, pass, pawns } = startShift(6);
-    const twoThirds = (shiftSteps * 2) / 3;
-    expect(shift.speedAt(twoThirds - 60)).toBeLessThan(walkSpeed);
-    expect(shift.speedAt(shiftSteps)).toBeGreaterThan(walkSpeed);
-    const works = (position: number) => (position < 2 ? idle : run);
-    pass(twoThirds - 60, works);
-    for (const pawn of pawns().slice(2)) expect(pawn.x).toBe(frontX);
-    // Without anything in the way, everybody makes it with a lot to spare.
-    pass(shiftSteps - twoThirds + 60, works);
-    for (const pawn of pawns().slice(2)) {
-      expect(pawn.x).toBeLessThan(1);
-      expect(pawn.x).toBeGreaterThan(endX + 3);
+    expect(shift.speedAt(shiftSteps)).toBeGreaterThan(4.6);
+    for (let step = 1; step <= shiftSteps; step++) {
+      expect(shift.speedAt(step)).toBeLessThan(walkSpeed - 0.1);
     }
+    // Without anything in the way, everybody is still at the front.
+    pass(shiftSteps, (position) => (position < 2 ? idle : run));
+    for (const pawn of pawns().slice(2)) expect(pawn.x).toBe(frontX);
   });
 });
 
@@ -187,8 +183,13 @@ describe("a cabin", () => {
     const count = dropsOf(shift).at(-1)?.id ?? 0;
     // Not more than it had, plus what arrived in the meantime.
     expect(count).toBeGreaterThan(6);
-    expect(count).toBeLessThan(foreman.firstStore + 150 / 14);
-    expect(shift.storeAt(0, step())).toBeLessThan(2);
+    const refillSteps = refillStepsOf[4] ?? 0;
+    expect(count).toBeLessThan(foreman.firstStore + 150 / refillSteps);
+    // Whoever always drops something heavy soon has to wait.
+    shift.drop(0, 0, true, step());
+    expect(shift.storeAt(0, step())).toBeLessThan(
+      foreman.mostStore - foreman.prices.heavy + 1,
+    );
     pass(150, (position) => (position === 0 ? idle : run));
     expect(shift.storeAt(0, step())).toBe(foreman.mostStore);
   });
@@ -227,18 +228,37 @@ describe("no wall", () => {
     expect(canDrop(0)).toBe(true);
     // At the same time as the second cabin, right where its rail is.
     shift.drop(1, 0, true, step + 95);
-    shift.drop(1, 1, true, step + 97);
+    shift.drop(1, 2, true, step + 97);
     shift.update({
       figureCount: 6,
       ...shift.news,
       stores: shift.news.stores.map(() => ({ count: 5, since: 0 })),
     });
-    expect(canDrop(2)).toBe(false);
+    expect(canDrop(1)).toBe(false);
     expect(canDrop(3)).toBe(false);
     // Whoever is patient gets another chance.
-    expect(shift.canDrop(1, 2, true, step + 130)).toBe(true);
+    expect(shift.canDrop(1, 1, true, step + 160)).toBe(true);
     // And a crate is nothing nobody could jump over.
-    expect(shift.canDrop(1, 2, false, step + 100)).toBe(true);
+    expect(shift.canDrop(1, 3, false, step + 100)).toBe(true);
+    // But it must not take away the last way around a fridge.
+    expect(shift.canDrop(1, 1, false, step + 100)).toBe(false);
+  });
+
+  test("nobody is trapped between the rail and two fridges", () => {
+    const shift = new Shift(6);
+    const canDrop = (lane: number) => shift.canDrop(1, lane, true, 200);
+    shift.drop(1, 0, true, 195);
+    shift.update({
+      figureCount: 6,
+      ...shift.news,
+      stores: shift.news.stores.map(() => ({ count: 5, since: 0 })),
+    });
+    expect(canDrop(1)).toBe(false);
+    expect(canDrop(2)).toBe(true);
+    // Not even if both cabins let go of them at the same moment.
+    const other = { cabin: 0, lane: 3, kind: "FRIDGE" } as const;
+    expect(shift.canDrop(1, 2, true, 400, [other])).toBe(false);
+    expect(shift.canDrop(1, 1, true, 400, [other])).toBe(true);
   });
 
   /** Presses everything at random, as nastily as the keys allow. */
@@ -368,10 +388,46 @@ describe("the crew", () => {
       return { highest, lowest };
     };
     const blocked = meet(() => run);
-    const jumped = meet((_, gap) => ({ ...run, jump: gap > 0 && gap < 1.1 }));
+    const jumped = meet(({ velocityX }, gap) => ({
+      ...run,
+      jump: gap > 0 && gap < velocityX * 0.25,
+    }));
     expect(blocked.highest).toBe(0);
     expect(jumped.highest).toBeGreaterThanOrEqual(foreman.barrel.height);
     expect(jumped.lowest).toBeGreaterThan(blocked.lowest + 0.8);
+  });
+
+  test("bounces off whatever it runs into, but only once", () => {
+    const { rules, shift } = startShift();
+    shift.drop(0, 1, true, 1);
+    let pawns = rules.pawns.map((pawn) => ({ ...pawn, z: findLaneZ(1) }));
+    const trips: number[] = [];
+    // Pushes against the fridge as long as there is one.
+    for (let step = 1; step < 200; step++) {
+      const { staggerSteps } = pawns[2] as Pawn;
+      pawns = shift.move(pawns, [idle, idle, run, idle], step);
+      const now = (pawns[2] as Pawn).staggerSteps;
+      if (now > staggerSteps) trips.push(now);
+    }
+    expect(pawns[2] && hasFallen(pawns[2])).toBe(true);
+    expect(trips).toHaveLength(1);
+    expect(trips[0]).toBeGreaterThan(12);
+    expect(trips[0]).toBeLessThan(foreman.tripStepsPerSpeed * walkSpeed);
+  });
+
+  test("gets past each other, so that nobody sweeps a friend away", () => {
+    const { rules, shift } = startShift();
+    const pawns = rules.pawns.map((pawn, position) => {
+      if (position === 1) return { ...pawn, x: 0, z: 0 };
+      return position === 2 ? { ...pawn, x: 1.3, z: 0 } : pawn;
+    });
+    let moved: Pawn[] = pawns;
+    // The one in front has given up, and the one behind only runs.
+    for (let step = 1; step < 40; step++) {
+      moved = shift.move(moved, [idle, run, idle, run], step);
+    }
+    expect(moved[1]?.x).toBeGreaterThan(1.5);
+    expect(moved[2]?.x).toBeLessThan(-1);
   });
 
   test("can shove somebody forward", () => {

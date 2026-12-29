@@ -6,11 +6,16 @@ import {
   type Shift,
   shiftSteps,
 } from "../../../shared/minigames/foreman.ts";
-import { hasFallen, type Pawn } from "../../../shared/movement.ts";
+import {
+  hasFallen,
+  type Pawn,
+  stepsPerSecond,
+} from "../../../shared/movement.ts";
+import { staggerSeconds } from "../figures/animation.ts";
 import { cel } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addPart } from "../ink/parts.ts";
-import { actionOf } from "../figures/follow-pawn.ts";
+import { actionOf, type Performance } from "../figures/follow-pawn.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -111,7 +116,7 @@ function createScenery(workshop: Workshop, shift: Shift): Scenery {
       return { ...findVictoryShot(winners, pawns, leaderCount), pace: 2.4 };
     },
 
-    performFor(position, { phase, pawns }) {
+    performFor(position, { phase, pawns, step }) {
       const pawn = pawns[position];
       if (!pawn) return undefined;
       if (position < leaderCount) {
@@ -122,7 +127,8 @@ function createScenery(workshop: Workshop, shift: Shift): Scenery {
         return { action: isGloating && !isBusy ? "CHEER" : action };
       }
       const hasLanded = (secondsOut[position] ?? 0) > flightSeconds;
-      return hasFallen(pawn) && hasLanded ? { action: "SULK" } : undefined;
+      if (hasFallen(pawn)) return hasLanded ? { action: "SULK" } : undefined;
+      return lieDown(pawn, shift.tripStepsAt(step));
     },
 
     advance({ phase, pawns, step }, seconds) {
@@ -165,6 +171,16 @@ function createScenery(workshop: Workshop, shift: Shift): Scenery {
       camera.shake(0.08);
     },
   };
+}
+
+/** Whoever ran into something bounces off, and then the belt takes them along. */
+function lieDown(pawn: Pawn, tripSteps: number): Performance | undefined {
+  const { staggerSteps, shovedBy } = pawn;
+  if (staggerSteps === 0 || shovedBy !== undefined) return undefined;
+  const seconds = Math.max(0, tripSteps - staggerSteps) / stepsPerSecond;
+  return seconds < staggerSeconds
+    ? { action: "STAGGER", seconds }
+    : { action: "DUCK" };
 }
 
 /** Everybody has a place of their own among the garbage. */

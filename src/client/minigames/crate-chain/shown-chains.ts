@@ -35,6 +35,8 @@ export interface ShownGoods {
   readonly isLost: boolean;
   /** Whether everybody so far has caught it exactly, so that it may count twice. */
   readonly isGolden: boolean;
+  /** Whether it is on its way to the own hands. */
+  readonly isNext: boolean;
 }
 
 /** What somebody has to see who waits for something. */
@@ -102,7 +104,13 @@ export function listGoods(
       const step = findFlightStep(chains, team, flight, own, clock);
       if (step < flight.leavesAt) continue;
       const shown = showFlight(chains, team, flight, step);
-      if (shown) latest.set(flight.id, shown);
+      const isNext =
+        own >= 0 &&
+        chains.findPosition(team, flight.to) === own &&
+        flight.to < chains.length &&
+        shown?.holder === undefined &&
+        !shown?.isLost;
+      if (shown) latest.set(flight.id, { ...shown, isNext });
       else latest.delete(flight.id);
     }
     return [...latest.values()];
@@ -115,7 +123,7 @@ function showFlight(
   team: 0 | 1,
   flight: Flight,
   step: number,
-): ShownGoods | undefined {
+): Omit<ShownGoods, "isNext"> | undefined {
   const { id, kind, from, to, leavesAt, arrivesAt, caughtAt, lostAt } = flight;
   const goods = { team, id, kind, isLost: false, isGolden: flight.isGolden };
   if (lostAt !== undefined && step >= lostAt) {
@@ -220,6 +228,8 @@ export function createReporter(chains: Chains, readOwn: () => number) {
     const own = readOwn();
     const happenings: Happening[] = [];
     for (const team of [0, 1] as const) {
+      // Signs of the others would only cover what matters.
+      if (own >= 0 && chains.findPlace(own).team !== team) continue;
       for (const flight of chains.stateAt(clock.step)[team].flights) {
         const { id, to, from, arrivesAt, caughtAt, lostAt } = flight;
         const isTruck = to === chains.length;

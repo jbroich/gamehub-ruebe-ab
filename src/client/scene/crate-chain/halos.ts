@@ -3,7 +3,11 @@ import { flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, type Thing } from "../ink/parts.ts";
 import { hidePiece, type Pieces } from "../minigame/pieces.ts";
-import { createCutout, type FlatPoint } from "../shapes/geometries.ts";
+import {
+  createCutout,
+  createDisc,
+  type FlatPoint,
+} from "../shapes/geometries.ts";
 
 /** More than that never are on their way in both chains. */
 const haloCount = 10;
@@ -33,6 +37,37 @@ export class Halos {
     // Behind the thing, seen from the camera.
     joint.position.set(0, 0, -0.45).applyQuaternion(towardsCamera).add(place);
     joint.scale.setScalar(1 + 0.08 * Math.sin(beat * 9));
+  }
+}
+
+/** A bright disc behind the one thing that is on its way to the own hands. */
+export class NextMark {
+  readonly #joint: Bone;
+
+  constructor(pieces: Pieces) {
+    this.#joint = pieces.add((mark) => {
+      for (const [size, color, layer] of [
+        [0.8, palette.ink, 0],
+        [0.72, palette.bone, 0.01],
+      ] as const) {
+        addDecal(mark, createDisc(size, 32), flat(color), [0, 0, layer]);
+      }
+    });
+  }
+
+  hide(): void {
+    hidePiece(this.#joint);
+  }
+
+  /** @param towardsCamera How the camera is turned, so that it stays round. */
+  show(place: Vector3, towardsCamera: Quaternion): void {
+    this.#joint.quaternion.copy(towardsCamera);
+    // Behind the thing and behind its golden rays.
+    this.#joint.position
+      .set(0, 0, -0.6)
+      .applyQuaternion(towardsCamera)
+      .add(place);
+    this.#joint.scale.setScalar(1);
   }
 }
 

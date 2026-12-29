@@ -52,7 +52,15 @@ export interface FigureDesign {
   /** The heights between which the body bends. */
   readonly waist: { readonly from: number; readonly to: number };
   /** Where the part starts that sways on top, and how long it is. */
-  readonly crown: { readonly at: Position; readonly length: number };
+  readonly crown: {
+    readonly at: Position;
+    readonly length: number;
+    /**
+     * An angle, for leaves so long and stiff that they would stick out of
+     * whatever lies on the head. Below a load, they fold back by that much.
+     */
+    readonly foldsBack?: number;
+  };
   readonly trousers?: {
     /** The heights between which they start to follow the thighs. */
     readonly from: number;

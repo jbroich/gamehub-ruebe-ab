@@ -24,7 +24,7 @@ const seeds: Readonly<Record<number, number>> = {
   3: 1764,
   4: 4589,
   5: 489,
-  6: 847,
+  6: 242,
 };
 
 /** From here on, the star is after whoever runs next to it. */

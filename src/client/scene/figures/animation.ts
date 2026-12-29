@@ -66,6 +66,17 @@ export type Action = (typeof actions)[number];
 export const jumpSeconds = 17 / 30;
 export const staggerSeconds = 12 / 30;
 
+/** The same movement, with something on the head that needs the room. */
+function foldCrown({ keys, ...plan }: ClipPlan, angle: number): ClipPlan {
+  return {
+    ...plan,
+    keys: keys.map(([at, sketch]) => [
+      at,
+      angle ? { ...sketch, crown: [-angle, 0] } : sketch,
+    ]),
+  };
+}
+
 /** Everything that decides how a figure looks at one moment. */
 export interface Moment {
   action: Action;
@@ -146,6 +157,8 @@ export class Animation {
     this.#gait = new Gait(walk, run, size);
     this.#sneaking = new Gait(sneak, sneak, size);
     const createClip = (plan: ClipPlan) => new Clip(stance, plan);
+    const createLoadedClip = (plan: ClipPlan) =>
+      createClip(foldCrown(plan, design.crown.foldsBack ?? 0));
     this.#clips = {
       habits: createClip(temperament.habits),
       jump: createClip(temperament.jump),
@@ -161,7 +174,7 @@ export class Animation {
       saw: createClip(temperament.saw),
       shock: createClip(shockClip),
       paddle: createClip(paddleClip),
-      balance: createClip(balanceClip),
+      balance: createLoadedClip(balanceClip),
       guard: createClip(temperament.brawl.guard),
       block: createClip(temperament.brawl.block),
       feint: createClip(temperament.brawl.feint),
@@ -181,7 +194,7 @@ export class Animation {
       accuse: createClip(accuseClip),
       triumph: createClip(temperament.finale.triumph),
       pelted: createClip(temperament.finale.pelted),
-      hoist: createClip(hoistClip),
+      hoist: createLoadedClip(hoistClip),
       roll: createClip(temperament.roll),
       doubleTake: createClip(doubleTake),
     };

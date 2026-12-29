@@ -1,11 +1,20 @@
 import { Bone, Group, Matrix4, Skeleton } from "three";
 import type { Baker } from "../ink/baker.ts";
 import type { InkMaterials } from "../ink/ink-materials.ts";
-import { Jointed } from "../ink/joints.ts";
+import { type Grip, Jointed } from "../ink/joints.ts";
 import { addThing, type Thing } from "../ink/parts.ts";
 
 /** One byte per point says which piece it belongs to. */
 const mostPieces = 256;
+
+/** A part that bends, such as cloth. */
+export interface SupplePart {
+  /** How many joints it has. */
+  readonly joints: number;
+  /** Its own joints count from 0. Without it, everything follows the first. */
+  readonly gripAt?: Grip;
+  readonly build: (part: Group) => void;
+}
 
 /**
  * Many things that move on their own, such as crates on a belt or splinters in
@@ -45,13 +54,33 @@ export class Pieces {
     });
   }
 
-  /** Something that follows the next joint. */
-  #createJointed(): Jointed {
-    const number = this.#joints.length;
-    if (number >= mostPieces) throw new Error("There are too many pieces");
-    const pulls = [[number, 1]] as const;
-    this.#joints.push(new Bone());
-    return new Jointed(() => pulls);
+  /**
+   * One thing whose parts have several joints each and bend between them.
+   * @returns the joints of every part, in the same order.
+   */
+  addSupple(parts: readonly SupplePart[]): Bone[][] {
+    const thing = addThing(this.#plan);
+    return parts.map(({ joints, gripAt, build }) => {
+      const first = this.#joints.length;
+      const jointed = this.#createJointed(joints, gripAt);
+      build(jointed);
+      thing.add(jointed);
+      return this.#joints.slice(first);
+    });
+  }
+
+  /** Something that follows the next joints. */
+  #createJointed(count = 1, gripAt?: Grip): Jointed {
+    const first = this.#joints.length;
+    if (first + count > mostPieces)
+      throw new Error("There are too many pieces");
+    for (let joint = 0; joint < count; joint++) this.#joints.push(new Bone());
+    const pulls = [[first, 1]] as const;
+    return new Jointed((point) =>
+      gripAt
+        ? gripAt(point).map(([joint, share]) => [first + joint, share] as const)
+        : pulls,
+    );
   }
 
   /** Has to be called once, after the last piece was added. */

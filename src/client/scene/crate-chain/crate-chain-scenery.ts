@@ -32,16 +32,16 @@ import { Shower, type ShowerPlan } from "../minigame/shower.ts";
 import { createBall, createBlock, createCone } from "../shapes/geometries.ts";
 import { ArrivalRing } from "./arrival-ring.ts";
 import { goodsReach, GoodsStock } from "./goods.ts";
-import { Halos } from "./halos.ts";
+import { Halos, NextMark } from "./halos.ts";
 import { buildLoadingYard, findWaiting } from "./loading-yard.ts";
 import { Truck } from "./truck.ts";
 
 export const fieldOfView = 32;
 
-/** From the slides on the left to the trucks on the right. */
+/** From the slides on the left to the trucks on the right, and all bows. */
 export const gameShot: Shot = {
-  position: [0.75, 6.4, 14.4],
-  target: [0.75, 1.45, 0],
+  position: [0.5, 7, 17.2],
+  target: [0.5, 1.6, 0],
 };
 /** The explanation covers the left side, so everything else is on the right. */
 const introShot: Shot = {
@@ -58,6 +58,8 @@ const throwSeconds = 0.5;
 const headings = { waiting: -0.72, holding: 0.72, throwing: 1.15 };
 /** After a throw, they look after it, and only then turn to what comes next. */
 const lookAfter = { from: 0.26, until: 0.46 };
+/** What the others throw is there, but it does not ask for attention. */
+const quietScale = 0.78;
 /** How long it takes to turn around with something in the hands. */
 const turnSeconds = 0.16;
 /** So many steps, something takes from the hands to its way. */
@@ -96,6 +98,7 @@ function createScenery(
   );
   const ring = new ArrivalRing(pieces);
   const halos = new Halos(pieces);
+  const nextMark = new NextMark(pieces);
   const splashes: Readonly<Record<GoodsKind, Shower>> = {
     CRATE: new Shower(pieces, breaking([board(0.34), board(0.24)])),
     MELON: new Shower(
@@ -127,10 +130,17 @@ function createScenery(
   /** For how long the winner has been driving off, in seconds. */
   let gone = 0;
 
+  /** Whoever only watches is interested in both teams. */
+  function isOurs(team: 0 | 1): boolean {
+    const own = readOwn();
+    return own < 0 || chains.findPlace(own).team === team;
+  }
+
   function showGoods(goods: ShownGoods): void {
     const { kind, team, id, age, isLost, holder, place } = goods;
     const joint = stock.take(kind);
     if (!joint) return;
+    joint.scale.setScalar(isOurs(team) ? 1 : quietScale);
     if (holder !== undefined) held.set(holder, { joint, goods });
     if (isLost) breakGoods(`${team} ${id}`, goods);
     // Of everything else, only the pieces are left once it hits the ground.
@@ -141,9 +151,10 @@ function createScenery(
     if (release && holder === undefined && !isLost && age < releaseSteps) {
       joint.position.lerpVectors(release, joint.position, age / releaseSteps);
     }
-    if (goods.isGolden && holder === undefined) {
+    if (goods.isGolden && holder === undefined && isOurs(team)) {
       halos.show(joint.position, beat, camera.camera.quaternion);
     }
+    if (goods.isNext) nextMark.show(joint.position, camera.camera.quaternion);
     spin(joint, goods);
     if (isLost && age > lyingSteps) {
       joint.scale.setScalar(Math.max(0, 1 - (age - lyingSteps) / 12));
@@ -185,6 +196,7 @@ function createScenery(
   /** Stars for everybody who has caught something exactly. */
   function praise(moment: Moment): void {
     moment.pawns.forEach(({ x, y, z }, position) => {
+      if (!isOurs(chains.findPlace(position).team)) return;
       const { hands } = findHands(chains, position, readOwn(), moment);
       const { latest } = hands;
       if (latest?.what !== "PERFECT") return;
@@ -219,7 +231,9 @@ function createScenery(
       joint.position.y += 0.34 * panic * panic;
       joint.rotation.set(0, heading + wriggle, 0.25 + wriggle);
     } else joint.rotation.set(0, heading, 0);
-    if (isGolden) halos.show(joint.position, beat, camera.camera.quaternion);
+    if (isGolden && isOurs(team)) {
+      halos.show(joint.position, beat, camera.camera.quaternion);
+    }
     const name = `${team} ${id}`;
     releases.set(
       name,
@@ -310,6 +324,7 @@ function createScenery(
       beat += isCalm ? 0 : seconds;
       stock.putAllBack();
       halos.hideAll();
+      nextMark.hide();
       held.clear();
       // Afterwards, everybody needs their hands to cheer or to complain.
       const isOver = phase === "RANKING";

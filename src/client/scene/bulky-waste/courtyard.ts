@@ -1,4 +1,4 @@
-import type { Object3D } from "three";
+import { type Object3D, Vector3 } from "three";
 import {
   findWindows,
   findYard,
@@ -8,6 +8,7 @@ import { cel, type Drawing, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
+  addGroup,
   addPart,
   addRod,
   addThing,
@@ -22,15 +23,20 @@ import {
   createBlock,
   createBox,
   createCapsule,
+  createCutout,
   createCylinder,
   createDisc,
   createPanel,
   createRing,
+  type FlatPoint,
 } from "../shapes/geometries.ts";
 import { createRandom } from "../shapes/random.ts";
 import { measureStencil, writeStencil } from "../shapes/stencil.ts";
 
-export const windowSize = { width: 1.25, height: 1.35 } as const;
+/** Large enough for whoever throws, and for everything that is not a piano. */
+export const windowSize = { width: 1.5, height: 1.55 } as const;
+/** So thick are the walls of old houses, and so far behind is the wallpaper. */
+const wallDepth = 0.8;
 
 /** A yard where nobody ever comes, except on the evening before the collection. */
 export function buildCourtyard(plan: Object3D, figureCount: number): void {
@@ -38,9 +44,10 @@ export function buildCourtyard(plan: Object3D, figureCount: number): void {
   const wallZ = -halfDepth - sill.behind;
   addSunset(plan, { backZ: wallZ - 7, leftX: -halfWidth - 15 });
   buildGround(plan, halfWidth, halfDepth);
-  buildHouse(plan, wallZ, halfWidth);
-  for (const [index, x] of findWindows(figureCount).entries()) {
-    buildWindow(plan, [x, sill.height, wallZ], index);
+  const windows = findWindows(figureCount);
+  buildHouse(plan, wallZ, halfWidth, windows);
+  for (const [index, x] of windows.entries()) {
+    buildRoom(plan, [x, sill.height, wallZ], index);
   }
   buildCellar(plan, [-halfWidth * 0.6, 0, wallZ]);
   buildBins(plan, [halfWidth * 0.46, 0, wallZ + 0.5]);
@@ -157,10 +164,30 @@ function buildGround(
   }
 }
 
-function buildHouse(plan: Object3D, wallZ: number, halfWidth: number): void {
-  const wall = addThing(plan, [0, 0, wallZ - 0.4]);
+/** With real holes for the windows, so that nobody is stuck in a wall. */
+function buildHouse(
+  plan: Object3D,
+  wallZ: number,
+  halfWidth: number,
+  windows: readonly number[],
+): void {
+  const wall = addThing(plan, [0, 0, wallZ - wallDepth / 2]);
   const wide = 2 * halfWidth + 34;
-  addPart(wall, createBlock(wide, 9, 0.8), cel("#a5543c"), [0, 4.5, 0]);
+  const plaster = cel("#a5543c");
+  const { width, height } = windowSize;
+  const lintel = sill.height + height;
+  const addWall = (left: number, right: number, low: number, high: number) => {
+    const block = createBlock(right - left, high - low, wallDepth);
+    addPart(wall, block, plaster, [(left + right) / 2, (low + high) / 2, 0]);
+  };
+  addWall(-wide / 2, wide / 2, 0, sill.height);
+  addWall(-wide / 2, wide / 2, lintel, 9);
+  let left = -wide / 2;
+  for (const x of windows) {
+    addWall(left, x - width / 2, sill.height, lintel);
+    left = x + width / 2;
+  }
+  addWall(left, wide / 2, sill.height, lintel);
   addPart(wall, createBlock(wide, 0.55, 0.95), cel("#5d5468"), [0, 0.27, 0]);
   addPart(wall, createBlock(wide, 0.2, 0.96), cel("#d9b45c"), [0, 2.16, 0]);
   const { between, pick } = createRandom(23);
@@ -168,8 +195,13 @@ function buildHouse(plan: Object3D, wallZ: number, halfWidth: number): void {
     const stone = createPanel(between(0.34, 0.5), 0.16);
     const color = pick(["#8f452f", "#b8654a", "#7f3c2a"]);
     const y = 0.7 + Math.round(between(0, 34)) * 0.19;
-    if (Math.abs(y - 2.16) < 0.2) continue;
-    addDecal(wall, stone, cel(color), [between(-wide / 2, wide / 2), y, 0.405]);
+    const x = between(-wide / 2, wide / 2);
+    const isAtWindow =
+      y > sill.height - 0.2 &&
+      y < lintel + 0.2 &&
+      windows.some((middle) => Math.abs(x - middle) < width / 2 + 0.35);
+    if (Math.abs(y - 2.16) < 0.2 || isAtWindow) continue;
+    addDecal(wall, stone, cel(color), [x, y, 0.405]);
   }
   for (const x of [-halfWidth - 0.75, halfWidth + 0.75]) {
     const pipe = addThing(plan, [x, 0, wallZ + 0.12]);
@@ -181,37 +213,113 @@ function buildHouse(plan: Object3D, wallZ: number, halfWidth: number): void {
   }
 }
 
-/** Wide open, and the light behind it is warm. Nothing good will come of it. */
-function buildWindow(plan: Object3D, [x, y, z]: Position, index: number): void {
+const curtains = ["#c9402a", "#2f7f92", "#8a5aa8"] as const;
+
+/** The light in there is warm. Nothing good will come of it. */
+function buildRoom(plan: Object3D, [x, y, z]: Position, index: number): void {
   const { width, height } = windowSize;
-  const light = createPanel(width, height);
+  const room = addThing(plan, [x, y, z]);
+  const light = createPanel(width + 0.8, height + 0.6);
   const paint = flat(index % 2 ? "#ffb84a" : palette.windowLight);
-  addDecal(plan, light, paint, [x, y + height / 2, z + 0.012]);
-  const frame = addThing(plan, [x, y, z]);
-  const wood = cel("#efe4c8");
+  addDecal(room, light, paint, [0, height / 2, -wallDepth - 0.02]);
+  const curtain = cel(curtains[index % 3] ?? "");
+  for (const side of [-1, 1]) {
+    const cloth = createBox(0.2, height, 0.07, 0.03);
+    const place: Position = [side * (width / 2 - 0.1), height / 2, -0.62];
+    addPart(room, cloth, curtain, place);
+  }
+  const board = createBox(width + 0.35, 0.13, 0.42, 0.03);
+  addPart(room, board, cel("#c9bfc4"), [0, -0.06, 0.12]);
+}
+
+const wood = "#efe4c8";
+
+/** Half of the window, with its hinges at the origin. */
+function addWing(parent: Object3D, side: number): void {
+  const { width, height } = windowSize;
+  const middle = side * (width / 4);
+  const pane = createBox(width / 2, height, 0.05, 0.01);
+  addPart(parent, pane, cel(wood), [middle, height / 2, 0]);
+  for (const row of [0.27, 0.73]) {
+    const glass = createPanel(width / 2 - 0.18, height * 0.38);
+    const place: Position = [middle, height * row, 0.03];
+    addDecal(parent, glass, flat("#5f8fa8"), place);
+  }
+}
+
+/** Everything that a piano takes along. Its origin is the middle of the sill. */
+export function buildFrame(piece: Thing): void {
+  const { width, height } = windowSize;
   for (const side of [-1, 1]) {
     const post = createBlock(0.12, height + 0.2, 0.16);
-    addPart(frame, post, wood, [side * (width / 2 + 0.04), height / 2, 0.06]);
+    const place: Position = [side * (width / 2 + 0.04), height / 2, 0.06];
+    addPart(piece, post, cel(wood), place);
     // Both wings stand wide open.
-    const wing = addThing(plan, [x + side * (width / 2 + 0.1), y, z + 0.1]);
-    wing.rotation.y = side * 0.5;
-    const middle = side * (width / 4 + 0.02);
-    const pane = createBox(width / 2, height, 0.05, 0.01);
-    addPart(wing, pane, wood, [middle, height / 2, 0]);
-    for (const row of [0.27, 0.73]) {
-      const glass = createPanel(width / 2 - 0.16, height * 0.4);
-      const place: Position = [middle, height * row, 0.03];
-      addDecal(wing, glass, flat("#5f8fa8"), place);
-    }
+    const wing = addGroup(piece, [side * (width / 2 + 0.08), 0, 0.12]);
+    wing.rotation.y = side * -0.95;
+    addWing(wing, side);
   }
   const top = createBlock(width + 0.2, 0.14, 0.18);
-  addPart(frame, top, wood, [0, height + 0.06, 0.06]);
-  const board = createBox(width + 0.45, 0.13, 0.5, 0.03);
-  addPart(frame, board, cel("#c9bfc4"), [0, -0.06, 0.2]);
-  const curtain = cel(["#c9402a", "#2f7f92", "#8a5aa8"][index % 3] ?? "");
-  for (const side of [-1, 1]) {
-    const cloth = createBox(0.2, height * 0.94, 0.07, 0.03);
-    addPart(frame, cloth, curtain, [side * 0.52, height * 0.52, 0.03]);
+  addPart(piece, top, cel(wood), [0, height + 0.06, 0.06]);
+}
+
+/** What is left of it afterwards. The landlord does not know yet. */
+export function buildWreck(piece: Thing): void {
+  const { width, height } = windowSize;
+  const hole = flat("#3a1f22");
+  const edges: readonly (readonly FlatPoint[])[] = [
+    [
+      [-width / 2, -0.1],
+      [-width / 2 - 0.3, 0.12],
+      [-width / 2 - 0.18, 0.5],
+      [-width / 2 - 0.42, 0.78],
+      [-width / 2 - 0.22, 1.12],
+      [-width / 2 - 0.34, 1.5],
+      [-width / 2, height + 0.16],
+    ],
+    [
+      [width / 2, height + 0.2],
+      [width / 2 + 0.26, 1.42],
+      [width / 2 + 0.16, 1.08],
+      [width / 2 + 0.4, 0.8],
+      [width / 2 + 0.2, 0.42],
+      [width / 2 + 0.32, 0.1],
+      [width / 2, -0.1],
+    ],
+    [
+      [-width / 2, height],
+      [-0.48, height + 0.32],
+      [-0.2, height + 0.18],
+      [0.16, height + 0.4],
+      [0.5, height + 0.2],
+      [width / 2, height],
+    ],
+  ];
+  for (const edge of edges) {
+    addDecal(piece, createCutout(edge), hole, [0, 0, 0.02]);
+  }
+  // One wing still holds on to its last hinge.
+  const wing = addGroup(piece, [width / 2 + 0.16, 0.1, 0.12]);
+  wing.rotation.set(0, -0.5, -0.5);
+  wing.scale.set(1, 0.72, 1);
+  addWing(wing, 1);
+  const post = createBlock(0.12, height * 0.72, 0.14);
+  const crooked = addPart(piece, post, cel(wood), [
+    -width / 2 - 0.1,
+    0.42,
+    0.1,
+  ]);
+  crooked.rotation.z = 0.42;
+  const beam = createBlock(width * 0.8, 0.13, 0.14);
+  const loose = addPart(piece, beam, cel(wood), [0.18, height + 0.04, 0.1]);
+  loose.rotation.z = -0.24;
+  for (const [x, y, turn] of [
+    [-0.62, 0.08, 0.3],
+    [0.55, 0.07, -0.4],
+    [0.3, 0.06, 0.1],
+  ] as const) {
+    const brick = createBox(0.3, 0.13, 0.18, 0.02);
+    addPart(piece, brick, cel("#c4634a"), [x, y, 0.2]).rotation.y = turn;
   }
 }
 
@@ -408,59 +516,78 @@ function buildRightPile(plan: Object3D, x: number, halfDepth: number): void {
   layDown(addPart(tire, puddle, cel("#5a7a96"), [0, 0.02, 0]));
 }
 
-/** Whoever throws has had it with whatever they throw. */
+const skins = [
+  "#e0a04a",
+  "#cfdc8c",
+  "#e5806a",
+  "#b98ad6",
+  "#f0d8a0",
+  "#8fc4a0",
+];
+const shirts = [
+  "#efe4c8",
+  "#2f7f92",
+  "#f4d01c",
+  "#efe4c8",
+  "#c9402a",
+  "#27506a",
+];
+/** Where the arms begin, above the hips. */
+export const shoulders = { up: 0.68, apart: 0.36 } as const;
+const armLength = 0.72;
+
+/**
+ * Whoever throws has had it with whatever they throw. Begins at the hips. Flat
+ * paint, because below a piano it is too dark to see a face.
+ */
 export function buildNeighbor(piece: Thing, index: number): void {
-  const skin = [
-    "#e0a04a",
-    "#cfdc8c",
-    "#e5806a",
-    "#b98ad6",
-    "#f0d8a0",
-    "#8fc4a0",
-  ];
-  const shirt = [
-    "#efe4c8",
-    "#2f7f92",
-    "#f4d01c",
-    "#efe4c8",
-    "#c9402a",
-    "#27506a",
-  ];
-  const face = cel(skin[index % skin.length] ?? "");
-  const cloth = cel(shirt[index % shirt.length] ?? "");
-  addPart(piece, createCapsule(0.3, 0.3, 16), cloth, [0, 0.2, 0]);
-  addPart(piece, createBall(0.27, 18, 12), face, [0, 0.74, 0.03]).scale.y =
-    1.12;
-  addPart(piece, createBall(0.09, 10, 8), face, [0, 0.71, 0.32]);
+  const face = flat(skins[index % skins.length] ?? "");
+  const cloth = flat(shirts[index % shirts.length] ?? "");
+  addPart(piece, createCapsule(0.34, 0.42, 16), cloth, [0, 0.34, 0]);
+  const belt = createCylinder(0.35, 0.35, 0.1, 18);
+  addPart(piece, belt, cel(palette.darkPlank), [0, 0.1, 0]);
+  addPart(piece, createBall(0.3, 18, 12), face, [0, 1, 0.05]).scale.y = 1.12;
+  addPart(piece, createBall(0.1, 10, 8), face, [0, 0.97, 0.37]);
   for (const side of [-1, 1]) {
-    const eye = createDisc(0.055, 12);
-    addDecal(piece, eye, flat("#fff6dc"), [side * 0.1, 0.83, 0.3]);
-    const pupil = createDisc(0.026, 10);
-    addDecal(piece, pupil, flat(palette.ink), [side * 0.09, 0.82, 0.31]);
+    const eye = createDisc(0.065, 12);
+    addDecal(piece, eye, flat("#fff6dc"), [side * 0.11, 1.1, 0.35]);
+    const pupil = createDisc(0.03, 10);
+    addDecal(piece, pupil, flat(palette.ink), [side * 0.1, 1.09, 0.36]);
     // Nobody up there is in a good mood.
-    const brow = createBlock(0.16, 0.05, 0.05);
+    const brow = createBlock(0.18, 0.06, 0.05);
     addPart(piece, brow, cel(palette.ink), [
-      side * 0.11,
-      0.92,
-      0.28,
+      side * 0.12,
+      1.2,
+      0.33,
     ]).rotation.z = side * 0.42;
-    const arm = createCapsule(0.08, 0.46, 10);
-    const part = addPart(piece, arm, face, [side * 0.36, 0.42, 0.24]);
-    part.rotation.set(-1.1, 0, side * 0.35);
-    addPart(piece, createBall(0.11, 10, 8), face, [side * 0.42, 0.55, 0.5]);
   }
-  const mouth = createPanel(0.17, 0.09);
-  addDecal(piece, mouth, flat(palette.ink), [0, 0.58, 0.29]);
+  const mouth = createPanel(0.2, 0.1);
+  addDecal(piece, mouth, flat(palette.ink), [0, 0.82, 0.34]);
   if (index % 2 === 0) {
     // In curlers, because tomorrow is Tuesday.
-    for (const x of [-0.18, 0, 0.18]) {
-      const curler = createCylinder(0.08, 0.08, 0.17, 10);
-      const place: Position = [x, 1.02 - Math.abs(x) * 0.4, 0.02];
+    for (const x of [-0.2, 0, 0.2]) {
+      const curler = createCylinder(0.09, 0.09, 0.19, 10);
+      const place: Position = [x, 1.32 - Math.abs(x) * 0.4, 0.04];
       addPart(piece, curler, cel("#f0a0b8"), place).rotation.z = Math.PI / 2;
     }
   } else {
-    const cap = createCylinder(0.05, 0.28, 0.34, 14);
-    addPart(piece, cap, cel("#7fb0d0"), [0.05, 1.1, 0]).rotation.z = -0.25;
-    addPart(piece, createBall(0.08, 10, 8), cel(palette.bone), [0.13, 1.28, 0]);
+    const cap = createCylinder(0.05, 0.31, 0.36, 14);
+    addPart(piece, cap, cel("#7fb0d0"), [0.05, 1.4, 0]).rotation.z = -0.25;
+    addPart(piece, createBall(0.09, 10, 8), cel(palette.bone), [0.14, 1.6, 0]);
+  }
+}
+
+/** Both arms, straight up from the shoulders, with the palms on top. */
+export function buildArms(piece: Thing, index: number): void {
+  const face = flat(skins[index % skins.length] ?? "");
+  const cloth = flat(shirts[index % shirts.length] ?? "");
+  for (const side of [-1, 1]) {
+    const shoulder = new Vector3(side * shoulders.apart, 0, 0);
+    const hand = new Vector3(side * (shoulders.apart + 0.1), armLength, 0);
+    const elbow = shoulder.clone().lerp(hand, 0.4);
+    addPart(piece, createBall(0.14, 10, 8), cloth, shoulder.toArray());
+    addRod(piece, shoulder, elbow, [0.13, 0.12], cloth);
+    addRod(piece, elbow, hand, 0.085, face);
+    addPart(piece, createBall(0.14, 12, 8), face, hand.toArray()).scale.y = 0.7;
   }
 }

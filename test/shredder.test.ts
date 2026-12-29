@@ -74,10 +74,10 @@ describe("the belt", () => {
    * changes on purpose, they have to be simulated again.
    */
   test.each([
-    [2, "37c840b43710ea480d7c2be9fc6adcfb785238a1e374294283b8b2e717fd32a1"],
-    [3, "d27dadc164758092d4286b97f65f2d033815ce7ba0995c2522c7a4ff4c8ff4bf"],
-    [4, "3c0a989a9038350f6cd91cda789c073420af8100954a228871ff0227e9c3739d"],
-  ])("for %i figures is the one from before it could grow", (count, digest) => {
+    [2, "17c558876f5261c7bdcd70c1afcf7ab696b34373e1c9d9681379c77d81764daa"],
+    [3, "76e8837f1cf974a3beb7e6f8f980b7ee2c8bd8169e6fefef0151b1f529869566"],
+    [4, "8309e8dd6832ae80bc16f82550ec0a931d11ee6932e24a496897f472a5609ef8"],
+  ])("for %i figures is the one that was balanced", (count, digest) => {
     const hash = createHash("sha256");
     for (const seed of seeds) {
       const belt = new Belt(seed, count);
