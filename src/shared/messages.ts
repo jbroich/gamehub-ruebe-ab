@@ -56,7 +56,7 @@ export interface RankedPlayer {
 export type RoundCount = (typeof rules.roundChoices)[number];
 
 /** After this time, the first round begins even if somebody still reads. */
-export const introLimitMs = 15_000;
+export const introLimitMs = 30_000;
 
 /** What the game is about, before its first round. */
 export interface IntroView {

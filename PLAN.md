@@ -128,7 +128,7 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 
-**Before the first round,** one page explains the goal, a turn and every kind of pad, for at most 15 seconds or until all are ready. The kinds come from the map, their words from `src/client/pads.ts`.
+**Before the first round,** one page explains the goal, a turn and every kind of pad, for at most 30 seconds or until all are ready. The kinds come from the map, their words from `src/client/pads.ts`.
 
 **Practicing,** wished for after the first evening with real players on 2026-12-29:
 - **Before every minigame and duel.** "Erst üben" next to "Bereit!" runs the very same game against bots on the page of the player, at the same place and in the same team, as often as they want. A yellow tape and a large "Übung" say that it does not count. Enter says "Bereit!" at any time, and whoever is ready may go on until everybody else is. The portraits show who is ready, who reads and who practices. When the real one begins, it interrupts every practice.

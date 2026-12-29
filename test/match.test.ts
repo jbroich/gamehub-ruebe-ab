@@ -472,7 +472,7 @@ describe("the explanation before the first round", () => {
     ]);
   });
 
-  test("does not take longer than 15 seconds, and no time of the first turn", () => {
+  test("does not take longer than its limit, and no time of the first turn", () => {
     const { match, pass, intro } = start(["mia", undefined]);
     pass(14.9);
     expect(intro()).toBeDefined();
