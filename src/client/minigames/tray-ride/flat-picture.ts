@@ -1,5 +1,6 @@
 import {
   findHam,
+  type Gloss,
   type Hazard,
   iceRamp,
 } from "../../../shared/minigames/ice-ramp.ts";
@@ -56,9 +57,7 @@ export function createFlatTrayRide(run: TrayRun): FlatPicture {
       const isVisible = ({ way }: { way: number }) =>
         way > top - visibleWay - 3 && way < top + 3;
       for (const gloss of ramp.glosses.filter(isVisible)) {
-        const { halfWidth, length } = iceRamp.gloss;
-        const place = { ...gloss, halfWidth, halfDepth: length / 2 };
-        drawBox(paper, sheet, place, "#c9fbff");
+        drawGloss(paper, sheet, gloss);
       }
       for (const hazard of ramp.hazards.filter(isVisible)) {
         drawHazard(paper, sheet, run, hazard, step);
@@ -137,6 +136,26 @@ function drawBoxes(
       { ...place, ...size },
       box % 3 ? "#8a6238" : "#a3764a",
     );
+  }
+}
+
+/** Without any outline, or it would look like something to avoid. */
+function drawGloss(
+  paper: CanvasRenderingContext2D,
+  { toX, toY }: Projection,
+  { way, x }: Gloss,
+): void {
+  const { halfWidth, length } = iceRamp.gloss;
+  const [left, right] = [toX(x - halfWidth), toX(x + halfWidth)];
+  const [top, bottom] = [toY(-way - length / 2), toY(-way + length / 2)];
+  paper.fillStyle = "#c9fbff";
+  paper.fillRect(left, top, right - left, bottom - top);
+  paper.strokeStyle = "#1d86b0";
+  paper.lineWidth = 7;
+  for (const share of [0.12, 0.42, 0.72]) {
+    const tip = top + share * (bottom - top);
+    drawLine(paper, left + 12, tip + 20, toX(x), tip);
+    drawLine(paper, toX(x), tip, right - 12, tip + 20);
   }
 }
 
