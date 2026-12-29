@@ -2,7 +2,7 @@
   "contractVersion": "1",
   "id": "auf-die-kresse",
   "name": "Auf die Kresse!",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "image": "ghcr.io/jbroich/gamehub-auf-die-kresse:latest",
   "minPlayers": 2,
   "maxPlayers": 6,
