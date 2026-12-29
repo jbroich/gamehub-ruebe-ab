@@ -21,8 +21,8 @@ import { judgeRisk } from "./stack-view.ts";
  * one, and when the last turn begins.
  */
 const shows = [
-  { seed: 3, changes: [44, 119, 241], length: 360 },
-  { seed: 4, changes: [47, 141, 241], length: 370 },
+  { seed: 8, changes: [47, 172, 247], length: 358 },
+  { seed: 3, changes: [47, 139, 247], length: 347 },
 ] as const;
 /** Everybody looks at the stack before they press the first key. */
 const thinkingSteps = 22;
@@ -57,7 +57,7 @@ export const wobblyStackDemo: Demo = {
         { from: 0, text: "Zieht abwechselnd ein Fass raus" },
         { from: changes[0], text: "Grün hält. Noch." },
         { from: changes[1], text: "Rot kippt, also such dir ein anderes" },
-        { from: changes[2], text: "Bei wem der Stapel fällt, der verliert" },
+        { from: changes[2], text: "Fällt er, punktet die Konkurrenz" },
       ],
       steer(pawns, step) {
         const situation = course.at(step - 1);

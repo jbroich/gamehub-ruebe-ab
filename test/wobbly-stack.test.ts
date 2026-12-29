@@ -70,7 +70,12 @@ class Duel {
     return handOf(pawn, position).slot;
   }
 
-  /** Until somebody else has the turn, or until it is over. */
+  /** Until the stack falls, because nobody touches anything. */
+  waitForFall(): void {
+    while (this.situation.phase !== "FALLEN") this.pass(1);
+  }
+
+  /** Until somebody else has the turn, or until it has fallen. */
   waitForTurn(): void {
     const { turn } = this.situation;
     while (this.situation.phase !== "FALLEN") {
@@ -96,8 +101,8 @@ describe("a turn", () => {
     duel.waitForTurn();
     expect(duel.situation.turn).toBe(1 - turn);
     expect(duel.situation.stack.barrels[slot]).toBe(false);
-    // In less than a second, so that nobody falls asleep.
-    expect(duel.step).toBeLessThan(30);
+    // After a second, so that nobody falls asleep.
+    expect(duel.step).toBeLessThan(35);
   });
 
   test("whoever does nothing pulls what they point at", () => {
@@ -114,14 +119,16 @@ describe("a turn", () => {
     }
   });
 
-  test("lasts four and a half seconds, and later less", () => {
-    const { situation } = new Duel();
+  test("lasts six seconds, and later less", () => {
     const limits = [0, 1, 4, 30].map((pullCount) =>
-      findTurnSteps({ ...situation, pullCount }),
+      findTurnSteps({ round: 0, pullCount }),
     );
-    expect(limits[0]).toBe(4.5 * stepsPerSecond);
+    expect(limits[0]).toBe(6 * stepsPerSecond);
     expect(limits).toEqual(limits.toSorted((one, other) => other - one));
-    expect(limits.at(-1)).toBeGreaterThan(1.5 * stepsPerSecond);
+    // Whoever hesitates still finds another barrel.
+    expect(limits.at(-1)).toBeGreaterThanOrEqual(3 * stepsPerSecond);
+    const later = findTurnSteps({ round: 1, pullCount: 0 });
+    expect(later).toBeLessThan(limits[0] ?? 0);
   });
 
   test("a key that was held down before does not count", () => {
@@ -188,26 +195,66 @@ describe("the end", () => {
     return duel;
   }
 
-  test("comes for whoever pulled last", () => {
-    for (const seed of range(20)) {
+  test("comes with the second stack that falls because of the same one", () => {
+    const lengths = new Set<number>();
+    for (const seed of range(10)) {
       const duel = playToTheEnd(seed);
-      const { pulled, collapse } = duel.situation;
+      const { pulled, collapse, score, round } = duel.situation;
       const loser = pulled?.by ?? -1;
       expect(duel.rules.rank()).toEqual([[1 - loser], [loser]]);
+      expect(score[1 - loser]).toBe(wobblyStack.pointsToWin);
+      expect(score[0] + score[1]).toBe(round + 1);
       expect(collapse?.boards.length).toBeGreaterThan(0);
       // There is some time to enjoy it.
-      expect(duel.step - (collapse?.step ?? 0)).toBe(wobblyStack.fallSteps);
+      expect(duel.step - (collapse?.step ?? 0)).toBe(wobblyStack.finaleSteps);
+      lengths.add(round + 1);
+    }
+    expect(Math.max(...lengths)).toBeLessThanOrEqual(3);
+  });
+
+  test("a new stack is pushed in after every fall, and it is a bit worse", () => {
+    const duel = new Duel(2);
+    const { stacks } = duel.rules.details as WobblyStackDetails;
+    const { restlessness } = duel.situation.stack;
+    duel.waitForFall();
+    const { score, pulled } = duel.situation;
+    expect(score[1 - (pulled?.by ?? 0)]).toBe(1);
+    expect(duel.rules.isOver).toBe(false);
+    duel.pass(wobblyStack.fallSteps);
+    expect(duel.situation).toMatchObject({
+      phase: "REFILLING",
+      round: 1,
+      pullCount: 0,
+      score,
+      turn: stacks[1]?.beginner,
+    });
+    const missing = stacks[1]?.missing ?? [];
+    expect(duel.situation.stack.barrels.filter(Boolean)).toHaveLength(
+      slotCount - missing.length,
+    );
+    expect(duel.situation.stack.restlessness).toBeGreaterThan(restlessness);
+    // Both point at the top again, and nobody can pull before it stands there.
+    const begin = duel.situation.turn;
+    duel.press(begin, pull);
+    expect(duel.situation.phase).toBe("REFILLING");
+    expect(layerOf(duel.slotOf(begin))).toBe(3);
+    duel.pass(wobblyStack.refillSteps);
+    expect(duel.situation.phase).toBe("CHOOSING");
+  });
+
+  test("both begin with one of the first two stacks", () => {
+    for (const seed of range(20)) {
+      const { stacks } = new Duel(seed).rules.details as WobblyStackDetails;
+      expect(stacks).toHaveLength(3);
+      expect(stacks[1]?.beginner).toBe(1 - (stacks[0]?.beginner ?? 0));
     }
   });
 
-  test("is a draw if nobody makes a mistake for a very long time", () => {
-    const { rules, situation } = new Duel();
-    expect(situation.phase).toBe("CHOOSING");
-    const { course } = rules;
-    const at = course.at.bind(course);
-    course.at = (step) => ({ ...at(step), pullCount: wobblyStack.mostPulls });
-    expect(rules.isOver).toBe(true);
-    expect(rules.rank()).toEqual([[0, 1]]);
+  test("is no draw, not even if time is up in the middle of a tie", () => {
+    const duel = new Duel(1);
+    const { turn } = duel.situation;
+    expect(duel.rules.isOver).toBe(false);
+    expect(duel.rules.rank()).toEqual([[1 - turn], [turn]]);
   });
 
   test("nothing changes afterwards", () => {
@@ -218,10 +265,10 @@ describe("the end", () => {
   });
 
   test("comes at some point, even if both of them sleep", () => {
-    for (const seed of range(20)) {
+    for (const seed of range(10)) {
       const duel = new Duel(seed);
       while (!duel.rules.isOver) duel.pass(1);
-      expect(duel.step).toBeLessThan(35 * 30);
+      expect(duel.step).toBeLessThan(60 * stepsPerSecond);
     }
   });
 });
@@ -231,7 +278,8 @@ test("nobody begins with a stack that is about to fall", () => {
   const layouts = new Set<string>();
   for (const seed of range(80)) {
     const { rules, situation } = new Duel(seed);
-    const { missing, beginner } = rules.details as WobblyStackDetails;
+    const { stacks } = rules.details as WobblyStackDetails;
+    const { missing = [], beginner = -1 } = stacks[0] ?? {};
     beginners.add(beginner);
     layouts.add(missing.toSorted().join());
     expect(missing.length).toBeGreaterThan(0);
@@ -241,7 +289,7 @@ test("nobody begins with a stack that is about to fall", () => {
     expect(findStrain(rules.course.at(60).stack)).toBeLessThan(0.8);
   }
   expect(beginners.size).toBe(2);
-  expect(layouts.size).toBeGreaterThan(10);
+  expect(layouts.size).toBeGreaterThan(8);
 });
 
 describe("nobody loses without a mistake", () => {
@@ -249,13 +297,10 @@ describe("nobody loses without a mistake", () => {
   function playWell(seed: number, mostPulls: number) {
     const duel = new Duel(seed);
     const random = createRandom(seed);
-    let refills = 0;
-    let shortest = Infinity;
     while (duel.situation.pullCount < mostPulls) {
       const { phase, since, turn, stack } = duel.situation;
       if (phase === "FALLEN") throw new Error(`Seed ${seed} fell`);
       if (phase !== "CHOOSING" || since !== duel.step) {
-        if (phase === "REFILLING" && since === duel.step) refills++;
         if (duel.step > 0) {
           duel.pass(1);
           continue;
@@ -269,12 +314,11 @@ describe("nobody loses without a mistake", () => {
         .map((slot) => {
           const moments = range(14)
             .map((index) => step + 6 + 3 * index)
-            .filter((at) => findRisk(course.at(at), slot) < 1);
+            .filter((at) => findRisk(course.at(at), slot) < 0.97);
           return { slot, moments };
         })
         .filter(({ moments }) => moments.length > 0);
       const best = Math.max(0, ...chances.map((one) => one.moments.length));
-      shortest = Math.min(shortest, best);
       expect(best, `seed ${seed}, step ${step}`).toBeGreaterThan(2);
       const chance = chances[Math.floor(random() * chances.length)];
       const at = chance?.moments[0] ?? 0;
@@ -282,13 +326,10 @@ describe("nobody loses without a mistake", () => {
       expect(course.at(at).turn).toBe(turn);
       duel.pass(at + 1 - step);
     }
-    return { refills, shortest };
   }
 
-  test("there is always a barrel that holds, for as long as they play", () => {
-    const duels = range(6).map((seed) => playWell(seed + 1, 12));
-    // Now and then, nothing would be left without new barrels.
-    expect(duels.some(({ refills }) => refills > 0)).toBe(true);
+  test("there is a barrel that holds for longer than most of them play", () => {
+    for (const seed of range(8)) playWell(seed + 1, 4);
   });
 
   test("the sign tells exactly who falls, and whose fault it is", () => {

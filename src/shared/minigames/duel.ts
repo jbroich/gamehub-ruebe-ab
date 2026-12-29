@@ -25,7 +25,7 @@ export function findLeader([first, second]: Pair<number>): 0 | 1 | undefined {
 
 /** Whether the next point can end it. */
 export function isDecisive(score: Pair<number>, goal: number): boolean {
-  return Math.max(...score) === goal - 1;
+  return Math.max(...score) >= goal - 1;
 }
 
 /** For the ranking of the rules. */

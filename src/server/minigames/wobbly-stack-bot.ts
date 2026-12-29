@@ -33,23 +33,23 @@ interface Weaknesses {
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
     misjudgment: 0.95,
-    thinking: [16, 40],
+    thinking: [20, 44],
     pressing: 10,
     patience: 0,
     slip: 12,
   },
   AVERAGE: {
     misjudgment: 0.65,
-    thinking: [14, 34],
+    thinking: [18, 38],
     pressing: 8,
     patience: 20,
     slip: 9,
   },
   STRONG: {
     misjudgment: 0.35,
-    thinking: [12, 30],
+    thinking: [16, 34],
     pressing: 7,
-    patience: 40,
+    patience: 30,
     slip: 5,
   },
 };

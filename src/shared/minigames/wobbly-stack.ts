@@ -1,5 +1,7 @@
 // Wackelstapel: a stack of barrels stands between two figures. They take turns
-// and pull out one barrel each, and whoever pulled last when it falls has lost.
+// and pull out one barrel each, and whoever pulled last when it falls gives the
+// other one a point. Then the next stack comes, and it is a bit worse than the last
+// one. Two points win.
 //
 // Nobody loses without a mistake: at the beginning of every turn, there is a
 // barrel that can be pulled at the right moment. If not, new ones are pushed in.
@@ -35,34 +37,68 @@ import {
   type Failure,
   type Stack,
 } from "./barrel-stack.ts";
+import { duelPace, findLeader, type Pair, rankPair } from "./duel.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules, times are in steps. */
 export const wobblyStack = {
-  /** Whoever has not pulled by then pulls whatever they point at. */
-  turnSteps: { first: 4.5 * stepsPerSecond, lessPerPull: 15, least: 50 },
+  /** So many stacks have to fall because of the other one. */
+  pointsToWin: 2,
+  /**
+   * Whoever has not pulled by then pulls whatever they point at. The first turns
+   * of a duel are longer, because everybody still looks for the keys.
+   */
+  turnSteps: {
+    first: 6 * stepsPerSecond,
+    lessPerPull: 0.5 * stepsPerSecond,
+    lessPerRound: stepsPerSecond,
+    least: 3 * stepsPerSecond,
+  },
   /** Until the barrel is out. */
   pullSteps: 8,
   /** Everybody holds their breath until the next one has a turn, at least. */
-  breathSteps: 12,
+  breathSteps: 14,
   /** Until all barrels are back, once none can be pulled anymore. */
   refillSteps: 1.2 * stepsPerSecond,
-  /** How far the stack sways at least, in radians. */
-  restlessness: { first: 0.12, perPull: 0.05, most: 0.6 },
-  /** Somebody has already helped themselves. */
-  fewestMissing: 1,
-  mostMissing: 2,
+  /**
+   * How far the stack sways at least, in radians. By the number of the stack, and
+   * the last ones are for all others.
+   */
+  restlessness: [
+    { first: 0.08, perPull: 0.05 },
+    { first: 0.16, perPull: 0.1 },
+    { first: 0.28, perPull: 0.16 },
+  ],
+  /** More is too much for whoever makes no mistake, */
+  most: 0.65,
+  /** but after so many pulls, it gets worse with every other one, and sooner
+   * with every other stack. */
+  calmPulls: 4,
+  rush: 0.2,
+  /** Somebody has already helped themselves, also by the number of the stack. */
+  missing: [
+    { fewest: 1, most: 2 },
+    { fewest: 2, most: 3 },
+    { fewest: 3, most: 3 },
+  ],
   /** It may already lean a bit, but nobody has to begin with a ruin. */
   largestStartStrain: 0.78,
   /** Nor does the first press make it fall. */
   largestFirstStrain: 0.95,
-  /** If it still stands after that, nobody has lost. */
-  mostPulls: 12,
-  /** From the fall to the ranking. */
-  fallSteps: 28,
+  /** From a fall until the next stack is pushed in. */
+  fallSteps: duelPace.breakSteps - 0.6 * stepsPerSecond,
+  /** From the last fall to the ranking. */
+  finaleSteps: duelPace.finaleSteps,
   /** From the middle of the stack to each of the two, in meters. */
   distance: 2.7,
 } as const;
+
+/** For the first stack, the second one, and all others. */
+function byRound<Item>(items: readonly Item[], round: number): Item {
+  const item = items[round] ?? items.at(-1);
+  if (!item) throw new Error("There is nothing for any round");
+  return item;
+}
 
 /** For so long, a page waits for the news of its own pull. */
 export const pullLock = 30;
@@ -74,12 +110,19 @@ export interface Pull {
   readonly isForced?: true;
 }
 
-/** What pages have to know. Everything else follows from it. */
-export interface WobblyStackDetails {
+/** How a stack looks like before anybody has touched it. */
+export interface StackPlan {
   /** The slots without a barrel at the beginning. */
   readonly missing: readonly number[];
   /** Who has the first turn, by the position of the pawn. */
   readonly beginner: number;
+}
+
+/** What pages have to know. Everything else follows from it. */
+export interface WobblyStackDetails {
+  /** One for every point that can be won. */
+  readonly stacks: readonly StackPlan[];
+  /** Of all stacks, one after the other. */
   readonly pulls: readonly Pull[];
 }
 
@@ -101,13 +144,20 @@ export interface Situation {
     | "PULLING"
     /** and now everybody looks up. */
     | "BREATHING"
-    /** Nothing could be pulled anymore, so all barrels are pushed back in. */
+    /**
+     * Nothing could be pulled anymore, so all barrels are pushed back in. Or they
+     * belong to the next stack.
+     */
     | "REFILLING"
     | "FALLEN";
   /** The step in which the phase began. */
   readonly since: number;
   /** Whose turn it is. */
   readonly turn: number;
+  /** Which stack it is. The first one has the number 0. */
+  readonly round: number;
+  readonly score: Pair<number>;
+  /** Of this stack. */
   readonly pullCount: number;
   /** Who pulled last, and what. */
   readonly pulled?: { readonly by: number; readonly slot: number };
@@ -122,24 +172,36 @@ export interface Situation {
  */
 export class Course {
   readonly pulls: Pull[] = [];
+  readonly #stacks: readonly StackPlan[];
   readonly #situations: Situation[];
 
-  constructor({ missing, beginner, pulls }: WobblyStackDetails) {
-    this.#situations = [
-      {
-        stack: {
-          ...createStack(missing),
-          restlessness: findRestlessness(0),
-          // Everything begins with a little push.
-          sway: wobblyStack.restlessness.first / 2,
-        },
-        phase: "CHOOSING",
-        since: 0,
-        turn: beginner,
-        pullCount: 0,
-      },
-    ];
+  constructor({ stacks, pulls }: WobblyStackDetails) {
+    this.#stacks = stacks;
+    const phase = "CHOOSING";
+    // The first one has already stood there during the explanation.
+    const { returned: _, ...first } = this.#openRound(0, 0, [0, 0]);
+    this.#situations = [{ ...first, phase }];
     this.learn(pulls);
+  }
+
+  #openRound(round: number, since: number, score: Pair<number>): Situation {
+    const { missing, beginner } = this.#stacks[round] ?? {
+      missing: [],
+      beginner: round % 2,
+    };
+    const stack = createStack(missing);
+    const restlessness = findRestlessness(round, 0);
+    return {
+      // Everything begins with a little push.
+      stack: { ...stack, restlessness, sway: restlessness / 2 },
+      phase: "REFILLING",
+      since,
+      turn: beginner,
+      round,
+      score,
+      pullCount: 0,
+      returned: [...stack.barrels.keys()].filter((slot) => stack.barrels[slot]),
+    };
   }
 
   at(step: number): Situation {
@@ -147,11 +209,21 @@ export class Course {
       const before = this.#situations[next - 1];
       if (!before) throw new Error("The course has no beginning");
       const pull = this.pulls.find((one) => one.step === next);
-      this.#situations.push(advanceSituation(before, next, pull));
+      this.#situations.push(this.#advance(before, next, pull));
     }
     const situation = this.#situations[Math.max(0, step)];
     if (!situation) throw new Error(`There is no step ${step}`);
     return situation;
+  }
+
+  /** Lets one step pass, also from one stack to the next one. */
+  #advance(before: Situation, step: number, pull?: Pull): Situation {
+    const { phase, since, round, score } = before;
+    if (phase === "FALLEN" && !isDecided(score)) {
+      const isDue = step - since >= wobblyStack.fallSteps;
+      if (isDue) return this.#openRound(round + 1, step, score);
+    }
+    return advanceSituation(before, step, pull);
   }
 
   /** The news of it may arrive when that step is already over. */
@@ -166,20 +238,42 @@ export class Course {
   }
 }
 
-function findRestlessness(pullCount: number): number {
-  const { first, perPull, most } = wobblyStack.restlessness;
-  return Math.min(most, first + perPull * pullCount);
+/** Whether somebody has enough points. */
+export function isDecided(score: Pair<number>): boolean {
+  return Math.max(...score) >= wobblyStack.pointsToWin;
+}
+
+function findRestlessness(round: number, pullCount: number): number {
+  const { first, perPull } = byRound(wobblyStack.restlessness, round);
+  // The longer it takes, the faster it gets worse.
+  const wish = first + perPull * pullCount * (1 + pullCount / 3);
+  return Math.min(wobblyStack.most + findRush(round, pullCount), wish);
+}
+
+/**
+ * What comes on top of the most a stack ever sways. As long as it is nothing,
+ * there is always a barrel that holds. But not forever.
+ */
+function findRush(round: number, pullCount: number): number {
+  const { calmPulls, rush } = wobblyStack;
+  return rush * Math.max(0, pullCount + round - calmPulls);
 }
 
 /** How long a turn may take. The longer a duel lasts, the less time there is. */
-export function findTurnSteps({ pullCount }: Situation): number {
-  const { first, lessPerPull, least } = wobblyStack.turnSteps;
-  return Math.max(least, first - lessPerPull * pullCount);
+export function findTurnSteps({
+  round,
+  pullCount,
+}: Pick<Situation, "round" | "pullCount">): number {
+  const { first, lessPerPull, lessPerRound, least } = wobblyStack.turnSteps;
+  return Math.max(
+    least,
+    first - lessPerRound * round - lessPerPull * pullCount,
+  );
 }
 
 /** What pulling a barrel does to the whole stack from then on. */
-function shakeUp(stack: Stack, pullCount: number): Stack {
-  return { ...stack, restlessness: findRestlessness(pullCount) };
+function shakeUp(stack: Stack, round: number, pullCount: number): Stack {
+  return { ...stack, restlessness: findRestlessness(round, pullCount) };
 }
 
 /**
@@ -187,15 +281,18 @@ function shakeUp(stack: Stack, pullCount: number): Stack {
  * more, the stack falls.
  */
 export function findRisk(
-  { stack, turn, pullCount }: Situation,
+  { stack, turn, round, pullCount }: Situation,
   slot: number,
 ): number {
   // A key that is pressed now counts in the next step.
-  let current = shakeUp(settleStack(stack), pullCount + 1);
+  let current = shakeUp(settleStack(stack), round, pullCount + 1);
+  // It sways on while the barrel is on its way out, and may fall even then.
+  let worst = findStrain(current);
   for (let step = 0; step < wobblyStack.pullSteps; step++) {
     current = settleStack(current);
+    worst = Math.max(worst, findStrain(current));
   }
-  return foreseePull(current, slot, sideOf(turn));
+  return Math.max(worst, foreseePull(current, slot, sideOf(turn)));
 }
 
 /** Lets one step pass. */
@@ -204,7 +301,7 @@ function advanceSituation(
   step: number,
   pull?: Pull,
 ): Situation {
-  const { phase, turn } = before;
+  const { phase, turn, round } = before;
   // Whatever is left lies around, and nobody cares about it anymore.
   if (phase === "FALLEN") return before;
   let situation: Situation = { ...before, stack: settleStack(before.stack) };
@@ -212,7 +309,7 @@ function advanceSituation(
   if (phase === "CHOOSING" && pull) {
     const pulled = { by: turn, slot: pull.slot };
     const pullCount = before.pullCount + 1;
-    const stack = shakeUp(situation.stack, pullCount);
+    const stack = shakeUp(situation.stack, round, pullCount);
     const phase = "PULLING";
     situation = { ...situation, stack, phase, since: step, pulled, pullCount };
   } else if (phase === "PULLING" && elapsed >= wobblyStack.pullSteps) {
@@ -235,8 +332,10 @@ function advanceSituation(
 function passTurn(situation: Situation, step: number): Situation {
   const { stack } = situation;
   const next = { ...situation, since: step, turn: 1 - situation.turn };
-  const shaken = shakeUp(stack, situation.pullCount + 1);
-  if (listSafeSlots(shaken, sideOf(next.turn)).length > 0) {
+  const shaken = shakeUp(stack, situation.round, situation.pullCount + 1);
+  // Later on, new barrels would not help anymore: such a stack falls by itself.
+  const isLate = findRush(situation.round, situation.pullCount + 1) > 0;
+  if (isLate || listSafeSlots(shaken, sideOf(next.turn)).length > 0) {
     return { ...next, phase: "CHOOSING" };
   }
   const returned = [...stack.barrels.keys()].filter(
@@ -256,7 +355,8 @@ function collapse(
   step: number,
   { layer, side }: Failure,
 ): Situation {
-  const { stack } = situation;
+  const { stack, pulled, score } = situation;
+  const winner = 1 - (pulled?.by ?? situation.turn);
   const { floors, boards, top } = shapeOfStack(stack);
   const fallen = Array.from({ length: slotCount }, (_, slot) => slot).filter(
     (slot) => stack.barrels[slot] && layerOf(slot) > layer,
@@ -272,6 +372,7 @@ function collapse(
     ...situation,
     phase: "FALLEN",
     since: step,
+    score: winner === 0 ? [score[0] + 1, score[1]] : [score[0], score[1] + 1],
     stack: {
       ...stack,
       barrels: stack.barrels.map(
@@ -370,11 +471,14 @@ export function moveHand(
   input: Input,
   step: number,
 ): Pawn {
-  const { stack, phase, turn } = course.at(step);
+  const { stack, phase, turn, pullCount } = course.at(step);
   const isOnTurn = phase === "CHOOSING" && turn === position;
   let { slot, heldKeys } = handOf(pawn, position);
   let lock = isOnTurn ? Math.max(0, pawn.staggerSteps - 1) : 0;
   const isFree = () => lock === 0;
+  const isNewStack = phase === "REFILLING" && pullCount === 0;
+  // Both begin with a barrel that nobody has to be afraid of.
+  if (isNewStack) ({ slot } = createHand(position));
   if (isFree()) slot = findHold(stack.barrels, slot);
   // Whatever arrives late still counts, or the wrong barrel would be pulled.
   for (const one of [...(input.missed ?? []), input]) {
@@ -412,9 +516,16 @@ export function createDuelists(): Pawn[] {
 export function createWobblyStackRules({
   random,
 }: MinigameStart): MinigameRules & { course: Course } {
-  const missing = drawMissing(random);
-  const beginner = drawInteger(random, 0, 1);
-  const course = new Course({ missing, beginner, pulls: [] });
+  const first = drawInteger(random, 0, 1);
+  const stacks = Array.from(
+    { length: 2 * wobblyStack.pointsToWin - 1 },
+    (_, round): StackPlan => ({
+      missing: drawMissing(random, round),
+      // Everybody begins once, and nobody knows who begins with the last one.
+      beginner: round < 2 ? Math.abs(first - round) : drawInteger(random, 0, 1),
+    }),
+  );
+  const course = new Course({ stacks, pulls: [] });
   let now = 0;
 
   return {
@@ -422,7 +533,7 @@ export function createWobblyStackRules({
     pawns: createDuelists(),
     get details(): WobblyStackDetails {
       // A copy, or nobody would notice that something was added.
-      return { missing, beginner, pulls: [...course.pulls] };
+      return { stacks, pulls: [...course.pulls] };
     },
     step: (pawns, inputs, step) => {
       now = step;
@@ -444,16 +555,13 @@ export function createWobblyStackRules({
       return moved;
     },
     get isOver() {
-      const { phase, since, pullCount } = course.at(now);
-      if (phase === "CHOOSING" && pullCount >= wobblyStack.mostPulls) {
-        return true;
-      }
-      return phase === "FALLEN" && now - since >= wobblyStack.fallSteps;
+      const { score, since } = course.at(now);
+      return isDecided(score) && now - since >= wobblyStack.finaleSteps;
     },
     rank() {
-      const { phase, pulled } = course.at(now);
-      if (phase !== "FALLEN" || !pulled) return [[0, 1]];
-      return [[1 - pulled.by], [pulled.by]];
+      const { score, turn } = course.at(now);
+      // Nobody plays for so long. If they do, whoever has to pull now has lost.
+      return rankPair(findLeader(score) ?? (turn === 0 ? 1 : 0));
     },
   };
 }
@@ -462,11 +570,11 @@ export function createWobblyStackRules({
  * Which barrels are gone from the start, never two of the same layer. Nobody
  * shall lose with a first press, so the barrels where the hands start are safe.
  */
-function drawMissing(random: Random): number[] {
-  const { fewestMissing, mostMissing } = wobblyStack;
+function drawMissing(random: Random, round: number): number[] {
+  const { fewest, most } = byRound(wobblyStack.missing, round);
   const { largestStartStrain, largestFirstStrain } = wobblyStack;
   for (;;) {
-    const count = drawInteger(random, fewestMissing, mostMissing);
+    const count = drawInteger(random, fewest, most);
     let layers = Array.from({ length: layerCount - 1 }, (_, layer) => layer);
     const missing = Array.from({ length: count }, () => {
       const layer = drawFrom(random, layers);
@@ -476,8 +584,10 @@ function drawMissing(random: Random): number[] {
     let stack = createStack(missing);
     // It has stood there for a while, so it already leans as far as it will.
     for (let step = 0; step < 60; step++) stack = settleStack(stack);
-    const shaken = shakeUp(stack, 1);
+    const shaken = shakeUp(stack, round, 1);
+    // Later on, everybody knows that red is not a good idea.
     const isHarmless = [0, 1].every((position) => {
+      if (round > 0) return listSafeSlots(shaken, sideOf(position)).length > 2;
       const { slot } = createHand(position);
       return foreseePull(shaken, slot, sideOf(position)) < largestFirstStrain;
     });

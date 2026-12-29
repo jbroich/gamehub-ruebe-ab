@@ -12,6 +12,7 @@ import {
 } from "../../../shared/minigames/wobbly-stack.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 import {
+  findArrival,
   findCurrentRisk,
   findDownfall,
   findGrip,
@@ -137,7 +138,11 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   function showStanding(view: StackView, moment: Moment): void {
     const { situation } = view;
     const pull = findPull(situation, moment.pawns, moment.step);
-    boards.show(view.boards);
+    // The next stack comes in one piece, or its boards would hang in the air.
+    const arrival = findArrival(situation, moment.step);
+    const stackZ = -returnDistance * (1 - arrival) ** 2;
+    boards.show(arrival > 0 ? view.boards : []);
+    boards.object.position.z = stackZ;
     for (const { slot, seat } of view.barrels) {
       const joint = barrels[slot];
       if (!joint) continue;
@@ -149,8 +154,12 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
       joint.scale.setScalar(isIn > 0 ? 1 : 0);
     }
     if (!view.tray) return;
+    if (arrival === 0) {
+      for (const joint of [trayJoint, ...eggs]) hidePiece(joint);
+      return;
+    }
     const { x, y, angle } = view.tray;
-    trayJoint.position.set(x, y, 0);
+    trayJoint.position.set(x, y, stackZ);
     trayJoint.rotation.set(0, 0, -angle);
     trayJoint.scale.setScalar(1);
     eggs.forEach((egg, index) => {
@@ -257,6 +266,9 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     const options = { z: 0, speedZ: 1.8, seconds };
     spill.add(trayJoint, bulks.tray, downfall.tray, options);
     eggsFlyFor = seconds;
+    eggs.forEach((egg, index) => {
+      eggFlights[index]?.from.copy(egg.position);
+    });
   }
 
   /** Every egg looks for the feet of whoever has lost. */
@@ -269,11 +281,6 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   }));
   function throwEggs(loser: Pawn | undefined, seconds: number): void {
     if (eggsFlyFor < 0) return;
-    if (eggsFlyFor === 0) {
-      eggs.forEach((egg, index) => {
-        eggFlights[index]?.from.copy(egg.position);
-      });
-    }
     eggsFlyFor += seconds;
     eggFlights.forEach((flight, index) => {
       const [egg, splash] = [eggs[index], splashes[index]];
@@ -329,7 +336,10 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     advance(moment, seconds) {
       const view = viewStack(course, moment.step);
       // Whatever lies around is needed again.
-      if (view.situation.phase === "REFILLING") spill.clear();
+      if (view.situation.phase === "REFILLING") {
+        spill.clear();
+        for (const splash of splashes) hidePiece(splash);
+      }
       showStanding(view, moment);
       throwPulled(moment);
       const { situation } = view;

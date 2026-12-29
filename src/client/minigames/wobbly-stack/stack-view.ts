@@ -78,6 +78,13 @@ export function findReturn(
   return Math.min(1, Math.max(0, (step - since - from) / (until - from)));
 }
 
+/** How far a whole new stack is in, from 0 to 1, with its boards and eggs. */
+export function findArrival(situation: Situation, step: number): number {
+  const [slot] = situation.returned ?? [];
+  if (situation.pullCount > 0 || slot === undefined) return 1;
+  return findReturn(situation, slot, step);
+}
+
 /** How deep a board sags in the middle of a gap before it snaps, in meters. */
 const deepestSag = 0.17;
 
