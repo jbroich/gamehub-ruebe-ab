@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { Board } from "../src/server/board.ts";
 import { chooseForBot } from "../src/server/bot.ts";
 import {
@@ -8,8 +8,6 @@ import {
   rules,
 } from "../src/shared/board.ts";
 import { createRandom, drawFrom } from "../src/shared/random.ts";
-
-vi.setConfig({ testTimeout: 60_000 });
 
 const gameCount = 600;
 const figureCount = 4;

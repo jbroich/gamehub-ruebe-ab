@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   backyard,
   countLanes,
@@ -26,8 +26,6 @@ import {
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { range } from "./bots.ts";
-
-vi.setConfig({ testTimeout: 20_000 });
 
 const up: Input = { ...idle, z: -1 };
 const down: Input = { ...idle, z: 1 };

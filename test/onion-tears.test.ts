@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { onionTears as game } from "../src/server/minigames/onion-tears.ts";
 import type { Autopilot } from "../src/server/room.ts";
 import {
@@ -16,8 +16,6 @@ import { createRandom } from "../src/shared/random.ts";
 import { comparePair, playDuel, range } from "./duel.ts";
 
 /** Hundreds of duels take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const shut: Input = { ...idle, jump: true };
 const never = Infinity;
 

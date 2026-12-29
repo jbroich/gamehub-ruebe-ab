@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   Canal,
   countHits,
@@ -24,8 +24,6 @@ import { createRandom } from "../src/shared/random.ts";
 import { badConnection, createWanderers, World } from "./network.ts";
 
 /** Hundreds of whole rides take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const longestGame = 60 * stepsPerSecond;
 const figureCounts = [2, 3, 4, 5, 6];
 const seeds = Array.from({ length: 60 }, (_, seed) => seed);

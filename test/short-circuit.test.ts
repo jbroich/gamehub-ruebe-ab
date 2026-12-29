@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   createShortCircuitRules,
   createWaitingPawns,
@@ -26,8 +26,6 @@ import {
 } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { badConnection, createWanderers, World } from "./network.ts";
-
-vi.setConfig({ testTimeout: 30_000 });
 
 const { columnCount, rowCount, plateSize, rounds } = shortCircuit;
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);

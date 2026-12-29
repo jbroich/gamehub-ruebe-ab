@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   createBuilderBot,
   createCrateCrazeBot,
@@ -16,8 +16,6 @@ import { idle } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 60_000 });
-
 const range = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 /** A whole game without any player. */

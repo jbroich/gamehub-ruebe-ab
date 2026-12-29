@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { forklift as look } from "../src/client/minigames/forklift/forklift.ts";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import {
@@ -13,8 +13,6 @@ import {
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { placeOn } from "../src/shared/vehicle.ts";
-
-vi.setConfig({ testTimeout: 20_000 });
 
 const pairs: ForkliftDetails = {
   crews: [

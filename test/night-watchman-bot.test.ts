@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import { nightWatchman } from "../src/server/minigames/night-watchman.ts";
 import { WayFinder } from "../src/server/minigames/way-finder.ts";
@@ -10,8 +10,6 @@ import { idle, type Input } from "../src/shared/movement.ts";
 import { playWithBots } from "./play-with-bots.ts";
 
 /** Whole games take a while on a busy computer. */
-vi.setConfig({ testTimeout: 30_000 });
-
 const range = (count: number) =>
   Array.from({ length: count }, (_, index) => index);
 const strengths: BotStrength[] = ["WEAK", "AVERAGE", "STRONG"];

@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { getaway } from "../src/server/minigames/getaway.ts";
 import type { BotStrength } from "../src/server/minigames/minigame.ts";
 import {
@@ -9,8 +9,6 @@ import {
 import { idle, type Input, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { range } from "./bots.ts";
-
-vi.setConfig({ testTimeout: 60_000 });
 
 interface Side {
   readonly strength?: BotStrength;

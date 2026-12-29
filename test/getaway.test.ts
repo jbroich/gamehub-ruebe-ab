@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { getaway as look } from "../src/client/minigames/getaway/getaway.ts";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import {
@@ -12,8 +12,6 @@ import {
 } from "../src/shared/minigames/getaway.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
-
-vi.setConfig({ testTimeout: 20_000 });
 
 const pairs: GetawayDetails = {
   seed: 1,
