@@ -5,9 +5,9 @@ import {
   type Ending,
   onionTears,
   type OnionTearsDetails,
-  type Pair,
   type Slice,
 } from "../../../shared/minigames/onion-tears.ts";
+import type { Pair } from "../../../shared/minigames/duel.ts";
 import { type Input, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Moment } from "../moment.ts";
 
@@ -29,6 +29,8 @@ export interface ShownSlice {
 
 /** From 0, as if nothing was wrong, to 3, about to cry. */
 export type Stage = 0 | 1 | 2 | 3;
+/** How somebody looks with no tear, with one, and with the last one before. */
+const stages: readonly Stage[] = [0, 1, 3];
 /** What a face shows at the moment. */
 export type Look = Stage | "SHUT" | "WEEPING";
 
@@ -87,9 +89,7 @@ export class OnionWatch {
 
   /** Whether the duel is over, apart from the last tears. */
   get isDecided(): boolean {
-    const { log } = this.details;
-    const isLast = log.length >= onionTears.mostSlices;
-    return isLast || Math.max(...countTears(log)) >= onionTears.mostTears;
+    return this.details.winner !== undefined;
   }
 
   isShut(position: 0 | 1, moment: Moment): boolean {
@@ -104,11 +104,12 @@ export class OnionWatch {
     if (moment.phase !== "PLAYING" && moment.phase !== "RANKING") return 0;
     const { result, secondsOver } = this.findSlice(moment);
     const tears = this.readTears(moment)[position];
-    const isLost = this.isDecided && tears >= onionTears.mostTears;
+    const { winner } = this.details;
+    const isLost = winner !== undefined && winner !== position;
     if (result && (isLost || result.endings[position] === "LATE")) {
       return "WEEPING";
     }
-    const stage: Stage = tears === 0 ? 0 : 2;
+    const stage = stages[Math.min(tears, onionTears.mostTears - 1)] ?? 3;
     if (result && secondsOver > shutSeconds) return stage;
     return this.isShut(position, moment) ? "SHUT" : stage;
   }

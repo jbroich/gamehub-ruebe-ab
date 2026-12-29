@@ -28,7 +28,12 @@
   background: var(--acid);
   color: var(--ink);
 }
+/* Right above the sign that says what it means. */
 .onion-tears .comparison {
+  position: absolute;
+  bottom: 8.1em;
+  left: 50%;
+  transform: translateX(-50%);
   padding: 0;
   list-style: none;
   display: flex;
@@ -37,24 +42,24 @@
 }
 @keyframes compared {
   from {
-    transform: translateY(0.8em) scale(1.08);
+    transform: translate(-50%, 0.8em) scale(1.08);
   }
 }
 .onion-tears li {
-  min-width: 13.5em;
+  min-width: 11em;
   display: grid;
   justify-items: center;
   gap: 0.1em;
-  padding: 0.5em 1.1em 0.6em;
+  padding: 0.35em 1em 0.45em;
   background: var(--red);
   color: var(--bone);
   clip-path: polygon(0 3%, 99% 0, 100% 97%, 1% 100%);
 }
 .onion-tears li span {
-  font: 400 1.3em/1.15 var(--headline);
+  font: 400 1.15em/1.15 var(--headline);
 }
 .onion-tears li b {
-  font: 900 2.5em/1 var(--headline);
+  font: 900 1.8em/1 var(--headline);
   font-variant-numeric: tabular-nums;
 }
 .onion-tears .brave {

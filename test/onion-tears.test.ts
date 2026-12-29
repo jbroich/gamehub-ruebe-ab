@@ -9,9 +9,9 @@ import {
   judgeSlice,
   onionTears,
   type OnionTearsDetails,
-  type Pair,
 } from "../src/shared/minigames/onion-tears.ts";
-import { idle, type Input } from "../src/shared/movement.ts";
+import type { Pair } from "../src/shared/minigames/duel.ts";
+import { idle, type Input, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { comparePair, playDuel, range } from "./duel.ts";
 
@@ -104,15 +104,22 @@ describe("a slice", () => {
 });
 
 describe("a duel", () => {
-  test("ends with the second tear, and the last ones may fall", () => {
+  test("ends with the third tear, and the last ones may fall", () => {
     const { rules, cut } = startRound();
     cut([20, 5]);
-    expect(countTears(rules.details.log)).toEqual([1, 0]);
     cut([5, 20]);
-    expect(countTears(rules.details.log)).toEqual([1, 1]);
+    cut([20, 5]);
+    expect(countTears(rules.details.log)).toEqual([2, 1]);
+    cut([5, 20]);
+    expect(countTears(rules.details.log)).toEqual([2, 2]);
+    // One tear more for both would help nobody.
+    cut([-9, -9]);
+    expect(countTears(rules.details.log)).toEqual([2, 2]);
+    expect(rules.details.winner).toBeUndefined();
     cut([-9, 20]);
     const { step = 0 } = rules.details.log.at(-1) ?? {};
-    expect(countTears(rules.details.log)).toEqual([2, 1]);
+    expect(countTears(rules.details.log)).toEqual([3, 2]);
+    expect(rules.details.winner).toBe(1);
     for (let after = 1; after < onionTears.finaleSteps; after++) {
       rules.step(rules.pawns, [idle, idle], step + after);
       expect(rules.isOver).toBe(false);
@@ -137,21 +144,31 @@ describe("a duel", () => {
 
   test("comes to an end even if both are always equal", () => {
     const { rules, cut } = startRound();
-    for (const _ of range(onionTears.mostSlices)) cut([6, 6]);
-    expect(rules.rank()).toEqual([[0, 1]]);
+    cut([20, 5]);
+    for (const _ of range(onionTears.mostSlices - 1)) cut([6, 6]);
+    expect(rules.rank()).toEqual([[1], [0]]);
+    // With as many tears, it is a lot, and nobody is always the lucky one.
+    const winners = range(12).map((seed) => {
+      const even = startRound(seed);
+      for (const _ of range(onionTears.mostSlices)) even.cut([-9, -9]);
+      return even.rules.details.winner;
+    });
+    expect(new Set(winners)).toEqual(new Set([0, 1]));
   });
 
   test("every knife is announced, and hardly two of them alike", () => {
     const paces = new Set<number>();
     for (const seed of range(40)) {
-      const { rules, cut } = startRound(seed, 2);
+      const { rules, cut } = startRound(seed, 1);
       for (const number of range(5)) {
         const { opensAt, ringAt, cutAt } = rules.details.cut;
-        expect(ringAt - opensAt).toBeGreaterThanOrEqual(9);
+        expect(ringAt - opensAt).toBeGreaterThanOrEqual(24);
         const pace = cutAt - ringAt;
-        expect(pace).toBeGreaterThanOrEqual(onionTears.ring.shortest);
+        // Whoever hesitates still has a chance.
+        expect(pace).toBeGreaterThanOrEqual(stepsPerSecond);
         // Whoever sees it for the first time has the most time.
-        if (number < 2) expect(pace).toBe(onionTears.practiceRing);
+        if (number === 1) expect(pace).toBeGreaterThan(1.8 * stepsPerSecond);
+        if (number === 0) expect(pace).toBe(onionTears.practiceRing);
         else paces.add(pace);
         cut([6, 6]);
       }
@@ -205,8 +222,9 @@ describe("bots", () => {
 
   test("lose about every other duel against somebody with a little practice", () => {
     /** Somebody who aims at a quarter of a second, and is never quite right. */
+    let playerSeed = 77;
     const player = (readDetails: () => OnionTearsDetails): Autopilot => {
-      const random = createRandom(77);
+      const random = createRandom(playerSeed++);
       let slice = -1;
       let closesAt = never;
       return (_, step) => {
@@ -223,12 +241,15 @@ describe("bots", () => {
     expect(share).toBeLessThan(0.65);
   });
 
-  test("are fair on both sides, and quick enough for a duel", () => {
+  test("are fair on both sides, and long enough for a duel", () => {
     const even = comparePair(game, 300, ["AVERAGE", "AVERAGE"]);
     expect(even.winShare).toBeGreaterThan(0.4);
     expect(even.winShare).toBeLessThan(0.6);
-    expect(even.averageSeconds).toBeLessThan(16);
-    expect(even.longestSeconds).toBeLessThan(30);
+    expect(even.drawCount).toBe(0);
+    expect(even.averageSeconds).toBeGreaterThan(25);
+    expect(even.averageSeconds).toBeLessThan(34);
+    expect(even.shortestSeconds).toBeGreaterThan(17);
+    expect(even.longestSeconds).toBeLessThan(55);
   });
 
   test("a stronger one wins more often", () => {

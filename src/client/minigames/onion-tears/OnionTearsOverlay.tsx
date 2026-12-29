@@ -62,7 +62,10 @@ const classNames: Readonly<Record<Ending, string>> = {
   BRAVE: "brave",
 };
 
-/** Both moments next to each other, in the order of the cards. */
+/**
+ * Both moments next to each other, in the order of the cards. What that means is
+ * on the sign below.
+ */
 function Comparison({
   play,
   watch,
@@ -75,14 +78,10 @@ function Comparison({
     <ol className="comparison" key={number}>
       {([0, 1] as const).map((position) => {
         const ending = slice.endings[position];
-        const hasTear = ending !== "BRAVE" && !slice.isPractice;
         return (
           <li key={position} className={classNames[ending]}>
             <span>{names[position]}</span>
             <b>{writeMargin(slice, position)}</b>
-            <span>
-              {ending === "BRAVE" ? "trocken" : hasTear ? "Träne" : "nur Übung"}
-            </span>
           </li>
         );
       })}

@@ -1,7 +1,7 @@
 // Zwiebeltränen: an onion is cut between two who stare at each other. Whoever still
 // has their eyes open when the knife comes down gets it right into them. So both
 // have to close them before that, but whoever does so first is the coward. Either
-// way, that is a tear, and with the second one somebody cries.
+// way, that is a tear, and with the third one somebody cries.
 //
 // Everybody sees exactly when the knife comes, and whether the other one still
 // stares. So nobody has to guess, all that is left is how long they dare.
@@ -11,24 +11,30 @@
 
 import { createPawn, round, stepsPerSecond } from "../movement.ts";
 import type { Input } from "../movement.ts";
-import type { Random } from "../random.ts";
+import { drawInteger, type Random } from "../random.ts";
+import { findLeader, type Pair, rankPair } from "./duel.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { Sight } from "./sight.ts";
 
 /** Every number of the rules. Times are in steps. */
 export const onionTears = {
   /** With so many of them, somebody has lost. */
-  mostTears: 2,
-  /** The first slices do not count, so that everybody finds the key. */
-  practiceCount: 2,
+  mostTears: 3,
+  /** The first slice does not count, so that everybody finds the key. */
+  practiceCount: 1,
   /** Before the ring begins to close, both look at each other for so long. */
-  stare: { shortest: 0.3 * stepsPerSecond, longest: 0.7 * stepsPerSecond },
+  stare: { shortest: 0.8 * stepsPerSecond, longest: 1.6 * stepsPerSecond },
   /**
    * The ring closes in so many steps, and then the knife is down. Every slice has
-   * a pace of its own, or it would be the same press again and again.
+   * a pace of its own, or it would be the same press again and again. By the
+   * number of the slice: at first they are slow, and then nobody knows.
    */
-  ring: { shortest: 0.7 * stepsPerSecond, longest: 1.4 * stepsPerSecond },
-  practiceRing: 1.4 * stepsPerSecond,
+  rings: [
+    { shortest: 1.9 * stepsPerSecond, longest: 2.4 * stepsPerSecond },
+    { shortest: 1.4 * stepsPerSecond, longest: 2.4 * stepsPerSecond },
+    { shortest: 1 * stepsPerSecond, longest: 2.4 * stepsPerSecond },
+  ],
+  practiceRing: 2.4 * stepsPerSecond,
   /** Whoever is only so much too late was still in time, as far as they saw. */
   tolerance: 2,
   /** So close, nobody was braver than the other one. */
@@ -36,18 +42,19 @@ export const onionTears = {
   /** Nobody waits longer than that for somebody with a bad connection. */
   longestDelay: 1 * stepsPerSecond,
   /** To compare both, before the next slice. */
-  showSteps: 1.2 * stepsPerSecond,
+  showSteps: 2.4 * stepsPerSecond,
   /** The last tears have to fall before the ranking covers them. */
-  finaleSteps: 1.6 * stepsPerSecond,
-  /** Two who are always equal have to come to an end. */
+  finaleSteps: 2.4 * stepsPerSecond,
+  /**
+   * Two who are always equal have to come to an end. Then fewer tears win, and if
+   * that does not help either, it is a lot.
+   */
   mostSlices: 9,
   /** So far from the middle, both stand. */
   homeX: 0.9,
   /** Next to the front of the table, or it would hide the lower faces. */
   homeZ: 0.3,
 } as const;
-
-export type Pair<Item> = readonly [first: Item, second: Item];
 
 /**
  * How somebody got through a slice: with a tear, because they were too late or
@@ -82,6 +89,8 @@ export interface OnionTearsDetails {
   /** Both see each other, so both know who has closed their eyes. */
   readonly closedAt: Pair<number>;
   readonly log: readonly Slice[];
+  /** Once it is decided. */
+  readonly winner?: 0 | 1;
 }
 
 export interface OnionTearsRules extends MinigameRules {
@@ -97,17 +106,26 @@ export function createOnionTearsPawns() {
   }));
 }
 
-/** How many tears both have shed after every slice up to this step. */
+/**
+ * How many tears both have shed after every slice up to this step. If both would
+ * shed their last one at the same time, nobody does.
+ */
 export function countTears(
   log: readonly Slice[],
   seenStep = Infinity,
 ): Pair<number> {
-  const counted = log.filter(
-    ({ isPractice, step }) => !isPractice && step <= seenStep,
-  );
-  const countFor = (position: 0 | 1) =>
-    counted.filter(({ endings }) => endings[position] !== "BRAVE").length;
-  return [countFor(0), countFor(1)];
+  const last = onionTears.mostTears;
+  let tears: Pair<number> = [0, 0];
+  for (const { isPractice, step, endings } of log) {
+    if (isPractice || step > seenStep) continue;
+    const [first, second] = tears;
+    const next: Pair<number> = [
+      first + (endings[0] === "BRAVE" ? 0 : 1),
+      second + (endings[1] === "BRAVE" ? 0 : 1),
+    ];
+    if (next[0] < last || next[1] < last) tears = next;
+  }
+  return tears;
 }
 
 /**
@@ -146,24 +164,32 @@ export function createOnionTearsRules(
   if (figureCount !== 2) throw new RangeError("Two figures stare");
   const sight = new Sight(figureCount);
   let log: readonly Slice[] = [];
-  let cut = planCut(1, practiceCount > 0, random);
+  let cut = planCut(1, -practiceCount, random);
   let closedAt = staring;
   /** Holding the key down is no way to be brave. */
   let isDown: readonly boolean[] = [false, false];
   /** When the ranking may come, once it is decided. */
   let endsAt = Infinity;
   let isOver = false;
+  let winner: 0 | 1 | undefined;
+
+  function findWinner(): 0 | 1 | undefined {
+    const [first, second] = countTears(log);
+    const isCrying = Math.max(first, second) >= onionTears.mostTears;
+    if (!isCrying && log.length < onionTears.mostSlices) return undefined;
+    // Here, less is more.
+    const leader = findLeader([second, first]);
+    return leader ?? (drawInteger(random, 0, 1) === 0 ? 0 : 1);
+  }
 
   function finish(step: number): void {
     const isPractice = log.length < practiceCount;
     const endings = judgeSlice({ ...cut, closedAt });
     log = [...log, { ...cut, step, closedAt, endings, isPractice }];
-    const isDecided =
-      Math.max(...countTears(log)) >= onionTears.mostTears ||
-      log.length >= onionTears.mostSlices;
-    if (isDecided) endsAt = step + onionTears.finaleSteps;
-    const isNextPractice = log.length < practiceCount;
-    cut = planCut(step + onionTears.showSteps, isNextPractice, random);
+    winner = findWinner();
+    if (winner !== undefined) endsAt = step + onionTears.finaleSteps;
+    const opensAt = step + onionTears.showSteps;
+    cut = planCut(opensAt, log.length - practiceCount, random);
     closedAt = staring;
   }
 
@@ -177,7 +203,14 @@ export function createOnionTearsRules(
   return {
     pawns: createOnionTearsPawns(),
     get details() {
-      return { practiceCount, cut, closedAt, log };
+      const isDecided = winner !== undefined;
+      return {
+        practiceCount,
+        cut,
+        closedAt,
+        log,
+        ...(isDecided && { winner }),
+      };
     },
     // The pawns never move, only their eyelids do.
     step(pawns, inputs, step) {
@@ -203,9 +236,7 @@ export function createOnionTearsRules(
       return isOver;
     },
     rank() {
-      const [first, second] = countTears(log);
-      if (first === second) return [[0, 1]];
-      return first < second ? [[0], [1]] : [[1], [0]];
+      return rankPair(winner);
     },
   };
 }
@@ -214,12 +245,16 @@ export function closesEyes({ jump }: Input): boolean {
   return jump;
 }
 
-function planCut(opensAt: number, isPractice: boolean, random: Random): Cut {
-  const { stare, ring, practiceRing } = onionTears;
-  const draw = ({ shortest, longest }: typeof stare | typeof ring) =>
-    Math.round(shortest + random() * (longest - shortest));
+/** @param number Of the slice. Those below 0 are only for practice. */
+function planCut(opensAt: number, number: number, random: Random): Cut {
+  const { stare, rings, practiceRing } = onionTears;
+  const ring = rings[number] ?? rings[rings.length - 1];
+  const draw = (span?: { shortest: number; longest: number }) => {
+    const { shortest, longest } = span ?? { shortest: 0, longest: 0 };
+    return Math.round(shortest + random() * (longest - shortest));
+  };
   const start = Math.round(opensAt);
   const ringAt = start + draw(stare);
-  const cutAt = ringAt + (isPractice ? practiceRing : draw(ring));
+  const cutAt = ringAt + (number < 0 ? practiceRing : draw(ring));
   return { opensAt: start, ringAt, cutAt };
 }
