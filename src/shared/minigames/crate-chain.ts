@@ -39,8 +39,8 @@ export const crateChain = {
     CRATE: { flight: 26, gravity: 13, tolerance: 4, longestHold: Infinity },
     // Comes in a straight line, and earlier than everybody thinks.
     MELON: { flight: 21, gravity: 6, tolerance: 4, longestHold: Infinity },
-    // Flies as high as the roof, and wriggles out of everybody's hands.
-    FISH: { flight: 38, gravity: 14, tolerance: 4, longestHold: 14 },
+    // Flies higher than all others, and wriggles out of everybody's hands.
+    FISH: { flight: 38, gravity: 9, tolerance: 4, longestHold: 14 },
   } satisfies Record<GoodsKind, Goods>,
   /**
    * With each thing that comes, everything flies faster by this share, down to
@@ -56,10 +56,13 @@ export const crateChain = {
   spacing: { 2: 3.6, 3: 2.7 },
   /** The middle of the chain is here. The trucks stand to the right of it. */
   middleX: -0.7,
-  /** The second team stands on the ramp behind the first one. */
+  /**
+   * One team stands on the ramp behind the other one, so high that nothing the
+   * front one throws ever gets in front of it.
+   */
   rows: [
-    { y: 0, z: 1.9 },
-    { y: 0.9, z: -1.9 },
+    { y: 0, z: 2.3 },
+    { y: 1.5, z: -2.7 },
   ],
   /** How far hands reach to both sides, */
   reach: 0.42,
@@ -190,6 +193,7 @@ export class Chains {
   readonly #presses: EventLog<Press>;
   readonly #states: Timeline<readonly [Chain, Chain]>;
   #own: number | undefined;
+  #front: 0 | 1 = 0;
 
   constructor({ seed, figureCount, presses }: CrateChainDetails) {
     this.figureCount = figureCount;
@@ -242,6 +246,19 @@ export class Chains {
     this.#own = own;
   }
 
+  /**
+   * Every page shows its own team in front, so that nothing flies between a
+   * player and their own hands. What happens does not depend on that.
+   */
+  lookFrom(own: number): void {
+    this.#front = own < 0 ? 0 : this.findPlace(own).team;
+  }
+
+  /** Where a team stands: 0 for the front, 1 for the ramp. */
+  findRow(team: 0 | 1): 0 | 1 {
+    return team === this.#front ? 0 : 1;
+  }
+
   /** Only for the server, for which nothing is a guess. */
   confirm(): void {
     this.#presses.confirm();
@@ -282,7 +299,7 @@ export class Chains {
   createPawns(): Pawn[] {
     return Array.from({ length: this.figureCount }, (_, position) => {
       const { team, place } = this.findPlace(position);
-      const { y, z } = crateChain.rows[team];
+      const { y, z } = crateChain.rows[this.findRow(team)];
       const pawn = createPawn(this.findX(place), z);
       return { ...pawn, y, facingX: -1, facingZ: 0 };
     });
@@ -290,14 +307,14 @@ export class Chains {
 
   /** Where something flies from: hands that reach out, or the end of a slide. */
   findStart(team: 0 | 1, place: number): Place {
-    const { y, z } = crateChain.rows[team];
+    const { y, z } = crateChain.rows[this.findRow(team)];
     const height = y + crateChain.handHeight + (place < 0 ? 0.6 : 0);
     return { x: this.findX(place) + crateChain.reach, y: height, z };
   }
 
   /** Where something flies to: hands on the other side, or a truck. */
   findEnd(team: 0 | 1, place: number): Place {
-    const { y, z } = crateChain.rows[team];
+    const { y, z } = crateChain.rows[this.findRow(team)];
     const isTruck = place === this.length;
     return {
       x: this.findX(place) + (isTruck ? 0.5 : -crateChain.reach),

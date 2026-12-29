@@ -24,7 +24,7 @@ import { addStandingBarrel } from "../minigame/hall-props.ts";
 import { addStreet, addSunset } from "../minigame/yard-props.ts";
 import { createBox, createPanel } from "../shapes/geometries.ts";
 
-const ramp = { left: -9.6, right: 3.7, back: -4.4, front: -0.95 } as const;
+const ramp = { left: -9.6, right: 3.7, back: -5.2, front: -1.75 } as const;
 const slideSlope = 0.62;
 const slideLength = 2.6;
 
@@ -55,16 +55,16 @@ export function buildLoadingYard(yard: Object3D, chains: Chains): void {
   yard.add(hall);
   buildHall(hall);
   addRamp(yard);
-  for (const team of [0, 1] as const) addSlide(yard, chains, team);
+  for (const row of [0, 1] as const) addSlide(yard, chains, row);
   addPlaces(yard, chains);
   addLamp(yard, -9.4, 1.4);
   addContainer(yard, [-10.6, 0, 5], 3.4, containerColors.teal);
   addContainer(yard, [11.4, 0, -5], 3.6, containerColors.orange);
   const { y } = rules.rows[1];
-  addCrate(yard, [-8.6, y, -3.7], 0.9, 0.2);
-  addCrate(yard, [-4.9, y, -3.9], 0.8, -0.15);
-  addCrate(yard, [1.2, y, -3.8], 0.85, 0.3);
-  addStandingBarrel(yard, [2.6, y, -3.7]);
+  addCrate(yard, [-8.6, y, -4.5], 0.9, 0.2);
+  addCrate(yard, [-4.9, y, -4.7], 0.8, -0.15);
+  addCrate(yard, [1.2, y, -4.6], 0.85, 0.3);
+  addStandingBarrel(yard, [2.6, y, -4.5]);
   addStandingBarrel(yard, [-8.3, 0, 3.5]);
   addStandingBarrel(yard, [-7.4, 0, 3.9]);
 }
@@ -90,9 +90,10 @@ function addRamp(yard: Object3D): void {
 }
 
 /** Steel, polished by years of cabbage. */
-function addSlide(yard: Object3D, chains: Chains, team: 0 | 1): void {
-  const { x, y, z } = chains.findStart(team, -1);
-  const ground = rules.rows[team].y;
+function addSlide(yard: Object3D, chains: Chains, row: 0 | 1): void {
+  // Both teams have the same, whoever is in front.
+  const { x, y, z } = chains.findStart(chains.findRow(row), -1);
+  const ground = rules.rows[row].y;
   const slide = addThing(yard);
   const angle = Math.atan(slideSlope);
   const findPoint = (share: number, up: number, side: number) =>
@@ -104,7 +105,7 @@ function addSlide(yard: Object3D, chains: Chains, team: 0 | 1): void {
   const bed = createBox(slideLength, 0.09, 0.74, 0.02);
   const middle = findPoint(0.5, -0.12, 0).toArray();
   addPart(slide, bed, cel(palette.steel), middle).rotation.z = -angle;
-  const color = cel(team === 0 ? palette.rust : palette.blue);
+  const color = cel(palette.oldWood);
   for (const side of [-1, 1]) {
     const cheek = createBox(slideLength + 0.1, 0.34, 0.07, 0.02);
     const place = findPoint(0.5, -0.02, side * 0.4).toArray();
@@ -119,9 +120,9 @@ function addSlide(yard: Object3D, chains: Chains, team: 0 | 1): void {
 
 /** Painted on the ground, so that everybody finds their place. */
 function addPlaces(yard: Object3D, chains: Chains): void {
-  for (const team of [0, 1] as const) {
-    const { y, z } = rules.rows[team];
-    const paint = flat(team === 0 ? "#7fa9b2" : "#b3c1ba");
+  for (const row of [0, 1] as const) {
+    const { y, z } = rules.rows[row];
+    const paint = flat(row === 0 ? "#7fa9b2" : "#b3c1ba");
     for (let place = 0; place < chains.length; place++) {
       const x = chains.findX(place);
       for (const side of [-1, 1]) {

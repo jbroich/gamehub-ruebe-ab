@@ -4,7 +4,7 @@ import {
   type CrateChainDetails,
   type GoodsKind,
 } from "../../../shared/minigames/crate-chain.ts";
-import { stepsPerSecond } from "../../../shared/movement.ts";
+import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import type { Minigame, Team } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { crateChainDemo } from "./demo.ts";
@@ -38,11 +38,15 @@ export const crateChain: Minigame = {
     let own = -1;
     return {
       move: chains.move,
-      waitingPawns: chains.createPawns(),
+      get waitingPawns() {
+        return chains.createPawns();
+      },
+      arrange: (pawns) => putInRows(chains, pawns),
       teams: createTeams(chains, figureCount),
       join(position) {
         own = position;
         chains.guessOnlyFor(position);
+        chains.lookFrom(position);
       },
       update: (news) => chains.learn(news as CrateChainDetails),
       readMeter: ({ step }) => ({
@@ -80,20 +84,29 @@ export const crateChain: Minigame = {
   },
 };
 
+/** The server does not care who sees which team in front. */
+function putInRows(chains: Chains, pawns: readonly Pawn[]): readonly Pawn[] {
+  const places = chains.createPawns();
+  return pawns.map((pawn, position) => {
+    const { y, z } = places[position] ?? pawn;
+    return { ...pawn, y, z };
+  });
+}
+
 function createTeams(chains: Chains, figureCount: number): Team[] {
   const everybody = Array.from({ length: figureCount }, (_, index) => index);
   const findTeam = (team: number) =>
     everybody.filter((position) => chains.findPlace(position).team === team);
   return [
     {
-      name: "Straße",
-      task: "Belädt den Laster vorn.",
+      name: "Blauer Laster",
+      task: "Belädt den blauen Laster.",
       keys: [],
       positions: findTeam(0),
     },
     {
-      name: "Rampe",
-      task: "Belädt den Laster hinten.",
+      name: "Roter Laster",
+      task: "Belädt den roten Laster.",
       keys: [],
       positions: findTeam(1),
     },

@@ -41,9 +41,11 @@ export function createFlatCrateChain(chains: Chains): FlatPicture {
       const { own, pawns } = moment;
       canvas.fillStyle = "#4b7a86";
       canvas.fillRect(0, 0, width, height);
-      for (const team of [1, 0] as const) {
-        const { y, z } = rules.rows[team];
-        canvas.fillStyle = team === 0 ? "#3f6975" : "#8fa09a";
+      const front = chains.findRow(0);
+      for (const row of [1, 0] as const) {
+        const team = row === front ? 0 : 1;
+        const { y, z } = rules.rows[row];
+        canvas.fillStyle = row === 0 ? "#3f6975" : "#8fa09a";
         const top = paper.toY(z - 0.8, y);
         canvas.fillRect(0, top, width, paper.toY(z + 0.8, y) - top);
         drawTruck(canvas, chains, team, listLoad(chains, team, moment));
@@ -87,7 +89,7 @@ function drawTruck(
   const { x, z } = chains.findEnd(team, chains.length);
   const bottom = paper.toY(z, rules.truckHeight - 0.2);
   const start = paper.toX(x - 0.6);
-  canvas.fillStyle = team === 0 ? "#c9402a" : "#2c93b8";
+  canvas.fillStyle = team === 0 ? "#2c93b8" : "#c9402a";
   canvas.lineWidth = 5;
   canvas.strokeStyle = ink;
   canvas.fillRect(start, bottom, width - start, 40);
