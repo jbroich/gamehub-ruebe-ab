@@ -23,7 +23,7 @@ import {
  * start, nothing is tall enough to hide it.
  */
 export function fillGreenhouse(put: Putter): void {
-  addShed(put, [-24.1, 0, 13]);
+  addShed(put, [-27, 0, 22.3]);
   for (const [index, x] of [-22.4, -21.4].entries()) {
     addSunflower(put, [x, 0, 12.62], 2.6 + (index % 3) * 0.2, index);
   }

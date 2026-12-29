@@ -56,11 +56,18 @@ function buildHull(ship: Object3D): void {
     [stern + 0.35, waterline],
     [bow - 1.3, waterline],
     [bow - 0.3, -0.5],
-    [bow + 0.35, 0.42],
+    [bow + 0.18, 0.14],
     [bow - 0.5, 0.1],
   ];
   const hull = createSlab(side, depth);
   addPart(ship, hull, cel("#8c3a28"), [0, 0, -back]);
+  const nose: FlatPoint[] = [
+    [bow - 0.4, 0.1],
+    [bow + 0.17, 0.1],
+    [bow + 0.42, 0.52],
+    [bow, 0.3],
+  ];
+  addPart(ship, createSlab(nose, depth), cel("#8c3a28"), [0, 0, -back]);
   // Below that, it has been repainted, but only where one can reach.
   const plate = createBox(bow - stern - 2, 0.42, 0.06, 0.02);
   const middleX = (bow + stern) / 2 - 0.35;

@@ -226,7 +226,7 @@ function furnishGreenhouse(
   district: Object3D,
   [one, two, three]: Heaps,
 ): Mover[] {
-  const pump = { x: -20.1, z: 13.35, height: 2.55 };
+  const pump = { x: -27.2, z: 12.6, height: 2.55 };
   addWindPump(district, [pump.x, 0, pump.z], pump.height);
   buildScarecrow(district);
   addGoods(one, [-26.2, 0, 13], "TOMATOES", 0.1);
