@@ -57,13 +57,16 @@ export const flySwatter: Minigame = {
       readScore: (position, moment) => ({
         value: countPoints(cake.details, position, stepOf(position, moment)),
       }),
-      findHappenings: (moment, before) => [
-        ...findBluebottles(cake.details.kills, (by) => [
-          stepOf(by, before),
-          stepOf(by, moment),
-        ]),
-        ...findOutcomes(moment, before),
-      ],
+      findHappenings(moment, before) {
+        // Comes by in every frame, so the next strike hits what is to be seen.
+        cake.delay = Math.max(0, moment.step - moment.seenStep);
+        const stepsOf = (by: number) =>
+          [stepOf(by, before), stepOf(by, moment)] as const;
+        return [
+          ...findBluebottles(cake.details.kills, stepsOf),
+          ...findOutcomes(moment, before),
+        ];
+      },
       findTarget: (position, moment) => findFly(cake, position, moment),
       describePawn,
       tellNews: ({ phase, step }) =>

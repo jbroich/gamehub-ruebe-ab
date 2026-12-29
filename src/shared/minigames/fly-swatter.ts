@@ -132,6 +132,11 @@ export class Cake {
   readonly halfWidth: number;
   readonly halfDepth: number;
   details: FlySwatterDetails;
+  /**
+   * How many steps late a page shows the insects. The server knows that from the
+   * inputs, but a page that calculates ahead has to be told.
+   */
+  delay = 0;
 
   constructor(details: FlySwatterDetails) {
     const { halfWidth, halfDepth } = findCake(details.figureCount);
@@ -172,7 +177,7 @@ export class Cake {
           });
         }
         if (state.strike !== falls || state.outcome) return pawn;
-        const seen = findSeen(inputs[position], step);
+        const seen = findSeen(inputs[position], step, this.delay);
         return writeSwatter(pawn, {
           ...state,
           outcome: this.#judge(pawn, seen),
@@ -263,9 +268,9 @@ function isNear(strike: number): boolean {
 }
 
 /** Which step of the insects somebody sees right now. */
-function findSeen(input: Input | undefined, step: number): number {
+function findSeen(input: Input | undefined, step: number, delay = 0): number {
   // However slow a connection is, nobody hits what left long ago.
-  return Math.min(step, Math.max(step - 12, input?.seenStep ?? step));
+  return Math.min(step, Math.max(step - 12, input?.seenStep ?? step - delay));
 }
 
 function glide(pawn: Pawn, { x, z }: Input, isSwollen: boolean): Pawn {
