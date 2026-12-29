@@ -19,9 +19,6 @@ export const padColors: Record<PadKind, string> = {
   KIOSK: "#30bb76",
 };
 
-/** Nothing special happens where there is only cash, and it is round. */
-export const isSpecial = (kind: PadKind) => kind !== "CASH";
-
 type Symbol = (context: CanvasRenderingContext2D) => void;
 
 /** Draws a path in bone with an ink outline, so that it reads on any color. */
@@ -42,18 +39,35 @@ function strokeTwice(
   }
 }
 
-function drawBolt(context: CanvasRenderingContext2D): void {
-  strokeTwice(context, () => {
-    context.moveTo(18, -70);
-    context.lineTo(-42, 12);
-    context.lineTo(-4, 12);
-    context.lineTo(-18, 70);
-    context.lineTo(44, -14);
-    context.lineTo(4, -14);
-    context.closePath();
-  });
-  context.fillStyle = palette.bone;
-  context.fill();
+/** Two notes, one across the other, in the green of the bundles that fly. */
+function drawNotes(context: CanvasRenderingContext2D): void {
+  for (const [turn, y, paint] of [
+    [0.32, -16, "#6d8c43"],
+    [-0.16, 12, "#a3c66c"],
+  ] as const) {
+    context.save();
+    context.translate(0, y);
+    context.rotate(turn);
+    context.beginPath();
+    context.rect(-64, -34, 128, 68);
+    context.lineWidth = 26;
+    context.strokeStyle = palette.ink;
+    context.stroke();
+    context.lineWidth = 10;
+    context.strokeStyle = palette.bone;
+    context.stroke();
+    context.fillStyle = paint;
+    context.fill();
+    context.beginPath();
+    context.arc(0, 0, 19, 0, 7);
+    for (const side of [1, -1]) {
+      context.moveTo(47 * side + 6, 0);
+      context.arc(47 * side, 0, 6, 0, 7);
+    }
+    context.fillStyle = palette.ink;
+    context.fill();
+    context.restore();
+  }
 }
 
 function drawController(context: CanvasRenderingContext2D): void {
@@ -200,13 +214,11 @@ function createSymbol(kind: PadKind, drawSymbol: Symbol): Drawing {
       context.fillRect(0, 0, size, size);
       context.translate(size / 2, size / 2);
       context.lineJoin = context.lineCap = "round";
-      if (isSpecial(kind)) {
-        context.lineWidth = 20;
-        context.strokeStyle = kind === "TRAP" ? palette.red : palette.bone;
-        context.beginPath();
-        traceOctagon(context, 238);
-        context.stroke();
-      }
+      context.lineWidth = 20;
+      context.strokeStyle = kind === "TRAP" ? palette.red : palette.bone;
+      context.beginPath();
+      traceOctagon(context, 238);
+      context.stroke();
       context.scale(2.5, 2.5);
       drawSymbol(context);
     },
@@ -214,7 +226,7 @@ function createSymbol(kind: PadKind, drawSymbol: Symbol): Drawing {
 }
 
 export const padSymbols: Record<PadKind, Drawing> = {
-  CASH: createSymbol("CASH", drawBolt),
+  CASH: createSymbol("CASH", drawNotes),
   TURF: createSymbol("TURF", drawFlag),
   DUEL: createSymbol("DUEL", drawController),
   STEW: createSymbol("STEW", drawPot),

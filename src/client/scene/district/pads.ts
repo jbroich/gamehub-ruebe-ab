@@ -25,16 +25,14 @@ import {
   type FlatPoint,
 } from "../shapes/geometries.ts";
 import { rankAs } from "./emphasis.ts";
-import { isSpecial, padColors, padSymbols } from "./pad-symbols.ts";
+import { padColors, padSymbols } from "./pad-symbols.ts";
 
 const cornerCount = 8;
-/** From the middle to a corner of a special pad */
+/** From the middle to a corner. All pads are of the same size. */
 export const padRadius = 0.82;
-/** Pads with cash are only stones in the ground, small and flat. */
-const cashRadius = 0.57;
-/** Of the strip of the way and of the stones in it, more or less */
+/** Of the strip of the way, more or less */
 export const groundHeight = 0.035;
-/** How far a figure stands above the ground on a special pad. */
+/** How far a figure stands above the ground on a pad. */
 export const padHeight = 0.14;
 /**
  * There are only so many numbers for things, see `Baker`. Pads that share one
@@ -42,15 +40,9 @@ export const padHeight = 0.14;
  */
 const sheetCount = 12;
 
-const radiusOf = (kind: PadKind) => (isSpecial(kind) ? padRadius : cashRadius);
-
-/** How far a figure stands above the ground of this pad. */
-export const heightOf = ({ kind }: Pick<Pad, "kind">): number =>
-  isSpecial(kind) ? padHeight : groundHeight;
-
 /**
- * The pads of the board, with an arrow wherever a way leads. Special ones are
- * larger than the others, and something stands on them that nobody mixes up.
+ * The pads of the board, with an arrow wherever a way leads. Something stands on
+ * the special ones that nobody mixes up.
  */
 export function buildPads(district: Object3D): void {
   const sheets = Array.from({ length: sheetCount }, () =>
@@ -79,24 +71,25 @@ export function hidesAnother({ x, z }: Pick<Pad, "x" | "z">): boolean {
 
 function addPad(sheet: Object3D, { x, y, z, kind, area }: Pad): void {
   const pad = addGroup(sheet, [x, y, z]);
-  const radius = radiusOf(kind);
-  const height = heightOf({ kind });
-  // Round and angular ones differ even without any color.
-  const sides = isSpecial(kind) ? cornerCount : 24;
-  const plate = createCylinder(radius - 0.03, radius, height, sides);
+  const plate = createCylinder(
+    padRadius - 0.03,
+    padRadius,
+    padHeight,
+    cornerCount,
+  );
   const paint = cel(palette.iron);
-  const side = addPart(pad, plate, paint, [0, height / 2, 0]);
-  side.rotation.y = Math.PI / sides;
+  const side = addPart(pad, plate, paint, [0, padHeight / 2, 0]);
+  side.rotation.y = Math.PI / cornerCount;
   if (area === "CANAL" && y > 0) {
     // Bridges are bent and pads are not, so girders fill the gap.
     const width = padRadius * 1.65;
     const girder = createBox(width, 0.3, width, 0.02);
     addPart(pad, girder, cel(palette.iron), [0, -0.15, 0]);
   }
-  const top = createDisc(radius - 0.07, sides, Math.PI / sides);
+  const top = createDisc(padRadius - 0.07, cornerCount, Math.PI / cornerCount);
   // Shines a bit by itself: in a blue shadow, no color is what it seems to be.
   const symbol = flat("#ffffff", { drawing: padSymbols[kind] });
-  layDown(addDecal(pad, top, symbol, [0, height + 0.006, 0]));
+  layDown(addDecal(pad, top, symbol, [0, padHeight + 0.006, 0]));
   if (kind === "TRAP") return addTeeth(addGroup(pad, [0, padHeight, 0]));
   const isCramped = hidesAnother({ x, z });
   const place = isCramped ? cramped : { x: 0, z: behind };
@@ -116,8 +109,8 @@ function addArrow(
   // Ramps and bridges show the way themselves.
   if (!isLevel && from.y > 0.05) return;
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
-  const start = radiusOf(from.kind) - 0.05;
-  const end = isLevel ? distance - radiusOf(to.kind) + 0.05 : start + 0.6;
+  const start = padRadius - 0.05;
+  const end = isLevel ? distance - padRadius + 0.05 : start + 0.6;
   const reach = Math.min(0.38, Math.max(0.24, (end - start) / 2));
   const arrow = addGroup(arrows, [from.x, from.y + 0.034, from.z]);
   arrow.rotation.y = Math.atan2(from.z - to.z, to.x - from.x);

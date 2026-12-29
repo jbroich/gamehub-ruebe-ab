@@ -406,6 +406,12 @@ svg.item {
   color: var(--acid);
   font: 400 19px/1.2 var(--headline);
 }
+.announcement .detail {
+  color: var(--bone);
+  font-size: clamp(19px, 1.7vw, 24px);
+  text-align: center;
+  text-wrap: balance;
+}
 .announcement:is([data-tone="NEWS"], [data-tone="OWN"]) p {
   border-color: var(--ink);
   color: var(--ink);

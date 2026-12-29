@@ -2,6 +2,7 @@ import { Euler, type Group, type Object3D, Quaternion, Vector3 } from "three";
 import { paintPortrait } from "../../minigames/frame/paint-portrait.ts";
 import type { FigureName } from "../figures/cast.ts";
 import { cel, type Drawing, flat, type Paint } from "../ink/paint.ts";
+import { padHeight, padRadius } from "../district/pads.ts";
 import { palette } from "../ink/palette.ts";
 import {
   addDecal,
@@ -17,7 +18,6 @@ import {
   createCone,
   createCylinder,
   createDisc,
-  createFrame,
   createPanel,
   createSlab,
   type FlatPoint,
@@ -241,6 +241,10 @@ export function buildBundle(): Thing {
   return bundle;
 }
 
+const collarHeight = padHeight - 0.02;
+/** From the middle to a corner, compared to `padRadius` */
+const collarReach = padRadius + 0.2;
+
 function addOctagon(
   parent: Object3D,
   radius: number,
@@ -255,13 +259,17 @@ function addOctagon(
 }
 
 /**
- * Shines around a pad that matters right now. It is open in the middle, because
- * a pad with cash is so flat that it would be buried otherwise.
+ * Shines around a pad that matters right now, like a collar. It is almost as
+ * high as the pad: flat on the ground, it would seem to lie beside it from the
+ * low angle of the camera. It ends before the pads next to it begin.
  */
 export function buildRing(): Thing {
   const ring = new Thing();
-  const frame = createFrame(0.92, 1.36, 8, Math.PI / 8);
-  layDown(addPart(ring, frame, flat(palette.acid), [0, 0.06, 0]));
+  addOctagon(ring, collarReach, collarHeight, flat(palette.acid), [
+    0,
+    collarHeight / 2,
+    0,
+  ]);
   return ring;
 }
 

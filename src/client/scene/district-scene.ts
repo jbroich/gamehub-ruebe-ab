@@ -11,7 +11,7 @@ import {
   toneOfProps,
 } from "./district/emphasis.ts";
 import type { Mover } from "./district/life.ts";
-import { heightOf } from "./district/pads.ts";
+import { padHeight } from "./district/pads.ts";
 import { Pennants } from "./district/pennants.ts";
 import { sky, skyReach } from "./district/sky.ts";
 import { createFigure, type FigureName } from "./figures/cast.ts";
@@ -39,7 +39,7 @@ export function districtCellOf({ x, z }: Vector3): string {
 export function standingPlaceOn(pad: number): Vector3 {
   const place = pads[pad];
   if (!place) throw new Error(`There is no pad ${pad}`);
-  return new Vector3(place.x, place.y + heightOf(place), place.z);
+  return new Vector3(place.x, place.y + padHeight, place.z);
 }
 
 /** In the middle of a pad, but on the ground that it lies on. */

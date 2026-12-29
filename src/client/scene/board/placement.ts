@@ -1,10 +1,8 @@
 import { MathUtils } from "three";
 import { district, type Pad } from "../../../shared/map.ts";
-import { isSpecial } from "../district/pad-symbols.ts";
 import {
   findSpots,
   groundHeight,
-  heightOf,
   padHeight,
   padRadius,
 } from "../district/pads.ts";
@@ -164,8 +162,7 @@ function standFirmly(
   reachOf: (figure: number) => number,
 ): Stand[] {
   const plates = district.filter(
-    (other) =>
-      isSpecial(other.kind) && Math.hypot(other.x - pad.x, other.z - pad.z) < 5,
+    (other) => Math.hypot(other.x - pad.x, other.z - pad.z) < 5,
   );
   const surroundings = { plates, spots: plates.flatMap(findSpots) };
   const settle = (row: readonly Place[], others: readonly Place[]) => {
@@ -239,7 +236,7 @@ export function arrangeFigures(
         reachOf,
       )) {
         const height = ground === "GROUND" ? groundHeight : padHeight;
-        offsets[figure] = { x, y: height - heightOf(pad), z };
+        offsets[figure] = { x, y: height - padHeight, z };
       }
       continue;
     }
@@ -279,7 +276,7 @@ export function arrangeDice(
   const middle = isCramped
     ? {
         x: MathUtils.clamp(offset.x, -0.1, 0.1),
-        y: place ? heightOf(place) : 0,
+        y: place ? padHeight : 0,
         z: 0.6,
       }
     : { x: offset.x, y: 0, z: isAlone ? 1.35 : 1.75 };

@@ -81,6 +81,24 @@ describe("the announcement", () => {
     expect(say([steps], { phase: "WALK" })?.text).toBe("Jonas läuft");
   });
 
+  test("explains what the news mean, from the view of this player", () => {
+    expect(say([toll])?.detail).toBe("Das Revier gehört dir.");
+    const claim = { type: "TURF_CLAIMED", pad: 3, price: 8 } as const;
+    expect(say([{ ...claim, figure: 0 }])?.detail).toBe(
+      "8 Kohle weg. Wer drauftritt, zahlt dir ab jetzt Wegzoll.",
+    );
+    expect(say([{ ...claim, figure: 1 }])?.detail).toBe(
+      "Wer drauftritt, zahlt Jonas ab jetzt Wegzoll.",
+    );
+    const swap = { type: "SWAPPED", figure: 1, other: 0 } as const;
+    expect(say([{ ...swap, from: 57, to: 3 }])?.detail).toMatch(
+      /^Jonas ist jetzt hier: .+\. Du bist jetzt hier: Imbissgasse\.$/,
+    );
+    // Nothing to explain about these
+    expect(say([steps])?.detail).toBeUndefined();
+    expect(say([])?.detail).toBeUndefined();
+  });
+
   test("is loud about what hurts, and names this player", () => {
     const robbery = {
       type: "TURF_TAKEN_OVER",

@@ -15,7 +15,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 | Pad | Effect |
 |---|---|
-| Kohle (bolt in the mockups, becomes a bundle of cash) | +3 cash |
+| Kohle (a bolt in the mockups, two notes since the feedback of 2026-12-29) | +3 cash |
 | Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner has put into it, on the way or at the end of it. An own one gets a watchtower for 10. Whoever steps on a foreign turf pays its owner 2, see below |
 | Duell (controller) | Challenge one player to a ten-second duel for 3 cash |
 | Eintopf (pot over flames) | A game with teams for everybody, right away, see below |
@@ -112,7 +112,7 @@ All numbers are starting values. Bots play thousands of games without graphics t
 **What matters is seen first.** The first real players found the map too full and could not tell what they saw, so the owner decided on 2026-12-29 that the way, the pads and the figures come first:
 
 - The way is a light strip with bold arrows, yellow where somebody has to choose. Town, stalls, neighbors and sky step back behind it, landmarks less than the rest.
-- Pads with cash are small, round and flat. All others are larger, have eight corners and carry a sign that is recognized by its outline: bats, a pot, two arrows, teeth, the booth of the kiosk. A free turf has a white flag, a taken one a rim and a banner in the color of its owner. The page shows the same symbols, in the explanation and next to the dice.
+- All pads are of the same size and have eight corners, decided by the owner on 2026-12-29. Pads with cash show two notes and stay pale. All others carry a sign that is recognized by its outline: bats, a pot, two arrows, teeth, the booth of the kiosk. A free turf has a white flag, a taken one a rim and a banner in the color of its owner. The page shows the same symbols, in the explanation and next to the dice.
 - Whoever has the turn has a yellow rim, the own figure a white one, as in the minigames.
 - While somebody plays, areas far away step back further. On the whole map, all are equally clear.
 
@@ -148,12 +148,12 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 |---|---|---|---|
 | Time for a decision, in the first round | 45 s | 40 s | 30 s |
 | Later | 30 s | 25 s | 20 s |
-| A turn, 4 figures | 15.8 s | 11.8 s | 8.0 s |
-| Session of 8 rounds, 4 figures | 18 min | 16 min | 14 min |
-| Session of 8 rounds, 6 figures | 23 min | 20 min | 16 min |
+| A turn, 4 figures | 19.2 s | 14.0 s | 8.7 s |
+| Session of 8 rounds, 4 figures | 21 min | 18 min | 15 min |
+| Session of 8 rounds, 6 figures | 26 min | 22 min | 17 min |
 | The show after the last round, 4 figures | 46 s | 42 s | 38 s |
 
-With the 14 stew pads, a session is about a minute longer than that.
+Since the second feedback of 2026-12-29, everything that has to be read stays longer once more, and a second line below it says what the news mean, such as who gets the toll from now on.
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 

@@ -6,7 +6,7 @@ import { Portrait } from "./minigames/frame/Portrait.tsx";
 
 /** The only place that says what is going on, see `announce`. */
 export function AnnouncementLine({
-  announcement: { text, tone, figure, item, next },
+  announcement: { text, tone, figure, item, detail, next },
   players,
 }: {
   announcement: Announcement;
@@ -25,6 +25,7 @@ export function AnnouncementLine({
         {item && <ItemIcon item={item} />}
         <span>{text}</span>
       </p>
+      {detail && <small className="detail">{detail}</small>}
       {next && <small>{next}</small>}
     </div>
   );

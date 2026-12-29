@@ -74,14 +74,14 @@ export const rules = {
 export const tempos = {
   EASY: {
     walkStretch: 1.25,
-    readingMs: 850,
+    readingMs: 2200,
     thoughtMsPerOption: 500,
     firstDecisionLimitMs: 45_000,
     decisionLimitMs: 30_000,
   },
   NORMAL: {
     walkStretch: 1.15,
-    readingMs: 400,
+    readingMs: 1100,
     thoughtMsPerOption: 250,
     firstDecisionLimitMs: 40_000,
     decisionLimitMs: 25_000,
@@ -630,23 +630,31 @@ export function stretchOf({ type }: BoardEvent, tempo: Tempo): number {
 /** How much there is to read, compared to what usually happens. */
 const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   // A moment of its own, or nobody would notice that a new round begins.
-  ROUND_STARTED: 2.4,
-  TURFS_DEALT: 2,
-  TURN_STARTED: 0.9,
+  ROUND_STARTED: 0.95,
+  TURN_STARTED: 0.35,
   // Just the numbers
-  ROLLED: 0.4,
-  PICKED: 0.6,
-  DECIDED: 0.9,
+  ROLLED: 0.15,
+  PICKED: 0.25,
+  DECIDED: 0.35,
   STEPPED: 0,
   // They have said no already.
   PASSED: 0,
-  TRAPPED: 1.4,
-  DUEL_STARTED: 0.5,
-  AWARD_ANNOUNCED: 1.2,
-  AWARD_COUNTED: 0.6,
-  RECKONING_STARTED: 0.4,
-  PLACE_REVEALED: 0.4,
-  DECIDER_STARTED: 0.6,
+  // Nothing has changed.
+  OWN_TURF_VISITED: 0.4,
+  // The headline is short, and everything else is explained by the game.
+  DUEL_STARTED: 0.4,
+  STEW_STARTED: 0.6,
+  MINIGAME_STARTED: 0.4,
+  // The show has a pace of its own.
+  SHOW_STARTED: 0.4,
+  AWARDS_MISSING: 0.4,
+  AWARD_ANNOUNCED: 0.45,
+  AWARD_COUNTED: 0.25,
+  AWARD_GIVEN: 0.4,
+  RECKONING_STARTED: 0.15,
+  PLACE_REVEALED: 0.15,
+  DECIDER_STARTED: 0.25,
+  WINNER_REVEALED: 0.4,
   FINISHED: 0,
 };
 

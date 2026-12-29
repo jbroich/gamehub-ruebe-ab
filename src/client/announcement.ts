@@ -1,8 +1,8 @@
-import type {
-  BoardEvent,
-  BoardView,
-  DecisionKind,
-  ItemKind,
+import {
+  type BoardEvent,
+  type BoardView,
+  type DecisionKind,
+  type ItemKind,
 } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { itemTexts } from "./items.ts";
@@ -24,6 +24,8 @@ export interface Announcement {
   /** Whose face stands next to it. */
   readonly figure?: number;
   readonly item?: ItemKind;
+  /** What the news mean, for whoever does not know the rules yet. */
+  readonly detail?: string;
   /** Who comes next. Only while there is nothing more important to read. */
   readonly next?: string;
 }
@@ -60,7 +62,9 @@ export function announce(
   if (event?.type === "TEAMS_DRAWN") return undefined;
   if (event?.type === "ROUND_STARTED" && event.isLast) return undefined;
   const news = event && describeEvent(event, board, players);
-  return news ?? describeState(board, players);
+  if (!news) return describeState(board, players);
+  const detail = explainEvent(event, board, players);
+  return { ...news, ...(detail && { detail }) };
 }
 
 /** As long as nothing happens that is worth a line. */
@@ -121,6 +125,60 @@ const kioskTroubles = {
   HANDS_FULL: ["hat die Hände voll", "hast die Hände voll"],
   CLOSED: ["steht vorm Kiosk. Der ist zu.", "stehst vorm Kiosk. Der ist zu."],
 } as const;
+
+/** What comes of it from now on. Whatever explains itself has no such line. */
+function explainEvent(
+  event: BoardEvent,
+  { you }: BoardView,
+  players: readonly PlayerView[],
+): string | undefined {
+  const name = (figure: number) => nameOf(players, figure);
+  switch (event.type) {
+    case "TOLL_PAID":
+      return event.owner === you
+        ? "Das Revier gehört dir."
+        : `Das Revier gehört ${name(event.owner)}.`;
+    case "TURF_CLAIMED":
+      return event.figure === you
+        ? `${event.price} Kohle weg. Wer drauftritt, zahlt dir ab jetzt Wegzoll.`
+        : `Wer drauftritt, zahlt ${name(event.figure)} ab jetzt Wegzoll.`;
+    case "TURF_TAKEN_OVER":
+      return event.figure === you
+        ? `${event.price} Kohle weg. Der Wegzoll geht ab jetzt an dich.`
+        : `Der Wegzoll geht ab jetzt an ${name(event.figure)}.`;
+    case "TURF_EXTENDED":
+      return "Hier kostet der Wegzoll jetzt das Doppelte.";
+    case "SWAPPED": {
+      const [figure, other] = [event.figure, event.other].map((one) =>
+        one === you ? "Du" : name(one),
+      );
+      const [verb, otherVerb] = [event.figure, event.other].map((one) =>
+        one === you ? "bist" : "ist",
+      );
+      return `${figure} ${verb} jetzt hier: ${areaOf(event.to)}. ${other} ${otherVerb} jetzt hier: ${areaOf(event.from)}.`;
+    }
+    case "ITEM_BOUGHT":
+      return itemTexts[event.item].effect;
+    case "TURF_LOCKED":
+      return `${itemTexts.PADLOCK.effect}.`;
+    case "CROWBAR_USED":
+      return `Spart ${event.saved} Kohle.`;
+    case "CART_RIDDEN":
+      return `Ohne Würfeln direkt hierhin: ${areaOf(event.to)}.`;
+    case "GLUE_SPILLED":
+      return event.other === you
+        ? "In deinem nächsten Zug kommst du nur ein Feld weit."
+        : `Im nächsten Zug geht für ${name(event.other)} nur ein Feld.`;
+    case "STEW_STARTED":
+      return "Ein Minispiel in Teams, für alle.";
+    case "DUEL_STARTED":
+      return "Nur die beiden spielen. Der Verlierer zahlt.";
+    case "MINIGAME_STARTED":
+      return "Alle waren dran. Jetzt geht es um Kohle.";
+    default:
+      return undefined;
+  }
+}
 
 /** Short enough to read it while looking at the scene. */
 function describeEvent(

@@ -27,7 +27,12 @@ import {
   zoneAt,
 } from "../../src/client/scene/district/emphasis.ts";
 import { Baker, mostThings } from "../../src/client/scene/ink/baker.ts";
-import { buildPads, heightOf } from "../../src/client/scene/district/pads.ts";
+import { buildRing } from "../../src/client/scene/board/props.ts";
+import {
+  buildPads,
+  padHeight,
+  padRadius,
+} from "../../src/client/scene/district/pads.ts";
 import {
   buildPennant,
   Pennants,
@@ -294,11 +299,27 @@ test("only what has a tone steps back far away from the camera", () => {
   expect(shaderOf(false).vertexShader).not.toContain("inkFocus");
 });
 
-test("pads with cash lie flat in the ground, all others stick out", () => {
-  for (const [number, pad] of pads.entries()) {
+test("figures stand equally high on every pad, also on cash", () => {
+  for (const number of pads.keys()) {
     const height = standingPlaceOn(number).y - groundBelow(number).y;
-    expect(height).toBeCloseTo(heightOf(pad));
-    if (pad.kind === "CASH") expect(height).toBeLessThan(0.05);
-    else expect(height).toBeGreaterThan(0.1);
+    expect(height).toBeCloseTo(padHeight);
+  }
+});
+
+test("what shines around a pad starts at its edge and reaches no other pad", () => {
+  const { min, max } = new Box3().setFromObject(buildRing(), true);
+  // The flat sides of both octagons face each other, more or less.
+  const reach = (max.x - min.x) / 2;
+  const flatSide = Math.cos(Math.PI / 8);
+  expect(reach).toBeGreaterThan(padRadius * flatSide);
+  expect(max.y).toBeLessThan(padHeight);
+  for (const pad of pads) {
+    const nearest = Math.min(
+      ...pads
+        .filter((other) => other !== pad)
+        .map((other) => Math.hypot(other.x - pad.x, other.z - pad.z)),
+    );
+    // It pulses, too, see `Rings`.
+    expect(reach * 1.06 + padRadius * flatSide).toBeLessThan(nearest);
   }
 });
