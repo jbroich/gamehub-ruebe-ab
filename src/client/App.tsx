@@ -14,7 +14,12 @@ import type { DistrictScene } from "./scene/district-scene.ts";
 import { DistrictStage } from "./scene/DistrictStage.tsx";
 import { BackToLobby, Sheet } from "./Sheet.tsx";
 import { SoundControl } from "./SoundControl.tsx";
-import { useBoardShow, useCover, useCurtain } from "./useBoardShow.ts";
+import {
+  findBriefingMs,
+  useBoardShow,
+  useCover,
+  useCurtain,
+} from "./useBoardShow.ts";
 import { useBoardSound } from "./useBoardSound.ts";
 import { useMusic, useVolumes } from "./sound/use-sounds.ts";
 import { WaitingRoom } from "./WaitingRoom.tsx";
@@ -78,7 +83,12 @@ function Game({
   const contest = phase.name === "PLAYING" ? phase.contest : undefined;
   // Has to come after the show got the events, to know how long they take.
   // Effects of components further down would already run before that.
-  const isContestOpen = useCurtain(show, contest);
+  const isContestOpen = useCurtain(
+    show,
+    contest,
+    // Without a scene, nobody else says who is with whom.
+    isSceneMissing ? findBriefingMs(screen.events) : 0,
+  );
   const performance = usePerformance(board, players, screen.history);
   const { isHostQuiet } = useVolumes();
   const remark = useRemark({

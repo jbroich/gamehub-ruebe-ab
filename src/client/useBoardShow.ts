@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { BoardEvent, BoardView } from "../shared/board.ts";
+import { watchMs, type BoardEvent, type BoardView } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf } from "./characters.ts";
@@ -69,23 +69,30 @@ export function findOpening(events: readonly BoardEvent[]): number {
   return start < 0 || hasBegun ? events.length : start;
 }
 
+/** How long a page without a scene shows who is with whom, if that just came. */
+export function findBriefingMs(events: readonly BoardEvent[]): number {
+  return events.at(-1)?.type === "TEAMS_DRAWN" ? watchMs.TEAMS_DRAWN : 0;
+}
+
 /**
  * Whether it is time to leave the board for the contest. The server starts it at
  * once, but whatever leads there still has to be seen.
+ * @param blindMs How long there is something to read without a scene.
  */
 export function useCurtain(
   show: BoardShow | undefined,
   contest: ContestView | undefined,
+  blindMs = 0,
 ): boolean {
   const [isOpen, setIsOpen] = useState(false);
-  const latestShow = useRef(show);
+  const latest = useRef({ show, blindMs });
   useEffect(() => {
-    latestShow.current = show;
+    latest.current = { show, blindMs };
   });
   const hasContest = contest !== undefined;
   useEffect(() => {
     if (!hasContest) return;
-    const timeLeft = latestShow.current?.timeLeft ?? 0;
+    const timeLeft = latest.current.show?.timeLeft ?? latest.current.blindMs;
     const timer = setTimeout(() => setIsOpen(true), timeLeft);
     return () => {
       clearTimeout(timer);
@@ -94,7 +101,8 @@ export function useCurtain(
     // A scene that is ready in the middle of a contest must not interrupt it.
   }, [hasContest]);
   // Nobody may miss the start, however much there still is to be seen.
-  const hasTime = contest?.phase === "EXPLAINING" && show !== undefined;
+  const hasTime =
+    contest?.phase === "EXPLAINING" && (show !== undefined || blindMs > 0);
   return hasContest && (isOpen || !hasTime);
 }
 

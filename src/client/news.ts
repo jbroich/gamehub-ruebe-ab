@@ -1,4 +1,4 @@
-import type { BoardEvent } from "../shared/board.ts";
+import type { BoardEvent, Teams } from "../shared/board.ts";
 import { areaNames, district } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { awardTexts, itemTexts, kioskName } from "./items.ts";
@@ -35,6 +35,17 @@ export function nameOf(players: readonly PlayerView[], figure: number): string {
 export function areaOf(pad: number): string {
   const area = district[pad]?.area;
   return area ? areaNames[area] : "";
+}
+
+const counts = ["Keiner", "Einer", "Zwei", "Drei", "Vier", "Fünf"];
+
+/** What kind of a game comes, without its name. */
+export function describeSides(teams: Teams | undefined): string {
+  // Whoever is a traitor would like to stay one.
+  if (!teams) return "Wer mit wem? Sagt keiner";
+  const [own = 0, others = 0] = teams.map(({ length }) => length);
+  if (Math.min(own, others) === 1 && others > 1) return "Einer gegen alle";
+  return `${counts[own]} gegen ${(counts[others] ?? "").toLowerCase()}`;
 }
 
 /** What somebody does who had the choice and does nothing. */
@@ -123,6 +134,15 @@ function describeEvent(
         : `${name(event.winner)} gewinnt, aber ${name(event.loser)} ist blank.`;
     case "DUEL_DRAWN":
       return `${name(event.challenger)} gegen ${name(event.opponent)}: unentschieden. Beide blamiert.`;
+    case "STEW_STARTED":
+      return `Eintopf! ${name(event.figure)} fliegt rein und zieht alle mit.`;
+    case "TEAMS_DRAWN": {
+      const list = new Intl.ListFormat("de");
+      const sides = event.teams?.map((team) => list.format(team.map(name)));
+      return `${describeSides(event.teams)}${sides ? `: ${sides.join(" gegen ")}` : ""}.`;
+    }
+    case "STEW_LEFTOVERS":
+      return `Der Eintopf ist alle. ${name(event.figure)} kratzt ${event.amount} Kohle vom Boden.`;
     case "MINIGAME_STARTED":
       return "Alle antreten, jetzt wird gespielt!";
     case "PAID_OUT":

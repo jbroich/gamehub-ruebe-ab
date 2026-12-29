@@ -37,6 +37,7 @@ export class Ledger {
         this.#pay(event.loser, -event.amount);
         return this.#pay(event.winner, event.amount);
       case "CASH_FOUND":
+      case "STEW_LEFTOVERS":
       case "PAID_OUT":
         return this.#pay(event.figure, event.amount);
       case "ITEM_BOUGHT":

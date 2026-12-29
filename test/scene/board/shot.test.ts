@@ -55,6 +55,13 @@ describe("the camera", () => {
     expect(shoot([], { isDeciding: true, pointedAt: 3 })).toBe(3);
   });
 
+  test("shows everybody their own payment, also in the middle of a turn", () => {
+    const pay = (figure: number) =>
+      ({ type: "PAID_OUT", figure, placement: 1, amount: 5 }) as const;
+    expect(shoot([pay(3), pay(you), pay(2)])).toBe(you);
+    expect(shoot([pay(you), { type: "TURN_STARTED", figure: 2 }])).toBe(2);
+  });
+
   test("stays with the player whom somebody else drags along", () => {
     const swap = { type: "SWAPPED", figure: 2, from: 4, to: 9 } as const;
     expect(shoot([{ ...swap, other: you }])).toBe(you);

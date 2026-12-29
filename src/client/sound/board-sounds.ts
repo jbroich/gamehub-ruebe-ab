@@ -15,6 +15,7 @@ import {
   flagRemovalMs,
   towerBlowsMs,
   trapTimes,
+  potDropMs,
 } from "../scene/board/timing.ts";
 import {
   crateLandsMs,
@@ -282,6 +283,19 @@ export function planSounds(
       ];
     case "DUEL_STARTED":
       return [{ at: 0, design: board.duelStarts }];
+    case "STEW_STARTED":
+      return [
+        { at: 0, design: board.assembly },
+        { at: potDropMs, design: board.crash, figure: event.figure },
+        { at: potDropMs + 60, design: board.flagSticks, pitch: 0.7 },
+      ];
+    case "TEAMS_DRAWN":
+      return [{ at: 0, design: board.duelStarts }];
+    case "STEW_LEFTOVERS":
+      return [
+        { at: 0, design: board.shrug, figure: event.figure },
+        ...listCatches(event.figure, event.amount),
+      ];
     case "DUEL_WON":
       return [
         { at: 0, design: board.pounding },

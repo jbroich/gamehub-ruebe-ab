@@ -205,6 +205,22 @@ export const lines = {
     "{other} hat's nicht kommen sehen. {name} schon.",
     "Zwei Rüben, ein Gedanke: ich zuerst. Los, {name}!",
   ],
+  /** Somebody gets everybody into a game with teams, in the middle of a round. */
+  stew: [
+    "Eintopf! {name} liegt drin, und keiner bleibt draußen.",
+    "Deckel auf! {name} hat euch das eingebrockt.",
+    "{name} kocht euch alle ein. Hinten anstellen!",
+    "Heute gibt's Eintopf. Danke, {name}. Keiner hatte Hunger.",
+    "Alle in den Topf! {name} zuerst, der Rest als Einlage.",
+    "{name} stolpert in die Suppe. Und ihr löffelt sie aus.",
+    "Teller weg, Fäuste raus! {name} serviert Eintopf.",
+    "Eintopf von {name}. Riecht nach Ärger und Lauch.",
+  ],
+  stewLeftovers: [
+    "Topf ist leer, {name}. Wer zuerst kommt, kocht zuerst.",
+    "{name} kratzt den Boden aus. Würde ist was anderes.",
+    "Nur Angebranntes, {name}. Und Kleingeld.",
+  ],
   duelWon: [
     "{name} gewinnt. {other} hat's im Rücken. Ganz plötzlich.",
     "Sauber, {name}! {other} wischt noch auf.",
@@ -241,6 +257,16 @@ export const lines = {
     "Und der Pokal geht an {name}! Es gibt keinen Pokal.",
     "{name}, genieß es. Oben ist wenig Platz.",
   ],
+  loneWinner: [
+    "{name} gegen alle. Und alle liegen. Respekt, ihr Lappen.",
+    "Allein gewonnen! {name} braucht euch gar nicht.",
+    "Drei gegen eine Rübe, und {name} steht. Peinlich.",
+    "{name} räumt den ganzen Topf ab. Ohne Löffel.",
+    "Ihr wart mehr. {name} war besser. So einfach.",
+    "Überzahl hilft nicht gegen {name}. Notiert euch das.",
+    "{name} löffelt euch aus. Mit Nachschlag.",
+    "Allein gegen den Rest, und der Rest ist Mus. {name}!",
+  ],
   winners: [
     "Teamarbeit! Und ich dachte, ihr könnt euch nicht leiden.",
     "Die gewinnen zusammen und streiten gleich ums Geld.",
@@ -252,6 +278,10 @@ export const lines = {
     "Sieg im Bündel! Wie Radieschen, nur lauter.",
     "Die Verlierer dürfen fegen. Die Besen sind da hinten.",
     "Seht ihr? Keiner musste denken. Es hat gereicht.",
+    "Alle für einen, und einer hat gewusst, wo's langgeht.",
+    "Der Haufen hier gewinnt. Der andere Haufen ist Kompost.",
+    "Sieger im Mehrpack! Einzeln nicht verkäuflich.",
+    "Die haben sich abgesprochen. Ich hab's gehört. Billig.",
   ],
   draw: [
     "Alle gleich schlecht. Der Kohlkopf gewinnt.",

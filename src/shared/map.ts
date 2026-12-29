@@ -1,5 +1,6 @@
 /** What happens to whoever stops there, see PLAN.md. */
-export type PadKind = "CASH" | "TURF" | "DUEL" | "SWAP" | "TRAP" | "KIOSK";
+export type PadKind =
+  "CASH" | "TURF" | "DUEL" | "STEW" | "SWAP" | "TRAP" | "KIOSK";
 
 export type Area =
   | "MARKET"
@@ -59,7 +60,7 @@ export const district: readonly Pad[] = [
   },
   { x: 2.8, y: 0, z: 4.6, kind: "TURF", area: "MARKET", next: [{ to: 8 }] },
   { x: 4.5, y: 0, z: 3.35, kind: "CASH", area: "MARKET", next: [{ to: 9 }] },
-  { x: 6.2, y: 0, z: 4.6, kind: "DUEL", area: "MARKET", next: [{ to: 10 }] },
+  { x: 6.2, y: 0, z: 4.6, kind: "STEW", area: "MARKET", next: [{ to: 10 }] },
   {
     x: 8.2,
     y: 0,
@@ -78,7 +79,7 @@ export const district: readonly Pad[] = [
     x: 14.9,
     y: 0,
     z: 5,
-    kind: "DUEL",
+    kind: "STEW",
     area: "PORT",
     next: [
       { to: 15, label: "Am Kai entlang" },
@@ -102,7 +103,7 @@ export const district: readonly Pad[] = [
     x: 25.3,
     y: 0.64,
     z: 7.95,
-    kind: "DUEL",
+    kind: "STEW",
     area: "CANAL",
     next: [{ to: 22 }],
   },
@@ -184,7 +185,7 @@ export const district: readonly Pad[] = [
     x: -4.65,
     y: 0.91,
     z: -2.75,
-    kind: "DUEL",
+    kind: "STEW",
     area: "MARKET",
     next: [{ to: 34 }],
   },
@@ -271,7 +272,7 @@ export const district: readonly Pad[] = [
     x: 17.3,
     y: 0,
     z: 15.75,
-    kind: "DUEL",
+    kind: "STEW",
     area: "SCRAPYARD",
     next: [{ to: 51 }],
   },
@@ -323,7 +324,7 @@ export const district: readonly Pad[] = [
     area: "FOOD_ALLEY",
     next: [{ to: 57 }],
   },
-  { x: 4.1, y: 0, z: 17, kind: "DUEL", area: "FOOD_ALLEY", next: [{ to: 58 }] },
+  { x: 4.1, y: 0, z: 17, kind: "STEW", area: "FOOD_ALLEY", next: [{ to: 58 }] },
   {
     x: 2.3,
     y: 0,
@@ -419,7 +420,7 @@ export const district: readonly Pad[] = [
     x: -18.6,
     y: 0,
     z: 17.95,
-    kind: "DUEL",
+    kind: "STEW",
     area: "GREENHOUSE",
     next: [{ to: 70 }],
   },
@@ -558,7 +559,7 @@ export const district: readonly Pad[] = [
     x: -17.7,
     y: 0,
     z: 4,
-    kind: "DUEL",
+    kind: "STEW",
     area: "COLD_STORE",
     next: [{ to: 87 }],
   },
@@ -643,7 +644,7 @@ export const district: readonly Pad[] = [
     next: [{ to: 88 }],
   },
   { x: 1, y: 0, z: 5.75, kind: "CASH", area: "MARKET", next: [{ to: 98 }] },
-  { x: 1, y: 0.64, z: 7.95, kind: "DUEL", area: "CANAL", next: [{ to: 99 }] },
+  { x: 1, y: 0.64, z: 7.95, kind: "STEW", area: "CANAL", next: [{ to: 99 }] },
   { x: 1, y: 0.64, z: 9.95, kind: "TURF", area: "CANAL", next: [{ to: 100 }] },
   { x: 1, y: 0.64, z: 11.95, kind: "SWAP", area: "CANAL", next: [{ to: 101 }] },
   {

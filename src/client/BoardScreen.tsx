@@ -9,6 +9,7 @@ import { areaOf } from "./news.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import { choose as chooseSound, unfold } from "./sound/effects/house.ts";
 import { pageSound } from "./sound/page-sound.ts";
+import { StewHeadline } from "./StewHeadline.tsx";
 import { Standings } from "./Standings.tsx";
 import { describeTurn } from "./turns.ts";
 import { useCover } from "./useBoardShow.ts";
@@ -51,6 +52,9 @@ export function BoardScreen({
     pageSound.mixer.play(chooseSound);
     send({ type: "DECIDE", kind: decision.kind, choice });
   };
+  const latest = events.at(-1);
+  const isStewServed =
+    latest?.type === "STEW_STARTED" || latest?.type === "TEAMS_DRAWN";
   const hud = useRef<HTMLElement>(null);
   useCover(show, hud, question);
   // The panel and the pads show the same options, so they light up together.
@@ -72,6 +76,9 @@ export function BoardScreen({
           aimAt={aimAt}
           choose={choose}
         />
+      )}
+      {!show && isStewServed && (
+        <StewHeadline event={latest} players={players} />
       )}
       <main ref={hud} className="hud">
         <header className="round">

@@ -27,59 +27,65 @@ function playSession(figureCount: number, seed: number) {
     pace: 1,
     now,
   });
-  const rounds: { last: ContestView; payouts: Payout[] }[] = [];
+  const played: { last: ContestView; leader?: number; payouts: Payout[] }[] =
+    [];
   let last: ContestView | undefined;
+  let leader: number | undefined;
   while (!match.standings) {
     expect(now).toBeLessThan(3_600_000);
     match.advance((now += 200));
     const { contest, board } = match.viewFor(0);
     // Duels are games of their own, and not what this is about.
-    if (contest && board.game?.kind === "MINIGAME") last = contest;
+    if (contest && board.game && board.game.kind !== "DUEL") {
+      last = contest;
+      leader = board.game.leader;
+    }
     const payouts = match
       .takeEvents()
       .filter((event) => event.type === "PAID_OUT");
     if (payouts.length === 0) continue;
     if (!last) throw new Error("Nobody played for that");
-    rounds.push({ last, payouts });
+    played.push({ last, payouts, ...(leader !== undefined && { leader }) });
     last = undefined;
   }
-  return rounds;
+  return played;
 }
 
 test.each([4, 6])(
-  "a session mixes games with and without teams (%i)",
+  "rounds end without teams, and only a stew has them (%i)",
   { timeout: 60_000 },
   (figureCount) => {
     const { winner, loser } = rules.teamPayouts;
-    const smallerTeams = new Map<number, number>();
     const played = new Set<string>();
     let teamRounds = 0;
     for (const seed of [1, 2, 3]) {
-      const rounds = playSession(figureCount, seed);
+      const all = playSession(figureCount, seed);
+      const rounds = all.filter(({ leader }) => leader === undefined);
       expect(rounds).toHaveLength(12);
-      rounds.forEach(({ last, payouts }, index) => {
+      rounds.forEach(({ last }, index) => {
+        expect(last.game).not.toBe(foreman.id);
+        expect(last.game).not.toBe(rounds[index - 1]?.last.game);
+      });
+      for (const { last, leader, payouts } of all) {
         const { game, figures, ranking = [] } = last;
         played.add(game);
-        expect(game).not.toBe(rounds[index - 1]?.last.game);
         expect(payouts).toHaveLength(figureCount);
         const amountOf = (figure: number) =>
           payouts.find((payout) => payout.figure === figure)?.amount;
-        if (game !== foreman.id) return;
+        if (leader === undefined) continue;
+        expect(game).toBe(foreman.id);
         teamRounds++;
         const size = countSmallerTeam(figureCount);
         const smaller = figures.slice(0, size);
-        for (const figure of smaller) {
-          smallerTeams.set(figure, (smallerTeams.get(figure) ?? 0) + 1);
-        }
+        // It is their own fault, after all.
+        expect(smaller).toContain(leader);
         const [best = [], worst = []] = ranking;
         expect([best.length, worst.length]).toContain(size);
         expect(best.map(amountOf)).toEqual(best.map(() => winner));
         expect(worst.map(amountOf)).toEqual(worst.map(() => loser));
-      });
+      }
     }
     expect(played).toEqual(new Set(games.map(({ id }) => id)));
     expect(teamRounds).toBeGreaterThan(5);
-    // Within a session, nobody sits upstairs twice before all others did once.
-    expect(smallerTeams.size).toBeGreaterThan(3);
   },
 );

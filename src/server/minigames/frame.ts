@@ -1,9 +1,11 @@
+import type { Teams } from "../../shared/board.ts";
 import type { ContestPhase, ContestView } from "../../shared/contest.ts";
 import {
   countGameSteps,
   openingSteps,
   waitForStart,
 } from "../../shared/minigames/countdown.ts";
+import { countSmallerTeam } from "../../shared/minigames/teams.ts";
 import {
   idle,
   stepMs,
@@ -184,6 +186,15 @@ export class MinigameContest implements Contest {
   get hasTeams(): boolean {
     const { kind } = this.#game;
     return kind === "EVEN_TEAMS" || kind === "UNEVEN_TEAMS";
+  }
+
+  get teams(): Teams | undefined {
+    const { kind, hasSecretTeams } = this.#game;
+    if (!this.hasTeams || hasSecretTeams) return undefined;
+    const { length } = this.#figures;
+    // The pawns of one team come first, see `TeamDraw`.
+    const size = kind === "EVEN_TEAMS" ? length / 2 : countSmallerTeam(length);
+    return [this.#figures.slice(0, size), this.#figures.slice(size)];
   }
 
   privateDetailsFor(figure: number): unknown {

@@ -20,6 +20,7 @@ import {
   type Dice,
   type GameRequest,
   type ItemKind,
+  type Teams,
 } from "../shared/board.ts";
 import type { Pad } from "../shared/map.ts";
 import { findPrizes, placementsIn, type Ranking } from "../shared/prizes.ts";
@@ -88,6 +89,8 @@ export class Board {
   /** By the number of the pad, so a turf cannot have two owners. */
   readonly #turfs = new Map<number, Turf>();
   #round = 0;
+  /** The last round in which somebody stopped at the pot. */
+  #stewRound = 0;
   #phase: BoardPhase = "ROLL";
   /** All figures, whoever begins this round comes first. */
   #order: readonly Figure[] = [];
@@ -195,6 +198,26 @@ export class Board {
     return true;
   }
 
+  /**
+   * Has to be called as soon as the teams of a `STEW` are known, so that
+   * everybody hears who is with whom.
+   * @param teams Missing if nobody may know them.
+   */
+  announceTeams(teams?: Teams): void {
+    const { kind, leader = 0 } = this.#game?.request ?? {};
+    if (kind !== "STEW") throw new Error("Nobody asked for teams");
+    this.#events.push({
+      type: "TEAMS_DRAWN",
+      figure: leader,
+      ...(teams && {
+        teams: [
+          ...teams.filter((team) => team.includes(leader)),
+          ...teams.filter((team) => !team.includes(leader)),
+        ],
+      }),
+    });
+  }
+
   /** The placement of every figure, once the last round is over. */
   get placements(): readonly number[] | undefined {
     return this.#placements;
@@ -215,6 +238,7 @@ export class Board {
       round: this.#round,
       rounds: this.#rounds,
       phase: this.#phase,
+      ...(this.#isStewEaten && { isStewEaten: true as const }),
       order: this.#order.map(({ number }) => number),
       turn: this.#turn && {
         ...this.#turn,
@@ -582,6 +606,8 @@ export class Board {
         return this.#offerSwap(figure);
       case "DUEL":
         return this.#offerDuel(figure);
+      case "STEW":
+        return this.#stopAtPot(figure);
       case "TRAP":
         return this.#springTrap(figure);
       case "KIOSK":
@@ -896,6 +922,27 @@ export class Board {
     };
   }
 
+  get #isStewEaten(): boolean {
+    return this.#stewRound === this.#round;
+  }
+
+  /** Once per round is enough, because everybody has to play along. */
+  #stopAtPot(figure: Figure): void {
+    const { number, pad } = figure;
+    if (this.#isStewEaten) {
+      const amount = rules.stewLeftovers;
+      figure.cash += amount;
+      this.#endTurn({ type: "STEW_LEFTOVERS", figure: number, pad, amount });
+      return;
+    }
+    this.#stewRound = this.#round;
+    this.#show({ type: "STEW_STARTED", figure: number }, () =>
+      this.#playTogether("STEW", { leader: number }, () =>
+        this.#startNextTurn(),
+      ),
+    );
+  }
+
   #springTrap(figure: Figure): void {
     const from = figure.pad;
     const { area } = this.#padAt(from);
@@ -914,13 +961,26 @@ export class Board {
     this.#phase = "MINIGAME";
     this.#turn = undefined;
     this.#events.push({ type: "MINIGAME_STARTED" });
+    this.#playTogether("MINIGAME", {}, () => {
+      if (this.#round < this.#rounds) this.#startRound();
+      else this.#handOutAwards();
+    });
+  }
+
+  /** Goes on once everybody is paid, however long the game takes. */
+  #playTogether(
+    kind: "MINIGAME" | "STEW",
+    options: Pick<GameRequest, "leader">,
+    proceed: () => void,
+  ): void {
     this.#game = {
       request: {
-        kind: "MINIGAME",
+        kind,
         figures: this.#figures.map(({ number }) => number),
+        ...options,
       },
       end: (ranking, hasTeams) => {
-        const prizes = findPrizes("MINIGAME", ranking, hasTeams);
+        const prizes = findPrizes(kind, ranking, hasTeams);
         for (const [number, placement] of placementsIn(ranking, hasTeams)) {
           const amount = prizes.get(number) ?? 0;
           const figure = this.#find(number);
@@ -933,10 +993,10 @@ export class Board {
             amount,
           });
         }
-        this.#schedule.after(watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0), () => {
-          if (this.#round < this.#rounds) this.#startRound();
-          else this.#handOutAwards();
-        });
+        this.#schedule.after(
+          watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0),
+          proceed,
+        );
       },
     };
   }

@@ -84,10 +84,11 @@ describe("the result for the hub", () => {
   });
 
   test("the score puts nobody before somebody who has the better placement", () => {
-    const { mostFigures, startCash, payouts, cashPadGain, roundChoices } =
-      rules;
+    const { mostFigures, startCash, payouts, roundChoices } = rules;
+    const { cashPadGain, teamPayouts } = rules;
     // If everybody shares the first place, everybody gets the most.
-    const perRound = Math.max(...payouts.flat()) + cashPadGain;
+    const perRound =
+      Math.max(...payouts.flat()) + cashPadGain + teamPayouts.winner;
     const perFigure = startCash + Math.max(...roundChoices) * perRound;
     expect(mostFigures * perFigure).toBeLessThan(mostCash);
     // An award is less than a turf that somebody paid, but two are more than one.

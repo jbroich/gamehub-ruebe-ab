@@ -24,10 +24,10 @@ const emptyMs = 60_000;
 const defaultRounds: RoundCount = 8;
 /**
  * More than all the cash a game can ever hold: 6 × 10 at the beginning and at
- * most 6 × (8 + 3) in each of 12 rounds, if everybody shares the first place of
- * every minigame.
+ * most 6 × (8 + 3 + 5) in each of 12 rounds, if everybody shares the first place
+ * of every minigame and somebody always starts a stew.
  */
-export const mostCash = 1000;
+export const mostCash = 2000;
 /**
  * Whoever has the higher score has the better placement: first counts how many
  * turfs somebody has together with up to two awards, then how many of them are

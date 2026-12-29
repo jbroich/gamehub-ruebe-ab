@@ -6,12 +6,14 @@ import { minigames } from "./list.ts";
 import type { BotStrength, Minigame, MinigameKind } from "./minigame.ts";
 import { TeamDraw } from "./team-draw.ts";
 
-/** What everybody plays together at the end of a round. */
-const roundKinds: readonly MinigameKind[] = [
-  "EVERYONE",
-  "EVEN_TEAMS",
-  "UNEVEN_TEAMS",
-];
+/** What is played for which request. */
+const wantedKinds: Readonly<
+  Record<GameRequest["kind"], readonly MinigameKind[]>
+> = {
+  MINIGAME: ["EVERYONE"],
+  STEW: ["EVEN_TEAMS", "UNEVEN_TEAMS"],
+  DUEL: ["DUEL"],
+};
 
 /**
  * Returns the function that starts every minigame and duel of one session. It
@@ -29,7 +31,7 @@ export function createContestStarter({
   const teams = new TeamDraw();
 
   function drawGame(request: GameRequest, random: Random): Minigame {
-    const suitable = drawKind(request, random);
+    const suitable = findSuitable(request);
     const countTurns = (game: Minigame) =>
       played.filter((other) => other === game).length;
     const fewestTurns = Math.min(...suitable.map(countTurns));
@@ -42,31 +44,19 @@ export function createContestStarter({
     return game;
   }
 
-  /** Returns all games of the drawn kind that work with so many figures. */
-  function drawKind(
-    { kind, figures }: GameRequest,
-    random: Random,
-  ): readonly Minigame[] {
-    const findKind = (wanted: MinigameKind) =>
+  /** Returns all games of the wanted kinds that work with so many figures. */
+  function findSuitable({ kind, figures }: GameRequest): readonly Minigame[] {
+    const findKinds = (wanted: readonly MinigameKind[]) =>
       games.filter(
         (game) =>
-          game.kind === wanted && game.figureCounts.includes(figures.length),
+          wanted.includes(game.kind) &&
+          game.figureCounts.includes(figures.length),
       );
-    if (kind === "DUEL") {
-      const duels = findKind("DUEL");
-      // Until there are duels, two figures play a game for everyone.
-      return duels.length > 0 ? duels : findKind("EVERYONE");
-    }
-    const kinds = roundKinds.map(findKind);
-    // A kind with a single game would bring it twice in a row otherwise.
-    const latest = played.findLast((game) => roundKinds.includes(game.kind));
-    const fresh = kinds.filter((ones) => ones.some((game) => game !== latest));
-    // The more games a kind has, the more often it is drawn. That way, all games
-    // are played about equally often.
-    const lots = (fresh.length > 0 ? fresh : kinds).flatMap((ones) =>
-      ones.map(() => ones),
-    );
-    return drawFrom(random, lots);
+    const suitable = findKinds(wantedKinds[kind]);
+    if (suitable.length > 0) return suitable;
+    // Not every number of figures can be divided into teams, and whoever
+    // practices has nothing but a single game, whatever its kind.
+    return findKinds(["EVERYONE", ...wantedKinds.STEW]);
   }
 
   return ({ request, contestants, random, now }) => {
@@ -75,7 +65,7 @@ export function createContestStarter({
     // If nobody may know who is in the smaller team, it does not count as a turn.
     const figures = game.hasSecretTeams
       ? request.figures
-      : teams.arrange(request.figures, game.kind, random);
+      : teams.arrange(request.figures, game.kind, random, request.leader);
     return new MinigameContest({
       game,
       contestants: figures.map((figure) => findContestant(contestants, figure)),

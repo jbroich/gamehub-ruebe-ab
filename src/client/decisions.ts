@@ -27,6 +27,7 @@ const padNames: Record<PadKind, string> = {
   CASH: "Kohle",
   TURF: "Revier",
   DUEL: "Duell",
+  STEW: "Eintopf",
   SWAP: "Tausch",
   TRAP: "Falle",
   KIOSK: "Kiosk",
@@ -71,7 +72,7 @@ export function askPlayer(
         options: describe(
           "",
           (die) => `Die ${die}`,
-          (die) => listStops([own?.pad ?? 0], die),
+          (die) => listStops(board, [own?.pad ?? 0], die),
         ),
         warning: `Wer pennt, kriegt die ${fallback}.`,
       };
@@ -79,7 +80,7 @@ export function askPlayer(
       return {
         title: "Wo lang?",
         options: describe("", nameWay, (pad) =>
-          listStops([pad], (board.turn?.stepsLeft ?? 1) - 1),
+          listStops(board, [pad], (board.turn?.stepsLeft ?? 1) - 1),
         ),
         warning: `Wer pennt, läuft so: ${nameWay(fallback)}.`,
       };
@@ -206,7 +207,7 @@ export function askPlayer(
           "Doch nicht",
           (figure) => nameOf(players, figure),
           (figure) =>
-            `latscht dann auf: ${listStops([board.figures[figure]?.pad ?? 0], 1)}`,
+            `latscht dann auf: ${listStops(board, [board.figures[figure]?.pad ?? 0], 1)}`,
         ),
         warning: "Wer pennt, behält den Kleister.",
       };
@@ -223,9 +224,19 @@ export function findStops(pads: readonly number[], steps: number): number[] {
   return stops;
 }
 
-function listStops(pads: readonly number[], steps: number): string {
+function listStops(
+  { isStewEaten }: BoardView,
+  pads: readonly number[],
+  steps: number,
+): string {
   const kinds = findStops(pads, steps).flatMap(
     (pad) => district[pad]?.kind ?? [],
   );
-  return [...new Set(kinds.map((kind) => padNames[kind]))].join(" oder ");
+  return [
+    ...new Set(
+      kinds.map((kind) =>
+        kind === "STEW" && isStewEaten ? "Eintopf (leer)" : padNames[kind],
+      ),
+    ),
+  ].join(" oder ");
 }

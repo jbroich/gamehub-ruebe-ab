@@ -29,7 +29,8 @@ export function describeTurn(
 }
 
 /** Only while there is nothing to decide, because the question says it all. */
-function describeOwn({ phase }: BoardView): string {
+function describeOwn({ phase, game }: BoardView): string {
+  if (game?.kind === "STEW") return "Du hast es ihnen eingebrockt.";
   switch (phase) {
     case "ROLL":
       return "Du bist dran! Die Würfel fliegen …";
@@ -41,11 +42,12 @@ function describeOwn({ phase }: BoardView): string {
 }
 
 function describeOther(
-  { phase, turn, figures, turfs }: BoardView,
+  { phase, turn, figures, turfs, game }: BoardView,
   players: readonly PlayerView[],
 ): string {
   const figure = turn?.figure ?? 0;
   const name = nameOf(players, figure);
+  if (game?.kind === "STEW") return `${name} kocht für alle.`;
   switch (turn?.deciding) {
     case "DIE":
       return `${name} überlegt: die ${turn.dice?.join(" oder die ")}?`;

@@ -39,6 +39,7 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   TURF_EXTENDED: 1500,
   DUEL_WON: 2400,
   DUEL_DRAWN: 1600,
+  STEW_LEFTOVERS: 1300,
   PAID_OUT: 2600,
   ITEM_BOUGHT: 1300,
   THIRD_DIE_USED: 900,
