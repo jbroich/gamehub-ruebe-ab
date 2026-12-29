@@ -19,8 +19,8 @@ Every minigame has a mood, and every mood has a piece. `src/client/sound/music/m
 | `road`    | engines and too much speed                                | 174                    |
 | `deal`    | everybody cheats                                          | 105                    |
 | `flood`   | everything is wet                                         | 146                    |
-| `winning` | whoever has won, on the stage and at the very end, five seconds, ends | 146 |
-| `losing` | everybody else at the same time, over the same chords | 146 |
+| `winning` | whoever has won, on the stage and at the very end, ends | 146, the recording is a jingle of a second |
+| `losing` | everybody else at the same time, ends | 146, the recording is a jingle of two seconds |
 | `closing`      | the final ranking, a waltz, ends                     | about 140              |
 
 From `ring` to `flood`, there are only recordings. `recorded()` in `moods.ts` names the written piece that plays if one of them is missing.
@@ -41,11 +41,11 @@ You cannot hear it, but you can measure it. This writes WAV files with the numbe
 
 ## Recorded Music
 
-Any piece can be replaced by a file. Put it into `src/client/sound/music/files`, named like the piece: `chase.ogg` or `chase.mp3`. Nothing else has to be changed. Without a file, or if it cannot be played, the written piece sounds. Since 2026-12-29, all pieces but `winning` and `losing` have one; `files/README.md` says where they come from. `e2e/sound.spec.ts` listens to every one of them, above all to the seam.
+Any piece can be replaced by a file. Put it into `src/client/sound/music/files`, named like the piece: `chase.ogg` or `chase.mp3`. Nothing else has to be changed. Without a file, or if it cannot be played, the written piece sounds. Since 2026-12-29, all pieces have one; `files/README.md` says where they come from. `e2e/sound.spec.ts` listens to every one of them, above all to the seam.
 
 - **Format:** OGG (Vorbis) or MP3, stereo, 44.1 or 48 kHz, about 160 kbit/s. OGG is better, because an MP3 file has a moment of nothing at both ends. The game cuts up to 70 milliseconds of it away.
 - **Length:** 60 to 120 seconds. A game takes about 40, and only `market` runs for longer. Two minutes are 3 MB to download and 40 MB of memory, so the game keeps at most two of them.
-- **Loop:** the end has to lead straight into the beginning, so the file contains a whole number of bars and has no fade at either end. `fanfare`, `finale` and `closing`      are the exception: they are played once and need a real ending. They take 3, 7 and about 25 seconds.
+- **Loop:** the end has to lead straight into the beginning, so the file contains a whole number of bars and has no fade at either end. `winning`, `losing` and `closing` are the exception: they are played once and need a real ending. The first two may take 5 seconds, and `closing` about 25.
 - **Beginning:** the game starts the file together with the start signal. So the first beat is at the very beginning, and the first bar already has everything that belongs to the mood.
 - **Loudness:** does not matter. The game measures the file and brings it to the same loudness as everything else. `tapeLevel` in the piece makes a recording quieter than that on purpose, as for `nerves` and `sneak`. It only must not be distorted, so it should not be louder than -1 dB at its highest peak.
 - **Tempo:** as in the table, or close to it. For the last ten seconds, the game plays it 6 % faster, which also makes it a note higher. While a game is explained, it sounds as if it came through a closed door.

@@ -23,7 +23,8 @@ import type { Harmony, Piece } from "./piece.ts";
 
 // On the stage, after every game. Whoever has won hears another band than whoever
 // has lost. But both may sit in the same room, so both play over the same chords,
-// in the same tempo, and knock twice at the same time.
+// in the same tempo, and knock twice at the same time. Meanwhile, two short jingles
+// play instead of both, see `files/README.md`.
 
 const tempo = 146;
 
@@ -72,6 +73,7 @@ function celebrate(length: Length): Piece {
   return {
     name: "winning",
     level: 0.76,
+    tapeLevel: 1.25,
     instruments: [
       bass,
       trumpet,
