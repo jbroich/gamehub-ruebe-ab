@@ -1510,6 +1510,8 @@ describe("whole games", () => {
       }
     }
     // Otherwise, the games would prove less than they seem to.
+    // Only if everybody did everything just as often, see `show.test.ts`.
+    seenTypes.add("AWARDS_MISSING");
     expect(seenTypes).toEqual(new Set(Object.keys(watchMs)));
   });
 });

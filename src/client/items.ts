@@ -30,39 +30,61 @@ export const itemTexts: Readonly<
 
 /** The titles of the awards, and for what somebody gets them. */
 export const awardTexts: Readonly<
-  Record<AwardKind, { title: string; reason: string; unit: string }>
+  Record<
+    AwardKind,
+    {
+      title: string;
+      reason: string;
+      /** What is counted, one of it and several. */
+      units: readonly [one: string, several: string];
+      /** The same as the heading of a list. */
+      label: string;
+    }
+  >
 > = {
   MINIGAMES_WON: {
     title: "Streber des Abends",
     reason: "Die meisten Minispiele gewonnen",
-    unit: "Siege",
+    units: ["Sieg", "Siege"],
+    label: "Siege",
   },
   TRAPS: {
     title: "Fallobst",
     reason: "Am öftesten in die Falle getappt",
-    unit: "Fallen",
+    units: ["Falle", "Fallen"],
+    label: "Fallen",
   },
   TOLL_PAID: {
     title: "Melkkuh",
     reason: "Am meisten Wegzoll geblecht",
-    unit: "Kohle Zoll",
+    units: ["Kohle", "Kohle"],
+    label: "Kohle Wegzoll",
   },
   DUELS: {
     title: "Krawallgemüse",
     reason: "Die meisten Duelle",
-    unit: "Duelle",
+    units: ["Duell", "Duelle"],
+    label: "Duelle",
   },
   STEPS: {
     title: "Wanderpokal",
     reason: "Am weitesten gelatscht",
-    unit: "Felder",
+    units: ["Feld", "Felder"],
+    label: "Felder",
   },
   KIOSK_CASH: {
     title: "Stammkunde",
     reason: `Am meisten Kohle bei ${kioskName} gelassen`,
-    unit: "Kohle am Kiosk",
+    units: ["Kohle", "Kohle"],
+    label: "Kohle am Kiosk",
   },
 };
+
+/** "1 Falle", but "2 Fallen" */
+export function countAs(award: AwardKind, count: number): string {
+  const [one, several] = awardTexts[award].units;
+  return `${count} ${count === 1 ? one : several}`;
+}
 
 /** The item that an option of `KIOSK` or `ITEM` is about. */
 export function itemBehind(option: number): ItemKind {

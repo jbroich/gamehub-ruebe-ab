@@ -19,13 +19,17 @@ import {
   type Dice,
   type GameRequest,
   type ItemKind,
+  type PlaceView,
+  type ShowEvent,
+  type ShowView,
   type Teams,
   type Tempo,
 } from "../shared/board.ts";
 import type { Pad } from "../shared/map.ts";
 import { findPrizes, placementsIn, type Ranking } from "../shared/prizes.ts";
 import { drawFrom, drawInteger, type Random } from "../shared/random.ts";
-import { Schedule } from "./schedule.ts";
+import { type Appointment, Schedule } from "./schedule.ts";
+import { groupByPlacement, planShow } from "./show.ts";
 
 export type { Ranking };
 
@@ -64,6 +68,15 @@ interface Turf {
   isExtended: boolean;
   /** The last round in which nobody may take it over. 0 without a padlock. */
   lockedUntil: number;
+}
+
+/** One step of the show after the last round. */
+interface Scene {
+  readonly event: ShowEvent;
+  readonly startedAt: number;
+  /** As planned. Everybody together may end it earlier. */
+  readonly lengthMs: number;
+  end: Appointment;
 }
 
 /** What happens after somebody was asked about the turf they stand on. */
@@ -111,7 +124,11 @@ export class Board {
   #placements: readonly number[] | undefined;
   /** Empty until the last round is over. */
   readonly #awards: AwardView[] = [];
-  #awarding: AwardKind | undefined;
+  /** Everything that is still to come after the last round. */
+  #upcomingSteps: ShowEvent[] = [];
+  #scene: Scene | undefined;
+  /** The last place comes first. */
+  #revealed: PlaceView[] = [];
   #events: BoardEvent[] = [];
 
   constructor(options: {
@@ -263,7 +280,7 @@ export class Board {
         takeoverPrice: turf.paid + rules.takeoverSurcharge,
         ...this.#stateOf(turf),
       })),
-      ...(this.#awarding && { awarding: this.#awarding }),
+      ...(this.#scene && { show: this.#describeShow(this.#scene) }),
       ...(this.#awards.length > 0 && { awards: [...this.#awards] }),
       ...(this.#phase === "FINISHED" && {
         tallies: this.#figures.map(({ tally }) => ({ ...tally })),
@@ -305,8 +322,14 @@ export class Board {
     this.#phase = "ROLL";
     this.#order = this.#arrangeOrder();
     this.#upcoming = [...this.#order];
-    this.#mention({ type: "ROUND_STARTED", round: this.#round }, () =>
-      this.#startNextTurn(),
+    const isLast = this.#round === this.#rounds;
+    this.#mention(
+      {
+        type: "ROUND_STARTED",
+        round: this.#round,
+        ...(isLast && { isLast }),
+      },
+      () => this.#startNextTurn(),
     );
   }
 
@@ -987,7 +1010,7 @@ export class Board {
     this.#events.push({ type: "MINIGAME_STARTED" });
     this.#playTogether("MINIGAME", {}, () => {
       if (this.#round < this.#rounds) this.#startRound();
-      else this.#handOutAwards();
+      else this.#startShow();
     });
   }
 
@@ -1026,7 +1049,42 @@ export class Board {
     };
   }
 
-  #handOutAwards(): void {
+  /** The step of the show that is to be seen, if it is running. */
+  get showStep(): ShowEvent | undefined {
+    return this.#scene?.event;
+  }
+
+  /**
+   * Whether anybody can have asked for the next step. Right after it has begun,
+   * they still meant the one before.
+   */
+  get isShowSettled(): boolean {
+    const { startedAt = Infinity } = this.#scene ?? {};
+    return this.#schedule.now - startedAt >= rules.leastShowMs / 2;
+  }
+
+  /** Everybody has seen enough of this step, so it only lasts until then. */
+  shortenShow(): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    const left = Math.max(
+      0,
+      scene.startedAt + rules.leastShowMs - this.#schedule.now,
+    );
+    if (scene.end.at <= this.#schedule.now + left) return;
+    this.#schedule.cancel(scene.end);
+    scene.end = this.#schedule.after(left, () => this.#goOnWithShow());
+  }
+
+  /** Nobody watches any more, so it is over at once, with the same outcome. */
+  skipShow(): void {
+    while (this.#scene) {
+      this.#schedule.cancel(this.#scene.end);
+      this.#goOnWithShow();
+    }
+  }
+
+  #startShow(): void {
     this.#phase = "AWARDS";
     const open = this.#listAwards();
     const drawn: AwardView[] = [];
@@ -1035,7 +1093,59 @@ export class Board {
       open.splice(open.indexOf(award), 1);
       drawn.push(award);
     }
-    this.#handOutNext(drawn);
+    this.#upcomingSteps = planShow({
+      awards: drawn,
+      tallies: this.#figures.map(({ tally }) => tally),
+      placements: this.#findPlacements(drawn),
+    });
+    this.#goOnWithShow();
+  }
+
+  #goOnWithShow(): void {
+    this.#scene = undefined;
+    const event = this.#upcomingSteps.shift();
+    if (!event) {
+      this.#finish();
+      return;
+    }
+    if (event.type === "AWARD_GIVEN") {
+      const { award, figures, count } = event;
+      this.#awards.push({ award, figures, count });
+    }
+    if (event.type === "PLACE_REVEALED") {
+      const { placement, figures } = event;
+      this.#revealed = [...this.#revealed, { placement, figures }];
+    }
+    if (event.type === "WINNER_REVEALED") this.#revealBest();
+    this.#events.push(event);
+    const lengthMs = waitMsOf(event, this.#tempo);
+    this.#scene = {
+      event,
+      startedAt: this.#schedule.now,
+      lengthMs,
+      end: this.#schedule.after(lengthMs, () => this.#goOnWithShow()),
+    };
+  }
+
+  /** With the winner, everybody also knows who has only almost won. */
+  #revealBest(): void {
+    const known = new Set(this.#revealed.flatMap(({ figures }) => figures));
+    const others = groupByPlacement(this.#findPlacements(this.#awards))
+      .filter(({ figures }) => !figures.some((figure) => known.has(figure)))
+      .reverse();
+    this.#revealed = [...this.#revealed, ...others];
+  }
+
+  #describeShow({ event, startedAt, lengthMs }: Scene): ShowView {
+    return {
+      step: event,
+      elapsedMs: this.#schedule.now - startedAt,
+      lengthMs,
+      ...findCounts(event, this.#figures),
+      revealed: [...this.#revealed],
+      // The board does not know who is a person, see `Match`.
+      unready: [],
+    };
   }
 
   /** Nobody deserves anything for what everybody did just as often. */
@@ -1052,36 +1162,26 @@ export class Board {
       .filter(({ figures }) => figures.length < this.#figures.length);
   }
 
-  #handOutNext(drawn: readonly AwardView[]): void {
-    const [next, ...others] = drawn;
-    if (!next) {
-      this.#finish();
-      return;
-    }
-    this.#awarding = next.award;
-    this.#show({ type: "AWARD_ANNOUNCED", award: next.award }, () => {
-      this.#awarding = undefined;
-      this.#awards.push(next);
-      this.#show({ type: "AWARD_GIVEN", ...next }, () =>
-        this.#handOutNext(others),
-      );
-    });
-  }
-
   #finish(): void {
     this.#phase = "FINISHED";
+    const placements = this.#findPlacements(this.#awards);
+    this.#placements = placements;
+    this.#events.push({ type: "FINISHED", placements });
+  }
+
+  #findPlacements(awards: readonly AwardView[]): number[] {
     const turfs = Array.from(this.#turfs.values(), (turf) => ({
       isExtended: turf.isExtended,
       owner: turf.owner.number,
     }));
     const scores = this.#figures.map((figure) => {
       const ownCount = countTurfs(turfs, figure.number);
-      const { length: awardCount } = this.#awards.filter(({ figures }) =>
+      const { length: awardCount } = awards.filter(({ figures }) =>
         figures.includes(figure.number),
       );
       return { figure, ownCount, turfCount: ownCount + awardCount };
     });
-    const placements = scores.map(
+    return scores.map(
       (own) =>
         1 +
         scores.filter(
@@ -1092,8 +1192,6 @@ export class Board {
               other.figure.cash - own.figure.cash) > 0,
         ).length,
     );
-    this.#placements = placements;
-    this.#events.push({ type: "FINISHED", placements });
   }
 
   #askForOther(
@@ -1175,4 +1273,16 @@ function transferCash(from: Figure, to: Figure, amount: number): number {
   from.cash -= paid;
   to.cash += paid;
   return paid;
+}
+
+/** Until the award is handed out, everybody sees who did how much. */
+function findCounts(
+  event: ShowEvent,
+  figures: readonly Figure[],
+): Pick<ShowView, "counts"> {
+  const isKnown =
+    event.type === "AWARD_COUNTED" || event.type === "AWARD_GIVEN";
+  return isKnown
+    ? { counts: figures.map(({ tally }) => tally[event.award]) }
+    : {};
 }

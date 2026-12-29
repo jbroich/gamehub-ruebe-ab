@@ -278,13 +278,6 @@ export function planSounds(
       return [{ at: 0, design: board.letdown, figure: event.figure }];
     case "TURF_BARRED":
       return [{ at: 0, design: board.denied, figure: event.figure }];
-    case "AWARD_ANNOUNCED":
-      return planDrumRoll(watchMs.AWARD_ANNOUNCED);
-    case "AWARD_GIVEN":
-      return [
-        { at: 0, design: board.takeover },
-        { at: 120, design: board.pounding },
-      ];
     case "DUEL_STARTED":
       return [{ at: 0, design: board.duelStarts }];
     case "STEW_STARTED":
@@ -318,29 +311,21 @@ export function planSounds(
         ...listCatches(figure, amount).map((one) => ({ ...one, volume })),
       ];
     }
-    // Both are over in no time, whatever follows them has a sound.
     case "ROUND_STARTED":
+      return event.isLast ? [{ at: 0, design: board.duelStarts }] : [];
+    // The show has sounds of its own, see `show-sounds.ts`.
+    case "SHOW_STARTED":
+    case "AWARDS_MISSING":
+    case "AWARD_ANNOUNCED":
+    case "AWARD_COUNTED":
+    case "AWARD_GIVEN":
+    case "RECKONING_STARTED":
+    case "PLACE_REVEALED":
+    case "DECIDER_STARTED":
+    case "WINNER_REVEALED":
     case "FINISHED":
       return [];
   }
-}
-
-/** Knuckles on a barrel, faster and louder until the name is known. */
-function planDrumRoll(wholeMs: number): PlannedSound[] {
-  const startMs = 700;
-  const knocks: PlannedSound[] = [{ at: 0, design: board.assembly }];
-  let pause = 150;
-  for (let at = startMs; at < wholeMs - 60; at += pause) {
-    const progress = (at - startMs) / (wholeMs - startMs);
-    knocks.push({
-      at,
-      design: board.dieHit,
-      volume: 0.35 + 0.5 * progress,
-      pitch: 0.75 + 0.2 * progress,
-    });
-    pause = Math.max(65, pause * 0.94);
-  }
-  return knocks;
 }
 
 /** The forklift only drives in the market, all other pads have a trapdoor. */

@@ -1,0 +1,125 @@
+/* Before the last round, right across the picture. */
+.last-round {
+  position: fixed;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: min(94vw, 40rem);
+  max-height: 96dvh;
+  padding: 22px 34px 26px;
+  display: grid;
+  gap: 14px;
+  background: var(--ink);
+  clip-path: polygon(0 2%, 98.5% 0, 100% 98%, 1.5% 100%);
+  transform: translate(-50%, -50%) rotate(-0.6deg);
+  animation: last-round 0.3s;
+}
+.last-round h2 {
+  font-size: clamp(44px, 9vw, 84px);
+  line-height: 0.95;
+  text-align: center;
+  text-transform: uppercase;
+}
+.last-round ol {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}
+.last-round li {
+  display: grid;
+  grid-template-columns: 1.4em 52px minmax(0, auto) 1fr auto;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding-inline: 10px 14px;
+  background: #2a2233;
+  font: 900 27px/1 var(--headline);
+}
+.last-round .own {
+  background: var(--bone);
+  color: var(--ink);
+}
+.last-round em {
+  font-style: normal;
+  color: var(--acid);
+}
+.last-round .own em {
+  color: var(--red);
+}
+.last-round .portrait {
+  width: 52px;
+  height: 46px;
+  background: var(--figure);
+  object-fit: cover;
+}
+.last-round b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.last-round li > span {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.last-round p {
+  color: var(--acid);
+  font: 900 25px/1.15 var(--headline);
+  text-align: center;
+  text-wrap: balance;
+}
+@keyframes last-round {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-7deg) scale(1.8);
+  }
+}
+@media (max-width: 40rem) {
+  .last-round {
+    padding: 16px 14px 20px;
+  }
+  .last-round li {
+    grid-template-columns: 1.1em 38px minmax(0, 1fr) auto auto;
+    gap: 7px;
+    height: 38px;
+    font-size: 20px;
+  }
+  .last-round .portrait {
+    width: 38px;
+    height: 38px;
+  }
+  /* Next to a long name, there is only room for a few. */
+  .last-round li > span:has(svg:nth-child(5)) {
+    visibility: hidden;
+  }
+  .last-round p {
+    font-size: 19px;
+  }
+}
+@media (max-height: 34rem) and (orientation: landscape) {
+  .last-round {
+    gap: 6px;
+    padding-block: 10px;
+  }
+  .last-round h2 {
+    font-size: 34px;
+  }
+  .last-round li {
+    height: 32px;
+    font-size: 19px;
+  }
+  .last-round .portrait {
+    height: 32px;
+  }
+  .last-round p {
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .last-round {
+    animation: none;
+  }
+}

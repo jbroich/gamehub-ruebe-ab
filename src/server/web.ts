@@ -16,7 +16,7 @@ import {
   parseClientMessage,
   silenceLimitMs,
   type ServerMessage,
-  type View,
+  withoutTime,
 } from "../shared/messages.ts";
 import { stepMs } from "../shared/movement.ts";
 import type { Config } from "./config.ts";
@@ -422,13 +422,6 @@ function mayContinue({ allowance }: Page): boolean {
 
 function send(socket: WebSocket, message: ServerMessage): void {
   socket.send(JSON.stringify(message));
-}
-
-/** The remaining time alone is no news, browsers count down on their own. */
-function withoutTime(view: View): string {
-  return JSON.stringify(view, (key, value: unknown) =>
-    key === "remainingMs" ? undefined : value,
-  );
 }
 
 async function readJson(

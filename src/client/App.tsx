@@ -1,27 +1,31 @@
-import { useRef, useState, type ReactNode } from "react";
-import type { BoardEvent, BoardView } from "../shared/board.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import type { BoardEvent } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
-import type { ClientMessage, RankedPlayer } from "../shared/messages.ts";
+import type { ClientMessage } from "../shared/messages.ts";
 import { announce } from "./announcement.ts";
 import { BoardScreen } from "./BoardScreen.tsx";
 import { HostContext } from "./host/HostContext.ts";
 import { HostOnBoard } from "./host/HostOnBoard.tsx";
-import { findLastWords, usePerformance, useRemark } from "./host/use-host.ts";
+import {
+  findLastWords,
+  findShowRemark,
+  usePerformance,
+  useRemark,
+} from "./host/use-host.ts";
+import type { Remark } from "./host/script.ts";
 import type { Screen } from "./connection.ts";
 import { ContestScreen } from "./ContestScreen.tsx";
 import { Intro } from "./Intro.tsx";
-import { FinalRanking } from "./FinalRanking.tsx";
+import { EndShow } from "./ending/EndShow.tsx";
+import { FinalPage } from "./ending/FinalPage.tsx";
+import { prepareShow } from "./ending/ShowStage.tsx";
+import { prepareShowSound } from "./ending/use-show-sound.ts";
 import type { BoardShow } from "./scene/board/board-show.ts";
 import type { DistrictScene } from "./scene/district-scene.ts";
 import { DistrictStage } from "./scene/DistrictStage.tsx";
 import { BackToLobby, Sheet } from "./Sheet.tsx";
 import { SoundControl } from "./SoundControl.tsx";
-import {
-  findBriefingMs,
-  useBoardShow,
-  useCover,
-  useCurtain,
-} from "./useBoardShow.ts";
+import { findBriefingMs, useBoardShow, useCurtain } from "./useBoardShow.ts";
 import { useBoardSound } from "./useBoardSound.ts";
 import { useRunning } from "./useRunning.ts";
 import { useMusic, useVolumes } from "./sound/use-sounds.ts";
@@ -101,9 +105,10 @@ function Game({
   const remark = useRemark({
     running,
     performance,
-    // The awards are her show, and nobody else says a word.
+    // The awards are her show, where she has a place of her own.
     mayBegin:
       !isContestOpen &&
+      board?.phase !== "AWARDS" &&
       !isSomebodyAsked &&
       (tone === undefined ||
         // Between two turns and while the dice fly, there is time for her.
@@ -111,14 +116,14 @@ function Game({
         running.some(({ type }) => type === "ROUND_STARTED")),
     mustStop: isContestOpen || isAsked || tone === "LOUD",
   });
-  // The end of the evening takes no time on the board, so it is never running.
-  const isOver = phase.name === "FINISHED";
+  const isLastRound = board !== undefined && board.round === board.rounds;
+  useEffect(() => {
+    if (!isLastRound) return;
+    prepareShow();
+    prepareShowSound();
+  }, [isLastRound]);
   const host = board && !isHostQuiet && (
-    <HostOnBoard
-      remark={isOver ? findLastWords(performance, screen.history) : remark}
-      scene={visibleShow && scene}
-      place={isOver ? "ENDING" : "BOARD"}
-    />
+    <HostOnBoard remark={remark} scene={visibleShow && scene} place="BOARD" />
   );
   return (
     <HostContext value={isHostQuiet ? undefined : performance.script}>
@@ -137,6 +142,9 @@ function Game({
         show={show}
         running={running}
         host={host}
+        showRemark={findShowRemark(performance, screen.history)}
+        lastWords={findLastWords(performance, screen.history)}
+        isHostQuiet={isHostQuiet}
         send={send}
       />
     </HostContext>
@@ -149,6 +157,9 @@ function Phase({
   show,
   running,
   host,
+  showRemark,
+  lastWords,
+  isHostQuiet,
   send,
 }: {
   screen: GameScreen;
@@ -159,6 +170,11 @@ function Phase({
   running: readonly BoardEvent[];
   /** Kresse, if anybody wants to hear her. */
   host: ReactNode;
+  /** What she says in the show after the last round. */
+  showRemark: Remark | undefined;
+  /** What she says next to the final page. */
+  lastWords: Remark | undefined;
+  isHostQuiet: boolean;
   send: (message: ClientMessage) => void;
 }) {
   const { events, receivedAt } = screen;
@@ -181,6 +197,18 @@ function Phase({
           />
         );
       }
+      if (board.show) {
+        return (
+          <EndShow
+            board={board}
+            players={players}
+            receivedAt={receivedAt}
+            remark={showRemark}
+            isHostQuiet={isHostQuiet}
+            send={send}
+          />
+        );
+      }
       return contest ? (
         <ContestScreen {...common} contest={contest} />
       ) : (
@@ -195,11 +223,22 @@ function Phase({
       );
     }
     case "FINISHED":
+      // The same stage as before, with the same people on it.
       return (
-        <>
-          <Ending ranking={phase.ranking} board={phase.board} show={show} />
-          {host}
-        </>
+        <EndShow
+          board={phase.board}
+          players={players}
+          receivedAt={receivedAt}
+          remark={lastWords}
+          isHostQuiet={isHostQuiet}
+          send={send}
+        >
+          <FinalPage
+            ranking={phase.ranking}
+            board={phase.board}
+            history={screen.history}
+          />
+        </EndShow>
       );
     case "ABORTED":
       return (
@@ -209,23 +248,4 @@ function Phase({
         </Sheet>
       );
   }
-}
-
-/** Leaves room for the gang that cheers and sulks next to it. */
-function Ending({
-  ranking,
-  board,
-  show,
-}: {
-  ranking: RankedPlayer[];
-  board: BoardView;
-  show: BoardShow | undefined;
-}) {
-  const sheet = useRef<HTMLDivElement>(null);
-  useCover(show, sheet);
-  return (
-    <div ref={sheet} className={show ? "ending" : ""}>
-      <FinalRanking ranking={ranking} board={board} />
-    </div>
-  );
 }

@@ -1,7 +1,7 @@
 import type { BoardEvent, Teams } from "../shared/board.ts";
 import { areaNames, district } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
-import { awardTexts, itemTexts, kioskName } from "./items.ts";
+import { awardTexts, countAs, itemTexts, kioskName } from "./items.ts";
 
 /** Puts what happened into the words of Kresse, one line after the other. */
 export function describeNews(
@@ -70,7 +70,9 @@ function describeEvent(
 ): string {
   switch (event.type) {
     case "ROUND_STARTED":
-      return `Runde ${event.round}. Würfel raus, ihr Rüben!`;
+      return event.isLast
+        ? "Letzte Runde! Danach verschenkt Kresse noch Reviere."
+        : `Runde ${event.round}. Würfel raus, ihr Rüben!`;
     case "PICKED":
       return `${name(event.figure)} nimmt die ${event.die}.`;
     // The die says whose turn it is.
@@ -124,10 +126,26 @@ function describeEvent(
       return `${name(event.figure)} klebt fest. Ein Feld, mehr ist nicht drin.`;
     case "TURF_BARRED":
       return `Schloss dran! ${name(event.figure)} steht dumm vor dem Revier von ${name(event.owner)}.`;
+    case "SHOW_STARTED":
+      return "Die letzte Runde ist vorbei. Alle auf die Bühne!";
+    case "AWARDS_MISSING":
+      return "Heute gibt es keinen Preis. Alle haben alles gleich oft gemacht.";
     case "AWARD_ANNOUNCED":
       return `${awardTexts[event.award].title}! ${awardTexts[event.award].reason}. Das gibt ein Revier obendrauf.`;
     case "AWARD_GIVEN":
-      return `${awardTexts[event.award].title}: ${event.figures.map(name).join(" und ")} (${event.count} ${awardTexts[event.award].unit}).`;
+      return `${awardTexts[event.award].title}: ${event.figures.map(name).join(" und ")} (${countAs(event.award, event.count)}).`;
+    case "AWARD_COUNTED":
+      return `${event.counts.map((count, figure) => `${name(figure)} ${count}`).join(", ")}.`;
+    case "RECKONING_STARTED":
+      return "Kassensturz! Von hinten nach vorn.";
+    case "PLACE_REVEALED":
+      return `${event.placement}. Platz: ${event.figures.map(name).join(" und ")}.`;
+    case "DECIDER_STARTED":
+      return `Bleiben noch ${new Intl.ListFormat("de").format(event.figures.map(name))}.`;
+    case "WINNER_REVEALED":
+      return event.figures.length > 1
+        ? `${event.figures.map(name).join(" und ")} gewinnen!`
+        : `${event.figures.map(name).join("")} gewinnt!`;
     case "DUEL_STARTED":
       return `${name(event.challenger)} legt sich mit ${name(event.opponent)} an.`;
     case "DUEL_WON":

@@ -9,8 +9,8 @@ import { panOf, type PlayOptions, type Speaker } from "./speaker.ts";
 /** Everything that has to be recorded before the game is over. */
 export const finaleDesigns: readonly SoundDesign[] = Object.values(effects);
 
-interface Cue {
-  /** In seconds since the game was decided. */
+export interface Cue {
+  /** In seconds since the game was decided, or since a step of the show began. */
   readonly at: number;
   readonly design: SoundDesign;
   readonly options?: PlayOptions;
@@ -23,7 +23,8 @@ const shutterLead = 0.25;
 /** Up to fifteen tomatoes must not drown the band. */
 const missileVolume = 0.75;
 
-function planAct(name: CharacterName): Cue[] {
+/** What the entrance of a winner sounds like, from when they appear. */
+export function planAct(name: CharacterName): Cue[] {
   switch (name) {
     case "KNARZ":
       return [{ at: beats.KNARZ.crushes, design: effects.crateCrushed }];

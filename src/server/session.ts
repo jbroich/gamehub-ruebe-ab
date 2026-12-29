@@ -26,6 +26,8 @@ const graceMs = 5000;
 const hostMissingMs = 60_000;
 const aloneMs = 120_000;
 const emptyMs = 60_000;
+/** So long after the last player has left, nobody has to see the show, either. */
+const desertedMs = 15_000;
 const defaultRounds: RoundCount = 8;
 /** Most people play it for the first time. */
 const defaultTempo: Tempo = "EASY";
@@ -84,6 +86,11 @@ export class Session {
   readonly #history: BoardEvent[] = [];
   #rounds: RoundCount = defaultRounds;
   #tempo: Tempo = defaultTempo;
+  /**
+   * Everybody who was there when the last round was over. Whoever leaves during
+   * the show after it has played to the end.
+   */
+  #finishers: ReadonlySet<Player> | undefined;
   /** Since when fewer players are here than a game needs. */
   #tooFewSince: number;
   #emptySince: number;
@@ -355,6 +362,13 @@ export class Session {
       if (player) match.setAway(figure, !this.#isPresent(player));
     }
     match.advance(now);
+    if (match.isShowing) {
+      this.#finishers ??= new Set(
+        this.#players.filter((player) => this.#isPresent(player)),
+      );
+      // The result is certain, and must not get lost because of the show.
+      if (now - this.#emptySince >= desertedMs) match.skipShow();
+    }
     if (match.standings) this.#finish(match, match.standings);
   }
 
@@ -405,7 +419,10 @@ export class Session {
           awardCount,
           cash,
           joined,
-          finished: !player || this.#isPresent(player),
+          finished:
+            !player ||
+            this.#isPresent(player) ||
+            this.#finishers?.has(player) === true,
           ...(player && { placement: 1 + better.length }),
         };
       });

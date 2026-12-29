@@ -364,13 +364,20 @@ export const lines = {
     "{name} rüttelt. Das Schloss von {other} lacht.",
     "Kein Einlass, {name}. Nicht in den Schuhen.",
   ],
+  /** On the stage after the last round, where everybody has to get the idea. */
+  showStarted: [
+    "Jede Kiste unter euch ist ein Revier. Zählt selber nach!",
+    "Eine Kiste, ein Revier. Wer weiter oben steht, hat mehr.",
+  ],
+  awardsMissing: ["Kein Preis heute. Ihr wart alle gleich schlecht."],
+  /** The only place that says what an award is for, so it has to be clear. */
   awardAnnounced: {
-    MINIGAMES_WON: ["Preis fürs Strebern! Wer hat heimlich geübt?"],
-    TRAPS: ["Preis für freien Fall! Wer lag am öftesten unten?"],
-    TOLL_PAID: ["Der Preis für die beste Milchkuh. Muh. Wer ist es?"],
-    DUELS: ["Wer hat sich mit allen angelegt? Es gibt was dafür!"],
-    STEPS: ["Preis für platte Füße! Wer ist nur gelaufen?"],
-    KIOSK_CASH: ["Rettich dankt seiner Kundschaft. Und zwar wem?"],
+    MINIGAMES_WON: ["Wer hat die meisten Minispiele gewonnen? Ihr Streber!"],
+    TRAPS: ["Wer ist am öftesten in die Falle getappt? Plumps!"],
+    TOLL_PAID: ["Wer hat am meisten Wegzoll geblecht? Muh!"],
+    DUELS: ["Wer hat sich am öftesten duelliert? Zähne zeigen!"],
+    STEPS: ["Wer ist am weitesten gelatscht? Schuhe hoch!"],
+    KIOSK_CASH: ["Wer hat am Kiosk am meisten Kohle verballert?"],
   },
   awardGiven: [
     "{name}! Und jetzt alle so tun, als wär's verdient.",
@@ -381,6 +388,30 @@ export const lines = {
   awardShared: [
     "Gleich mehrere! Dann eben Reviere für alle davon.",
     "Gleichstand. Ich teil nicht, also kriegen's alle ganz.",
+  ],
+  reckoning: [
+    "Alles runter, Licht aus! Ich zähl nochmal. Von hinten.",
+    "Licht aus, Kisten weg! Die Letzten zuerst.",
+  ],
+  /** There is hardly any time to read these. */
+  placeRevealed: [
+    "Dabei sein ist alles.",
+    "Für den Kompost reicht's.",
+    "Knapp daneben. Weit daneben.",
+    "Applaus! Aus Mitleid.",
+    "Einer muss ja fegen.",
+    "Hübsch verloren.",
+  ],
+  decider: [
+    "Wer kriegt das Viertel? Trommel, bitte!",
+    "Trommel, bitte! Und keiner atmet.",
+    "Gleich heult hier einer. Vielleicht ich.",
+  ],
+  goodbye: [
+    "Geht heim, Gemüse. Ich muss noch gießen.",
+    "Licht aus! Wer zuletzt geht, fegt die Halle.",
+    "Morgen wieder. Gleiche Halle, gleiche Nieten.",
+    "So. Und jetzt runter von meiner Bühne.",
   ],
 } as const;
 

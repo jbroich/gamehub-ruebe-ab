@@ -15,7 +15,7 @@ export function HostSpeech({
 }: {
   remark: Remark;
   /** Where it is, for the style sheet. */
-  place: "BOARD" | "LESSON" | "FINALE" | "ENDING";
+  place: "BOARD" | "LESSON" | "FINALE" | "SHOW" | "ENDING";
   isTalking: boolean;
   /** Only given if the scene shows her there. Otherwise she is drawn. */
   booth?: Ref<HTMLDivElement> | undefined;
