@@ -13,6 +13,7 @@ import { Gang } from "./gang.ts";
 import { Loot } from "./loot.ts";
 import { findLooks, type Look } from "./looks.ts";
 import { findMarks, findPadsInQuestion, type Mark } from "./marks.ts";
+import { Pot } from "./pot.ts";
 import { buildHole } from "./props.ts";
 import { Rings } from "./rings.ts";
 import { chooseShot, type Shot } from "./shot.ts";
@@ -58,6 +59,7 @@ export class BoardShow implements Show {
   readonly #cash: Cash;
   readonly #rings: Rings;
   readonly #loot: Loot;
+  readonly #pot: Pot;
   #board: BoardView;
   #marks: readonly Mark[] = [];
   /** What somebody has to decide about, no matter who it is. */
@@ -91,6 +93,7 @@ export class BoardShow implements Show {
     this.#cash = new Cash(scene);
     this.#rings = new Rings(scene);
     this.#loot = new Loot(scene, characters.length);
+    this.#pot = new Pot(scene);
     this.#gang.jumpTo(this.#director.pads);
     this.#take(board);
     scene.show = this;
@@ -218,6 +221,7 @@ export class BoardShow implements Show {
       this.#flags.advance(director, seconds, isCalm, this.#shot === "MAP"),
       this.#cash.advance(director, gang, isCalm),
       this.#loot.advance(director, gang, seconds, isCalm),
+      this.#pot.advance(director, gang, seconds, isCalm),
       this.#rings.show(this.#findShiningPads()),
       this.#rings.advance(seconds, isCalm),
     ];

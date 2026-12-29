@@ -1,4 +1,4 @@
-import { Box3, Mesh, Vector3 } from "three";
+import { Box3, type Group, Mesh, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
@@ -426,4 +426,23 @@ describe("the camera", () => {
     expect(show.overview).toBe(0);
     expect(isInPicture(stage, 5)).toBe(true);
   });
+});
+
+test("a stew comes with a pot, and leaves nothing behind", () => {
+  const board = createBoard([9, 3], { turn: { figure: 0, stepsLeft: 0 } });
+  const { stage, show, run, figureAt } = open(board);
+  const isPot = ({ visible, position }: Group) =>
+    visible && position.distanceTo(figureAt(0)) < 0.01;
+  const before = stage.props.filter(isPot).length;
+  show.receive(board, [{ type: "STEW_STARTED", figure: 0 }]);
+  run(200);
+  expect(stage.props.filter(isPot)).toHaveLength(before);
+  run(1500);
+  expect(stage.props.filter(isPot)).toHaveLength(before + 1);
+  run(300);
+  show.receive(board, [{ type: "TEAMS_DRAWN", figure: 0, teams: [[0], [1]] }]);
+  run(1000);
+  expect(stage.props.filter(isPot)).toHaveLength(before + 1);
+  run(3000);
+  expect(stage.props.filter(isPot)).toHaveLength(before);
 });
