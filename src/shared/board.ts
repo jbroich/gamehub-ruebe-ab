@@ -54,11 +54,55 @@ export const rules = {
    * of the side they were put on. All together get as much as without teams.
    */
   teamPayouts: { winner: 6, loser: 2 },
-  /** Short, because everybody else has to wait for it. */
-  decisionLimitMs: 10_000,
   /** Leaves a moment to see where a walk has ended. */
   arrivalMs: 250,
 } as const;
+
+/**
+ * How fast the board goes on, for the host to choose. Minigames know nothing of
+ * it. `BRISK` is for whoever knows the game: nothing lasts longer than it takes
+ * to see it.
+ */
+export const tempos = {
+  EASY: {
+    walkStretch: 1.25,
+    readingMs: 850,
+    thoughtMsPerOption: 500,
+    firstDecisionLimitMs: 45_000,
+    decisionLimitMs: 30_000,
+  },
+  NORMAL: {
+    walkStretch: 1.15,
+    readingMs: 400,
+    thoughtMsPerOption: 250,
+    firstDecisionLimitMs: 40_000,
+    decisionLimitMs: 25_000,
+  },
+  BRISK: {
+    walkStretch: 1,
+    readingMs: 0,
+    thoughtMsPerOption: 0,
+    firstDecisionLimitMs: 30_000,
+    decisionLimitMs: 20_000,
+  },
+} as const satisfies Record<
+  string,
+  {
+    /** How much longer every move takes. */
+    walkStretch: number;
+    /** How much longer everything stays that somebody has to read. */
+    readingMs: number;
+    /** How much longer bots think, so that the others can read their options. */
+    thoughtMsPerOption: number;
+    /** In the first round, many see their options for the first time. */
+    firstDecisionLimitMs: number;
+    decisionLimitMs: number;
+  }
+>;
+
+export type Tempo = keyof typeof tempos;
+
+export const tempoNames = Object.keys(tempos) as Tempo[];
 
 /**
  * What the kiosk sells. Everything is used at the beginning of the own turn,
@@ -253,6 +297,7 @@ export interface BoardView {
   you: number;
   round: number;
   rounds: number;
+  tempo: Tempo;
   phase: BoardPhase;
   /** All figures, in the order of their turns in this round. */
   order: readonly number[];
@@ -269,6 +314,11 @@ export interface BoardView {
   tallies?: readonly Tally[];
   /** What this player has to decide right now. */
   decision?: Decision & { remainingMs: number };
+  /**
+   * What somebody else has to decide right now. Everybody sees the same offer,
+   * because all of it is about what lies open on the board.
+   */
+  othersDecision?: Decision & { figure: number; remainingMs: number };
   /** The game the board is waiting for. */
   game?: GameRequest;
 }
@@ -283,6 +333,11 @@ export type BoardEvent =
   | { type: "TURN_STARTED"; figure: number }
   | { type: "ROLLED"; figure: number; dice: Dice }
   | { type: "PICKED"; figure: number; die: number }
+  /**
+   * The answer to any other question than the one about the dice, before
+   * anything comes of it. That way everybody sees it, also if it was no.
+   */
+  | { type: "DECIDED"; figure: number; kind: DecisionKind; choice: Choice }
   | { type: "STEPPED"; figure: number; from: number; to: number }
   /** The amount goes to the owner. It is 0 if the figure is broke. */
   | {
@@ -392,9 +447,9 @@ export type BoardEvent =
   | { type: "FINISHED"; placements: readonly number[] };
 
 /**
- * How long everybody watches an event before the next one happens. The server
- * waits exactly as long as the scene needs, so that the show neither falls
- * behind nor makes anybody wait for nothing.
+ * How long everybody watches an event before the next one happens, if the tempo
+ * is brisk. The server waits exactly as long as the scene needs, so that the
+ * show neither falls behind nor makes anybody wait for nothing.
  */
 export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   ROUND_STARTED: 0,
@@ -402,6 +457,8 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   // Everybody has a throw of their own, see `throws.ts`.
   ROLLED: 1350,
   PICKED: 400,
+  // What comes of it follows at once.
+  DECIDED: 0,
   STEPPED: 380,
   // Whoever walks on pays on the way.
   TOLL_PAID: 0,
@@ -445,9 +502,48 @@ const passingMs: Partial<Record<BoardEvent["type"], number>> = {
   TURF_EXTENDED: 500,
 };
 
-export function watchMsOf(event: BoardEvent): number {
+/** Whatever moves somebody. Everything else would only look like slow motion. */
+const movingTypes: ReadonlySet<BoardEvent["type"]> = new Set([
+  "STEPPED",
+  "SWAPPED",
+  "TRAPPED",
+  "CART_RIDDEN",
+]);
+
+/** How much longer the event itself takes. */
+export function stretchOf({ type }: BoardEvent, tempo: Tempo): number {
+  return movingTypes.has(type) ? tempos[tempo].walkStretch : 1;
+}
+
+/** How much there is to read, compared to what usually happens. */
+const readingShares: Partial<Record<BoardEvent["type"], number>> = {
+  // A moment of its own, or nobody would notice that a new round begins.
+  ROUND_STARTED: 2.4,
+  TURN_STARTED: 0.9,
+  // Just the numbers
+  ROLLED: 0.4,
+  PICKED: 0.6,
+  DECIDED: 0.9,
+  STEPPED: 0,
+  // They have said no already.
+  PASSED: 0,
+  TRAPPED: 1.4,
+  DUEL_STARTED: 0.5,
+  // The drum roll ends with the name.
+  AWARD_ANNOUNCED: 0,
+  FINISHED: 0,
+};
+
+/** How long everybody gets to read what happened. */
+export function readingMsOf(type: BoardEvent["type"], tempo: Tempo): number {
+  return tempos[tempo].readingMs * (readingShares[type] ?? 1);
+}
+
+/** @returns how long it lasts until the next event may happen. */
+export function watchMsOf(event: BoardEvent, tempo: Tempo = "BRISK"): number {
   const isPassing = "isPassing" in event && event.isPassing;
-  return (isPassing && passingMs[event.type]) || watchMs[event.type];
+  const briskly = (isPassing && passingMs[event.type]) || watchMs[event.type];
+  return briskly * stretchOf(event, tempo) + readingMsOf(event.type, tempo);
 }
 
 /**
@@ -482,6 +578,6 @@ export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
 };
 
 /** After what the server lets the next thing happen. */
-export function waitMsOf(event: BoardEvent): number {
-  return watchMsOf(event) + (pauseMs[event.type] ?? 0);
+export function waitMsOf(event: BoardEvent, tempo: Tempo = "BRISK"): number {
+  return watchMsOf(event, tempo) + (pauseMs[event.type] ?? 0);
 }

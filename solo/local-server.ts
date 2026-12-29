@@ -63,6 +63,9 @@ export class LocalServer {
       case "SET_ROUNDS":
         this.#session.setRounds(you, message.rounds);
         break;
+      case "SET_TEMPO":
+        this.#session.setTempo(you, message.tempo);
+        break;
       case "START":
         this.#session.start(you);
         break;

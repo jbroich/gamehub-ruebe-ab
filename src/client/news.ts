@@ -65,6 +65,8 @@ function describeEvent(
     // The die says whose turn it is.
     case "TURN_STARTED":
     case "ROLLED":
+    // What comes of it is the news.
+    case "DECIDED":
     case "STEPPED":
       return "";
     case "TOLL_PAID": {

@@ -1,8 +1,10 @@
 import {
   type BoardEvent,
   type BoardView,
+  pauseMs,
+  stretchOf,
+  type Tempo,
   type TurnView,
-  waitMsOf,
   watchMsOf,
 } from "../../../shared/board.ts";
 
@@ -14,6 +16,8 @@ export interface Cue<Event extends BoardEvent = BoardEvent> {
   readonly endsAt: number;
   /** Whatever moves has arrived by then, and stays for everybody to see. */
   readonly arrivesAt: number;
+  /** How much longer than usual everything takes that belongs to it. */
+  readonly stretch: number;
   /** On the clock of the page */
   readonly receivedAt: number;
 }
@@ -32,6 +36,8 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   ROLLED: 2900,
   // The die that nobody wants is still on its way.
   PICKED: 720,
+  // What somebody chose stays to be seen while it goes on.
+  DECIDED: 900,
   TOLL_PAID: 1300,
   CASH_FOUND: 1300,
   TURF_CLAIMED: 1700,
@@ -210,11 +216,13 @@ export class Director {
   #freeAt = 0;
   #time = 0;
   #clock: number;
+  #tempo: Tempo;
 
   constructor(board: BoardView, now: number) {
     this.#shown = new Picture(board);
     this.#expected = new Picture(board);
     this.#clock = now;
+    this.#tempo = board.tempo;
   }
 
   /** Where the figures stand, or where they are on their way to. */
@@ -261,9 +269,12 @@ export class Director {
     return clamp((this.#time - startsAt) / (arrivesAt - startsAt), 0, 1);
   }
 
-  /** How long the cue has been running, in milliseconds of the show. */
-  ageOf({ startsAt }: Cue): number {
-    return this.#time - startsAt;
+  /**
+   * How long the cue has been running, in milliseconds as if the tempo was
+   * brisk. Whatever belongs to it can count on the usual times.
+   */
+  ageOf({ startsAt, stretch }: Cue): number {
+    return (this.#time - startsAt) / stretch;
   }
 
   /** How long it takes on the clock until everybody has seen everything. */
@@ -278,6 +289,7 @@ export class Director {
    */
   receive(board: BoardView, events: readonly BoardEvent[], now: number): void {
     this.advance(now);
+    this.#tempo = board.tempo;
     for (const event of events) {
       this.#expected.apply(event);
       this.#plan(event, now);
@@ -319,11 +331,21 @@ export class Director {
     const startsAt = isTogether
       ? latest.startsAt
       : Math.max(this.#time, this.#freeAt);
-    const holdsMs = watchMsOf(event);
-    const pause = waitMsOf(event) - holdsMs;
-    const arrivesAt = startsAt + (longerMs[event.type] ?? holdsMs);
-    const endsAt = arrivesAt + pause;
-    const cue = { event, startsAt, arrivesAt, endsAt, receivedAt: now };
+    const holdsMs = watchMsOf(event, this.#tempo);
+    const pause = pauseMs[event.type] ?? 0;
+    const stretch = stretchOf(event, this.#tempo);
+    // Time to read is no reason to move any slower.
+    const movesMs = (longerMs[event.type] ?? watchMsOf(event)) * stretch;
+    const arrivesAt = startsAt + movesMs;
+    const endsAt = startsAt + Math.max(movesMs, holdsMs) + pause;
+    const cue: Cue = {
+      event,
+      startsAt,
+      arrivesAt,
+      endsAt,
+      stretch,
+      receivedAt: now,
+    };
     this.#freeAt = startsAt + holdsMs;
     this.#waiting.push(cue);
     this.#latest = cue;

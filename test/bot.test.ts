@@ -62,6 +62,7 @@ function choose(
     you: 0,
     round,
     rounds: 5,
+    tempo: "BRISK",
     phase: "PAD",
     order: [...cash.keys()],
     turn: { figure: 0, stepsLeft },
