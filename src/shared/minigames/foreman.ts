@@ -34,14 +34,14 @@ export const foreman = {
   /** Every cabin has a rail of its own, so far behind the one before. */
   railDistance: 2.3,
   cabinHeight: 2.8,
-  startSpeed: 2.8,
-  warmUpSeconds: 8,
-  warmUpAcceleration: 0.2,
+  startSpeed: 2.4,
+  warmUpSeconds: 20,
+  warmUpAcceleration: 0.1,
   /**
-   * For the last third of the shift, the belt outruns the crew. Whoever got to
-   * the front in time has enough in reserve, and nobody else does.
+   * The belt never gets as fast as somebody who runs, so whoever makes no mistake
+   * always stays on it. The tension comes from what falls down.
    */
-  acceleration: 0.05,
+  acceleration: 0.037,
   shiftSeconds: 32,
   ...goods,
   /** Nobody jumps over that, so it costs more. */
@@ -59,12 +59,34 @@ export const foreman = {
   prices: { light: 1, heavy: 3 },
   /** Between two things out of the same cabin. */
   dropPause: 11,
-  /** So close along the belt, two things count as next to each other. */
-  wallDepth: 2.4,
+  /**
+   * So close along the belt, two things count as next to each other: nobody gets
+   * from one lane to the other in between.
+   */
+  wallDepth: 3.6,
+  /** The same for something light, which only is in the way of a step aside. */
+  crossingDepth: 2.4,
   /** So many lanes always stay free of what nobody can jump over. */
   fewestOpenLanes: 2,
-  /** Between two things on the same lane. */
-  laneGap: 2.2,
+  /** Between two things on the same lane, so that one can land and jump again, */
+  laneGap: 3.4,
+  /** or get out of the way after a jump. */
+  heavyLaneGap: 4.8,
+  /**
+   * Whoever runs into something at more than this speed bounces off and lies on
+   * the belt for a moment. That is what a mistake costs.
+   */
+  tripSpeed: 2,
+  bounceSpeed: 4,
+  /** For how many steps, for each meter per second of the belt. */
+  tripStepsPerSpeed: 9,
+  /** Whoever gets up again is safe for so long, or they would never get away. */
+  firmSteps: 20,
+  /**
+   * The crew gets past each other, or one who is stuck would sweep everybody
+   * behind them off the belt. This fast, two at the same place step aside.
+   */
+  sidestepSpeed: 1.5,
   /** Pages have to know that the belt stops before it does. */
   runOutSteps: 20,
 } as const;
@@ -89,8 +111,8 @@ export const shiftSteps = foreman.shiftSeconds * stepsPerSecond;
  * Found with simulated games, so that both sides win about equally often.
  */
 export const refillStepsOf: Readonly<Record<number, number>> = {
-  4: 18,
-  6: 39,
+  4: 10,
+  6: 24,
 };
 
 export type GoodsKind = "CRATE" | "BARREL" | "FRIDGE";
@@ -213,6 +235,11 @@ export class Shift {
     return round(moved * stepsPerSecond);
   }
 
+  /** For how long whoever runs into something now lies on the belt. */
+  tripStepsAt(step: number): number {
+    return Math.round(this.speedAt(step) * foreman.tripStepsPerSpeed);
+  }
+
   /** What a cabin has in store, with fractions while the next thing arrives. */
   storeAt(cabin: number, step: number): number {
     const store = this.#stores[cabin];
@@ -295,25 +322,57 @@ export class Shift {
 
   /**
    * Whether a cabin may drop something onto a lane now. Nobody ever stands in
-   * front of a wall that is too high to jump over.
+   * front of a wall that is too high to jump over, and next to whatever is too
+   * high, one lane is always free.
    */
-  canDrop(cabin: number, lane: number, isHeavy: boolean, step: number) {
-    const { prices, wallDepth, laneGap, laneCount } = foreman;
+  canDrop(
+    cabin: number,
+    lane: number,
+    isHeavy: boolean,
+    step: number,
+    /** What the other cabin lets go of in the very same step. */
+    others: readonly Omit<Drop, "id" | "step">[] = [],
+  ): boolean {
+    const { prices, wallDepth, crossingDepth, laneCount } = foreman;
+    const { laneGap, heavyLaneGap } = foreman;
     const price = isHeavy ? prices.heavy : prices.light;
     if (this.storeAt(cabin, step) < price) return false;
     const x = findDropX(cabin);
     const z = findLaneZ(lane);
     // What counts is what will be there by the time it lands.
-    const close = this.thingsAt(step + landingSteps).filter(
-      (thing) => Math.abs(thing.x - x) < wallDepth,
-    );
-    const isBusy = close.some(
-      (thing) => thing.z === z && Math.abs(thing.x - x) < laneGap,
-    );
+    const landing = others.map((other) => ({
+      kind: other.kind,
+      x: findDropX(other.cabin),
+      z: findLaneZ(other.lane),
+    }));
+    const things = [...this.thingsAt(step + landingSteps), ...landing];
+    const isBusy = things.some(({ kind, x: place, z: lane }) => {
+      const gap = isHeavy || kind === "FRIDGE" ? heavyLaneGap : laneGap;
+      return lane === z && Math.abs(place - x) < gap;
+    });
+    if (isBusy) return false;
+    const kind = isHeavy ? "FRIDGE" : this.nextLight;
+    const everything = [...things, { kind, x, z }];
     // Crates can be jumped over, so a wall only consists of heavy things.
-    const wall = close.filter(({ kind }) => isHeavy && kind === "FRIDGE");
-    const lanes = new Set([...wall.map((thing) => thing.z), z]);
-    return !isBusy && lanes.size <= laneCount - foreman.fewestOpenLanes;
+    const wall = everything.filter(
+      (thing) => thing.kind === "FRIDGE" && Math.abs(thing.x - x) < wallDepth,
+    );
+    const lanes = new Set(wall.map((heavy) => heavy.z));
+    if (lanes.size > laneCount - foreman.fewestOpenLanes) return false;
+    return wall.every((heavy) =>
+      [-1, 1].some((side) => {
+        const beside = heavy.z + side * foreman.laneWidth;
+        return (
+          Math.abs(beside) < halfDepth &&
+          !everything.some(
+            (thing) =>
+              thing.z === beside &&
+              Math.abs(thing.x - heavy.x) <
+                (thing.kind === "FRIDGE" ? wallDepth : crossingDepth),
+          )
+        );
+      }),
+    );
   }
 
   /** Only the server does this. Pages hear about it. */
@@ -347,9 +406,12 @@ export class Shift {
       inputs.slice(this.leaderCount),
       step,
     );
+    const drops: Omit<Drop, "id" | "step">[] = [];
     const leaders = pawns
       .slice(0, this.leaderCount)
-      .map((pawn, cabin) => this.#moveLeader(pawn, inputs[cabin], cabin, step));
+      .map((pawn, cabin) =>
+        this.#moveLeader(pawn, inputs[cabin], cabin, step, drops),
+      );
     return [...leaders, ...crew];
   };
 
@@ -358,6 +420,8 @@ export class Shift {
     { z, jump, shove }: Input = idle,
     cabin: number,
     step: number,
+    /** Of this step, by the cabins before this one. It adds its own. */
+    drops: Omit<Drop, "id" | "step">[],
   ): Pawn {
     const wish = { ...idle, z };
     // On its rail, a cabin moves like somebody who walks.
@@ -366,10 +430,12 @@ export class Shift {
     const isReady = pawn.shoveCoolDownSteps <= pause && step <= this.#stopsAt;
     const wantsToDrop = jump || shove;
     // The heavy one comes first, for whoever presses everything at once.
-    const drops =
-      isReady &&
-      wantsToDrop &&
-      this.canDrop(cabin, findLane(moved), shove, step);
+    const lane = findLane(moved);
+    const isDropping =
+      isReady && wantsToDrop && this.canDrop(cabin, lane, shove, step, drops);
+    if (isDropping) {
+      drops.push({ cabin, lane, kind: shove ? "FRIDGE" : this.nextLight });
+    }
     return {
       ...moved,
       x: findDropX(cabin),
@@ -378,7 +444,7 @@ export class Shift {
       // Towards the players, because the boss keeps an eye on everybody.
       facingX: 0,
       facingZ: 1,
-      shoveCoolDownSteps: drops
+      shoveCoolDownSteps: isDropping
         ? shoveCoolDown
         : Math.max(0, pawn.shoveCoolDownSteps - 1),
     };
@@ -393,12 +459,19 @@ export class Shift {
       halfWidth: foreman.halfWidth,
       halfDepth,
       edge: "WALL",
+      letsPass: true,
       obstacles: this.thingsAt(step).filter(({ y }) => y === 0),
     };
     const distance = this.distanceAt(step) - this.distanceAt(step - 1);
-    const carried = pawns.map((pawn) =>
-      hasFallen(pawn) ? pawn : { ...pawn, x: pawn.x - distance },
-    );
+    const widest = halfDepth - bodyRadius;
+    const carried = pawns.map((pawn, index) => {
+      if (hasFallen(pawn)) return pawn;
+      const x = pawn.x - distance;
+      // Whoever goes to a side on their own knows better.
+      if (inputs[index]?.z) return { ...pawn, x };
+      const z = pawn.z + findSidestep(pawns, index);
+      return { ...pawn, x, z: Math.min(widest, Math.max(-widest, z)) };
+    });
     const speed = this.speedAt(step);
     // Whoever is shoved has to know by whom, and the leaders come first.
     const positions = pawns.map((_, index) => index + this.leaderCount);
@@ -406,7 +479,13 @@ export class Shift {
     return everybody.map((moved, position) => {
       if (hasFallen(moved)) return moved;
       if (moved.x <= endX && distance > 0) return takeOut(moved);
-      const pawn = brakeLanding(pawns[position], moved);
+      const landed = brakeLanding(pawns[position], moved);
+      const pawn = tripOver(
+        pawns[position],
+        landed,
+        arena.obstacles,
+        this.tripStepsAt(step),
+      );
       // Whoever runs on the spot keeps up with the belt. Other pages have to
       // know that, to guess what happens next.
       return pawn.x === frontX ? { ...pawn, velocityX: speed } : pawn;
@@ -474,6 +553,53 @@ export function createForemanRules({
     /** As long as one of them runs, the crew is ahead. */
     rank: () => (isCrewGone ? [leaders, crew] : [crew, leaders]),
   };
+}
+
+/** Where somebody gives way whose body is where a friend is, in one step. */
+function findSidestep(crew: readonly Pawn[], index: number): number {
+  const me = crew[index] as Pawn;
+  const most = foreman.sidestepSpeed / stepsPerSecond;
+  let sidestep = 0;
+  crew.forEach((mate, other) => {
+    if (other === index || hasFallen(mate)) return;
+    const [x, z] = [me.x - mate.x, me.z - mate.z];
+    const isTogether = x * x + z * z < 4 * bodyRadius * bodyRadius;
+    if (!isTogether) return;
+    sidestep += z > 0 || (z === 0 && index > other) ? most : -most;
+  });
+  return Math.min(most, Math.max(-most, sidestep));
+}
+
+/** Close enough to touch it, whatever was rounded. */
+const touching = 0.02;
+
+/** What happens to somebody who runs right into a thing instead of jumping. */
+function tripOver(
+  before: Pawn | undefined,
+  pawn: Pawn,
+  things: Arena["obstacles"] = [],
+  staggerSteps: number,
+): Pawn {
+  // Whoever has just landed gets the chance to jump again.
+  const isRunning =
+    before?.velocityY === 0 && before.velocityX > foreman.tripSpeed;
+  if (!isRunning || pawn.staggerSteps > 0 || pawn.velocityY !== 0) return pawn;
+  if (pawn.firmSteps) return pawn;
+  const isHit = things.some(({ x, z, height, ...size }) => {
+    const gap = x - size.halfWidth - bodyRadius - pawn.x;
+    // Whoever only grazes a corner slides past it.
+    const isInWay = Math.abs(z - pawn.z) < size.halfDepth;
+    return isInWay && height > pawn.y && Math.abs(gap) < touching;
+  });
+  return isHit
+    ? {
+        ...pawn,
+        velocityX: -foreman.bounceSpeed,
+        velocityZ: 0,
+        staggerSteps,
+        firmSteps: staggerSteps + foreman.firmSteps,
+      }
+    : pawn;
 }
 
 const cabins: Arena = {

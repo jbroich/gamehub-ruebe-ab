@@ -89,22 +89,22 @@ test("hundreds of games end in time, with all numbers of figures", () => {
   expect(winners).toEqual(new Set(range(6)));
 });
 
-test("up to four figures play as they did before the belt could grow", () => {
+test("up to four figures play as they did when it was balanced", () => {
   // The steps and who won. A change on purpose has to be balanced again.
   const played = range(9).map((seed) => {
     const { steps, ranking } = play(seed, mix(2 + (seed % 3), seed));
     return [steps, ...ranking.flat()];
   });
   expect(played).toEqual([
-    [990, 1, 0],
-    [951, 0, 2, 1],
-    [1129, 3, 0, 2, 1],
-    [1114, 0, 1],
-    [1078, 0, 1, 2],
-    [872, 3, 1, 0, 2],
-    [1037, 1, 0],
-    [1176, 0, 1, 2],
-    [1055, 3, 0, 1, 2],
+    [956, 1, 0],
+    [1007, 1, 0, 2],
+    [1180, 0, 1, 3, 2],
+    [821, 1, 0],
+    [1246, 1, 0, 2],
+    [1266, 3, 2, 0, 1],
+    [1079, 1, 0],
+    [957, 1, 2, 0],
+    [1319, 2, 0, 3, 1],
   ]);
 });
 

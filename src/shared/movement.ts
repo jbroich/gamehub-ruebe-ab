@@ -223,6 +223,11 @@ export interface Arena {
    * firm after they were shoved.
    */
   isRough?: true;
+  /**
+   * For games in which nobody may be held up by their own friends: everybody gets
+   * past everybody else. Only shoves still hit.
+   */
+  letsPass?: true;
 }
 
 /** A box on the plane. It stops pawns, and whoever jumps high enough stands on it. */
@@ -493,7 +498,7 @@ function findTargets(
 /** Keeps bodies out of each other and of obstacles, and inside of the walls. */
 function separate(pawns: Pawn[], arena: Arena): void {
   for (let pass = 0; pass < separationPasses; pass++) {
-    keepApart(pawns, pass);
+    if (!arena.letsPass) keepApart(pawns, pass);
     if (arena.edge === "WALL") {
       for (const pawn of pawns) keepInside(pawn, arena);
     }

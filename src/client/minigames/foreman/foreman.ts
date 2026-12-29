@@ -42,7 +42,7 @@ export const foreman: Minigame = {
   goal: "Alle runter vom Band, oder die Belegschaft gewinnt",
   demo: foremanDemo,
   explanation:
-    "Zum Schluss dreht das Band auf. Wer vorn läuft, hat dann noch Platz.",
+    "Wer rennt, hält mit dem Band mit. Wer gegen was knallt, liegt erst mal flach.",
   keys: [],
   verdicts: { winner: "Feierabend!", others: "Überstunden" },
 
@@ -156,7 +156,9 @@ function describePawn(
 
 function describeCrew(pawn: Pawn): string {
   if (hasFallen(pawn)) return "im Container";
-  if (pawn.staggerSteps > 0) return "wird geschubst";
+  if (pawn.staggerSteps > 0) {
+    return pawn.shovedBy === undefined ? "liegt flach" : "wird geschubst";
+  }
   if (pawn.y > 0) return isRiding(pawn) ? "fährt mit" : "im Sprung";
   if (pawn.x < dangerX) return "fast im Müll";
   return pawn.x > frontX / 2 ? "rennt vorn" : "fällt zurück";

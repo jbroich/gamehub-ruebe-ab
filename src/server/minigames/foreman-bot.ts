@@ -54,7 +54,7 @@ const leaderWeaknesses: Record<BotStrength, LeaderWeaknesses> = {
 /** Close enough to the middle of the lane. */
 const laneTolerance = 0.25;
 /** If something still does not work by then, another lane is a better idea. */
-const longestWait = 1.2 * stepsPerSecond;
+const longestWait = 2 * stepsPerSecond;
 
 function createLeaderBot(
   shift: Shift,

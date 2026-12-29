@@ -36,8 +36,11 @@ export const shredder = {
   /** At first, the belt quickly gets fast enough that every mistake costs. */
   warmUpSeconds: 10,
   warmUpAcceleration: 0.15,
-  /** From then on, slowly. Once it outruns the figures, nobody lasts long. */
-  acceleration: 0.045,
+  /**
+   * From then on, slowly. It only outruns the figures when a usual game is over,
+   * and even then, whoever makes no mistake lasts for another 15 seconds.
+   */
+  acceleration: 0.039,
   laneWidth: 1.5,
   /**
    * How likely something comes along in each lane, compared to the others. At the
@@ -49,7 +52,7 @@ export const shredder = {
   laneLoads: [
     [3, 2, 2, 3],
     [4, 2, 2, 2, 4],
-    [5, 3, 2, 2, 3, 5],
+    [6, 3, 2, 2, 3, 6],
   ],
   ...goods,
   barrelShare: 0.3,
