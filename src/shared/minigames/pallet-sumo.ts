@@ -41,10 +41,10 @@ export const palletSumo = {
    * next one. By the number of the round, and the last ones are for all others.
    */
   breaking: [
-    { first: 5 * stepsPerSecond, pace: 1.3 * stepsPerSecond },
-    { first: 3.5 * stepsPerSecond, pace: 1.1 * stepsPerSecond },
-    { first: 2.5 * stepsPerSecond, pace: 0.9 * stepsPerSecond },
-    { first: 2 * stepsPerSecond, pace: 0.7 * stepsPerSecond },
+    { first: 4.7 * stepsPerSecond, pace: 1.15 * stepsPerSecond },
+    { first: 3 * stepsPerSecond, pace: 0.8 * stepsPerSecond },
+    { first: 2 * stepsPerSecond, pace: 0.6 * stepsPerSecond },
+    { first: 1.5 * stepsPerSecond, pace: 0.5 * stepsPerSecond },
   ],
   /** So long before it breaks, a plank begins to shake. */
   announcedSteps: 40,
@@ -60,7 +60,7 @@ export const palletSumo = {
   /** After the last fall, until the ranking. */
   finaleSteps: duelPace.finaleSteps,
   /** What is left of the speed of whoever slides, after every step. */
-  slideBrake: 0.97,
+  slideBrake: 0.98,
   /** How far the winner scrambles back onto the pallet in every step. */
   scrambleLength: 0.12,
 } as const;
@@ -225,7 +225,7 @@ export class Pallet {
  * a round is a fight and no accident.
  */
 function brakeSlide(pawn: Pawn): Pawn {
-  if (pawn.staggerSteps === 0 || pawn.y !== 0) return pawn;
+  if (pawn.staggerSteps === 0 || hasFallen(pawn)) return pawn;
   const { slideBrake } = palletSumo;
   return {
     ...pawn,

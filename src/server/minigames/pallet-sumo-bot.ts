@@ -19,40 +19,28 @@ interface Weaknesses {
   aggression: number;
   /** How likely it shoves outwards just because it can. */
   impatience: number;
-  /** How likely it jumps in every step in which it is about to be thrown off. */
+  /**
+   * How likely it jumps in every step in which it is about to be hit. That rarely
+   * helps, so the good ones hardly ever do it.
+   */
   agility: number;
-  /** How often it notices that it stands with its back to the water. */
-  attention: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
-  WEAK: {
-    reaction: 13,
-    aggression: 0.1,
-    impatience: 0.07,
-    agility: 0.03,
-    attention: 0.4,
-  },
-  AVERAGE: {
-    reaction: 11,
-    aggression: 0.3,
-    impatience: 0.25,
-    agility: 0.05,
-    attention: 0.65,
-  },
+  WEAK: { reaction: 12, aggression: 0.055, impatience: 0.055, agility: 0.012 },
+  AVERAGE: { reaction: 11, aggression: 0.07, impatience: 0.07, agility: 0.01 },
   STRONG: {
-    reaction: 8,
-    aggression: 0.5,
-    impatience: 0.4,
-    agility: 0.09,
-    attention: 0.9,
+    reaction: 10,
+    aggression: 0.085,
+    impatience: 0.085,
+    agility: 0.008,
   },
 };
 
 /** A bit less than a shove reaches, because nobody estimates that perfectly. */
 const shoveRange = 1.75;
-/** Close enough to get hit soon. */
-const dangerRange = 2.6;
+/** So many steps before it can shove again, it already presses the key like people. */
+const earliness = 4;
 /** About as far, somebody slides after a shove. */
 const slideLength = 1.7;
 /** It stays so far away from what is about to break. */
@@ -60,12 +48,11 @@ const respect = 0.4;
 /** Nobody has the same idea for long. */
 const shortestMood = 0.4 * stepsPerSecond;
 const longestMood = 1.2 * stepsPerSecond;
+/** So far on the way from the other one to the middle, it tries to be. */
+const inwardShare = 0.45;
 const tolerance = 0.15;
-/** How much of the way of somebody it expects, because they may stop as well. */
-const foresight = 0.7;
-/** So long, it waits once a round begins. */
-const shortestLook = 0.2 * stepsPerSecond;
-const longestLook = 0.7 * stepsPerSecond;
+/** So many steps late at most, it notices that a round begins. */
+const longestLook = 5;
 
 interface Place {
   readonly x: number;
@@ -81,58 +68,32 @@ export function createPalletSumoBot(
   const memory: (readonly Pawn[])[] = [];
   /** From which side it wants to come, so that not everything is a head-on. */
   let detour = 0;
-  let isAttentive = true;
   let moodEndsAt = -Infinity;
   /** When it begins to fight in this round. */
   let startsAt: number | undefined;
 
   function changeMood(step: number): void {
-    detour = 2.4 * random() - 1.2;
-    isAttentive = random() < weakness.attention;
+    detour = 1.2 * random() - 0.6;
     const range = longestMood - shortestMood;
     moodEndsAt = step + shortestMood + random() * range;
   }
 
   /** Where it wants to go while it does not shove. */
-  function chooseGoal(me: Pawn, rival: Pawn, ground: Arena): Place {
+  function chooseGoal(rival: Pawn, ground: Arena): Place {
     const center = ground.center ?? { x: 0, z: 0 };
-    const distance = Math.max(0.01, distanceOf(me, rival));
-    const away = {
-      x: (me.x - rival.x) / distance,
-      z: (me.z - rival.z) / distance,
-    };
-    const isCornered =
-      distance < dangerRange && findRunway(me, away, ground) < slideLength;
-    if (isCornered && isAttentive) {
-      // Around the other one and back to the middle.
-      const aside = { x: -away.z, z: away.x };
-      const inward = (center.x - me.x) * aside.x + (center.z - me.z) * aside.z;
-      const side = Math.sign(inward + detour) || 1;
-      return {
-        x: me.x + aside.x * side * 1.5 + (center.x - me.x) * 0.4,
-        z: me.z + aside.z * side * 1.5 + (center.z - me.z) * 0.4,
-      };
-    }
-    if (me.shoveCoolDownSteps > 0) {
-      // Back to the middle, because whoever has it only has to push outwards.
-      return { x: center.x, z: center.z + 0.4 * detour };
-    }
     // Whoever is closer to the middle shoves towards the edge, and not the other
     // way around. So it tries to get in between.
-    const inward = {
-      x: center.x - rival.x,
-      z: center.z - rival.z,
-    };
-    const length = Math.max(0.01, Math.hypot(inward.x, inward.z));
     return {
-      x: rival.x + (inward.x / length) * 0.8,
-      z: rival.z + (inward.z / length) * 0.8 + detour,
+      x: rival.x + (center.x - rival.x) * inwardShare,
+      z: rival.z + (center.z - rival.z) * inwardShare + detour,
     };
   }
 
   function wantsToShove(me: Pawn, rival: Pawn, ground: Arena): boolean {
     const distance = distanceOf(me, rival);
-    const isAble = me.shoveCoolDownSteps === 0 && me.staggerSteps === 0;
+    // A press that comes a bit too early still counts, and everybody uses that.
+    const isAble =
+      Math.max(me.shoveCoolDownSteps, me.staggerSteps) <= earliness;
     // What a bot remembers of somebody may be where it stands itself.
     if (!isAble || distance === 0 || distance > shoveRange) return false;
     const direction = {
@@ -141,10 +102,14 @@ export function createPalletSumoBot(
     };
     const isDecisive = findRunway(rival, direction, ground) < slideLength;
     if (isDecisive) return random() < weakness.aggression;
-    // Whoever shoves the other one to the middle has only wasted a shove.
+    // Whoever shoves the other one to the middle has only wasted a shove, unless
+    // it would be hit itself with its back to the water.
     const { x, z } = ground.center ?? { x: 0, z: 0 };
     const outward = (rival.x - x) * direction.x + (rival.z - z) * direction.z;
-    return outward > 0 && random() < weakness.impatience;
+    const isCornered =
+      findRunway(me, { x: -direction.x, z: -direction.z }, ground) <
+      1.5 * slideLength;
+    return (outward > 0 || isCornered) && random() < weakness.impatience;
   }
 
   return (pawns, step) => {
@@ -160,18 +125,14 @@ export function createPalletSumoBot(
       startsAt = undefined;
       return idle;
     }
-    // At first, both look each other up and down.
-    startsAt ??= step + drawInteger(random, shortestLook, longestLook);
-    // Nobody goes on looking while the other one runs them over.
-    if (distanceOf(me, rival) < dangerRange)
-      startsAt = Math.min(startsAt, step);
+    startsAt ??= step + drawInteger(random, 0, longestLook);
     if (step < startsAt) return idle;
     if (step >= moodEndsAt) changeMood(step);
     // What will be left once everything has broken off that already shakes
     const ground = pallet.arenaAt(step + palletSumo.announcedSteps);
     if (hasFallen(rival)) return walkTo(ground.center, me);
     if (wantsToShove(me, rival, ground)) return shoveAt(me, rival);
-    const goal = keepOn(ground, chooseGoal(me, rival, ground));
+    const goal = keepOn(ground, chooseGoal(rival, ground));
     const isInDanger =
       distanceOf(me, rival) < shoveRange && rival.shoveCoolDownSteps === 0;
     const jump = isInDanger && random() < weakness.agility;
@@ -185,7 +146,7 @@ export function createPalletSumoBot(
  */
 function thinkAhead(seen: Pawn, steps: number): Pawn {
   if (hasFallen(seen) || seen.staggerSteps > 0) return seen;
-  const seconds = (foresight * steps) / stepsPerSecond;
+  const seconds = steps / stepsPerSecond;
   return {
     ...seen,
     x: seen.x + seen.velocityX * seconds,

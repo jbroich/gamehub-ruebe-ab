@@ -1,5 +1,4 @@
 import { createPalletSumoRules } from "../../shared/minigames/pallet-sumo.ts";
-import { shoveLikePeople } from "./bot-shove.ts";
 import type { Minigame } from "./minigame.ts";
 import { createPalletSumoBot } from "./pallet-sumo-bot.ts";
 
@@ -11,8 +10,8 @@ export const palletSumo: Minigame = {
     const rules = createPalletSumoRules(start);
     return {
       rules,
-      createBot: (options) =>
-        shoveLikePeople(createPalletSumoBot(rules.pallet, options), options),
+      // It sees everything late already, so it needs no `shoveLikePeople`.
+      createBot: (options) => createPalletSumoBot(rules.pallet, options),
     };
   },
 };
