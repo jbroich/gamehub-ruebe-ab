@@ -26,7 +26,8 @@ const dangling: LimbPose = [
 
 /**
  * Splitter moves like a badly cut film. The legs are far ahead before the rest of
- * him has noticed, and no arm ever does what the other one does.
+ * him has noticed, and no arm ever does what the other one does. But no hand may
+ * get from one end to the other within a single frame, or it looks like a mistake.
  */
 export const splitterTemperament: Temperament = {
   walk: {
@@ -52,7 +53,7 @@ export const splitterTemperament: Temperament = {
     chestLean: 0.16,
     nod: 0.1,
     squash: 0,
-    armJerk: 0.85,
+    armJerk: 0.4,
     armDelay: 0.1,
     fistTurn: -1.2,
     crownTrail: 0.1,
@@ -102,7 +103,7 @@ export const splitterTemperament: Temperament = {
     chestLean: 0.24,
     nod: 0.13,
     squash: 0,
-    armJerk: 0.75,
+    armJerk: 0.4,
     armDelay: 0.06,
     fistTurn: -1.2,
     crownTrail: 0.55,
@@ -114,18 +115,18 @@ export const splitterTemperament: Temperament = {
         [0.3, 0.9, 0.4],
       ],
       back: [
-        [0.6, -0.45, -0.75],
-        [0.35, 0.15, -0.6],
+        [0.6, -0.6, -0.6],
+        [0.35, 0.3, -0.45],
       ],
     },
     rightArm: {
       front: [
         [0.6, -0.35, 0.75],
-        [-0.1, 0.3, 0.95],
+        [-0.1, 0.05, 0.97],
       ],
       back: [
-        [0.65, -0.25, -0.75],
-        [0.45, -0.55, -0.5],
+        [0.65, -0.4, -0.65],
+        [0.35, -0.9, -0.1],
       ],
     },
   },

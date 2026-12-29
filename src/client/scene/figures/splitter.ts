@@ -38,7 +38,7 @@ export const splitter: FigureDesign = {
   },
   temperament: splitterTemperament,
   waist: { from: 1.2, to: 1.95 },
-  crown: { at: [0.02, 2.74, 0], length: 1.15 },
+  crown: { at: [0.02, 2.74, 0], length: 1.15, foldsBack: 1.7 },
   trousers: { from: 1.19, to: 1.02, gap: 0.08, spread: 0.02 },
   body: {
     profile: [
