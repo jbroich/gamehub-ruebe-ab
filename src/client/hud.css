@@ -2,7 +2,7 @@
    not matter what is behind them. */
 h2,
 legend {
-  font: 900 28px/1.1 var(--headline);
+  font: 900 1.75rem/1.1 var(--headline);
   color: var(--acid);
 }
 fieldset {
@@ -10,10 +10,10 @@ fieldset {
   padding: 0;
   border: 0;
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 legend {
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
   padding: 0;
 }
 .gang.pairs {
@@ -22,7 +22,7 @@ legend {
 .choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0.5rem;
 }
 .choices.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -42,7 +42,7 @@ legend {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .choices:not(.three) .choice {
-    padding: 8px 10px;
+    padding: 0.5rem 0.625rem;
   }
   /* A long name must not make the row higher, it is in the list above, too. */
   .choices:not(.three) span {
@@ -53,7 +53,7 @@ legend {
   }
   .choices:not(.three) b::after {
     position: absolute;
-    right: 8px;
+    right: 0.5rem;
   }
   .charge {
     grid-template-columns: 2fr 3fr;
@@ -62,11 +62,11 @@ legend {
 }
 .charge {
   display: grid;
-  gap: 18px;
+  gap: 1.125rem;
 }
 .charge > :last-child {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 @media (min-width: 60rem) {
   .charge > :last-child {
@@ -75,30 +75,30 @@ legend {
 }
 /* "Gemütlich" has to fit into a third of a phone. */
 .charge .choice {
-  padding-inline: 9px;
+  padding-inline: 0.5625rem;
 }
 .charge .choice b {
-  font-size: clamp(17px, 5.4vw, 26px);
+  font-size: clamp(1.0625rem, 5.4vw, 1.625rem);
 }
 .charge .choice b::after {
   position: absolute;
-  top: 2px;
-  right: 5px;
-  font-size: 16px;
+  top: 0.125rem;
+  right: 0.3125rem;
+  font-size: 1rem;
 }
 .choice {
   position: relative;
-  padding: 8px 14px;
-  border: 3px solid var(--figure, #5c5648);
+  padding: 0.5rem 0.875rem;
+  border: 0.1875rem solid var(--figure, #5c5648);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 .choice b {
   display: block;
-  font: 900 26px/1.1 var(--headline);
+  font: 900 1.625rem/1.1 var(--headline);
 }
 .choice span {
-  font-size: 16px;
+  font-size: 1rem;
 }
 /* The whole field is the button, but the browser still sees a normal one. */
 .choice input {
@@ -122,17 +122,17 @@ legend {
   cursor: default;
 }
 .choice:has(:focus-visible) {
-  outline: 4px solid white;
-  outline-offset: 3px;
+  outline: 0.25rem solid white;
+  outline-offset: 0.1875rem;
 }
 /* Small screens have everything below each other, with the scene in between. */
 .hud {
   position: relative;
   z-index: 1;
   width: 100%;
-  min-height: calc(100dvh - 32px);
+  min-height: calc(100dvh - 2rem);
   padding: 0;
-  gap: 8px;
+  gap: 0.5rem;
   background: none;
   clip-path: none;
   grid-template:
@@ -158,31 +158,31 @@ legend {
 }
 .panel {
   background: var(--ink);
-  padding: 14px 18px;
+  padding: 0.875rem 1.125rem;
   clip-path: polygon(0 1.5%, 99% 0, 100% 98%, 1% 100%);
 }
 .round {
   grid-area: round;
   align-self: start;
   justify-self: start;
-  padding: 8px 22px 9px 14px;
+  padding: 0.5rem 1.375rem 0.5625rem 0.875rem;
   background: var(--ink);
   clip-path: polygon(0 0, 100% 5%, 96% 100%, 1% 94%);
 }
 .round h1 {
-  font-size: 26px;
+  font-size: 1.625rem;
   color: var(--bone);
 }
 .round p {
-  font: 400 18px/1.1 var(--headline);
+  font: 400 1.125rem/1.1 var(--headline);
   color: var(--acid);
 }
 .map {
   grid-area: map;
   align-self: start;
-  min-height: 44px;
-  padding: 6px 14px 8px;
-  font-size: 22px;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.875rem 0.5rem;
+  font-size: 1.375rem;
   clip-path: polygon(3% 6%, 100% 0, 97% 100%, 0 95%);
 }
 .map[aria-pressed="true"] {
@@ -191,12 +191,12 @@ legend {
 .hud kbd,
 .signs kbd {
   display: inline-block;
-  margin-right: 8px;
-  padding: 2px 7px;
+  margin-right: 0.5rem;
+  padding: 0.125rem 0.4375rem;
   background: var(--ink);
   color: var(--acid);
   font:
-    700 16px/1.2 "Outfit Variable",
+    700 1rem/1.2 "Outfit Variable",
     system-ui,
     sans-serif;
 }
@@ -209,16 +209,16 @@ legend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   /* Between the rows, there has to be room for the tabs. */
-  gap: 16px 6px;
-  margin-top: 12px;
+  gap: 1rem 0.375rem;
+  margin-top: 0.75rem;
 }
 .standings li {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  column-gap: 8px;
-  padding: 3px 14px 4px 17px;
+  column-gap: 0.5rem;
+  padding: 0.1875rem 0.875rem 0.25rem 1.0625rem;
 }
 /* The cardboard, on its own because the tabs stick out of it. */
 .standings li::before {
@@ -227,17 +227,17 @@ legend {
   inset: 0;
   z-index: -1;
   background: var(--ink);
-  border-left: 8px solid var(--figure);
+  border-left: 0.5rem solid var(--figure);
   clip-path: polygon(0 3%, 98% 0, 100% 96%, 1.5% 100%);
 }
 .standings .own {
   color: var(--ink);
-  padding-left: 20px;
+  padding-left: 1.25rem;
 }
 .standings .own::before {
   background: var(--bone);
   /* Bright colors need an edge of ink next to the bone. */
-  box-shadow: inset 3px 0 var(--ink);
+  box-shadow: inset 0.1875rem 0 var(--ink);
 }
 .standings b,
 .standings small {
@@ -246,13 +246,13 @@ legend {
   white-space: nowrap;
 }
 .standings b {
-  font: 900 20px/1.2 var(--headline);
+  font: 900 1.25rem/1.2 var(--headline);
 }
 /* Whoever would win right now */
 .standings .leader-crown {
   display: inline-block;
-  width: 24px;
-  margin: -3px 6px -1px 0;
+  width: 1.5rem;
+  margin: -0.1875rem 0.375rem -1px 0;
   vertical-align: middle;
 }
 .standings .leader-crown path {
@@ -268,31 +268,31 @@ legend {
 /* A tab says whose turn it is, and who should put down the snacks. */
 .standings em {
   position: absolute;
-  left: 8px;
-  bottom: calc(100% - 4px);
-  padding: 1px 9px 3px;
-  border: 3px solid var(--ink);
+  left: 0.5rem;
+  bottom: calc(100% - 0.25rem);
+  padding: 1px 0.5625rem 0.1875rem;
+  border: 0.1875rem solid var(--ink);
   background: var(--bone);
-  font: 900 17px/1 var(--headline);
+  font: 900 1.0625rem/1 var(--headline);
   color: var(--ink);
 }
 .standings .turn em {
   background: var(--acid);
 }
 .standings .turn::before {
-  box-shadow: inset 0 0 0 4px var(--acid);
+  box-shadow: inset 0 0 0 0.25rem var(--acid);
 }
 .standings .own.turn::before {
   box-shadow:
-    inset 3px 0 var(--ink),
-    inset 0 0 0 5px var(--acid);
+    inset 0.1875rem 0 var(--ink),
+    inset 0 0 0 0.3125rem var(--acid);
 }
 /* They had their turn in this round. */
 .standings .done > * {
   opacity: 0.7;
 }
 .standings small {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.2;
 }
 /* Two pockets, and everybody sees what is in there. */
@@ -300,16 +300,16 @@ legend {
   grid-column: 2 / -1;
   justify-self: end;
   display: flex;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .bag i {
-  width: 24px;
-  height: 24px;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 1px;
-  border: 1.5px dashed #8d8470;
+  border: 0.09375rem dashed #8d8470;
 }
 .bag i:has(svg) {
-  border: 1.5px solid var(--ink);
+  border: 0.09375rem solid var(--ink);
   background: var(--bone);
 }
 svg.item {
@@ -319,12 +319,12 @@ svg.item {
 .count {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font: 900 20px/1 var(--headline);
+  gap: 0.25rem;
+  font: 900 1.25rem/1 var(--headline);
   font-variant-numeric: tabular-nums;
 }
 .count svg {
-  width: 18px;
+  width: 1.125rem;
   fill: none;
   stroke-linejoin: round;
 }
@@ -341,12 +341,12 @@ svg.item {
 .towers {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-right: 3px;
-  font: 900 17px/1 var(--headline);
+  gap: 0.125rem;
+  margin-right: 0.1875rem;
+  font: 900 1.0625rem/1 var(--headline);
 }
 .towers svg {
-  width: 15px;
+  width: 0.9375rem;
   fill: none;
   stroke-linejoin: round;
 }
@@ -372,17 +372,17 @@ svg.item {
 .announcement {
   display: grid;
   justify-items: center;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .announcement p {
   display: flex;
   align-items: center;
   gap: 0.45em;
   padding: 0.22em 0.75em 0.32em 0.3em;
-  border: 4px solid var(--ink);
-  border-left: 10px solid var(--figure);
+  border: 0.25rem solid var(--ink);
+  border-left: 0.625rem solid var(--figure);
   background: var(--ink);
-  font: 900 clamp(24px, 2.7vw, 38px) / 1.05 var(--headline);
+  font: 900 clamp(1.5rem, 2.7vw, 2.375rem) / 1.05 var(--headline);
   text-wrap: balance;
   overflow-wrap: anywhere;
   animation: stamp 0.16s ease-out;
@@ -394,21 +394,21 @@ svg.item {
   flex: none;
   width: 1.45em;
   height: 1.45em;
-  border: 3px solid var(--figure);
+  border: 0.1875rem solid var(--figure);
 }
 .announcement svg.item {
   flex: none;
   width: 1.25em;
 }
 .announcement small {
-  padding: 1px 12px 3px;
+  padding: 1px 0.75rem 0.1875rem;
   background: var(--ink);
   color: var(--acid);
-  font: 400 19px/1.2 var(--headline);
+  font: 400 1.1875rem/1.2 var(--headline);
 }
 .announcement .detail {
   color: var(--bone);
-  font-size: clamp(19px, 1.7vw, 24px);
+  font-size: clamp(1.1875rem, 1.7vw, 1.5rem);
   text-align: center;
   text-wrap: balance;
 }
@@ -421,13 +421,13 @@ svg.item {
 }
 .announcement[data-tone="OWN"] p {
   background: var(--acid);
-  font-size: clamp(30px, 3.6vw, 52px);
+  font-size: clamp(1.875rem, 3.6vw, 3.25rem);
 }
 .announcement[data-tone="LOUD"] p {
   border-color: var(--ink);
   background: var(--red);
   color: var(--bone);
-  font-size: clamp(27px, 3.4vw, 48px);
+  font-size: clamp(1.6875rem, 3.4vw, 3rem);
   rotate: -1.2deg;
 }
 .announcement:is([data-tone="LOUD"], [data-tone="OWN"]) p {
@@ -455,8 +455,8 @@ svg.item {
   content: "";
   position: fixed;
   inset: 0;
-  border: 8px solid var(--acid);
-  box-shadow: inset 0 0 0 4px var(--ink);
+  border: 0.5rem solid var(--acid);
+  box-shadow: inset 0 0 0 0.25rem var(--ink);
   pointer-events: none;
 }
 /* With a scene, only ears need the news. */
@@ -472,16 +472,16 @@ svg.item {
   width: auto;
   height: auto;
   clip-path: none;
-  margin-top: 6px;
+  margin-top: 0.375rem;
   display: grid;
-  gap: 3px;
+  gap: 0.1875rem;
   align-content: start;
   justify-items: center;
 }
 .news [role="log"] p {
-  padding: 2px 10px;
+  padding: 0.125rem 0.625rem;
   background: var(--ink);
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.35;
 }
 .news [role="log"] p:last-child {
@@ -495,53 +495,53 @@ svg.item {
 }
 .decision {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .decision:focus {
   outline: none;
 }
 .decision h2 {
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 .decision header {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .decision > p {
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 /* What somebody else has to choose from. Nothing in it looks like a button. */
 .offer {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px 14px 20px;
-  box-shadow: inset 8px 0 var(--figure);
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem 0.875rem 1.25rem;
+  box-shadow: inset 0.5rem 0 var(--figure);
 }
 .offer header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .offer .portrait {
   flex: none;
-  width: 46px;
-  height: 46px;
-  border: 3px solid var(--figure);
+  width: 2.875rem;
+  height: 2.875rem;
+  border: 0.1875rem solid var(--figure);
 }
 .offer header p {
-  font: 400 19px/1.1 var(--headline);
+  font: 400 1.1875rem/1.1 var(--headline);
 }
 .offer header b {
   display: block;
-  font-size: 24px;
+  font-size: 1.5rem;
   color: var(--figure);
 }
 .offer ul {
   list-style: none;
   padding: 0;
   display: grid;
-  gap: 5px;
+  gap: 0.3125rem;
 }
 /* A phone has to show the board, too. */
 @media (max-width: 60rem) {
@@ -552,13 +552,13 @@ svg.item {
 .offer li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: 3px 10px 5px;
-  border-left: 3px solid #5c5648;
+  padding: 0.1875rem 0.625rem 0.3125rem;
+  border-left: 0.1875rem solid #5c5648;
   background: #241c2c;
 }
 .offer li:has(svg) {
-  grid-template-columns: 26px minmax(0, 1fr);
-  column-gap: 9px;
+  grid-template-columns: 1.625rem minmax(0, 1fr);
+  column-gap: 0.5625rem;
 }
 .offer li svg {
   background: var(--bone);
@@ -566,10 +566,10 @@ svg.item {
   align-self: center;
 }
 .offer li b {
-  font: 900 19px/1.15 var(--headline);
+  font: 900 1.1875rem/1.15 var(--headline);
 }
 .offer li small {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.2;
 }
 .offer .left {
@@ -588,7 +588,7 @@ svg.item {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .options li {
   flex: 1 0 40%;
@@ -596,9 +596,9 @@ svg.item {
 }
 .options button {
   width: 100%;
-  min-height: 46px;
-  padding: 6px 12px 8px;
-  font-size: 22px;
+  min-height: 2.875rem;
+  padding: 0.375rem 0.75rem 0.5rem;
+  font-size: 1.375rem;
   text-align: left;
 }
 /* Only the option that would be chosen is yellow, in the panel and on its pad. */
@@ -609,7 +609,7 @@ svg.item {
 .options button:is(:hover, :focus-visible, .aimed),
 .mark:is(:hover, .aimed) {
   background: var(--acid);
-  box-shadow: 0 0 0 4px white;
+  box-shadow: 0 0 0 0.25rem white;
 }
 .options button:is(:hover, :focus-visible, .aimed) {
   position: relative;
@@ -624,20 +624,20 @@ svg.item {
 }
 .options svg.item {
   display: inline-block;
-  width: 30px;
-  margin: -4px 8px -4px 0;
+  width: 1.875rem;
+  margin: -0.25rem 0.5rem -0.25rem 0;
   vertical-align: middle;
 }
 .options small {
   display: block;
-  margin: 3px 0 0;
+  margin: 0.1875rem 0 0;
   font:
-    400 15px/1.1 "Outfit Variable",
+    400 0.9375rem/1.1 "Outfit Variable",
     system-ui,
     sans-serif;
 }
 .seconds {
-  font: 900 30px/1 var(--headline);
+  font: 900 1.875rem/1 var(--headline);
   color: var(--red);
   font-variant-numeric: tabular-nums;
 }
@@ -671,7 +671,7 @@ svg.item {
 /* Large screens keep the middle free. The question stands next to the figure. */
 @media (min-width: 60rem) {
   .hud {
-    gap: 12px;
+    gap: 0.75rem;
     grid-template:
       "round news map" auto
       ". . ." 1fr
@@ -685,23 +685,20 @@ svg.item {
   .standings:has(li:nth-child(5)) {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 15rem);
+    grid-auto-columns: minmax(0, 17.5rem);
     justify-content: space-between;
   }
   .offer,
   .decision {
     justify-self: end;
-  }
-  .offer,
-  .decision {
-    width: 19rem;
+    width: 24rem;
   }
   .options li {
     flex-basis: 100%;
   }
   .options button:not(:has(svg)) small {
     display: inline;
-    margin-left: 10px;
+    margin-left: 0.625rem;
   }
 }
 
@@ -728,8 +725,8 @@ svg.item {
   .standings li {
     grid-template-columns: auto auto;
     justify-content: start;
-    column-gap: 5px;
-    padding-right: 4px;
+    column-gap: 0.3125rem;
+    padding-right: 0.25rem;
   }
   .standings b {
     grid-column: 1 / -1;
@@ -745,11 +742,11 @@ svg.item {
   .offer,
   .decision {
     width: 17rem;
-    padding: 10px 14px;
-    gap: 6px;
+    padding: 0.625rem 0.875rem;
+    gap: 0.375rem;
   }
   .options button {
-    min-height: 40px;
+    min-height: 2.5rem;
   }
 }
 
@@ -777,51 +774,51 @@ svg.item {
 .name,
 .area {
   pointer-events: none;
-  padding: 1px 9px 3px;
-  border: 3px solid var(--ink);
+  padding: 1px 0.5625rem 0.1875rem;
+  border: 0.1875rem solid var(--ink);
   background: var(--figure);
   color: var(--ink);
-  font: 900 19px/1.05 var(--headline);
+  font: 900 1.1875rem/1.05 var(--headline);
 }
 .name.own {
-  outline: 3px solid var(--bone);
+  outline: 0.1875rem solid var(--bone);
 }
 /* Only one of them matters right now. */
 .name:not(.turn, .own) {
-  padding: 0 6px 2px;
-  border-width: 2px;
-  font-size: 15px;
+  padding: 0 0.375rem 0.125rem;
+  border-width: 0.125rem;
+  font-size: 0.9375rem;
 }
 .name.turn {
-  font-size: 25px;
+  font-size: 1.5625rem;
 }
 .name span:not(:empty) {
-  margin-left: 6px;
+  margin-left: 0.375rem;
   font-weight: 400;
 }
 .area {
   background: var(--acid);
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 .mark {
   min-height: 0;
-  padding: 3px 11px 5px 5px;
-  border: 3px solid var(--ink);
-  font-size: 20px;
+  padding: 0.1875rem 0.6875rem 0.3125rem 0.3125rem;
+  border: 0.1875rem solid var(--ink);
+  font-size: 1.25rem;
 }
 .payment {
   pointer-events: none;
-  padding: 0 9px 3px;
-  border: 3px solid var(--ink);
+  padding: 0 0.5625rem 0.1875rem;
+  border: 0.1875rem solid var(--ink);
   background: var(--acid);
   color: var(--ink);
-  font: 900 30px/1.05 var(--headline);
+  font: 900 1.875rem/1.05 var(--headline);
 }
 /* Right next to whoever gets or loses it, there is a lot of room. */
 .payment.close {
-  padding: 0 14px 6px;
-  border-width: 5px;
-  font-size: clamp(38px, 5.4vw, 64px);
+  padding: 0 0.875rem 0.375rem;
+  border-width: 0.3125rem;
+  font-size: clamp(2.375rem, 5.4vw, 4rem);
 }
 .payment.loss {
   background: var(--red);
@@ -835,11 +832,11 @@ svg.item {
   width: max-content;
   max-width: 92%;
   transform: translate(-50%, -50%) rotate(-2deg);
-  padding: 6px 24px 12px;
-  border: 5px solid var(--ink);
+  padding: 0.375rem 1.5rem 0.75rem;
+  border: 0.3125rem solid var(--ink);
   background: var(--red);
   color: var(--bone);
-  font: 900 clamp(34px, 6vw, 68px) / 1 var(--headline);
+  font: 900 clamp(2.125rem, 6vw, 4.25rem) / 1 var(--headline);
   text-align: center;
   text-wrap: balance;
   pointer-events: none;
@@ -856,15 +853,15 @@ svg.item {
   background: var(--ink);
   border-color: var(--acid);
   color: var(--acid);
-  font-size: clamp(32px, 5.5vw, 64px);
+  font-size: clamp(2rem, 5.5vw, 4rem);
 }
 .headline .sides {
-  margin-top: 10px;
+  margin-top: 0.625rem;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px 10px;
-  font-size: max(20px, 0.52em);
+  gap: 0.375rem 0.625rem;
+  font-size: max(1.25rem, 0.52em);
 }
 .headline .sides p {
   margin: 0;
@@ -872,20 +869,20 @@ svg.item {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .headline .sides b {
-  margin: 0 6px;
+  margin: 0 0.375rem;
   color: var(--bone);
   font-weight: 400;
 }
 .headline .sides span {
-  padding: 1px 10px 4px;
+  padding: 1px 0.625rem 0.25rem;
   background: var(--figure);
   color: var(--ink);
 }
 .headline .sides span.own {
-  outline: 3px solid var(--bone);
+  outline: 0.1875rem solid var(--bone);
 }
 /* It is taller than the others, with something above and below it. */
 .headline.stew {
@@ -913,7 +910,7 @@ svg.item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: 0.5rem 1rem;
 }
 .practice-offer button:enabled {
   background: var(--bone);
@@ -922,14 +919,14 @@ svg.item {
 /* Before the first round. Has to be read in a few seconds. */
 main.intro {
   width: min(100%, 56rem);
-  padding: clamp(16px, 3vw, 32px);
-  gap: 14px;
+  padding: clamp(1rem, 3vw, 2rem);
+  gap: 0.875rem;
 }
 .intro h1 {
-  font-size: clamp(32px, 5vw, 52px);
+  font-size: clamp(2rem, 5vw, 3.25rem);
 }
 .intro .goal {
-  font: 400 clamp(22px, 3vw, 32px) / 1.1 var(--headline);
+  font: 400 clamp(1.375rem, 3vw, 2rem) / 1.1 var(--headline);
 }
 .intro .goal b {
   color: var(--acid);
@@ -938,7 +935,7 @@ main.intro {
   list-style: none;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .intro ol {
   counter-reset: step;
@@ -947,14 +944,14 @@ main.intro {
 .intro ol li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
   counter-increment: step;
-  font: 400 21px/1.1 var(--headline);
+  font: 400 1.3125rem/1.1 var(--headline);
 }
 .intro ol li::before {
   content: counter(step);
   flex: none;
-  padding: 2px 10px 4px;
+  padding: 0.125rem 0.625rem 0.25rem;
   background: var(--acid);
   color: var(--ink);
   font-weight: 900;
@@ -965,19 +962,19 @@ main.intro {
 .intro ul li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 15px;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
   line-height: 1.25;
 }
 .intro ul b {
   display: block;
-  font: 900 21px/1 var(--headline);
+  font: 900 1.3125rem/1 var(--headline);
 }
 /* Eight corners, like on the ground. */
 .pad-sign {
   flex: none;
-  width: 58px;
-  height: 58px;
+  width: 3.625rem;
+  height: 3.625rem;
   clip-path: polygon(
     29% 0,
     71% 0,
@@ -994,15 +991,15 @@ main.intro {
 }
 /* What a die leads to looks like the pad that lies there. */
 .options .pad-sign {
-  width: 34px;
-  height: 34px;
-  margin: -6px 8px -4px 0;
+  width: 2.125rem;
+  height: 2.125rem;
+  margin: -0.375rem 0.5rem -0.25rem 0;
   vertical-align: middle;
 }
 .offer .pad-sign {
-  width: 21px;
-  height: 21px;
-  margin: -3px 4px -3px 0;
+  width: 1.3125rem;
+  height: 1.3125rem;
+  margin: -0.1875rem 0.25rem -0.1875rem 0;
   vertical-align: middle;
 }
 .offer b:has(.pad-sign) {
@@ -1010,23 +1007,211 @@ main.intro {
 }
 @media (max-width: 30rem) {
   main.intro {
-    gap: 9px;
+    gap: 0.5625rem;
   }
   .intro ol {
     grid-template-columns: 1fr 1fr;
-    gap: 5px;
+    gap: 0.3125rem;
   }
   .intro ol li {
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
   .intro ul {
-    gap: 5px;
+    gap: 0.3125rem;
   }
   .intro ul li {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .pad-sign {
-    width: 44px;
-    height: 44px;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  /* Everybody looks at these all the time, and from further away than at a
+     phone. */
+  .standings li {
+    padding-block: 0.3125rem 0.375rem;
+  }
+  .standings :is(b, .count) {
+    font-size: 1.5rem;
+  }
+  .standings .count:nth-of-type(2) {
+    font-size: 1.8125rem;
+  }
+  .standings .count svg {
+    width: 1.375rem;
+  }
+  .standings small {
+    font-size: 1rem;
+  }
+  .standings em {
+    font-size: 1.25rem;
+  }
+  .towers {
+    font-size: 1.25rem;
+  }
+  .towers svg {
+    width: 1.125rem;
+  }
+  .bag i {
+    width: 2.125rem;
+    height: 2.125rem;
+  }
+  .decision h2 {
+    font-size: 1.875rem;
+  }
+  .decision > p {
+    font-size: 1.0625rem;
+  }
+  .options button {
+    font-size: 1.75rem;
+  }
+  .options small {
+    font-size: 1.125rem;
+  }
+  .options .pad-sign {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .options svg.item {
+    width: 2.5rem;
+  }
+  /* The kiosk has up to six answers, and all of them have to fit. */
+  .options:has(li:nth-child(5)) {
+    gap: 0.3125rem;
+  }
+  .options:has(li:nth-child(5)) button {
+    min-height: 0;
+    padding: 0.125rem 0.625rem 0.3125rem;
+    font-size: 1.5rem;
+    line-height: 1.1;
+  }
+  .options:has(li:nth-child(5)) small {
+    margin-top: 0;
+    font-size: 1rem;
+  }
+  .decision:has(li:nth-child(5)) h2 {
+    font-size: 1.5rem;
+  }
+  .offer header p {
+    font-size: 1.375rem;
+  }
+  .offer header b {
+    font-size: 1.75rem;
+  }
+  .offer li b {
+    font-size: 1.4375rem;
+  }
+  .offer li small {
+    font-size: 1.0625rem;
+  }
+  .offer li:has(svg) {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+  }
+  .offer .pad-sign {
+    width: 1.625rem;
+    height: 1.625rem;
+  }
+  .round h1 {
+    font-size: 1.875rem;
+  }
+  .round p {
+    font-size: 1.25rem;
+  }
+  .mark {
+    font-size: 1.5rem;
+  }
+}
+
+/* The same for whoever only watches somebody at the kiosk. */
+@media (min-width: 60rem) {
+  .offer:has(li:nth-child(5)) {
+    gap: 0.375rem;
+    padding-block: 0.5rem 0.625rem;
+  }
+  .offer:has(li:nth-child(5)) ul {
+    gap: 0.25rem;
+  }
+  .offer:has(li:nth-child(5)) li {
+    padding-block: 0.0625rem 0.1875rem;
+  }
+  .offer:has(li:nth-child(5)) header p {
+    font-size: 1.1875rem;
+  }
+  .offer:has(li:nth-child(5)) li b {
+    font-size: 1.25rem;
+  }
+  .offer:has(li:nth-child(5)) li small {
+    font-size: 0.9375rem;
+  }
+}
+/* With six cards, a name needs a line of its own. */
+@media (min-width: 60rem) {
+  .standings:has(li:nth-child(5)) li {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .standings:has(li:nth-child(5)) b {
+    grid-column: 1 / -1;
+  }
+  .standings:has(li:nth-child(5)) li:has(.towers) b {
+    padding-right: 3.75rem;
+  }
+  .standings:has(li:nth-child(5)) .count {
+    font-size: 1.25rem;
+  }
+  .standings:has(li:nth-child(5)) .count:nth-of-type(2) {
+    font-size: 1.5rem;
+  }
+  .standings:has(li:nth-child(5)) .count svg {
+    width: 1.125rem;
+  }
+  .standings:has(li:nth-child(5)) small {
+    display: none;
+  }
+  .standings:has(li:nth-child(5)) .bag {
+    grid-column: 3;
+  }
+  .standings:has(li:nth-child(5)) .bag i {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .standings:has(li:nth-child(5)) .towers {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.75rem;
+  }
+}
+/* In a low window, six answers only fit if they are small. */
+@media (min-width: 60rem) and (max-height: 44rem) {
+  .offer:has(li:nth-child(5)) :is(header p, li b) {
+    font-size: 1rem;
+  }
+  .offer:has(li:nth-child(5)) li small {
+    font-size: 0.8125rem;
+  }
+  .options:has(li:nth-child(5)) button {
+    font-size: 1.1875rem;
+  }
+  .options:has(li:nth-child(5)) small {
+    font-size: 0.875rem;
+  }
+  .options:has(li:nth-child(5)) svg.item {
+    width: 1.5rem;
+  }
+  .decision:has(li:nth-child(5)) {
+    gap: 0.375rem;
+    padding-block: 0.5rem;
+  }
+}
+@media (min-width: 60rem) and (max-width: 75rem) {
+  .standings:has(li:nth-child(5)) li {
+    column-gap: 0.3125rem;
+    padding-right: 0.5rem;
+  }
+  .standings:has(li:nth-child(5)) .bag i {
+    width: 1.25rem;
+    height: 1.25rem;
   }
 }

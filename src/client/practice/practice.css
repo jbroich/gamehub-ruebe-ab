@@ -7,10 +7,10 @@
 }
 .practice-kind {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .practice-kind h2 {
-  font: 900 30px/1.1 var(--headline);
+  font: 900 1.875rem/1.1 var(--headline);
   color: var(--bone);
 }
 .practice-kind h2 small {
@@ -25,17 +25,17 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
-  gap: 10px;
+  gap: 0.625rem;
 }
 .practice-kind li button {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
   align-content: start;
   width: 100%;
   height: 100%;
-  padding: 10px 14px 12px;
+  padding: 0.625rem 0.875rem 0.75rem;
   background: none;
-  border: 3px solid #5c5648;
+  border: 0.1875rem solid #5c5648;
   color: var(--bone);
   text-align: left;
 }
@@ -46,7 +46,7 @@
 }
 .practice-kind li span {
   font:
-    400 16px/1.35 "Outfit Variable",
+    400 1rem/1.35 "Outfit Variable",
     system-ui,
     sans-serif;
 }
@@ -58,30 +58,30 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 10px 14px;
+  gap: 0.5rem 0.875rem;
+  padding: 0.625rem 0.875rem;
   background: #2a2333;
 }
 .practice-status p {
   flex: 1 1 12rem;
 }
 .practice-status button {
-  min-height: 44px;
-  padding: 6px 16px 8px;
-  font-size: 22px;
+  min-height: 2.75rem;
+  padding: 0.375rem 1rem 0.5rem;
+  font-size: 1.375rem;
 }
 
 /* Around everything, so that nobody mistakes it for the real game. */
 .practice-tape {
-  --width: max(9px, 1.5dvh);
+  --width: max(0.5625rem, 1.5dvh);
   position: fixed;
   z-index: 1;
   inset: 0;
   padding: var(--width);
   background: repeating-linear-gradient(
     -45deg,
-    var(--acid) 0 22px,
-    var(--ink) 22px 44px
+    var(--acid) 0 1.375rem,
+    var(--ink) 1.375rem 2.75rem
   );
   mask:
     linear-gradient(black, black) content-box exclude,
@@ -150,12 +150,12 @@
 }
 .practice-bar button {
   width: 100%;
-  min-height: 44px;
+  min-height: 2.75rem;
   padding: 0.2em 0.6em 0.35em;
   font-size: 1.7em;
 }
 .practice-bar .quiet {
-  min-height: 34px;
+  min-height: 2.125rem;
   font-size: 1.25em;
 }
 .practice-bar kbd,
@@ -215,9 +215,9 @@ body:has(.practice-bar:not([data-lesson])) .sound {
     bottom: 15em;
     left: 1.6em;
     width: auto;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .practice-bar .quiet {
-    min-height: 44px;
+    min-height: 2.75rem;
   }
 }

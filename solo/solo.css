@@ -4,20 +4,20 @@
 .solo-choice {
   position: fixed;
   z-index: 2;
-  top: 10px;
+  top: 0.625rem;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
   background: var(--ink);
   white-space: nowrap;
 }
 .solo-choice button {
-  min-height: 44px;
-  padding: 4px 14px 6px;
-  font-size: 20px;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem 0.375rem;
+  font-size: 1.25rem;
   background: var(--bone);
 }
 .solo-choice button[aria-pressed="true"] {
