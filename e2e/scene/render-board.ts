@@ -56,6 +56,69 @@ const moments: Record<string, BoardRequest> = {
     event: { type: "GLUE_SPILLED", figure: 2, other: 1 },
     ageMs: 1950,
   },
+  ...Object.fromEntries(
+    (
+      [
+        ["fingers", { type: "LONG_FINGERS_USED", figure: 2, other: 1 }, 600],
+        ["soap-shown", { type: "SOAP_LAID", figure: 2, pad: 5 }, 600],
+        ["soap-lies", { type: "SOAP_LAID", figure: 2, pad: 5 }, 1600],
+        [
+          "soap-slipped",
+          { type: "SOAP_SLIPPED", figure: 2, owner: 1, pad: 5 },
+          300,
+        ],
+        ["loaded-die", { type: "LOADED_DIE_USED", figure: 2 }, 600],
+        ["bet-shown", { type: "BET_PLACED", figure: 2, other: 1 }, 600],
+        ["bet-works", { type: "BET_PLACED", figure: 2, other: 1 }, 1900],
+        ["bet-won", { type: "BET_WON", figure: 2, other: 1, amount: 6 }, 700],
+        ...([600, 2500, 4600] as const).map(
+          (ageMs) =>
+            [
+              `trade-${ageMs}`,
+              {
+                type: "TURFS_TRADED",
+                figure: 2,
+                other: 1,
+                taken: 16,
+                given: 9,
+              },
+              ageMs,
+            ] as const,
+        ),
+      ] as const
+    ).map(([name, event, ageMs]) => [
+      name,
+      { pads: [58, 60, 5, 102], turn: 2, event, ageMs },
+    ]),
+  ),
+  "loaded-die-asked": {
+    pads: [3, 7, 1, 35],
+    turn: 0,
+    soaps: [6],
+    question: {
+      kind: "LOADED_DIE",
+      options: [1, 2, 3, 4, 5, 6, "PASS"],
+      fallback: "PASS",
+    },
+  },
+  "bet-asked": {
+    pads: [3, 7, 1, 35, 40, 77],
+    turn: 0,
+    question: {
+      kind: "BETTING_SLIP",
+      options: [0, 1, 2, 3, 4, 5, "PASS"],
+      fallback: "PASS",
+    },
+  },
+  "van-asked": {
+    pads: [3, 41, 58, 94],
+    turn: 0,
+    question: {
+      kind: "MOVING_VAN",
+      options: [9, 16, 57, 63, 82, "PASS"],
+      fallback: "PASS",
+    },
+  },
   // One hands something over to the other, right in front of everybody.
   ...Object.fromEntries(
     [300, 1100, 1600, 2500, 3400].map((ageMs) => [

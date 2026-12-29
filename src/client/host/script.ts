@@ -344,6 +344,39 @@ export class Script {
         };
       case "GLUE_FELT":
         return { pool: lines.glueFelt, mood: "LAUGH", name: event.figure };
+      case "CASH_STOLEN":
+        return {
+          pool: lines.stolen,
+          mood: "SHOCKED",
+          isBig: true,
+          name: event.figure,
+          other: event.other,
+        };
+      case "SOAP_LAID":
+        return { pool: lines.soapLaid, mood: "TALK", name: event.figure };
+      case "SOAP_SLIPPED":
+        return {
+          pool: lines.soapSlipped,
+          mood: "LAUGH",
+          isBig: true,
+          name: event.figure,
+        };
+      case "LOADED_DIE_USED":
+        return { pool: lines.loadedDie, mood: "TALK", name: event.figure };
+      case "BET_PLACED":
+        return { pool: lines.betPlaced, mood: "TALK", name: event.figure };
+      case "BET_WON":
+        return { pool: lines.betWon, mood: "SHOCKED", name: event.figure };
+      case "BET_LOST":
+        return { pool: lines.betLost, mood: "LAUGH", name: event.figure };
+      case "TURFS_TRADED":
+        return {
+          pool: lines.traded,
+          mood: "POINT",
+          isBig: true,
+          name: event.figure,
+          other: event.other,
+        };
       case "TURF_BARRED":
         return {
           pool: lines.barred,
@@ -390,6 +423,8 @@ export class Script {
       case "DECIDED":
       case "STEPPED":
       case "TEAMS_DRAWN":
+      // The loot is worth more words.
+      case "LONG_FINGERS_USED":
       case "MINIGAME_STARTED":
       // What it is about, she has already said.
       case "AWARD_COUNTED":

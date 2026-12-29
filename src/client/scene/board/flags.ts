@@ -17,6 +17,8 @@ import {
   flagRemovalMs,
   grabMs,
   towerBlowsMs,
+  tradeGivenMs,
+  tradeTakenMs,
   turfDealtMs,
 } from "./timing.ts";
 
@@ -38,10 +40,13 @@ const claimDelays = {
   TURF_DEALT: turfDealtMs,
 };
 
-type Claim = Extract<
-  BoardEvent,
-  { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" | "TURF_DEALT" }
->;
+/** How a flag gets onto a pad. */
+interface Claim {
+  /** Counted from the moment in which the flag moves, so it may be negative. */
+  readonly ageMs: number;
+  /** Whose flag has to go first. */
+  readonly previousOwner?: number;
+}
 
 interface Flag {
   readonly object: Group;
@@ -101,16 +106,13 @@ export class Flags {
     const shown = new Set<number>();
     for (const [pad, owner] of director.owners) {
       const claim = isCalm ? undefined : findClaim(director, pad);
-      const ageMs = claim ? ageOfClaim(director, claim) : Infinity;
-      const isTakenOver = claim?.event.type === "TURF_TAKEN_OVER";
+      const { ageMs, previousOwner } = claim ?? { ageMs: Infinity };
+      const isTakenOver = previousOwner !== undefined;
       // Nobody owns it yet as long as the camera is on its way.
       if (ageMs < 0 && !isTakenOver) continue;
       shown.add(pad);
       const flag = this.#flagOn(pad);
-      const previous =
-        claim?.event.type === "TURF_TAKEN_OVER" && ageMs < flagRemovalMs
-          ? claim.event.previousOwner
-          : undefined;
+      const previous = ageMs < flagRemovalMs ? previousOwner : undefined;
       const hasTower = director.towers.has(pad);
       if (flag.owner !== (previous ?? owner) || flag.hasTower !== hasTower) {
         flag.owner = previous ?? owner;
@@ -244,28 +246,47 @@ function isMesh(object: Object3D | undefined): object is Mesh {
   return object instanceof Mesh;
 }
 
-function findClaim(director: Director, pad: number): Cue<Claim> | undefined {
+function findClaim(director: Director, pad: number): Claim | undefined {
   for (const cue of director.running) {
-    if (isClaimOf(cue, pad)) return cue;
+    const claim = describeClaim(cue.event, pad);
+    if (!claim) continue;
+    const { delayMs, ...others } = claim;
+    return { ...others, ageMs: director.ageOf(cue) - delayMs };
   }
   return undefined;
 }
 
-function ageOfClaim(director: Director, claim: Cue<Claim>): number {
-  return director.ageOf(claim) - claimDelays[claim.event.type];
+/** What an event means for the flag on this pad, if it means anything. */
+function describeClaim(
+  event: BoardEvent,
+  pad: number,
+): { delayMs: number; previousOwner?: number } | undefined {
+  switch (event.type) {
+    case "TURF_DEALT":
+    case "TURF_CLAIMED":
+      return event.pad === pad
+        ? { delayMs: claimDelays[event.type] }
+        : undefined;
+    case "TURF_TAKEN_OVER": {
+      const { previousOwner } = event;
+      return event.pad === pad
+        ? { delayMs: claimDelays[event.type], previousOwner }
+        : undefined;
+    }
+    case "TURFS_TRADED":
+      if (event.taken === pad) {
+        return { delayMs: tradeTakenMs, previousOwner: event.other };
+      }
+      return event.given === pad
+        ? { delayMs: tradeGivenMs, previousOwner: event.figure }
+        : undefined;
+    default:
+      return undefined;
+  }
 }
 
 function findBuilding(director: Director, pad: number): Cue | undefined {
   return director.running.find(
     ({ event }) => event.type === "TURF_EXTENDED" && event.pad === pad,
   );
-}
-
-function isClaimOf(cue: Cue, pad: number): cue is Cue<Claim> {
-  const { event } = cue;
-  const isClaim =
-    event.type === "TURF_DEALT" ||
-    event.type === "TURF_CLAIMED" ||
-    event.type === "TURF_TAKEN_OVER";
-  return isClaim && event.pad === pad;
 }

@@ -111,6 +111,27 @@ const habits = {
     spice: 1.3,
     tell: (count) => `${times(count)} wen festgeklebt. So findet man Freunde.`,
   },
+  STEALING: {
+    from: 1,
+    spice: 1.4,
+    tell: (count) => `${count} Kohle geklaut. Lange Finger, kurze Skrupel.`,
+  },
+  SLIPPED: {
+    from: 1,
+    spice: 1.5,
+    tell: (count) =>
+      `${times(count)} auf Seife ausgerutscht. Frisch gewaschen.`,
+  },
+  BETS_WON: {
+    from: 1,
+    spice: 1.4,
+    tell: (count) =>
+      choose(
+        count,
+        "Eine Wette gewonnen. Riecher oder Bestechung.",
+        "{n} Wetten gewonnen. Riecher oder Bestechung.",
+      ),
+  },
   TOWERS: {
     from: 1,
     spice: 1,
@@ -205,6 +226,15 @@ function countHabits(
       case "GLUE_SPILLED":
         add(event.figure, "GLUING");
         add(event.other, "GLUED");
+        break;
+      case "CASH_STOLEN":
+        add(event.figure, "STEALING", event.amount);
+        break;
+      case "SOAP_SLIPPED":
+        add(event.figure, "SLIPPED");
+        break;
+      case "BET_WON":
+        add(event.figure, "BETS_WON");
         break;
       case "TURF_EXTENDED":
         add(event.figure, "TOWERS");

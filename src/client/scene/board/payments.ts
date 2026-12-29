@@ -26,6 +26,7 @@ export function paymentsIn(event: BoardEvent): readonly Payment[] {
     case "CASH_FOUND":
     case "STEW_LEFTOVERS":
     case "PAID_OUT":
+    case "BET_WON":
       return [{ figure: event.figure, amount: event.amount }].filter(isWorthIt);
     case "TURF_CLAIMED":
     case "TURF_TAKEN_OVER":
@@ -34,6 +35,8 @@ export function paymentsIn(event: BoardEvent): readonly Payment[] {
       return [{ figure: event.figure, amount: -event.price }];
     case "TOLL_PAID":
       return transfer(event.figure, event.owner, event.amount);
+    case "CASH_STOLEN":
+      return transfer(event.other, event.figure, event.amount);
     case "DUEL_WON":
       return transfer(event.loser, event.winner, event.amount);
     default:

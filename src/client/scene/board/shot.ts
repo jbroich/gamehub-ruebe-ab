@@ -1,6 +1,6 @@
 import type { BoardEvent } from "../../../shared/board.ts";
 import type { Cue, Director } from "./director.ts";
-import { cameraReturnMs, itemShownMs } from "./timing.ts";
+import { cameraReturnMs, itemShownMs, tradeCutMs } from "./timing.ts";
 
 /** A place where something happens while nobody has to be there. */
 export interface PadShot {
@@ -77,13 +77,30 @@ export function chooseShot(situation: Situation): Shot {
       event.type === "TURN_STARTED" ||
       event.type === "TURF_LOCKED" ||
       event.type === "GLUE_SPILLED" ||
+      event.type === "BET_PLACED" ||
+      event.type === "BET_WON" ||
+      event.type === "BET_LOST" ||
+      event.type === "TURFS_TRADED" ||
       isDraggedAlong(event, you),
   );
   if (latest?.event.type === "TURF_LOCKED") {
     const { figure, pad } = latest.event;
     return isAtWork(latest, situation.clock) ? { pad } : figure;
   }
-  if (latest?.event.type === "GLUE_SPILLED") {
+  if (latest?.event.type === "TURFS_TRADED") {
+    const { figure, taken, given } = latest.event;
+    if (!isAtWork(latest, situation.clock)) return figure;
+    const isTaken = situation.clock.ageOf(latest) < tradeCutMs;
+    return { pad: isTaken ? taken : given };
+  }
+  // Nobody has a turn any more when bets are settled.
+  if (latest?.event.type === "BET_WON" || latest?.event.type === "BET_LOST") {
+    return latest.event.figure;
+  }
+  if (
+    latest?.event.type === "GLUE_SPILLED" ||
+    latest?.event.type === "BET_PLACED"
+  ) {
     const { figure, other } = latest.event;
     return isAtWork(latest, situation.clock) ? other : figure;
   }

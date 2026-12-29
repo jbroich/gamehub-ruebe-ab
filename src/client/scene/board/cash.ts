@@ -92,7 +92,8 @@ export class Cash {
       this.#handOver(director.ageOf(cue), winner.amount, from, to);
       return;
     }
-    const isFromTheSky = cue.event.type === "PAID_OUT";
+    const isFromTheSky =
+      cue.event.type === "PAID_OUT" || cue.event.type === "BET_WON";
     const count = countBundles(winner.amount);
     for (let number = 0; number < count; number++) {
       const progress =

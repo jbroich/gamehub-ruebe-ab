@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { askPlayer } from "../src/client/decisions.ts";
+import { askPlayer, findWalkEnds } from "../src/client/decisions.ts";
 import { itemTexts } from "../src/client/items.ts";
 import { findRoute } from "../src/client/scene/board/cart.ts";
 import { findOffer } from "../src/client/offers.ts";
@@ -74,6 +74,22 @@ describe("an item", () => {
       detail: "latscht dann auf: Kohle",
     });
   });
+});
+
+test("a walk ends at the soap, and says so", () => {
+  const next = district[5]?.next[0]?.to ?? 0;
+  const describeDie = (soaps?: number[]) =>
+    askPlayer(
+      { kind: "DIE", options: [3], fallback: 3 },
+      { ...board, ...(soaps && { soaps }) },
+      players,
+    ).options[0]?.detail;
+  expect(describeDie()).not.toContain("Seife");
+  expect(describeDie([next])).toContain("(Seife!)");
+  // What lies below the own feet is no trouble for the own walk.
+  expect(describeDie([5])).toBe(describeDie());
+  expect(findWalkEnds(5, 3, [next])).toEqual([next]);
+  expect(findWalkEnds(5, 3, [5])).toEqual(findWalkEnds(5, 3));
 });
 
 test("whoever waits always knows what for", () => {

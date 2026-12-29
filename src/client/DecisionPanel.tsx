@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import type { BoardView, Choice, Decision } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { useLastSeconds } from "./Countdown.tsx";
-import { askPlayer } from "./decisions.ts";
+import { askPlayer, isAboutSomebody } from "./decisions.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
 import { PadSign } from "./PadSign.tsx";
 import type { BoardShow } from "./scene/board/board-show.ts";
@@ -41,7 +41,7 @@ export function DecisionPanel({
   const panel = useRef<HTMLElement>(null);
   // Not the first option, or a key that was meant for something else picks it.
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
-  const isAboutSomeone = ["SWAP", "DUEL", "GLUE"].includes(decision.kind);
+  const isAboutSomeone = isAboutSomebody(decision.kind);
   const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Lets the player see whom an option is about. */
   const pointAt = (choice?: Choice, option?: number) => {

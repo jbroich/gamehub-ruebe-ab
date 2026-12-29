@@ -49,6 +49,8 @@ interface Figure {
   readonly items: Set<ItemKind>;
   /** Glued to its pad until its next turn is over. */
   isStuck: boolean;
+  /** Who it has put its cash on for the next minigame. */
+  bet: Figure | undefined;
   readonly tally: Record<AwardKind, number>;
 }
 
@@ -98,10 +100,13 @@ export class Board {
   readonly #rounds: number;
   readonly #tempo: Tempo;
   readonly #random: Random;
+  readonly #stock: readonly ItemKind[];
   readonly #schedule: Schedule;
   readonly #figures: readonly Figure[];
   /** By the number of the pad, so a turf cannot have two owners. */
   readonly #turfs = new Map<number, Turf>();
+  /** Who has left soap there, by the number of the pad. */
+  readonly #soaps = new Map<number, Figure>();
   #round = 0;
   /** The last round in which somebody stopped at the pot. */
   #stewRound = 0;
@@ -138,6 +143,8 @@ export class Board {
     /** The time at which the first round starts. */
     now: number;
     map?: BoardMap;
+    /** What the kiosk has at all. Usually everything there is. */
+    stock?: readonly ItemKind[];
     tempo?: Tempo;
   }) {
     const { figureCount, rounds, random, now, map = districtMap } = options;
@@ -155,6 +162,7 @@ export class Board {
     this.#rounds = rounds;
     this.#tempo = options.tempo ?? "BRISK";
     this.#random = random;
+    this.#stock = options.stock ?? itemKinds;
     this.#schedule = new Schedule(now);
     this.#figures = Array.from({ length: figureCount }, (_, number) => ({
       number,
@@ -162,6 +170,7 @@ export class Board {
       cash: rules.startCash,
       items: new Set(),
       isStuck: false,
+      bet: undefined,
       tally: {
         MINIGAMES_WON: 0,
         TRAPS: 0,
@@ -272,6 +281,7 @@ export class Board {
         cash: other.cash,
         ...(other.items.size > 0 && { items: [...other.items] }),
         ...(other.isStuck && { isStuck: true as const }),
+        ...(other.bet && { bet: other.bet.number }),
         placement: this.#placements?.[other.number],
       })),
       turfs: Array.from(this.#turfs, ([pad, turf]) => ({
@@ -280,6 +290,7 @@ export class Board {
         takeoverPrice: turf.paid + rules.takeoverSurcharge,
         ...this.#stateOf(turf),
       })),
+      ...(this.#soaps.size > 0 && { soaps: [...this.#soaps.keys()] }),
       ...(this.#scene && { show: this.#describeShow(this.#scene) }),
       ...(this.#awards.length > 0 && { awards: [...this.#awards] }),
       ...(this.#phase === "FINISHED" && {
@@ -435,6 +446,18 @@ export class Board {
         return this.#findRides(figure).length > 0;
       case "GLUE":
         return this.#findVictims(figure).length > 0;
+      case "LONG_FINGERS":
+        return this.#findPockets(figure).length > 0;
+      case "SOAP":
+        return this.#canSoap(figure);
+      case "LOADED_DIE":
+      case "BETTING_SLIP":
+        return true;
+      case "MOVING_VAN":
+        return (
+          this.#findTurfsToTrade(figure, true).length > 0 &&
+          this.#findTurfsToTrade(figure, false).length > 0
+        );
       // Does its work without being asked.
       case "CROWBAR":
         return false;
@@ -457,6 +480,21 @@ export class Board {
         return this.#askWhatFor(turn, item, this.#findRides(figure));
       case "GLUE":
         return this.#askWhatFor(turn, item, this.#findVictims(figure));
+      case "LONG_FINGERS":
+        return this.#askWhatFor(turn, item, this.#findPockets(figure));
+      case "SOAP":
+        figure.items.delete(item);
+        return this.#laySoap(turn);
+      case "LOADED_DIE":
+        return this.#askWhatFor(turn, item, listDieFaces());
+      case "BETTING_SLIP":
+        return this.#askWhatFor(
+          turn,
+          item,
+          this.#figures.map(({ number }) => number),
+        );
+      case "MOVING_VAN":
+        return this.#askForTrade(turn);
       case "CROWBAR":
         throw new Error("Nobody can choose to use the crowbar");
     }
@@ -464,7 +502,13 @@ export class Board {
 
   #askWhatFor(
     turn: Turn,
-    kind: "PADLOCK" | "HAND_CART" | "GLUE",
+    kind:
+      | "PADLOCK"
+      | "HAND_CART"
+      | "GLUE"
+      | "LONG_FINGERS"
+      | "LOADED_DIE"
+      | "BETTING_SLIP",
     targets: readonly number[],
   ): void {
     const { figure } = turn;
@@ -477,11 +521,157 @@ export class Board {
           return;
         }
         figure.items.delete(kind);
-        if (kind === "PADLOCK") this.#lock(turn, target);
-        else if (kind === "HAND_CART") this.#ride(turn, target);
-        else this.#glue(turn, target);
+        switch (kind) {
+          case "PADLOCK":
+            return this.#lock(turn, target);
+          case "HAND_CART":
+            return this.#ride(turn, target);
+          case "GLUE":
+            return this.#glue(turn, target);
+          case "LONG_FINGERS":
+            return this.#steal(turn, this.#find(target));
+          case "LOADED_DIE":
+            return this.#rollLoaded(turn, target);
+          case "BETTING_SLIP":
+            return this.#placeBet(turn, this.#find(target));
+        }
       },
     );
+  }
+
+  /** Everybody who has something to lose. */
+  #findPockets(figure: Figure): number[] {
+    return this.#figures
+      .filter((other) => other !== figure && other.cash > 0)
+      .map(({ number }) => number);
+  }
+
+  #steal(turn: Turn, victim: Figure): void {
+    const { figure } = turn;
+    const pair = { figure: figure.number, other: victim.number };
+    this.#show({ type: "LONG_FINGERS_USED", ...pair }, () => {
+      const amount = transferCash(victim, figure, rules.loot);
+      this.#show({ type: "CASH_STOLEN", ...pair, amount }, () =>
+        this.#roll(turn),
+      );
+    });
+  }
+
+  /** Nobody ever walks to the start, and at the very end, nobody walks at all. */
+  #canSoap({ pad }: Figure): boolean {
+    return (
+      !this.#soaps.has(pad) &&
+      this.#padAt(pad).kind !== "START" &&
+      (this.#round < this.#rounds || this.#upcoming.length > 0)
+    );
+  }
+
+  #laySoap(turn: Turn): void {
+    const { figure } = turn;
+    const { number, pad } = figure;
+    this.#soaps.set(pad, figure);
+    this.#show({ type: "SOAP_LAID", figure: number, pad }, () =>
+      this.#roll(turn),
+    );
+  }
+
+  /** Shows what everybody expects, and nobody can choose anything else. */
+  #rollLoaded(turn: Turn, die: number): void {
+    const { number } = turn.figure;
+    this.#show({ type: "LOADED_DIE_USED", figure: number }, () => {
+      const dice: Dice = [die];
+      turn.dice = dice;
+      this.#show({ type: "ROLLED", figure: number, dice }, () =>
+        this.#pickDie(turn, die),
+      );
+    });
+  }
+
+  #placeBet(turn: Turn, other: Figure): void {
+    const { figure } = turn;
+    figure.bet = other;
+    const pair = { figure: figure.number, other: other.number };
+    this.#show({ type: "BET_PLACED", ...pair }, () => this.#roll(turn));
+  }
+
+  /** @param winners Everybody on the first place of the minigame. */
+  #settleBets(winners: readonly number[], proceed: () => void): void {
+    const figure = this.#order.find(({ bet }) => bet);
+    const bet = figure?.bet;
+    if (!figure || !bet) return proceed();
+    figure.bet = undefined;
+    const goOn = () => this.#settleBets(winners, proceed);
+    const pair = { figure: figure.number, other: bet.number };
+    if (!winners.includes(bet.number)) {
+      return this.#show({ type: "BET_LOST", ...pair }, goOn);
+    }
+    const amount = rules.betPrize;
+    figure.cash += amount;
+    this.#show({ type: "BET_WON", ...pair, amount }, goOn);
+  }
+
+  /**
+   * What a moving van can carry. Of all others, only the next turfs on the way
+   * are offered, and of the own ones those that it takes longest to get back to.
+   */
+  #findTurfsToTrade(figure: Figure, isOwn: boolean): number[] {
+    const distances = this.#measureWays(figure.pad);
+    const distanceTo = (pad: number) => distances.get(pad) ?? Infinity;
+    const direction = isOwn ? -1 : 1;
+    return Array.from(this.#turfs)
+      .filter(
+        ([, turf]) =>
+          (turf.owner === figure) === isOwn &&
+          !turf.isExtended &&
+          !this.#isLocked(turf),
+      )
+      .map(([pad]) => pad)
+      .sort((one, other) => direction * (distanceTo(one) - distanceTo(other)))
+      .slice(0, rules.vanChoices);
+  }
+
+  #askForTrade(turn: Turn): void {
+    const { figure } = turn;
+    const askFor = (
+      kind: "MOVING_VAN" | "VAN_LOAD",
+      proceed: (pad: number) => void,
+    ) => {
+      const pads = this.#findTurfsToTrade(figure, kind === "VAN_LOAD");
+      this.#ask(
+        figure,
+        { kind, options: [...pads, "PASS"], fallback: "PASS" },
+        (pad) => (pad === "PASS" ? this.#roll(turn) : proceed(pad)),
+      );
+    };
+    askFor("MOVING_VAN", (taken) =>
+      askFor("VAN_LOAD", (given) => this.#trade(turn, taken, given)),
+    );
+  }
+
+  #trade(turn: Turn, taken: number, given: number): void {
+    const { figure } = turn;
+    const [wanted, offered] = [taken, given].map((pad) => this.#turfs.get(pad));
+    if (!wanted || !offered) throw new Error("Nobody owns one of the turfs");
+    figure.items.delete("MOVING_VAN");
+    const other = wanted.owner;
+    wanted.owner = figure;
+    offered.owner = other;
+    const pair = { figure: figure.number, other: other.number };
+    this.#show({ type: "TURFS_TRADED", ...pair, taken, given }, () =>
+      this.#roll(turn),
+    );
+  }
+
+  /** How many steps it is at least to every pad. */
+  #measureWays(from: number): Map<number, number> {
+    const distances = new Map([[from, 0]]);
+    // Grows while it is walked through.
+    for (const [pad, distance] of distances) {
+      for (const { to } of this.#padAt(pad).next) {
+        if (!distances.has(to)) distances.set(to, distance + 1);
+      }
+    }
+    return distances;
   }
 
   #findTurfsToLock(figure: Figure): number[] {
@@ -614,7 +804,9 @@ export class Board {
     turn.stepsLeft--;
     figure.tally.STEPS++;
     const proceed = () => {
-      if (turn.stepsLeft === 0) this.#arrive(figure);
+      const soaper = this.#soaps.get(to);
+      if (soaper) this.#slip(turn, soaper);
+      else if (turn.stepsLeft === 0) this.#arrive(figure);
       else this.#passPad(figure, () => this.#walkOn(turn));
     };
     this.#show({ type: "STEPPED", figure: figure.number, from, to }, () => {
@@ -623,6 +815,18 @@ export class Board {
       this.#schedule.after(waitMsOf(toll, this.#tempo), proceed);
     });
     const toll = this.#collectToll(figure);
+  }
+
+  /** Whoever slips goes no further, even if it is their own soap. */
+  #slip(turn: Turn, soaper: Figure): void {
+    const { figure } = turn;
+    const { number, pad } = figure;
+    this.#soaps.delete(pad);
+    turn.stepsLeft = 0;
+    this.#show(
+      { type: "SOAP_SLIPPED", figure: number, owner: soaper.number, pad },
+      () => this.#arrive(figure),
+    );
   }
 
   /** Nobody has to hear about it if there is nothing to buy on the way. */
@@ -710,13 +914,20 @@ export class Board {
   ): "CLOSED" | "HANDS_FULL" | "BROKE" | undefined {
     if (this.#round === this.#rounds) return "CLOSED";
     if (figure.items.size >= rules.mostItems) return "HANDS_FULL";
-    if (listAffordableItems(figure).length === 0) return "BROKE";
+    if (this.#listAffordableItems(figure).length === 0) return "BROKE";
     return undefined;
+  }
+
+  /** Without what the figure already carries. */
+  #listAffordableItems({ cash, items }: Figure): ItemKind[] {
+    return this.#stock.filter(
+      (item) => rules.itemPrices[item] <= cash && !items.has(item),
+    );
   }
 
   /** @param refuse What happens if the figure buys nothing. */
   #offerItems(figure: Figure, proceed: () => void, refuse = proceed): void {
-    const stock = listAffordableItems(figure);
+    const stock = this.#listAffordableItems(figure);
     while (stock.length > rules.itemsOnOffer) {
       stock.splice(drawInteger(this.#random, 0, stock.length - 1), 1);
     }
@@ -1073,7 +1284,16 @@ export class Board {
         this.#events.push(...events);
         // All of them are paid at the same moment.
         const waits = events.map((event) => waitMsOf(event, this.#tempo));
-        this.#schedule.after(Math.max(...waits), proceed);
+        this.#schedule.after(Math.max(...waits), () => {
+          // Nobody bets on a team.
+          if (kind === "STEW") return proceed();
+          const winners = events.flatMap((event) =>
+            event.type === "PAID_OUT" && event.placement === 1
+              ? event.figure
+              : [],
+          );
+          this.#settleBets(winners, proceed);
+        });
       },
     };
   }
@@ -1295,11 +1515,8 @@ export class Board {
   }
 }
 
-/** Without what the figure already carries. */
-function listAffordableItems({ cash, items }: Figure): ItemKind[] {
-  return itemKinds.filter(
-    (item) => rules.itemPrices[item] <= cash && !items.has(item),
-  );
+function listDieFaces(): number[] {
+  return Array.from({ length: rules.dieFaces }, (_, index) => index + 1);
 }
 
 /** Nobody can pay more than they have. Returns what was really paid. */

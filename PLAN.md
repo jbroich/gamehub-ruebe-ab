@@ -51,6 +51,13 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Brecheisen | 2 | The next takeover costs no surcharge, and a padlock does not help. Works by itself |
 | Sackkarre | 4 | Instead of the dice, a ride without toll to a turf at most eight pads away that the figure can pay or extend, or to the next free one |
 | Kleister | 2 | One opponent gets no dice in the next turn, just a single step |
+| Lange Finger | 3 | Takes up to 5 cash from one opponent, close up like a toll |
+| Schmierseife | 2 | Stays on the own pad. Whoever walks there next slips and has to stop, once, whoever it is |
+| Gezinkter Würfel | 3 | A single die that shows what its owner wants, from 1 to 6 |
+| Wettschein | 2 | A tip who wins the minigame of this round, the own figure included. Pays 6 cash |
+| Umzugswagen | 4 | An own turf for one of an opponent, without asking. None with a watchtower or a padlock |
+
+The last five were chosen by the owner on 2026-12-29. Among bots, whoever buys nothing but one of them wins 20 to 27 of 100 games with four figures, where 25 are fair. That is why the loaded die costs 3 instead of the 4 and the moving van 4 instead of the 6 that were planned. The van offers the five turfs that come next on the way, and the five own ones that are farthest ahead.
 
 **Awards.** After the last minigame, two of six are drawn and handed out one after the other. Each counts as a turf, and everybody who did equally much gets it. What nobody did more than once, or everybody just as often, is never drawn.
 

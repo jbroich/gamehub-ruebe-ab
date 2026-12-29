@@ -69,7 +69,8 @@ function playMany(plan?: "NEVER" | "ALWAYS") {
 test("every item is bought, but none all the time, and turfs still decide", () => {
   const { bought, changedByAwards } = playMany();
   const counts = itemKinds.map((item) => (bought.get(item) ?? 0) / gameCount);
-  expect(Math.min(...counts)).toBeGreaterThan(0.2);
+  // Ten of them share the money, and only three lie on the counter.
+  expect(Math.min(...counts)).toBeGreaterThan(0.08);
   expect(Math.max(...counts)).toBeLessThan(figureCount * 0.8);
   // The owner wants the awards to turn the ranking around, but only sometimes.
   expect(changedByAwards).toBeGreaterThan(0.12);

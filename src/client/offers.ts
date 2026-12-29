@@ -5,7 +5,7 @@ import type {
   DecisionKind,
 } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
-import { askPlayer, type Question } from "./decisions.ts";
+import { askPlayer, isAboutSomebody, type Question } from "./decisions.ts";
 import { nameOf } from "./news.ts";
 
 /** A question that somebody has to answer, as everybody else sees it. */
@@ -29,6 +29,11 @@ const titles: Partial<Record<DecisionKind, string>> = {
   PADLOCK: "Welches Revier absperren?",
   HAND_CART: "Wohin mit der Karre?",
   GLUE: "Wem die Füße festkleben?",
+  LONG_FINGERS: "Wem in die Tasche greifen?",
+  LOADED_DIE: "Welche Zahl soll es sein?",
+  BETTING_SLIP: "Wer gewinnt das nächste Minispiel?",
+  MOVING_VAN: "Welches Revier einsacken?",
+  VAN_LOAD: "Welches Revier dafür hergeben?",
 };
 
 /** What somebody else is asked right now. Nothing if nobody is. */
@@ -46,7 +51,6 @@ export function findOffer(
   );
   const owner =
     turf && (turf.owner === you ? "Dir" : nameOf(players, turf.owner));
-  const isAboutFigures = kind === "SWAP" || kind === "DUEL" || kind === "GLUE";
   return {
     figure,
     kind,
@@ -57,7 +61,7 @@ export function findOffer(
           : "Freies Revier krallen?"
         : (titles[kind] ?? question.title),
     options: question.options.map((option) =>
-      isAboutFigures && option.choice === you
+      isAboutSomebody(kind) && option.choice === you
         ? { ...option, label: "Dich!" }
         : option,
     ),

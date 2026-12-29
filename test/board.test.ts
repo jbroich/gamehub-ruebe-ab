@@ -1258,32 +1258,31 @@ describe("invalid input", () => {
     const choices: Choice[] = [-1, 0, 1, 2, 3, 6, 7, 97, 999, 1.5, NaN, "PASS"];
     const situations = new Set<string>();
     let refused = 0;
-    playRandomly({
-      seed: 2,
-      figureCount: 6,
-      rounds: 12,
-      onTick: (board) => {
-        const viewers = [0, 1, 2, 3, 4, 5];
-        const before = viewers.map((figure) => board.viewFor(figure));
-        for (const figure of [-1, ...viewers, 6]) {
-          const open = board.decisionOf(figure);
-          situations.add(open?.kind ?? board.viewFor(0).phase);
-          for (const kind of kinds) {
-            for (const choice of choices) {
-              if (open?.kind === kind && open.options.includes(choice)) {
-                continue;
-              }
-              if (board.decide(figure, kind, choice)) {
-                throw new Error(`Accepted ${kind} ${choice} from ${figure}`);
-              }
-              refused++;
+    const onTick = (board: Board) => {
+      const viewers = [0, 1, 2, 3, 4, 5];
+      const before = viewers.map((figure) => board.viewFor(figure));
+      for (const figure of [-1, ...viewers, 6]) {
+        const open = board.decisionOf(figure);
+        situations.add(open?.kind ?? board.viewFor(0).phase);
+        for (const kind of kinds) {
+          for (const choice of choices) {
+            if (open?.kind === kind && open.options.includes(choice)) {
+              continue;
             }
+            if (board.decide(figure, kind, choice)) {
+              throw new Error(`Accepted ${kind} ${choice} from ${figure}`);
+            }
+            refused++;
           }
         }
-        expect(viewers.map((figure) => board.viewFor(figure))).toEqual(before);
-        expect(board.takeEvents()).toEqual([]);
-      },
-    });
+      }
+      expect(viewers.map((figure) => board.viewFor(figure))).toEqual(before);
+      expect(board.takeEvents()).toEqual([]);
+    };
+    // Not every item is sold in every game.
+    for (const seed of [2, 3, 4, 5]) {
+      playRandomly({ seed, figureCount: 6, rounds: 12, onTick });
+    }
     expect(refused).toBeGreaterThan(1000);
     expect(situations).toEqual(
       new Set([
@@ -1373,6 +1372,11 @@ function createReplay(figureCount: number) {
   const cash = Array.from({ length: figureCount }, () => 10);
   const owners = new Map<number, number>();
   const towers = new Set<number>();
+  /** Who has left soap where, and who has bet on whom. */
+  const soaps = new Map<number, number>();
+  let isOnSoap = false;
+  const bets = new Map<number, number>();
+  const lastWinners = new Set<number>();
   const tallies = pads.map(() => ({
     MINIGAMES_WON: 0,
     TRAPS: 0,
@@ -1421,7 +1425,13 @@ function createReplay(figureCount: number) {
     const isOwnTurn = !("figure" in event) || event.figure === turns.at(-1);
     if (
       !isOwnTurn &&
-      !["TURF_DEALT", "TURN_STARTED", "PAID_OUT"].includes(event.type)
+      ![
+        "TURF_DEALT",
+        "TURN_STARTED",
+        "PAID_OUT",
+        "BET_WON",
+        "BET_LOST",
+      ].includes(event.type)
     ) {
       throw new Error(`${event.type} of ${event.figure} during another turn`);
     }
@@ -1435,12 +1445,52 @@ function createReplay(figureCount: number) {
         owners.set(event.pad, event.figure);
         return;
       case "TURN_STARTED":
+        expect(isOnSoap).toBe(false);
+        // Every bet is settled right after the minigame.
+        if (turns.length === 0) expect(bets.size).toBe(0);
         expect(event.figure).toBe((round - 1 + turns.length) % figureCount);
         turns.push(event.figure);
         return;
       case "MINIGAME_STARTED":
+        lastWinners.clear();
         return expect(turns).toHaveLength(figureCount);
       case "STEPPED":
+        // Whoever stepped onto soap has to slip before the next step. Others may
+        // have stood there before, or were carried there.
+        expect(isOnSoap).toBe(false);
+        isOnSoap = soaps.has(event.to);
+        return move(event.figure, event.from, event.to);
+      case "SOAP_LAID":
+        expect(pads[event.figure]).toBe(event.pad);
+        soaps.set(event.pad, event.figure);
+        return;
+      case "SOAP_SLIPPED":
+        expect(pads[event.figure]).toBe(event.pad);
+        expect(soaps.get(event.pad)).toBe(event.owner);
+        soaps.delete(event.pad);
+        expect(isOnSoap).toBe(true);
+        isOnSoap = false;
+        return;
+      case "CASH_STOLEN":
+        pay(event.other, -event.amount);
+        return pay(event.figure, event.amount);
+      case "BET_PLACED":
+        bets.set(event.figure, event.other);
+        return;
+      case "BET_WON":
+      case "BET_LOST":
+        expect(bets.get(event.figure)).toBe(event.other);
+        expect(lastWinners.has(event.other)).toBe(event.type === "BET_WON");
+        bets.delete(event.figure);
+        if (event.type === "BET_WON") pay(event.figure, event.amount);
+        return;
+      case "TURFS_TRADED":
+        expect(owners.get(event.taken)).toBe(event.other);
+        expect(owners.get(event.given)).toBe(event.figure);
+        expect(towers.has(event.taken) || towers.has(event.given)).toBe(false);
+        owners.set(event.taken, event.figure);
+        owners.set(event.given, event.other);
+        return;
       case "TRAPPED":
       case "CART_RIDDEN":
         return move(event.figure, event.from, event.to);
@@ -1449,7 +1499,9 @@ function createReplay(figureCount: number) {
         return move(event.other, event.to, event.from);
       case "CASH_FOUND":
       case "STEW_LEFTOVERS":
+        return pay(event.figure, event.amount);
       case "PAID_OUT":
+        if (event.placement === 1) lastWinners.add(event.figure);
         return pay(event.figure, event.amount);
       case "TOLL_PAID":
         expect(owners.get(event.pad)).toBe(event.owner);

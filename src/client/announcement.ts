@@ -1,4 +1,5 @@
 import {
+  rules,
   type BoardEvent,
   type BoardView,
   type DecisionKind,
@@ -52,7 +53,10 @@ export function announce(
   const payday = running.find(
     (event) => event.type === "PAID_OUT" && event.figure === board.you,
   );
-  if (payday?.type === "PAID_OUT") {
+  const isAboutBet = running.some(
+    ({ type }) => type === "BET_WON" || type === "BET_LOST",
+  );
+  if (!isAboutBet && payday?.type === "PAID_OUT") {
     const text = `Zahltag! ${payday.amount} Kohle für dich.`;
     return { text, tone: "NEWS", figure: board.you };
   }
@@ -179,6 +183,33 @@ function explainEvent(
       return event.other === you
         ? "In deinem nächsten Zug kommst du nur ein Feld weit."
         : `Im nächsten Zug geht für ${name(event.other)} nur ein Feld.`;
+    case "CASH_STOLEN":
+      return event.other === you
+        ? "Aus deiner Tasche, vor allen Leuten."
+        : undefined;
+    case "SOAP_LAID":
+      return "Wer als Nächstes hier drüberläuft, muss hier stehen bleiben.";
+    case "SOAP_SLIPPED":
+      return event.owner === you
+        ? "Das war deine Seife!"
+        : `Das war die Seife von ${name(event.owner)}.`;
+    case "LOADED_DIE_USED":
+      return "Der zeigt genau, was er soll.";
+    case "BET_PLACED":
+      return `Stimmt der Tipp fürs nächste Minispiel, gibt es ${rules.betPrize} Kohle.`;
+    case "BET_LOST":
+      return event.other === you
+        ? "Auf dich gesetzt. Danke für nichts."
+        : `Auf ${name(event.other)} gesetzt. War nichts.`;
+    case "BET_WON":
+      return event.other === you
+        ? "Auf dich gesetzt. Gern geschehen."
+        : `Auf ${name(event.other)} gesetzt. Riecher gehabt.`;
+    case "TURFS_TRADED": {
+      const other = event.other === you ? "Du" : name(event.other);
+      const verb = event.other === you ? "bekommst" : "bekommt";
+      return `Neu: ${areaOf(event.taken)}. ${other} ${verb} dafür: ${areaOf(event.given)}.`;
+    }
     case "STEW_STARTED":
       return "Ein Minispiel in Teams, für alle.";
     case "DUEL_STARTED":
@@ -380,6 +411,69 @@ function describeEvent(
         "klebst fest. Nur ein Feld!",
         { item: "GLUE" },
       );
+    case "LONG_FINGERS_USED": {
+      const other = event.other === you ? "dir" : name(event.other);
+      return tell(
+        event.figure,
+        `greift ${other} in die Tasche`,
+        `greifst ${other} in die Tasche`,
+        { item: "LONG_FINGERS", tone: "LOUD" },
+      );
+    }
+    case "CASH_STOLEN": {
+      const other = event.other === you ? "dir" : name(event.other);
+      return tell(
+        event.figure,
+        `klaut ${other} ${event.amount} Kohle!`,
+        `klaust ${other} ${event.amount} Kohle!`,
+        { item: "LONG_FINGERS", tone: "LOUD" },
+      );
+    }
+    case "SOAP_LAID":
+      return tell(event.figure, "lässt Seife liegen", "lässt Seife liegen", {
+        item: "SOAP",
+      });
+    case "SOAP_SLIPPED":
+      return tell(
+        event.figure,
+        "rutscht aus. Endstation!",
+        "rutschst aus. Endstation!",
+        { item: "SOAP", tone: "LOUD" },
+      );
+    case "LOADED_DIE_USED":
+      return tell(event.figure, "würfelt gezinkt", "würfelst gezinkt", {
+        item: "LOADED_DIE",
+      });
+    case "BET_PLACED": {
+      const { figure, other } = event;
+      const [favourite, own] =
+        figure === other
+          ? ["sich selbst", "dich selbst"]
+          : [other === you ? "dich" : name(other), name(other)];
+      return tell(figure, `wettet auf ${favourite}`, `wettest auf ${own}`, {
+        item: "BETTING_SLIP",
+      });
+    }
+    case "BET_WON":
+      return tell(
+        event.figure,
+        `gewinnt die Wette: ${event.amount} Kohle!`,
+        `gewinnst die Wette: ${event.amount} Kohle!`,
+        { item: "BETTING_SLIP" },
+      );
+    case "BET_LOST":
+      return tell(event.figure, "verliert die Wette", "verlierst die Wette", {
+        item: "BETTING_SLIP",
+      });
+    case "TURFS_TRADED": {
+      const other = event.other === you ? "dir" : name(event.other);
+      return tell(
+        event.figure,
+        `tauscht ein Revier mit ${other}!`,
+        `tauschst ein Revier mit ${other}!`,
+        { item: "MOVING_VAN", tone: "LOUD" },
+      );
+    }
     case "STEW_STARTED":
       return {
         text: "Eintopf! Alle rein, sofort!",

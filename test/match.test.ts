@@ -122,17 +122,17 @@ describe("bots among themselves", () => {
       }
       // Nobody stands still: besides its minigames, stews, duels, first turfs and show, a game
       // takes less than eleven seconds per figure and round, and not even the
-      // slowest one of all takes two more. Close-ups are a part of that.
+      // slowest one of all takes much more than two more. Close-ups are a part of that.
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
       expect(average).toBeLessThan(11_000 * figureCount);
-      expect(Math.max(...lengths)).toBeLessThan(12_500 * figureCount);
+      expect(Math.max(...lengths)).toBeLessThan(13_000 * figureCount);
       expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
     },
   );
 
   test("every turn says what happened on its pad, even if nothing did", () => {
     const outcomes = new Set<BoardEvent["type"] | undefined>();
-    for (let seed = 0; seed < 40; seed++) {
+    for (let seed = 0; seed < 80; seed++) {
       // Only a long game leads bots back to a turf of their own.
       const game = startMatch({ playerIds: four, rounds: 12, seed });
       let latest: BoardEvent["type"] | undefined;
@@ -223,8 +223,8 @@ describe("bots among themselves", () => {
       const sum = turns.reduce((total, ms) => total + ms, 0);
       expect(sum / turns.length).toBeLessThan(11_000);
       // Nobody has to sit through a turn that never ends, either. Whoever pays
-      // on the way sees a close-up every time.
-      expect(Math.max(...turns)).toBeLessThan(26_000);
+      // on the way sees a close-up every time, and a moving van goes to two places.
+      expect(Math.max(...turns)).toBeLessThan(29_000);
     },
   );
 });

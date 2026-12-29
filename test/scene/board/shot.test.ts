@@ -103,6 +103,23 @@ describe("the camera", () => {
     expect(shoot([glue], at(5000, 300))).toBe(2);
   });
 
+  test("shows both turfs of a trade, and whoever has bet", () => {
+    const trade = { type: "TURFS_TRADED", figure: 2, other: 1 } as const;
+    const both = { ...trade, taken: 16, given: 57 };
+    const at = (age: number, timeLeft: number) => ({
+      clock: { ageOf: () => age, timeLeftOf: () => timeLeft },
+    });
+    expect(shoot([both], at(200, 5000))).toBe(2);
+    expect(shoot([both], at(2000, 3500))).toEqual({ pad: 16 });
+    expect(shoot([both], at(3600, 1800))).toEqual({ pad: 57 });
+    expect(shoot([both], at(5400, 300))).toBe(2);
+    const bet = { figure: 3, other: 1, amount: 6 } as const;
+    // The minigame is over, so nobody has the turn.
+    const over = { turn: undefined };
+    expect(shoot([{ type: "BET_WON", ...bet }], over)).toBe(3);
+    expect(shoot([{ type: "BET_LOST", figure: 3, other: 1 }], over)).toBe(3);
+  });
+
   test("leaves them as soon as somebody else has the turn", () => {
     const won = { type: "DUEL_WON", winner: 2, loser: you, amount: 3 } as const;
     const start = { type: "TURN_STARTED", figure: 3 } as const;

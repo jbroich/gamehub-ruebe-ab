@@ -20,6 +20,8 @@ export function findHandover(
     case "TOLL_PAID":
       if (event.amount === 0) return undefined;
       return { giver: event.figure, taker: event.owner };
+    case "CASH_STOLEN":
+      return { giver: event.other, taker: event.figure };
     case "TURF_TAKEN_OVER":
       return { giver: event.previousOwner, taker: event.figure };
     case "DUEL_WON":

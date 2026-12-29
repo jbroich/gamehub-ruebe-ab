@@ -36,9 +36,17 @@ export class Ledger {
       case "DUEL_WON":
         this.#pay(event.loser, -event.amount);
         return this.#pay(event.winner, event.amount);
+      case "CASH_STOLEN":
+        this.#pay(event.other, -event.amount);
+        return this.#pay(event.figure, event.amount);
+      case "TURFS_TRADED":
+        this.turfs.set(event.taken, event.figure);
+        this.turfs.set(event.given, event.other);
+        return;
       case "CASH_FOUND":
       case "STEW_LEFTOVERS":
       case "PAID_OUT":
+      case "BET_WON":
         return this.#pay(event.figure, event.amount);
       case "ITEM_BOUGHT":
         return this.#pay(event.figure, -event.price);

@@ -126,6 +126,24 @@ function describeEvent(
       return `${name(event.figure)} klebt ${name(event.other)} die Füße fest.`;
     case "GLUE_FELT":
       return `${name(event.figure)} klebt fest. Ein Feld, mehr ist nicht drin.`;
+    case "LONG_FINGERS_USED":
+      return `${name(event.figure)} macht lange Finger bei ${name(event.other)}.`;
+    case "CASH_STOLEN":
+      return `${name(event.figure)} klaut ${name(event.other)} ${event.amount} Kohle.`;
+    case "SOAP_LAID":
+      return `${name(event.figure)} lässt Seife liegen (${areaOf(event.pad)}). Vorsicht, glatt.`;
+    case "SOAP_SLIPPED":
+      return `${name(event.figure)} rutscht auf der ${event.figure === event.owner ? "eigenen Seife" : `Seife von ${name(event.owner)}`} aus. Hier ist Endstation.`;
+    case "LOADED_DIE_USED":
+      return `${name(event.figure)} holt einen gezinkten Würfel raus.`;
+    case "BET_PLACED":
+      return `${name(event.figure)} wettet auf ${event.other === event.figure ? "sich selbst" : name(event.other)}.`;
+    case "BET_WON":
+      return `Wette gewonnen! ${name(event.figure)} kassiert ${event.amount} Kohle.`;
+    case "BET_LOST":
+      return `Wette verloren. ${name(event.figure)} darf den Schein zerreißen.`;
+    case "TURFS_TRADED":
+      return `Umzug! ${name(event.figure)} kriegt ein Revier von ${name(event.other)} (${areaOf(event.taken)}) und gibt eins her (${areaOf(event.given)}).`;
     case "TURF_BARRED":
       return `Schloss dran! ${name(event.figure)} steht dumm vor dem Revier von ${name(event.owner)}.`;
     case "SHOW_STARTED":

@@ -1,5 +1,9 @@
 import { MathUtils, Vector3 } from "three";
-import type { BoardEvent, BoardView } from "../../../shared/board.ts";
+import type {
+  BoardEvent,
+  BoardView,
+  DecisionKind,
+} from "../../../shared/board.ts";
 import { district as pads, startPad } from "../../../shared/map.ts";
 import { panOf } from "../../sound/speaker.ts";
 import { groundBelow, type Show, type Stage } from "../district-scene.ts";
@@ -46,6 +50,14 @@ const besideFigure = 1.55;
 const chestHeight = 1.7;
 
 const nothing: readonly never[] = [];
+
+/** Questions about pads that may lie anywhere */
+const farKinds: ReadonlySet<DecisionKind> = new Set([
+  "PADLOCK",
+  "HAND_CART",
+  "MOVING_VAN",
+  "VAN_LOAD",
+]);
 
 export interface ScreenPoint {
   readonly x: number;
@@ -308,10 +320,16 @@ export class BoardShow implements Show {
       ({ event }) =>
         event.type === "TURF_DEALT" ||
         event.type === "TURF_LOCKED" ||
+        event.type === "TURFS_TRADED" ||
+        event.type === "SOAP_LAID" ||
         event.type === "CART_RIDDEN",
     );
     if (item?.event.type === "TURF_DEALT") return [item.event.pad];
     if (item?.event.type === "TURF_LOCKED") return [item.event.pad];
+    if (item?.event.type === "SOAP_LAID") return [item.event.pad];
+    if (item?.event.type === "TURFS_TRADED") {
+      return [item.event.taken, item.event.given];
+    }
     if (item?.event.type === "CART_RIDDEN") return [item.event.to];
     const duel = this.running.find(
       ({ event }) => event.type === "DUEL_STARTED",
@@ -332,7 +350,7 @@ export class BoardShow implements Show {
     const turn = this.#director.turn?.figure;
     // The pads to choose from may be far apart.
     const isAboutFarPads =
-      decision?.kind === "PADLOCK" || decision?.kind === "HAND_CART";
+      decision !== undefined && farKinds.has(decision.kind);
     const shot = chooseShot({
       you,
       turn,

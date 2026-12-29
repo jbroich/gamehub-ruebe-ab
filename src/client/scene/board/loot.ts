@@ -14,6 +14,9 @@ import {
   lockDropMs,
   lockFallsMs,
   lockRemovalMs,
+  slipMs,
+  soapFallsMs,
+  soapLandsMs,
 } from "./timing.ts";
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -25,6 +28,10 @@ const heldSize = 1.35;
 const lockPlace = { x: -0.5, y: 0.35, z: 0.55 };
 const lockSize = 1.05;
 const dropHeight = 4;
+/** In front of whoever stands there, away from flag and padlock */
+const soapPlace = { x: 0.5, y: 0.02, z: 0.6 };
+const soapSize = 1.45;
+const soapDrop = 1.2;
 
 /** Something that somebody shows around right now */
 interface Shown {
@@ -39,6 +46,7 @@ export class Loot {
   readonly #puddles: readonly Group[];
   /** By the number of the pad. Only turfs that were ever locked. */
   readonly #locks = new Map<number, Group>();
+  readonly #soaps = new Map<number, Group>();
   readonly #place = new Vector3();
   #seconds = 0;
   #shownItem: ItemKind | undefined;
@@ -69,6 +77,7 @@ export class Loot {
       this.#showItem(director, gang, isCalm),
       this.#showPuddles(director, gang, isCalm),
       this.#showLocks(director, isCalm),
+      this.#showSoaps(director, isCalm),
     ];
     return changes.includes(true);
   }
@@ -90,8 +99,15 @@ export class Loot {
     const { startsAt, arrivesAt } = shown.cue;
     // Whatever goes on somewhere else is put away before that.
     const isSentAway =
-      event.type === "TURF_LOCKED" || event.type === "GLUE_SPILLED";
-    const shownMs = isSentAway ? itemShownMs : arrivesAt - startsAt;
+      event.type === "TURF_LOCKED" ||
+      event.type === "GLUE_SPILLED" ||
+      event.type === "BET_PLACED" ||
+      event.type === "TURFS_TRADED";
+    const shownMs = isSentAway
+      ? itemShownMs
+      : event.type === "SOAP_LAID"
+        ? soapFallsMs
+        : arrivesAt - startsAt;
     prop.visible = true;
     prop.position.copy(owner);
     prop.position.x += held.x;
@@ -162,6 +178,58 @@ export class Loot {
       if (spill || pull) hasChanged = true;
     }
     return hasChanged;
+  }
+
+  /** Falls in front of the feet, and shoots away from below somebody else's. */
+  #showSoaps(director: Director, isCalm: boolean): boolean {
+    let hasChanged = false;
+    for (const pad of director.soaps) {
+      if (!this.#soaps.has(pad)) this.#soaps.set(pad, this.#copySoap());
+    }
+    for (const [pad, soap] of this.#soaps) {
+      const cue = isCalm
+        ? undefined
+        : director.running.find(({ event }) =>
+            event.type === "SOAP_LAID" || event.type === "SOAP_SLIPPED"
+              ? event.pad === pad
+              : false,
+          );
+      const wasVisible = soap.visible;
+      soap.visible = director.soaps.has(pad) || cue !== undefined;
+      if (soap.visible !== wasVisible || cue) hasChanged = true;
+      if (!soap.visible) continue;
+      const { x, y, z } = soapPlace;
+      soap.position.copy(standingPlaceOn(pad)).add(this.#place.set(x, y, z));
+      soap.rotation.set(0, 0.35, 0);
+      soap.scale.setScalar(soapSize);
+      if (!cue) continue;
+      const ageMs = director.ageOf(cue);
+      if (cue.event.type === "SOAP_LAID") {
+        const fall = clamp(
+          (ageMs - soapFallsMs) / (soapLandsMs - soapFallsMs),
+          0,
+          1,
+        );
+        soap.visible = ageMs >= soapFallsMs;
+        soap.position.y += soapDrop * (1 - fall * fall);
+        soap.rotation.z = (1 - fall) * 2.5;
+      } else {
+        const flight = clamp(ageMs / slipMs, 0, 1);
+        soap.position.x += flight * 2.6;
+        soap.position.y += Math.sin(flight * Math.PI) * 1.1;
+        soap.rotation.set(0, 0.35 + flight * 9, flight * 3);
+        soap.scale.setScalar(soapSize * (1 - flight ** 3));
+      }
+    }
+    return hasChanged;
+  }
+
+  #copySoap(): Group {
+    const pattern = this.#items.get("SOAP");
+    if (!pattern) throw new Error("There is no soap to copy");
+    const soap = this.#scene.addCopy(pattern);
+    soap.visible = false;
+    return soap;
   }
 
   #showLocks(director: Director, isCalm: boolean): boolean {
@@ -238,6 +306,19 @@ function findShownItem({ running }: Director): Shown | undefined {
     if (event.type === "TURF_LOCKED") shown = { item: "PADLOCK", cue };
     if (event.type === "CROWBAR_USED") shown = { item: "CROWBAR", cue };
     if (event.type === "GLUE_SPILLED") shown = { item: "GLUE", cue };
+    if (event.type === "LONG_FINGERS_USED") {
+      shown = { item: "LONG_FINGERS", cue };
+    }
+    if (event.type === "SOAP_LAID") shown = { item: "SOAP", cue };
+    if (event.type === "LOADED_DIE_USED") shown = { item: "LOADED_DIE", cue };
+    if (
+      event.type === "BET_PLACED" ||
+      event.type === "BET_WON" ||
+      event.type === "BET_LOST"
+    ) {
+      shown = { item: "BETTING_SLIP", cue };
+    }
+    if (event.type === "TURFS_TRADED") shown = { item: "MOVING_VAN", cue };
   }
   return shown;
 }

@@ -1,6 +1,11 @@
-import type { BoardView, Choice, Decision } from "../../../shared/board.ts";
+import {
+  rules,
+  type BoardView,
+  type Choice,
+  type Decision,
+} from "../../../shared/board.ts";
 import { district } from "../../../shared/map.ts";
-import { findStops } from "../../decisions.ts";
+import { findWalkEnds } from "../../decisions.ts";
 
 /** A place on the board that belongs to an option of the own decision. */
 export interface Mark {
@@ -15,7 +20,7 @@ export interface Mark {
 /** Shows on the board what an option is about. Passing has no place there. */
 export function findMarks(
   { kind, options }: Decision,
-  { figures, you }: Pick<BoardView, "figures" | "you">,
+  { figures, you, soaps }: Pick<BoardView, "figures" | "you" | "soaps">,
 ): Mark[] {
   const marks: Mark[] = [];
   const add = (mark: Mark) => {
@@ -26,7 +31,8 @@ export function findMarks(
     if (typeof choice !== "number") continue;
     switch (kind) {
       case "DIE":
-        for (const pad of findStops([figures[you]?.pad ?? 0], choice)) {
+      case "LOADED_DIE":
+        for (const pad of findWalkEnds(figures[you]?.pad ?? 0, choice, soaps)) {
           add({ choice, option, pad });
         }
         break;
@@ -35,11 +41,15 @@ export function findMarks(
       case "EXTEND":
       case "PADLOCK":
       case "HAND_CART":
+      case "MOVING_VAN":
+      case "VAN_LOAD":
         add({ choice, option, pad: choice });
         break;
       case "SWAP":
       case "DUEL":
       case "GLUE":
+      case "LONG_FINGERS":
+      case "BETTING_SLIP":
         marks.push({
           choice,
           option,
@@ -56,12 +66,18 @@ export function findMarks(
 export function findPadsInQuestion({
   turn,
   figures,
-}: Pick<BoardView, "turn" | "figures">): number[] {
+  soaps,
+}: Pick<BoardView, "turn" | "figures" | "soaps">): number[] {
   const pad = turn && figures[turn.figure]?.pad;
   if (pad === undefined) return [];
   switch (turn?.deciding) {
     case "DIE": {
-      const stops = turn.dice?.flatMap((die) => findStops([pad], die));
+      const stops = turn.dice?.flatMap((die) => findWalkEnds(pad, die, soaps));
+      return [...new Set(stops)];
+    }
+    case "LOADED_DIE": {
+      const dice = Array.from({ length: rules.dieFaces }, (_, die) => die + 1);
+      const stops = dice.flatMap((die) => findWalkEnds(pad, die, soaps));
       return [...new Set(stops)];
     }
     case "WAY":

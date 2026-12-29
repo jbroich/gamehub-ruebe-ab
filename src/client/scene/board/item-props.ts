@@ -11,10 +11,12 @@ import {
   Thing,
 } from "../ink/parts.ts";
 import {
+  createBall,
   createBox,
   createCutout,
   createCylinder,
   createDisc,
+  createPanel,
   createRing,
   createSlab,
   createTube,
@@ -125,6 +127,141 @@ function addGlue(glue: Object3D): void {
   addPart(brush, createBox(0.17, 0.12, 0.08, 0.02), cel(palette.rust));
 }
 
+/** A glove that has seen a lot of pockets, with fingers as long as its name. */
+function addLongFingers(item: Object3D): void {
+  const glove = cel(palette.bone);
+  const cuff = createCylinder(0.17, 0.2, 0.2, 18);
+  addPart(item, cuff, cel(palette.red), [0, 0.1, 0]);
+  addPart(item, createBox(0.36, 0.3, 0.15, 0.06), glove, [0, 0.34, 0]);
+  for (const [x, length, lean] of [
+    [-0.14, 0.4, 0.14],
+    [-0.045, 0.52, 0.04],
+    [0.05, 0.48, -0.05],
+    [0.14, 0.34, -0.16],
+  ] as const) {
+    const knuckle = new Vector3(x, 0.46, 0);
+    const middle = new Vector3(x - lean * 0.5, 0.46 + length * 0.6, 0.02);
+    const tip = new Vector3(x - lean, 0.46 + length, 0.12);
+    addPart(
+      item,
+      createTube([knuckle, middle, tip], {
+        radius: 0.045,
+        segments: 12,
+        sides: 8,
+      }),
+      glove,
+    );
+  }
+  const thumb = [
+    new Vector3(0.16, 0.28, 0),
+    new Vector3(0.32, 0.36, 0.04),
+    new Vector3(0.36, 0.54, 0.08),
+  ];
+  addPart(
+    item,
+    createTube(thumb, { radius: 0.05, segments: 12, sides: 8 }),
+    glove,
+  );
+}
+
+/** Pink, used, and with enough foam to be found. */
+function addSoap(soap: Object3D): void {
+  const foam = cel("#f3efe2");
+  addPart(soap, createBox(0.56, 0.2, 0.36, 0.08), cel("#e58fb0"), [0, 0.12, 0]);
+  addDecal(soap, createPanel(0.3, 0.05), flat("#a8486c"), [0, 0.13, 0.182]);
+  for (const [x, y, z, size] of [
+    [-0.24, 0.07, 0.2, 0.09],
+    [-0.1, 0.05, 0.25, 0.065],
+    [0.26, 0.06, 0.17, 0.08],
+    [0.2, 0.25, 0.05, 0.07],
+    [0.1, 0.27, -0.04, 0.05],
+  ] as const) {
+    addPart(soap, createBall(size, 12, 9), foam, [x, y, z]);
+  }
+}
+
+/** The usual die, but yellow with a weight at the bottom that nobody hides. */
+function addLoadedDie(item: Object3D): void {
+  const die = addGroup(item, [0, 0.42, 0]);
+  die.scale.setScalar(0.5);
+  die.rotation.set(0.12, 0.45, 0.2);
+  die.add(...buildDie(true).children);
+  const lead = createCylinder(0.24, 0.3, 0.14, 18);
+  addPart(item, lead, cel(palette.slate), [0, 0.07, 0]);
+}
+
+function addBettingSlip(item: Object3D): void {
+  const slip = addGroup(item, [0, 0.42, 0]);
+  slip.rotation.z = -0.1;
+  const paper = createBox(0.5, 0.74, 0.03, 0.01);
+  addPart(slip, paper, cel(palette.bone));
+  // In the light, or nobody could read it.
+  addDecal(slip, createPanel(0.47, 0.71), flat("#efe4c8"), [0, 0, 0.0165]);
+  const ink = flat(palette.ink);
+  for (const [y, width] of [
+    [0.26, 0.36],
+    [0.16, 0.28],
+    [0.06, 0.34],
+  ] as const) {
+    addDecal(slip, createPanel(width, 0.035), ink, [
+      (width - 0.36) / 2,
+      y,
+      0.019,
+    ]);
+  }
+  const tick: FlatPoint[] = [
+    [-0.16, -0.14],
+    [-0.1, -0.09],
+    [-0.04, -0.17],
+    [0.13, 0.0],
+    [0.17, -0.05],
+    [-0.04, -0.28],
+  ];
+  addDecal(slip, createCutout(tick), flat(palette.red), [0, 0, 0.021]);
+}
+
+/** Small enough for a pocket. How it gets larger is nobody's business. */
+function addMovingVan(item: Object3D): void {
+  const van = addGroup(item, [0, 0, 0]);
+  van.rotation.y = -0.45;
+  addPart(
+    van,
+    createBox(0.62, 0.44, 0.36, 0.03),
+    cel(palette.acid),
+    [-0.12, 0.4, 0],
+  );
+  addPart(
+    van,
+    createBox(0.26, 0.3, 0.34, 0.04),
+    cel(palette.red),
+    [0.34, 0.32, 0],
+  );
+  addPart(
+    van,
+    createBox(0.1, 0.13, 0.3, 0.02),
+    cel(palette.bone),
+    [0.44, 0.38, 0],
+  );
+  addDecal(
+    van,
+    createPanel(0.4, 0.06),
+    flat(palette.ink),
+    [-0.12, 0.46, 0.182],
+  );
+  addDecal(
+    van,
+    createPanel(0.28, 0.05),
+    flat(palette.ink),
+    [-0.18, 0.35, 0.182],
+  );
+  for (const x of [-0.26, 0.28]) {
+    for (const side of [-0.17, 0.17]) {
+      const wheel = createRing(0.075, 0.045, 10);
+      addPart(van, wheel, cel(palette.rubber), [x, 0.12, side]);
+    }
+  }
+}
+
 /** Adds an item to something, as a part of it. */
 export const addItem: Readonly<Record<ItemKind, (parent: Object3D) => void>> = {
   THIRD_DIE: addThirdDie,
@@ -132,6 +269,11 @@ export const addItem: Readonly<Record<ItemKind, (parent: Object3D) => void>> = {
   CROWBAR: addCrowbar,
   HAND_CART: addSmallCart,
   GLUE: addGlue,
+  LONG_FINGERS: addLongFingers,
+  SOAP: addSoap,
+  LOADED_DIE: addLoadedDie,
+  BETTING_SLIP: addBettingSlip,
+  MOVING_VAN: addMovingVan,
 };
 
 /** An item on its own, that somebody may hold up. */

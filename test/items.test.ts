@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Board } from "../src/server/board.ts";
+import { Board, type Ranking } from "../src/server/board.ts";
 import {
   type AwardKind,
   type BoardEvent,
@@ -38,7 +38,11 @@ function createMap(kinds: readonly PadKind[]): BoardMap {
  */
 function startBoard(
   pads: readonly PadKind[],
-  { dice = [1, 1], rounds = 8 }: { dice?: number[]; rounds?: 5 | 8 | 12 } = {},
+  {
+    dice = [1, 1],
+    rounds = 8,
+    ...others
+  }: { dice?: number[]; rounds?: 5 | 8 | 12; stock?: ItemKind[] } = {},
 ) {
   let draws = 0;
   const board = new Board({
@@ -48,11 +52,13 @@ function startBoard(
     random: () => ((dice[draws++ % dice.length] ?? 1) - 0.5) / 6,
     now: 0,
     map: createMap(pads),
+    ...others,
   });
   const events: BoardEvent[] = [];
   const asked: { figure: number; kind: DecisionKind; options: Choice[] }[] = [];
   let now = 0;
   const answers = new Map<string, Answer>();
+  const ranking: { current: Ranking } = { current: [[0, 1]] };
 
   function pass() {
     board.advance((now += 100));
@@ -65,7 +71,7 @@ function startBoard(
       const choice = answer?.(options) ?? (kind === "DIE" ? fallback : "PASS");
       expect(board.decide(figure, kind, choice)).toBe(true);
     }
-    if (board.requestedGame) board.finishGame([[0, 1]]);
+    if (board.requestedGame) board.finishGame(ranking.current);
     events.push(...board.takeEvents());
   }
 
@@ -74,6 +80,7 @@ function startBoard(
     events,
     asked,
     answers,
+    ranking,
     view: () => board.viewFor(0),
     /** Lets time pass until something happens for the nth time. */
     until: (type: BoardEvent["type"], count = 1) => {
@@ -92,6 +99,8 @@ const pick = (item: ItemKind): Answer => {
   const option = itemKinds.indexOf(item);
   return (options) => (options.includes(option) ? option : "PASS");
 };
+const fill = <Value>(count: number, value: Value) =>
+  Array<Value>(count).fill(value);
 const takeFirst: Answer = ([option = "PASS"]) => option;
 
 describe("the kiosk", () => {
@@ -136,29 +145,20 @@ describe("the kiosk", () => {
   });
 });
 
-describe("an item", () => {
-  /** Figure 0 buys it in the first round, and then does what `on` says. */
-  function startWith(
-    item: ItemKind,
-    pads: readonly PadKind[],
-    options: Parameters<typeof startBoard>[1] = {},
-  ) {
-    // Whatever the kiosk takes away depends on the dice, so try some.
-    for (const extra of [[], [1], [6], [3], [6, 1], [1, 6], [6, 6]]) {
-      const dice = [...(options.dice ?? [1, 1]), ...extra];
-      const game = startBoard(pads, { rounds: 12, ...options, dice });
-      game.answers.set("0 KIOSK", pick(item));
-      game.answers.set("0 ITEM", pick(item));
-      try {
-        game.until("ITEM_BOUGHT");
-      } catch {
-        continue;
-      }
-      return game;
-    }
-    throw new Error(`Nobody ever sells ${item}`);
-  }
+/** Figure 0 buys it as soon as possible, and then uses it. */
+function startWith(
+  item: ItemKind,
+  pads: readonly PadKind[],
+  options: Parameters<typeof startBoard>[1] = {},
+) {
+  const game = startBoard(pads, { rounds: 12, ...options, stock: [item] });
+  game.answers.set("0 KIOSK", pick(item));
+  game.answers.set("0 ITEM", pick(item));
+  game.until("ITEM_BOUGHT");
+  return game;
+}
 
+describe("an item", () => {
   test("is asked for before the dice, and may be kept", () => {
     const { answers, asked, until, view } = startWith("THIRD_DIE", [
       "KIOSK",
@@ -172,8 +172,12 @@ describe("an item", () => {
   });
 
   test("brings a third die, once", () => {
-    const { events, until, view } = startWith("THIRD_DIE", ["KIOSK", "KIOSK"]);
+    const { answers, events, until, view } = startWith("THIRD_DIE", [
+      "KIOSK",
+      "KIOSK",
+    ]);
     until("THIRD_DIE_USED");
+    answers.delete("0 KIOSK");
     const index = events.findIndex(({ type }) => type === "THIRD_DIE_USED");
     until("ROLLED", events.filter(({ type }) => type === "ROLLED").length + 3);
     const [own, other] = events
@@ -289,13 +293,130 @@ describe("an item", () => {
   });
 });
 
+describe("one of the newer items", () => {
+  const cashOf = (game: ReturnType<typeof startBoard>, figure: number) =>
+    game.view().figures[figure]?.cash ?? 0;
+
+  test("steals cash, but never more than there is", () => {
+    const game = startWith("LONG_FINGERS", ["TRAP", "KIOSK", "SWAP"]);
+    game.answers.set("0 LONG_FINGERS", takeFirst);
+    game.until("LONG_FINGERS_USED");
+    const before = [cashOf(game, 0), cashOf(game, 1)];
+    const stolen = game.until("CASH_STOLEN");
+    const amount = Math.min(rules.loot, before[1] ?? 0);
+    expect(stolen).toMatchObject({ figure: 0, other: 1, amount });
+    expect(cashOf(game, 0)).toBe((before[0] ?? 0) + amount);
+    expect(cashOf(game, 1)).toBe((before[1] ?? 0) - amount);
+    // Then the turn goes on as usual.
+    const count = game.events.filter(({ type }) => type === "ROLLED").length;
+    expect(game.until("ROLLED", count + 1)).toMatchObject({ figure: 0 });
+  });
+
+  test("leaves soap, on which the next one slips and stops, just once", () => {
+    const pads: PadKind[] = ["CASH", "KIOSK", ...fill<PadKind>(5, "CASH")];
+    const game = startWith("SOAP", pads, { dice: [3, 3] });
+    const laid = game.until("SOAP_LAID");
+    if (laid.type !== "SOAP_LAID") throw new Error("That is no soap");
+    game.answers.delete("0 KIOSK");
+    expect(game.view().soaps).toEqual([laid.pad]);
+    // Whoever has laid it stands there and walks away as usual.
+    expect(game.until("STEPPED", game.events.length)).toBeDefined();
+    const slipped = game.until("SOAP_SLIPPED");
+    const index = game.events.indexOf(slipped);
+    expect(slipped).toMatchObject({ owner: 0, pad: laid.pad });
+    expect(game.events[index - 1]).toMatchObject({
+      type: "STEPPED",
+      to: laid.pad,
+    });
+    game.until("ROUND_STARTED", game.view().round + 1);
+    // No step in between, and the pad works as if the walk had ended there.
+    expect(game.events[index + 1]).toMatchObject({
+      type: "CASH_FOUND",
+      pad: laid.pad,
+    });
+    expect(game.view().soaps).toBeUndefined();
+  });
+
+  test("shows what its owner wants, with a single die", () => {
+    const pads: PadKind[] = ["CASH", "KIOSK", ...fill<PadKind>(8, "CASH")];
+    const game = startWith("LOADED_DIE", pads);
+    game.answers.set("0 LOADED_DIE", (options) => {
+      expect(options).toEqual([1, 2, 3, 4, 5, 6, "PASS"]);
+      return 5;
+    });
+    const used = game.events.length;
+    game.until("LOADED_DIE_USED");
+    game.until("CASH_FOUND", game.events.filter(isCash).length + 1);
+    const events = game.events.slice(used);
+    const start = events.findIndex(({ type }) => type === "LOADED_DIE_USED");
+    expect(events.slice(start).map(({ type }) => type)).toEqual([
+      "LOADED_DIE_USED",
+      "ROLLED",
+      "PICKED",
+      ...fill(5, "STEPPED"),
+      "CASH_FOUND",
+    ]);
+    expect(events[start + 1]).toMatchObject({ dice: [5] });
+  });
+
+  test.each([
+    { ranking: [[1], [0]], type: "BET_WON", gain: rules.betPrize },
+    { ranking: [[0], [1]], type: "BET_LOST", gain: 0 },
+  ] as const)("bets on the next minigame: $type", ({ ranking, type, gain }) => {
+    const game = startWith("BETTING_SLIP", ["TRAP", "KIOSK", "SWAP"]);
+    game.answers.set("0 BETTING_SLIP", () => 1);
+    game.ranking.current = ranking;
+    game.until("BET_PLACED");
+    expect(game.view().figures[0]?.bet).toBe(1);
+    game.answers.delete("0 ITEM");
+    game.until("PAID_OUT", 2 * game.view().round);
+    const cash = cashOf(game, 0);
+    expect(game.until(type)).toMatchObject({ figure: 0, other: 1 });
+    expect(cashOf(game, 0)).toBe(cash + gain);
+    expect(game.view().figures[0]?.bet).toBeUndefined();
+  });
+
+  test("trades turfs, but none with a tower or a lock", () => {
+    const pads: PadKind[] = ["TURF", "KIOSK", "TURF", "TURF", "TURF"];
+    const game = startWith("MOVING_VAN", pads);
+    game.answers.set("TURF", takeFirst);
+    game.answers.set("0 MOVING_VAN", takeFirst);
+    game.answers.set("0 VAN_LOAD", takeFirst);
+    const traded = game.until("TURFS_TRADED");
+    if (traded.type !== "TURFS_TRADED") throw new Error("Nobody traded");
+    const ownerOf = (pad: number) =>
+      game.view().turfs.find((turf) => turf.pad === pad)?.owner;
+    expect(traded).toMatchObject({ figure: 0, other: 1 });
+    expect(ownerOf(traded.taken)).toBe(0);
+    expect(ownerOf(traded.given)).toBe(1);
+    expect(game.view().figures[0]?.items ?? []).not.toContain("MOVING_VAN");
+  });
+
+  test("does not offer a van if everything has a tower", () => {
+    const pads: PadKind[] = ["TURF", "KIOSK", "TURF", "TURF", "TURF"];
+    const game = startWith("MOVING_VAN", pads);
+    game.answers.set("TURF", takeFirst);
+    game.answers.set("EXTEND", takeFirst);
+    game.answers.set("0 MOVING_VAN", (options) => {
+      const { turfs } = game.view();
+      for (const pad of options) {
+        const turf = turfs.find((one) => one.pad === pad);
+        expect(turf?.isExtended).toBeUndefined();
+        expect(turf?.owner).not.toBe(0);
+      }
+      return "PASS";
+    });
+    game.until("AWARD_COUNTED");
+  });
+});
+
 const isCash = ({ type }: BoardEvent) => type === "CASH_FOUND";
 
 describe("a watchtower", () => {
   const pads: PadKind[] = ["CASH", "TURF", "CASH"];
   /** Figure 0 has one, and nobody else has anything. */
   function build(kinds = pads) {
-    const game = startBoard(kinds, { rounds: 12 });
+    const game = startBoard(kinds, { rounds: 12, stock: ["CROWBAR"] });
     game.answers.set("0 TURF", takeFirst);
     game.answers.set("0 EXTEND", takeFirst);
     const { pad } = game.until("TURF_EXTENDED") as { pad: number };

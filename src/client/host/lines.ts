@@ -363,6 +363,46 @@ export const lines = {
     "{name} zieht Fäden. Ein Feld, dann ist Schluss.",
     "Schmatz, schmatz. {name} kommt heute nicht weit.",
   ],
+  stolen: [
+    "{name} hilft {other} beim Tragen. Für immer.",
+    "Festhalten, {other}! Ach, schon weg.",
+    "{name} hat nur geguckt, sagt {name}. Mit den Fingern.",
+  ],
+  soapLaid: [
+    "{name} putzt. Zum ersten Mal, und dann so.",
+    "Seife auf dem Boden. {name} meint es sauber mit euch.",
+    "Frisch gewischt von {name}. Ein Schild gibt es nicht.",
+  ],
+  soapSlipped: [
+    "Hoppla, {name}! Wenigstens bist du jetzt sauber.",
+    "{name} legt sich lang. Haltungsnote: Fallobst.",
+    "Rums! {name} hat das Gewaschene gefunden.",
+  ],
+  loadedDie: [
+    "Der Würfel von {name} hat Schlagseite. Zufall, klar.",
+    "{name} würfelt mit Blei. Ich habe nichts gesehen.",
+    "Komisches Ding, {name}. Fällt der immer so?",
+  ],
+  betPlaced: [
+    "{name} wettet. Die Bank dankt schon mal.",
+    "Ein Tipp von {name}. Klingt nach Wetterbericht.",
+    "{name} riecht einen Sieger. Oder die Biotonne.",
+  ],
+  betWon: [
+    "{name} lag richtig. Das muss ein Versehen sein.",
+    "Wette gewonnen! {name} hat doch bestochen.",
+    "Auszahlung an {name}. Mir blutet die Kasse.",
+  ],
+  betLost: [
+    "Daneben, {name}. Der Schein taugt noch als Serviette.",
+    "{name} und das Glück: getrennte Wege.",
+    "Falsch getippt, {name}. Die Bank gewinnt immer.",
+  ],
+  traded: [
+    "Umzug! {name} packt, und {other} wurde nicht gefragt.",
+    "{name} tauscht mit {other}. Gekauft wie gesehen.",
+    "Kisten raus, Kisten rein. {other}, neue Adresse!",
+  ],
   barred: [
     "Zu, {name}! {other} hat abgeschlossen. Gegen dich.",
     "{name} rüttelt. Das Schloss von {other} lacht.",

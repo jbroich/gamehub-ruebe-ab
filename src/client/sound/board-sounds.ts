@@ -25,6 +25,11 @@ import {
   towerBlowsMs,
   trapTimes,
   potDropMs,
+  itemShownMs,
+  slipMs,
+  soapLandsMs,
+  tradeGivenMs,
+  tradeTakenMs,
 } from "../scene/board/timing.ts";
 import {
   crateLandsMs,
@@ -344,6 +349,56 @@ export function planSounds(
       ];
     case "GLUE_FELT":
       return [{ at: 0, design: board.letdown, figure: event.figure }];
+    case "LONG_FINGERS_USED":
+    case "LOADED_DIE_USED":
+      return [{ at: 0, design: board.diePicked, figure: event.figure }];
+    case "CASH_STOLEN": {
+      const volume = volumeFor(event.figure, event.other);
+      return listHandover(event.other, event.figure, event.amount).map(
+        (one) => ({ ...one, volume: volume * (one.volume ?? 1) }),
+      );
+    }
+    case "SOAP_LAID":
+      return [
+        { at: 0, design: board.diePicked, figure: event.figure },
+        { at: soapLandsMs, design: board.glueSpilled, figure: event.figure },
+      ];
+    case "SOAP_SLIPPED":
+      return [
+        { at: 0, design: board.plunge, figure: event.figure, pitch: 1.5 },
+        { at: slipMs, design: board.crash, figure: event.figure, volume: 0.7 },
+        { at: slipMs + 250, design: board.letdown, figure: event.figure },
+      ];
+    case "BET_PLACED":
+      return [
+        { at: 0, design: board.diePicked, figure: event.figure },
+        { at: itemShownMs + 500, design: board.ownTurf, figure: event.other },
+      ];
+    case "BET_WON": {
+      const volume = volumeFor(event.figure);
+      const catches = listCatches(event.figure, event.amount);
+      return [
+        ...catches.map((one) => ({ ...one, volume })),
+        {
+          at: (catches.at(-1)?.at ?? 0) + 60,
+          design: board.cashRegister,
+          figure: event.figure,
+          volume,
+        },
+      ];
+    }
+    case "BET_LOST":
+      return [{ at: 0, design: board.letdown, figure: event.figure }];
+    case "TURFS_TRADED":
+      return [
+        { at: 0, design: board.diePicked, figure: event.figure },
+        { at: itemShownMs, design: board.cartRolls, volume: 0.7 },
+        ...[tradeTakenMs, tradeGivenMs].flatMap((at) => [
+          { at, design: board.flagTorn },
+          { at: at + flagRemovalMs, design: board.flagFalls },
+          { at: at + flagRemovalMs + flagDropMs, design: board.flagSticks },
+        ]),
+      ];
     case "TURF_BARRED":
       return [{ at: 0, design: board.denied, figure: event.figure }];
     case "DUEL_STARTED":

@@ -49,6 +49,7 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   PAID_OUT: 2600,
   ITEM_BOUGHT: 1900,
   THIRD_DIE_USED: 1500,
+  LOADED_DIE_USED: 1500,
 };
 
 /** Messages do not arrive evenly, and that is no reason to hurry. */
@@ -74,9 +75,11 @@ class Picture {
   readonly locks: Map<number, number>;
   /** Figures that are glued to their pad */
   readonly stuck: Set<number>;
+  /** Pads with soap on them */
+  readonly soaps: Set<number>;
   turn: ShownTurn | undefined;
 
-  constructor({ figures, turfs, turn }: BoardView) {
+  constructor({ figures, turfs, turn, soaps }: BoardView) {
     this.pads = figures.map(({ pad }) => pad);
     this.owners = new Map(turfs.map(({ pad, owner }) => [pad, owner]));
     this.towers = new Set(
@@ -90,6 +93,7 @@ class Picture {
     this.stuck = new Set(
       [...figures.keys()].filter((figure) => figures[figure]?.isStuck),
     );
+    this.soaps = new Set(soaps);
     this.turn = turn;
   }
 
@@ -109,6 +113,17 @@ class Picture {
       case "GLUE_FELT":
         this.stuck.delete(event.figure);
         this.#changeTurn({ stepsLeft: 1, isWithoutDice: true });
+        return;
+      case "SOAP_LAID":
+        this.soaps.add(event.pad);
+        return;
+      case "SOAP_SLIPPED":
+        this.soaps.delete(event.pad);
+        this.#changeTurn({ stepsLeft: 0 });
+        return;
+      case "TURFS_TRADED":
+        this.owners.set(event.taken, event.figure);
+        this.owners.set(event.given, event.other);
         return;
       case "TURN_STARTED":
         this.turn = { figure: event.figure, stepsLeft: 0 };
@@ -160,6 +175,7 @@ class Picture {
       isSameMap(this.locks, other.locks) &&
       isSameSet(this.towers, other.towers) &&
       isSameSet(this.stuck, other.stuck) &&
+      isSameSet(this.soaps, other.soaps) &&
       isSameTurn(this.turn, other.turn)
     );
   }
@@ -247,6 +263,11 @@ export class Director {
   /** Everybody who is glued to their pad. */
   get stuck(): ReadonlySet<number> {
     return this.#shown.stuck;
+  }
+
+  /** Every pad on which somebody would slip. */
+  get soaps(): ReadonlySet<number> {
+    return this.#shown.soaps;
   }
 
   /** Whose turn the audience sees, which may already be over on the server. */

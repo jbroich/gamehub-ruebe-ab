@@ -26,6 +26,26 @@ export const itemTexts: Readonly<
     effect: "Karrt dich direkt zu einem Revier",
   },
   GLUE: { name: "Kleister", effect: "Einer kommt nur ein Feld weit" },
+  LONG_FINGERS: {
+    name: "Lange Finger",
+    effect: `Klaut jemandem bis zu ${rules.loot} Kohle`,
+  },
+  SOAP: {
+    name: "Schmierseife",
+    effect: "Wer drüberläuft, rutscht aus und stoppt",
+  },
+  LOADED_DIE: {
+    name: "Gezinkter Würfel",
+    effect: "Du bestimmst, was er zeigt",
+  },
+  BETTING_SLIP: {
+    name: "Wettschein",
+    effect: `Minispiel-Sieger tippen, ${rules.betPrize} Kohle gewinnen`,
+  },
+  MOVING_VAN: {
+    name: "Umzugswagen",
+    effect: "Tauscht dein Revier gegen ein fremdes",
+  },
 };
 
 /** The titles of the awards, and for what somebody gets them. */

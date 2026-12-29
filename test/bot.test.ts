@@ -138,6 +138,31 @@ describe("a bot with an item", () => {
     ]);
   });
 
+  test("steals from the rich, and only if it is worth it", () => {
+    const steal: Decision = {
+      kind: "LONG_FINGERS",
+      options: [1, 2, 3, "PASS"],
+      fallback: "PASS",
+    };
+    const cash = [9, 2, 7, 4];
+    expect(choose(steal, { cash })).toEqual([2]);
+    const item = optionOf("LONG_FINGERS");
+    expect(choose(ask("LONG_FINGERS"), { cash })).toEqual([item]);
+    expect(choose(ask("LONG_FINGERS"), { cash: [9, 2, 1, 4] })).toEqual([
+      "PASS",
+    ]);
+  });
+
+  test("lets the loaded die show the way to a turf", () => {
+    const on = createMap([...fill(4, "CASH"), "TURF", ...fill(9, "CASH")]);
+    const loaded: Decision = {
+      kind: "LOADED_DIE",
+      options: [1, 2, 3, 4, "PASS"],
+      fallback: "PASS",
+    };
+    expect(choose(loaded, { on })).toEqual([4]);
+  });
+
   test("uses up what it has in the last round", () => {
     expect(choose(ask("THIRD_DIE"), { round: 5 })).toEqual([
       optionOf("THIRD_DIE"),

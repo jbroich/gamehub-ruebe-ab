@@ -23,6 +23,7 @@ import {
   grabMs,
   handoverFlightMs,
   planHandover,
+  slipMs,
   trapTimes,
 } from "./timing.ts";
 import { Trap } from "./trap.ts";
@@ -39,6 +40,9 @@ const usualHeading = 0.1125;
 const lowestSwapPeak = 2.4;
 const swapPeakPerMeter = 0.13;
 const highestSwapPeak = 7;
+
+/** In meters, for whoever finds the soap */
+const slipHeight = 0.9;
 
 /** Until then, the Baron turns his back on the dice, by this angle. */
 const lookBackMs = 980;
@@ -328,6 +332,14 @@ export class Gang {
     const roll = isCalm ? undefined : findRoll(director.running, figure);
     const elapsed = roll && this.#roll(figure, actor, roll, director);
     if (elapsed !== undefined) return elapsed;
+    const slip = isCalm ? undefined : findSlip(director, figure);
+    if (slip !== undefined) {
+      // Both feet go up first, and then all of it comes down.
+      const share = Math.min(1, slip / slipMs);
+      position.y += 4 * slipHeight * share * (1 - share);
+      actor.figure.perform(share < 1 ? "FALL" : "SULK");
+      return seconds;
+    }
     actor.figure.perform(
       findPart(director, figure) ?? moodOf(director.running, figure),
     );
@@ -433,6 +445,14 @@ export function findRoll(
   );
 }
 
+/** How long ago the figure slipped, in milliseconds. */
+function findSlip(director: Director, figure: number): number | undefined {
+  const cue = director.running.find(
+    ({ event }) => event.type === "SOAP_SLIPPED" && event.figure === figure,
+  );
+  return cue && director.ageOf(cue);
+}
+
 const reactions = {
   HIGH: "CHEER",
   LOW: "SULK",
@@ -493,6 +513,22 @@ export function moodOf(
         if (event.figure === figure) mood = "CHEER";
         if (event.other === figure) mood = "SULK";
         break;
+      case "LONG_FINGERS_USED":
+      case "SOAP_LAID":
+      case "LOADED_DIE_USED":
+        if (event.figure === figure) mood = "SHOVE";
+        break;
+      case "BET_PLACED":
+        if (event.figure === figure || event.other === figure) mood = "CHEER";
+        break;
+      case "BET_WON":
+        if (event.figure === figure) mood = "CHEER";
+        break;
+      case "TURFS_TRADED":
+        if (event.figure === figure) mood = "CHEER";
+        if (event.other === figure) mood = "DOUBLE_TAKE";
+        break;
+      case "BET_LOST":
       case "GLUE_FELT":
       case "TURF_BARRED":
         if (event.figure === figure) mood = "SULK";

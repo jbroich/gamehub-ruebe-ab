@@ -49,11 +49,18 @@ const itemWorth: Readonly<Record<ItemKind, number>> = {
   CROWBAR: 6,
   HAND_CART: 5,
   GLUE: 3,
+  LONG_FINGERS: 6,
+  SOAP: 4,
+  LOADED_DIE: 6,
+  BETTING_SLIP: 4,
+  MOVING_VAN: 8,
 };
 /** Nice to have, but no reason for a detour. */
 const kioskWorth = 1.5;
 /** Bots do not calculate at the kiosk either, they fancy something. */
 const temptation = 2;
+/** What a turf ahead is worth more than one behind, if there is cash for it. */
+const nearTurfWorth = 5;
 /** Better than walking by so much, or an item stays in the pocket. */
 const smallestItemGain = 2;
 
@@ -122,6 +129,20 @@ export function chooseForBot(
       return chooseBest((pad) => outlook.rateRide(pad));
     case "GLUE":
       return chooseBest((figure) => outlook.rateVictim(figure));
+    case "LONG_FINGERS":
+      return chooseBest((figure) => outlook.ratePocket(figure));
+    case "LOADED_DIE":
+      return chooseBest((die) => outlook.rateWalk(own.pad, die, own.cash));
+    // Nobody knows who is good at a game that nobody knows yet.
+    case "BETTING_SLIP":
+      return drawFrom(
+        random,
+        decision.options.filter((option) => option !== "PASS"),
+      );
+    case "MOVING_VAN":
+    // The first one is the farthest away.
+    case "VAN_LOAD":
+      return decision.options[0] ?? "PASS";
   }
 }
 
@@ -159,7 +180,9 @@ class Outlook {
   }
 
   /** The best way that begins with a certain pad. */
-  rateStep(to: number, steps: number, cash: number): number {
+  rateStep(to: number, stepsLeft: number, cash: number): number {
+    // Whoever slips there goes no further.
+    const steps = this.#view.soaps?.includes(to) ? 1 : stepsLeft;
     const toll = Math.min(this.#tollOn(to), cash);
     const left = cash - toll;
     if (steps === 1) return this.#rateStop(to, left, toll) - toll;
@@ -251,14 +274,20 @@ class Outlook {
                     this.#canReach(figure.pad, pad, foreseenSteps),
                 ),
             )
-          : true;
+          : item === "MOVING_VAN"
+            ? this.#canTradeWell(cash - price)
+            : item === "LONG_FINGERS"
+              ? figures.some(
+                  (figure, number) => number !== you && figure.cash >= price,
+                )
+              : true;
     return isUseful
       ? itemWorth[item] - this.#rateExpense(price, cash) - shortage
       : -Infinity;
   }
 
   isWorthUsing(option: number): boolean {
-    const { round, rounds, turfs, you } = this.#view;
+    const { round, rounds, turfs, you, figures } = this.#view;
     const isLastChance = round === rounds;
     switch (itemKinds[option]) {
       case "THIRD_DIE":
@@ -282,13 +311,69 @@ class Outlook {
       case "GLUE":
         return (
           rounds - round < 2 ||
-          this.#view.figures.some(
+          figures.some(
             (_, figure) => figure !== you && this.rateVictim(figure) >= 3,
           )
         );
+      case "LONG_FINGERS":
+        return (
+          isLastChance ||
+          figures.some(
+            ({ cash }, number) => number !== you && cash >= rules.loot,
+          )
+        );
+      case "SOAP": {
+        const { pad: place = 0 } = this.#figure(you);
+        return (
+          isLastChance ||
+          figures.some(
+            ({ pad }, number) =>
+              number !== you && this.#canReach(pad, place, foreseenSteps),
+          )
+        );
+      }
+      case "LOADED_DIE": {
+        const { pad = 0, cash = 0 } = this.#figure(you);
+        const best = Math.max(
+          ...Array.from({ length: rules.dieFaces }, (_, index) =>
+            this.rateWalk(pad, index + 1, cash),
+          ),
+        );
+        return isLastChance || best - this.rateRoll(2) >= 2 * smallestItemGain;
+      }
+      case "BETTING_SLIP":
+        return true;
+      case "MOVING_VAN":
+        return this.#canTradeWell(this.#figure(you).cash ?? 0);
       default:
         return false;
     }
+  }
+
+  /** Whoever has the most, because everybody loses the same at most. */
+  ratePocket(figure: number): number {
+    const { cash = 0 } = this.#figure(figure);
+    const { turfs } = this.#view;
+    return Math.min(cash, rules.loot) * 10 + countTurfs(turfs, figure);
+  }
+
+  /** Whether a foreign turf right ahead could soon get a watchtower. */
+  #canTradeWell(cash: number): boolean {
+    const { turfs, you } = this.#view;
+    const { pad: place = 0 } = this.#figure(you);
+    const isLoose = (turf: BoardView["turfs"][number]) =>
+      !turf.isExtended && turf.lockedUntil === undefined;
+    const isAhead = ({ pad }: { pad: number }) =>
+      this.#canReach(place, pad, foreseenSteps);
+    return (
+      cash + nearTurfWorth >= rules.extensionPrice &&
+      turfs.some(
+        (turf) => turf.owner !== you && isLoose(turf) && isAhead(turf),
+      ) &&
+      turfs.some(
+        (turf) => turf.owner === you && isLoose(turf) && !isAhead(turf),
+      )
+    );
   }
 
   /** How many of the others may be there in their next turn, and the price. */

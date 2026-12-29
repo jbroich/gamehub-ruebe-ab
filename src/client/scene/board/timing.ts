@@ -25,6 +25,15 @@ export const crowbarBlowMs = 1180;
 export const glueFallsMs = 1500;
 export const gluePoursMs = 1850;
 export const glueLandsMs = 2150;
+/** When soap falls out of a pocket, and when it lies in front of the feet */
+export const soapFallsMs = 900;
+export const soapLandsMs = 1250;
+/** Somebody is in the air on it for so long, and then lands on their back. */
+export const slipMs = 620;
+/** A moving van changes the flag on one turf, and then on the other one. */
+export const tradeTakenMs = 1750;
+export const tradeCutMs = 3150;
+export const tradeGivenMs = 3750;
 /** So long before the next thing happens, the camera is on its way back. */
 export const cameraReturnMs = 700;
 

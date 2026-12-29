@@ -8,7 +8,12 @@ import "../../src/client/hud.css";
 import { BoardScreen } from "../../src/client/BoardScreen.tsx";
 import { BoardShow } from "../../src/client/scene/board/board-show.ts";
 import { DistrictScene } from "../../src/client/scene/district-scene.ts";
-import type { BoardEvent, BoardView, Dice } from "../../src/shared/board.ts";
+import type {
+  BoardEvent,
+  BoardView,
+  Decision,
+  Dice,
+} from "../../src/shared/board.ts";
 import { gang } from "../../src/shared/gang.ts";
 import { district as pads } from "../../src/shared/map.ts";
 import type { PlayerView } from "../../src/shared/messages.ts";
@@ -19,6 +24,10 @@ export interface BoardRequest {
   readonly turn: number;
   /** What the own figure has to choose from, if it is its turn. */
   readonly dice?: Dice;
+  /** Any other question for the own figure */
+  readonly question?: Decision;
+  /** Where soap lies */
+  readonly soaps?: readonly number[];
   readonly isMapOpen?: boolean;
   /** How many of the turfs already belong to somebody, from 0 to 1 */
   readonly claimed?: number;
@@ -36,19 +45,29 @@ declare global {
 const size = { width: innerWidth, height: innerHeight };
 
 function createBoard(request: BoardRequest): BoardView {
-  const { pads: places, turn, dice, claimed = 0.4, event } = request;
+  const { pads: places, turn, dice, claimed = 0.4, event, question } = request;
   // Before the first turn
   const isOpening = event?.type === "TURF_DEALT";
+  const traded = event?.type === "TURFS_TRADED" ? event : undefined;
   const turfs = [...pads.entries()]
     .filter(([, { kind }]) => kind === "TURF")
     // The same ones every time, spread over the whole map
-    .filter((_, index) => (index * 0.618) % 1 < claimed)
+    .filter(
+      ([pad], index) =>
+        (index * 0.618) % 1 < claimed ||
+        pad === traded?.taken ||
+        pad === traded?.given,
+    )
     .map(([pad], index) => ({
       pad,
       owner:
         event?.type === "TURF_LOCKED" && event.pad === pad
           ? event.figure
-          : index % places.length,
+          : pad === traded?.taken
+            ? traded.other
+            : pad === traded?.given
+              ? traded.figure
+              : index % places.length,
       takeoverPrice: 12,
       ...(index % 5 === 0 && { isExtended: true as const }),
     }));
@@ -64,6 +83,8 @@ function createBoard(request: BoardRequest): BoardView {
     ...(!isOpening && {
       turn: { figure: turn, stepsLeft: 0, ...(dice && { dice }) },
     }),
+    ...(request.soaps && { soaps: request.soaps }),
+    ...(question && { decision: { ...question, remainingMs: 20_000 } }),
     ...(dice &&
       turn === 0 && {
         decision: {
@@ -97,6 +118,28 @@ function applyEvent(board: BoardView, event: BoardEvent): BoardView {
     const taken = { pad, owner: figure, takeoverPrice: 16 };
     return { ...board, turfs: [...others, taken] };
   }
+  if (event.type === "SOAP_LAID") return { ...board, soaps: [event.pad] };
+  if (event.type === "TURFS_TRADED") {
+    const { figure, other, taken, given } = event;
+    const owners = new Map([
+      [taken, figure],
+      [given, other],
+    ]);
+    const turfs = board.turfs.map((turf) => ({
+      ...turf,
+      owner: owners.get(turf.pad) ?? turf.owner,
+    }));
+    return { ...board, turfs };
+  }
+  // Nothing of that stays on the board.
+  const fleetingTypes: readonly BoardEvent["type"][] = [
+    "LONG_FINGERS_USED",
+    "SOAP_SLIPPED",
+    "LOADED_DIE_USED",
+    "BET_PLACED",
+    "BET_WON",
+  ];
+  if (fleetingTypes.includes(event.type)) return board;
   if (event.type === "TOLL_PAID" || event.type === "DUEL_WON") return board;
   if (event.type === "TURF_DEALT") {
     const { pad, figure } = event;

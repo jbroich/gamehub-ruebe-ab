@@ -3,12 +3,20 @@ import {
   type BoardView,
   type Choice,
   type Decision,
+  type DecisionKind,
   type ItemKind,
 } from "../shared/board.ts";
 import { district, type PadKind } from "../shared/map.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { itemBehind, itemTexts, kioskName } from "./items.ts";
 import { areaOf, nameOf } from "./news.ts";
+
+/** Whether the options are figures, and not anything that lies on the board. */
+export function isAboutSomebody(kind: DecisionKind): boolean {
+  return ["SWAP", "DUEL", "GLUE", "LONG_FINGERS", "BETTING_SLIP"].includes(
+    kind,
+  );
+}
 
 export interface Question {
   title: string;
@@ -48,6 +56,11 @@ export function askPlayer(
   const nameWay = (pad: Choice) =>
     ways.find(({ to }) => to === pad)?.label ?? "Weiter";
   const isPassing = (board.turn?.stepsLeft ?? 0) > 0;
+  /** What may come of a die, including what is for sale on the way. */
+  const describeWalk = (die: number) =>
+    listStops(board, players, findStops([own?.pad ?? 0], 1), die - 1);
+  const findWalkKinds = (die: number) =>
+    findKinds(findWalkEnds(own?.pad ?? 0, die, board.soaps));
   const towerWorth = "Zählt doppelt, Wegzoll auch";
   /** `PASS` is always the last option, if it is one at all. */
   const describe = (
@@ -77,9 +90,8 @@ export function askPlayer(
         options: describe(
           "",
           (die) => `Die ${die}`,
-          (die) =>
-            listStops(board, players, findStops([own?.pad ?? 0], 1), die - 1),
-          (die) => findStopKinds([own?.pad ?? 0], die),
+          describeWalk,
+          findWalkKinds,
         ),
         warning: `Wer pennt, kriegt die ${fallback}.`,
       };
@@ -91,7 +103,10 @@ export function askPlayer(
           nameWay,
           (pad) =>
             listStops(board, players, [pad], (board.turn?.stepsLeft ?? 1) - 1),
-          (pad) => findStopKinds([pad], (board.turn?.stepsLeft ?? 1) - 1),
+          (pad) =>
+            findKinds(
+              findStops([pad], (board.turn?.stepsLeft ?? 1) - 1, board.soaps),
+            ),
         ),
         warning: `Wer pennt, läuft so: ${nameWay(fallback)}.`,
       };
@@ -222,21 +237,83 @@ export function askPlayer(
         ),
         warning: "Wer pennt, behält den Kleister.",
       };
+    case "LONG_FINGERS":
+      return {
+        title: `Wem klaust du ${rules.loot} Kohle?`,
+        options: describe(
+          "Doch nicht",
+          (figure) => nameOf(players, figure),
+          (figure) => `hat ${board.figures[figure]?.cash ?? 0} Kohle`,
+        ),
+        warning: "Wer pennt, bleibt ehrlich.",
+      };
+    case "LOADED_DIE":
+      return {
+        title: "Was soll der Würfel zeigen?",
+        options: describe(
+          "Doch nicht",
+          (die) => `Die ${die}`,
+          describeWalk,
+          findWalkKinds,
+        ),
+        warning: "Wer pennt, würfelt ehrlich.",
+      };
+    case "BETTING_SLIP":
+      return {
+        title: `Wer gewinnt das nächste Minispiel? Es gibt ${rules.betPrize} Kohle.`,
+        options: describe("Doch nicht", (figure) =>
+          figure === board.you ? "Ich, wer sonst?" : nameOf(players, figure)),
+        warning: "Wer pennt, behält den Schein.",
+      };
+    case "MOVING_VAN":
+      return {
+        title: "Welches Revier sackst du ein?",
+        options: describe("Doch nicht", areaOf, (pad) => {
+          const turf = board.turfs.find((one) => one.pad === pad);
+          return `gehört ${nameOf(players, turf?.owner ?? -1)}`;
+        }),
+        warning: "Wer pennt, zieht nicht um.",
+      };
+    case "VAN_LOAD":
+      return {
+        title: "Welches gibst du dafür her?",
+        options: describe("Doch nicht", areaOf),
+        warning: "Wer pennt, behält alles.",
+      };
   }
 }
 
-/** Where a walk may end. More than one place if a fork is on the way. */
-export function findStops(pads: readonly number[], steps: number): number[] {
+/**
+ * Where a walk may end. More than one place if a fork is on the way.
+ * @param soaps Nobody gets any further from there.
+ */
+export function findStops(
+  pads: readonly number[],
+  steps: number,
+  soaps: readonly number[] = [],
+): number[] {
   let stops = [...pads];
   for (let step = 0; step < steps; step++) {
-    const next = stops.flatMap((pad) => district[pad]?.next ?? []);
-    stops = [...new Set(next.map(({ to }) => to))];
+    const next = stops.flatMap((pad) =>
+      soaps.includes(pad)
+        ? pad
+        : (district[pad]?.next ?? []).map(({ to }) => to),
+    );
+    stops = [...new Set(next)];
   }
   return stops;
 }
 
-function findStopKinds(pads: readonly number[], steps: number): PadKind[] {
-  const stops = findStops(pads, steps);
+/** The same from a certain pad on. Soap below the own feet does nothing. */
+export function findWalkEnds(
+  from: number,
+  steps: number,
+  soaps?: readonly number[],
+): number[] {
+  return findStops(findStops([from], 1), steps - 1, soaps);
+}
+
+function findKinds(stops: readonly number[]): PadKind[] {
   return [...new Set(stops.flatMap((pad) => district[pad]?.kind ?? []))];
 }
 
@@ -264,7 +341,12 @@ function listStops(
   pads: readonly number[],
   steps: number,
 ): string {
+  const { soaps = [] } = board;
   const describe = (pad: number) => {
+    const name = describePad(pad);
+    return soaps.includes(pad) ? `${name} (Seife!)` : name;
+  };
+  const describePad = (pad: number) => {
     const kind = district[pad]?.kind ?? "CASH";
     if (kind === "TURF") return describeTurf(board, players, pad);
     return kind === "STEW" && board.isStewEaten
@@ -273,13 +355,15 @@ function listStops(
   };
   const list = (stops: readonly number[]) =>
     [...new Set(stops.map(describe))].join(" oder ");
-  const end = list(findStops(pads, steps));
+  const end = list(findStops(pads, steps, soaps));
   const passed = Array.from({ length: steps }, (_, step) =>
-    findStops(pads, step),
+    findStops(pads, step, soaps),
   )
     .flat()
     .filter(
       (pad) =>
+        // That is where the walk ends, not something on the way.
+        !soaps.includes(pad) &&
         district[pad]?.kind === "TURF" &&
         board.turfs.every(
           (turf) => turf.pad !== pad || turf.owner !== board.you,

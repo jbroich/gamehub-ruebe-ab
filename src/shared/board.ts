@@ -30,6 +30,11 @@ export const rules = {
     CROWBAR: 2,
     HAND_CART: 4,
     GLUE: 2,
+    LONG_FINGERS: 3,
+    SOAP: 2,
+    LOADED_DIE: 3,
+    BETTING_SLIP: 2,
+    MOVING_VAN: 4,
   },
   /** How many different items lie on the counter whenever somebody comes by. */
   itemsOnOffer: 3,
@@ -38,6 +43,12 @@ export const rules = {
   padlockRounds: 3,
   /** How many pads away a turf may be that the hand cart reaches. */
   handCartReach: 8,
+  /** What somebody loses to long fingers, unless they have less. */
+  loot: 5,
+  /** For whoever knew who would win the next minigame. */
+  betPrize: 6,
+  /** Between so many turfs of each side, whoever has a moving van may choose. */
+  vanChoices: 5,
   /** How many of the awards are handed out in the end. Each counts as a turf. */
   awardCount: 2,
   /**
@@ -123,6 +134,12 @@ export const tempoNames = Object.keys(tempos) as Tempo[];
  * - `CROWBAR`: a takeover without the surcharge, also of a locked turf
  * - `HAND_CART`: no dice, but a ride to a turf nearby, or to the next free one
  * - `GLUE`: somebody else gets no dice in their next turn, just a single step
+ * - `LONG_FINGERS`: takes some cash from somebody else
+ * - `SOAP`: stays on the pad, and whoever comes by next slips and stops there
+ * - `LOADED_DIE`: a single die that shows whatever its owner wants
+ * - `BETTING_SLIP`: pays off if the right one wins the next minigame
+ * - `MOVING_VAN`: an own turf for one of somebody else, if both are neither
+ *   locked nor extended
  */
 export const itemKinds = [
   "THIRD_DIE",
@@ -130,6 +147,11 @@ export const itemKinds = [
   "CROWBAR",
   "HAND_CART",
   "GLUE",
+  "LONG_FINGERS",
+  "SOAP",
+  "LOADED_DIE",
+  "BETTING_SLIP",
+  "MOVING_VAN",
 ] as const;
 
 export type ItemKind = (typeof itemKinds)[number];
@@ -207,7 +229,8 @@ export type BoardPhase =
 /**
  * `TURF` and `EXTEND` are asked on the pad they are about, while walking or at
  * the end of it. `KIOSK` is about what to buy, `ITEM` about what to use before the dice are
- * rolled. The last three ask what the item is used on.
+ * rolled. All others ask what the item is used on. A moving van has two of
+ * them, first which turf to get and then which one to give away for it.
  */
 export const decisionKinds = [
   "DIE",
@@ -221,14 +244,20 @@ export const decisionKinds = [
   "PADLOCK",
   "HAND_CART",
   "GLUE",
+  "LONG_FINGERS",
+  "LOADED_DIE",
+  "BETTING_SLIP",
+  "MOVING_VAN",
+  "VAN_LOAD",
 ] as const;
 
 export type DecisionKind = (typeof decisionKinds)[number];
 
 /**
- * One of the options of a decision. The number is the value of a die (`DIE`),
- * a pad (`WAY`, `TURF`, `EXTEND`, `PADLOCK`, `HAND_CART`), a figure (`SWAP`, `DUEL`,
- * `GLUE`) or the position of an item in `itemKinds` (`KIOSK`, `ITEM`). With
+ * One of the options of a decision. The number is the value of a die (`DIE`,
+ * `LOADED_DIE`), a pad (`WAY`, `TURF`, `EXTEND`, `PADLOCK`, `HAND_CART`,
+ * `MOVING_VAN`, `VAN_LOAD`), a figure (`SWAP`, `DUEL`, `GLUE`, `LONG_FINGERS`,
+ * `BETTING_SLIP`) or the position of an item in `itemKinds` (`KIOSK`, `ITEM`). With
  * `WITH_TOWER`, whoever takes a turf extends it at once (`TURF`).
  */
 export type Choice = number | "WITH_TOWER" | "PASS";
@@ -266,9 +295,11 @@ export interface GameRequest {
 /** The figures of both sides. */
 export type Teams = readonly (readonly number[])[];
 
-/** The third one is only there for whoever bought it. */
+/** The third one is only there for whoever bought it, and a loaded one is alone. */
 export type Dice =
-  readonly [number, number] | readonly [number, number, number];
+  | readonly [number]
+  | readonly [number, number]
+  | readonly [number, number, number];
 
 /** The number of a figure is its position in the list. */
 export interface FigureView {
@@ -278,6 +309,8 @@ export interface FigureView {
   items?: readonly ItemKind[];
   /** Whether it is glued to its pad and gets no dice in its next turn. */
   isStuck?: true;
+  /** Who it thinks will win the next minigame. Missing without a bet. */
+  bet?: number;
   /** Only after the last round. Equal figures share the better placement. */
   placement?: number;
 }
@@ -372,6 +405,8 @@ export interface BoardView {
   figures: FigureView[];
   /** Only turfs that belong to someone. */
   turfs: TurfView[];
+  /** The pads on which soap lies. Missing if there is none. */
+  soaps?: readonly number[];
   /** Only after the last round, and until everybody knows who has won. */
   show?: ShowView;
   /** Those that were handed out so far. Missing before the last round is over. */
@@ -482,7 +517,7 @@ export type BoardEvent =
       /** It is closed in the last round, as nothing could be used any more. */
       reason: "BROKE" | "HANDS_FULL" | "CLOSED";
     }
-  /** The next five use up the item. This one comes right before `ROLLED`. */
+  /** All of these use up the item, except for what is felt later. This one comes right before `ROLLED`. */
   | { type: "THIRD_DIE_USED"; figure: number }
   | { type: "TURF_LOCKED"; figure: number; pad: number; until: number }
   /** Comes right before `TURF_TAKEN_OVER`, whose price is already reduced. */
@@ -498,6 +533,28 @@ export type BoardEvent =
   | { type: "GLUE_SPILLED"; figure: number; other: number }
   /** Instead of the dice, whoever was glued takes a single step. */
   | { type: "GLUE_FELT"; figure: number }
+  /** Comes right before `CASH_STOLEN`. */
+  | { type: "LONG_FINGERS_USED"; figure: number; other: number }
+  | { type: "CASH_STOLEN"; figure: number; other: number; amount: number }
+  | { type: "SOAP_LAID"; figure: number; pad: number }
+  /** The walk is over, and the pad has its usual effect. The soap is gone. */
+  | { type: "SOAP_SLIPPED"; figure: number; owner: number; pad: number }
+  /** Comes right before `ROLLED`, with a single die. */
+  | { type: "LOADED_DIE_USED"; figure: number }
+  /** The other one may be the figure itself. */
+  | { type: "BET_PLACED"; figure: number; other: number }
+  /** Once the minigame is paid, one after the other. */
+  | { type: "BET_WON"; figure: number; other: number; amount: number }
+  | { type: "BET_LOST"; figure: number; other: number }
+  /** Both turfs have a new owner, and keep their price. */
+  | {
+      type: "TURFS_TRADED";
+      figure: number;
+      other: number;
+      /** The pad of what the figure gets, and of what the other one gets. */
+      taken: number;
+      given: number;
+    }
   /** Whoever stops on a locked turf without a crowbar cannot take it over. */
   | {
       type: "TURF_BARRED";
@@ -581,6 +638,16 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   CART_RIDDEN: 1500,
   GLUE_SPILLED: 2900,
   GLUE_FELT: 900,
+  LONG_FINGERS_USED: 1000,
+  CASH_STOLEN: 3800,
+  SOAP_LAID: 1700,
+  SOAP_SLIPPED: 1500,
+  LOADED_DIE_USED: 1000,
+  BET_PLACED: 2300,
+  BET_WON: 1500,
+  BET_LOST: 1200,
+  // First to one turf, and then to the other.
+  TURFS_TRADED: 5200,
   TURF_BARRED: 700,
   // The server starts both games at once, because they begin with a long
   // explanation. Pages show them as soon as this is over. Kresse needs the time
@@ -626,6 +693,8 @@ const movingTypes: ReadonlySet<BoardEvent["type"]> = new Set([
   "TOLL_PAID",
   "TURF_TAKEN_OVER",
   "DUEL_WON",
+  "CASH_STOLEN",
+  "TURFS_TRADED",
 ]);
 
 /** How much longer the event itself takes. */
@@ -649,6 +718,10 @@ const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   TOLL_PAID: 0.15,
   TURF_TAKEN_OVER: 0.3,
   DUEL_WON: 0.3,
+  CASH_STOLEN: 0.3,
+  LONG_FINGERS_USED: 0.4,
+  LOADED_DIE_USED: 0.5,
+  TURFS_TRADED: 0.4,
   // They have said no already.
   PASSED: 0,
   // Nothing has changed.
@@ -712,6 +785,15 @@ export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
   CART_RIDDEN: 400,
   GLUE_SPILLED: 900,
   GLUE_FELT: 600,
+  LONG_FINGERS_USED: 200,
+  CASH_STOLEN: 700,
+  SOAP_LAID: 400,
+  SOAP_SLIPPED: 500,
+  LOADED_DIE_USED: 200,
+  BET_PLACED: 500,
+  BET_WON: 600,
+  BET_LOST: 500,
+  TURFS_TRADED: 600,
   TURF_BARRED: 700,
   STEW_LEFTOVERS: 400,
   MINIGAME_STARTED: 300,

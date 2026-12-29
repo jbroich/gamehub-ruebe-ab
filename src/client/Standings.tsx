@@ -29,7 +29,7 @@ export function Standings({
     <ol className="standings" aria-label="Wer wann dran ist und was hat">
       {order.map((number, position) => {
         const player = players.find((one) => one.figure === number);
-        const { cash = 0, items, isStuck } = figures[number] ?? {};
+        const { cash = 0, items, isStuck, bet } = figures[number] ?? {};
         const { length: towerCount } = turfs.filter(
           ({ owner, isExtended }) => owner === number && isExtended,
         );
@@ -71,7 +71,11 @@ export function Standings({
               <path className="cloth" d="m6 3 16 4-5 4 4 5-15-1z" />
             </Count>
             <small>
-              {isStuck ? "klebt fest" : player && describeRole(player)}
+              {isStuck
+                ? "klebt fest"
+                : bet !== undefined
+                  ? `tippt auf ${bet === number ? "sich" : nameOf(players, bet)}`
+                  : player && describeRole(player)}
             </small>
             <Bag items={items}>
               {towerCount > 0 && <Towers count={towerCount} />}
