@@ -10,6 +10,8 @@ export interface Situation {
   /** Whose turn is to be seen. Nobody has one around a minigame. */
   readonly turn: number | undefined;
   readonly isMapOpen: boolean;
+  /** Whether nobody had a turn yet, so that everybody only gets a turf. */
+  readonly isOpening: boolean;
   /** Whether this player has to decide something right now. */
   readonly isDeciding: boolean;
   /** The figure this player looks at before choosing it. */
@@ -39,7 +41,8 @@ function isDraggedAlong(event: BoardEvent, figure: number): boolean {
 /** Decides whom the camera follows: whoever has the turn, with few exceptions. */
 export function chooseShot(situation: Situation): Shot {
   const { you, turn, running } = situation;
-  if (situation.isMapOpen) return "MAP";
+  // The first turfs lie all over the district.
+  if (situation.isMapOpen || situation.isOpening) return "MAP";
   if (situation.isDeciding) return situation.pointedAt ?? you;
   // What is left of the turn before must not keep the camera.
   const latest = running.findLast(

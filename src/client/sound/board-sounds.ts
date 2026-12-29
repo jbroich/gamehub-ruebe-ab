@@ -197,6 +197,13 @@ export function planSounds(
         ...listCatches(owner, amount).map((one) => ({ ...one, volume })),
       ];
     }
+    // All flags fall at the same moment.
+    case "TURFS_DEALT":
+      return [
+        { at: 0, design: board.flagFalls },
+        { at: flagDropMs, design: board.flagSticks },
+        { at: flagDropMs + 180, design: board.ownTurf },
+      ];
     case "TURF_CLAIMED": {
       const { figure } = event;
       return [

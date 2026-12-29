@@ -148,6 +148,16 @@ function describeEvent(
             : `Runde ${event.round} von ${rounds}`,
         tone: "NEWS",
       };
+    case "TURFS_DEALT": {
+      const own = event.pads[you];
+      return own === undefined
+        ? { text: "Jeder kriegt ein Revier", tone: "NEWS" }
+        : {
+            text: `Jeder kriegt ein Revier. Deins: ${areaOf(own)}!`,
+            tone: "NEWS",
+            figure: you,
+          };
+    }
     case "TURN_STARTED":
       return event.figure === you
         ? { text: "Du bist dran!", tone: "OWN", figure: you }

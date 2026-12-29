@@ -84,7 +84,7 @@ export function Standings({
 
 /**
  * Whoever would win right now, by the same rules as at the end. Nobody, as long
- * as nobody has a turf.
+ * as nobody is ahead of anybody, like in the beginning.
  */
 export function findLeaders({
   figures,
@@ -101,9 +101,10 @@ export function findLeaders({
     (one, other) => other[0] - one[0] || other[1] - one[1] || other[2] - one[2],
   );
   if (!best || best[0] === 0) return [];
-  return [...scores.keys()].filter((figure) =>
+  const leaders = [...scores.keys()].filter((figure) =>
     scores[figure]?.every((value, index) => value === best[index]),
   );
+  return leaders.length < figures.length ? leaders : [];
 }
 
 function Crown() {

@@ -71,6 +71,8 @@ function describeEvent(
   switch (event.type) {
     case "ROUND_STARTED":
       return `Runde ${event.round}. Würfel raus, ihr Rüben!`;
+    case "TURFS_DEALT":
+      return `Jeder kriegt ein Revier: ${event.pads.map((pad, figure) => `${name(figure)} (${areaOf(pad)})`).join(", ")}.`;
     case "PICKED":
       return `${name(event.figure)} nimmt die ${event.die}.`;
     // The die says whose turn it is.

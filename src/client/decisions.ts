@@ -72,7 +72,8 @@ export function askPlayer(
         options: describe(
           "",
           (die) => `Die ${die}`,
-          (die) => listStops(board, [own?.pad ?? 0], die),
+          (die) =>
+            listStops(board, players, findStops([own?.pad ?? 0], 1), die - 1),
         ),
         warning: `Wer pennt, kriegt die ${fallback}.`,
       };
@@ -80,7 +81,7 @@ export function askPlayer(
       return {
         title: "Wo lang?",
         options: describe("", nameWay, (pad) =>
-          listStops(board, [pad], (board.turn?.stepsLeft ?? 1) - 1),
+          listStops(board, players, [pad], (board.turn?.stepsLeft ?? 1) - 1),
         ),
         warning: `Wer pennt, läuft so: ${nameWay(fallback)}.`,
       };
@@ -207,7 +208,7 @@ export function askPlayer(
           "Doch nicht",
           (figure) => nameOf(players, figure),
           (figure) =>
-            `latscht dann auf: ${listStops(board, [board.figures[figure]?.pad ?? 0], 1)}`,
+            `latscht dann auf: ${listStops(board, players, findStops([board.figures[figure]?.pad ?? 0], 1), 0)}`,
         ),
         warning: "Wer pennt, behält den Kleister.",
       };
@@ -224,19 +225,51 @@ export function findStops(pads: readonly number[], steps: number): number[] {
   return stops;
 }
 
+/** Says whose it is, without knowing who reads it. */
+function describeTurf(
+  { turfs, you }: BoardView,
+  players: readonly PlayerView[],
+  pad: number,
+): string {
+  const owner = turfs.find((turf) => turf.pad === pad)?.owner;
+  if (owner === undefined) return "freies Revier";
+  return owner === you
+    ? "eigenes Revier"
+    : `Revier von ${nameOf(players, owner)}`;
+}
+
+/**
+ * What may be at the end of a walk, and which turf is for sale on the way.
+ * @param pads The first pad of the walk, on every way it may take.
+ * @param steps How many follow after that.
+ */
 function listStops(
-  { isStewEaten }: BoardView,
+  board: BoardView,
+  players: readonly PlayerView[],
   pads: readonly number[],
   steps: number,
 ): string {
-  const kinds = findStops(pads, steps).flatMap(
-    (pad) => district[pad]?.kind ?? [],
-  );
-  return [
-    ...new Set(
-      kinds.map((kind) =>
-        kind === "STEW" && isStewEaten ? "Eintopf (leer)" : padNames[kind],
-      ),
-    ),
-  ].join(" oder ");
+  const describe = (pad: number) => {
+    const kind = district[pad]?.kind ?? "CASH";
+    if (kind === "TURF") return describeTurf(board, players, pad);
+    return kind === "STEW" && board.isStewEaten
+      ? "Eintopf (leer)"
+      : padNames[kind];
+  };
+  const list = (stops: readonly number[]) =>
+    [...new Set(stops.map(describe))].join(" oder ");
+  const end = list(findStops(pads, steps));
+  const passed = Array.from({ length: steps }, (_, step) =>
+    findStops(pads, step),
+  )
+    .flat()
+    .filter(
+      (pad) =>
+        district[pad]?.kind === "TURF" &&
+        board.turfs.every(
+          (turf) => turf.pad !== pad || turf.owner !== board.you,
+        ),
+    );
+  // Hardly anybody expects that they may buy it without stopping there.
+  return passed.length > 0 ? `${end}, davor ${list(passed)}` : end;
 }

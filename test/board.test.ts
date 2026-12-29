@@ -50,6 +50,7 @@ function createMap(
       next: (forks[pad] ?? [(pad + 1) % kinds.length]).map((to) => ({ to })),
     })),
     startPad: 0,
+    homes: [],
     // The first one is no target for a trap on an odd pad.
     trapTargets: [5, 4],
   };
@@ -925,6 +926,11 @@ describe("the other pads", () => {
     for (const pad of pads.filter(({ kind }) => kind === "TRAP")) {
       expect(areas.some((area) => area !== pad.area)).toBe(true);
     }
+    // Nothing happens to whoever lands there, so nothing may look like it.
+    for (const target of trapTargets) {
+      expect(pads[target]).toMatchObject({ kind: "CASH" });
+      expect(pads[target]?.next).toHaveLength(1);
+    }
   });
 });
 
@@ -1117,6 +1123,58 @@ test("the payouts fit every number of figures", () => {
   expect(payouts.at(-1)).toHaveLength(mostFigures);
 });
 
+describe("the first turfs", () => {
+  const start = (figureCount: number, seed: number) => {
+    const board = new Board({
+      figureCount,
+      rounds: 5,
+      random: createRandom(seed),
+      now: 0,
+    });
+    return { board, view: board.viewFor(0), events: board.takeEvents() };
+  };
+
+  test("are dealt before the first turn, one for everybody", () => {
+    const { board, view, events } = start(4, 1);
+    const [round, deal, ...others] = events;
+    expect(round?.type).toBe("ROUND_STARTED");
+    expect(others).toEqual([]);
+    if (deal?.type !== "TURFS_DEALT") throw new Error("Nothing was dealt");
+    expect(view.turfs).toEqual(
+      deal.pads.map((pad, owner) => ({ pad, owner, takeoverPrice: 12 })),
+    );
+    expect(new Set(deal.pads).size).toBe(4);
+    for (const pad of deal.pads) expect(districtMap.homes).toContain(pad);
+    // Nobody has to pay for it, and all of them start together.
+    expect(view.figures).toEqual(
+      Array.from({ length: 4 }, () => ({ pad: 0, cash: rules.startCash })),
+    );
+    board.advance(watchMs.TURFS_DEALT);
+    expect(board.takeEvents()).toEqual([{ type: "TURN_STARTED", figure: 0 }]);
+  });
+
+  test("are somewhere else in every session", () => {
+    const pads = Array.from(
+      { length: 30 },
+      (_, seed) => start(2, seed).view.turfs[0]?.pad,
+    );
+    expect(new Set(pads)).toEqual(new Set(districtMap.homes));
+  });
+
+  test("are not dealt again in the second round", () => {
+    const { board } = start(2, 3);
+    let dealt = 0;
+    for (let now = 0; board.viewFor(0).round < 3; now += 1000) {
+      board.advance(now);
+      board.finishGame([board.requestedGame?.figures ?? []]);
+      dealt += board
+        .takeEvents()
+        .filter(({ type }) => type === "TURFS_DEALT").length;
+    }
+    expect(dealt).toBe(0);
+  });
+});
+
 describe("the final ranking", () => {
   /** Figures 0 and 1 may claim a turf in the first round. */
   function finish({ claims, last }: { claims: number[]; last: Ranking }) {
@@ -1188,7 +1246,7 @@ describe("invalid input", () => {
     const situations = new Set<string>();
     let refused = 0;
     playRandomly({
-      seed: 2,
+      seed: 4,
       figureCount: 6,
       rounds: 12,
       onTick: (board) => {
@@ -1356,6 +1414,12 @@ function createReplay(figureCount: number) {
         round = event.round;
         turns = [];
         return;
+      case "TURFS_DEALT":
+        expect(new Set(event.pads).size).toBe(figureCount);
+        for (const [figure, pad] of event.pads.entries()) {
+          owners.set(pad, figure);
+        }
+        return;
       case "TURN_STARTED":
         expect(event.figure).toBe((round - 1 + turns.length) % figureCount);
         turns.push(event.figure);
@@ -1430,7 +1494,7 @@ describe("whole games", () => {
     // A clock that was set back does not turn back the game.
     expect(play([5000, 0])).toEqual(play([5000]));
     expect(play([5000, 0]).view.decision?.remainingMs).toBe(
-      rollingMs + firstLimitMs - 5000,
+      watchMs.TURFS_DEALT + rollingMs + firstLimitMs - 5000,
     );
   });
 

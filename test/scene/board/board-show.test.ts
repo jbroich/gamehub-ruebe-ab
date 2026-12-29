@@ -323,6 +323,32 @@ describe("the flags", () => {
   );
 });
 
+describe.each([false, true])("the first turfs (calm: %s)", (isCalm) => {
+  const homes = [16, 71];
+  const turfs = homes.map((pad, owner) => ({ pad, owner, takeoverPrice: 12 }));
+  const deal = { type: "TURFS_DEALT", pads: homes } as const;
+
+  test("are shown on the whole map, before the camera returns", () => {
+    const phase = "ROLL";
+    const { stage, show, run } = open(createBoard([0, 0], { phase }));
+    run(3000, isCalm);
+    expect(homes.flatMap((pad) => findFlags(stage, pad))).toEqual([]);
+    show.receive(createBoard([0, 0], { turfs, phase }), [deal]);
+    run(1500, isCalm);
+    const countThings = () => homes.map((pad) => findFlags(stage, pad).length);
+    // Around the own one, there is a ring as well.
+    expect(countThings()).toEqual([2, 1]);
+    expect(show.overview).toBeGreaterThan(0.5);
+    const turn = { figure: 0, stepsLeft: 0 };
+    show.receive(createBoard([0, 0], { turfs, turn, phase }), [
+      { type: "TURN_STARTED", figure: 0 },
+    ]);
+    run(waitMsOf(deal) + 2500, isCalm);
+    expect(show.overview).toBeLessThan(0.1);
+    expect(countThings()).toEqual([1, 1]);
+  });
+});
+
 describe("the camera", () => {
   const isInPicture = (stage: TestStage, pad: number) => {
     const place = stage.view.project(standingPlaceOn(pad));

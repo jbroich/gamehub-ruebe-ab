@@ -22,6 +22,11 @@ test("turfs count first, and a watchtower counts twice", () => {
   expect(findLeaders({ figures, turfs })).toEqual([0]);
 });
 
+test("nobody leads as long as all of them are equal", () => {
+  const figures = withCash(10, 10);
+  expect(findLeaders({ figures, turfs: [turf(0), turf(1)] })).toEqual([]);
+});
+
 test("cash decides between equal turfs, and equal ones lead together", () => {
   const turfs = [turf(0), turf(1), turf(2)];
   expect(findLeaders({ figures: withCash(5, 9, 5), turfs })).toEqual([1]);

@@ -39,6 +39,9 @@ const smallestSwapGain = 1;
 /** Decides between options that are about equal, so that bots vary. */
 const whim = 0.5;
 
+/** Two walks. What is farther away is no reason to buy an item for it. */
+const foreseenSteps = 2 * rules.dieFaces;
+
 /** What an item is worth to somebody who can use it well, in cash. */
 const itemWorth: Readonly<Record<ItemKind, number>> = {
   THIRD_DIE: 4,
@@ -225,18 +228,29 @@ class Outlook {
   rateItem(option: number): number {
     const item = itemKinds[option];
     if (!item) return -Infinity;
-    const { you, turfs } = this.#view;
-    const { cash = 0 } = this.#figure(you);
+    const { you, turfs, figures } = this.#view;
+    const { cash = 0, pad: place = 0 } = this.#figure(you);
     const price = rules.itemPrices[item];
     const left = cash - price;
     // Everything else can wait until the next turf is paid.
     const shortage = Math.max(0, rules.turfPrice - left);
-    const foreign = turfs.filter(({ owner }) => owner !== you);
+    // Everybody owns something from the beginning, but mostly far away.
     const isUseful =
       item === "CROWBAR"
-        ? foreign.length > 2
+        ? turfs.some(
+            ({ owner, pad }) =>
+              owner !== you && this.#canReach(place, pad, foreseenSteps),
+          )
         : item === "PADLOCK"
-          ? foreign.length < turfs.length
+          ? turfs.some(
+              ({ owner, pad }) =>
+                owner === you &&
+                figures.some(
+                  (figure, number) =>
+                    number !== you &&
+                    this.#canReach(figure.pad, pad, foreseenSteps),
+                ),
+            )
           : true;
     return isUseful
       ? itemWorth[item] - this.#rateExpense(price, cash) - shortage

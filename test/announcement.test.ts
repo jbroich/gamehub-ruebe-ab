@@ -44,6 +44,17 @@ describe("the announcement", () => {
     amount: 2,
   } as const;
 
+  test("tells everybody where their own first turf is", () => {
+    const deal = { type: "TURFS_DEALT", pads: [57, 16, 35] } as const;
+    const { turn, ...others } = createView();
+    expect(turn).toBeDefined();
+    expect(announce(others, players, [deal])).toEqual({
+      text: "Jeder kriegt ein Revier. Deins: Imbissgasse!",
+      tone: "NEWS",
+      figure: 0,
+    });
+  });
+
   test("says whose turn it is and who comes next, as long as nothing happens", () => {
     expect(say([])).toMatchObject({
       text: "Jonas würfelt",

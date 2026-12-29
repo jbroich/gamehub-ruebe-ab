@@ -1,4 +1,4 @@
-import { district, startPad, type Pad } from "./map.ts";
+import { district, homes, startPad, type Pad } from "./map.ts";
 
 /** Every number of the rules. Starting values, see PLAN.md 3.1. */
 export const rules = {
@@ -147,6 +147,11 @@ export type Tally = Readonly<Record<AwardKind, number>>;
 export interface BoardMap {
   pads: readonly Pad[];
   startPad: number;
+  /**
+   * Turfs of which everybody owns one from the beginning, by lot. With fewer of
+   * them than figures, some begin with nothing.
+   */
+  homes: readonly number[];
   /** Where a trap may carry someone, always into another area. */
   trapTargets: readonly number[];
 }
@@ -155,7 +160,8 @@ export interface BoardMap {
 export const districtMap: BoardMap = {
   pads: district,
   startPad,
-  trapTargets: [3, 34, 15, 41, 46, 51, 56, 58, 68, 75, 87, 94],
+  homes,
+  trapTargets: [8, 34, 15, 41, 46, 53, 56, 58, 68, 75, 89, 94],
 };
 
 /** What decides about the worth of a turf and its toll. */
@@ -346,6 +352,8 @@ export interface BoardView {
  */
 export type BoardEvent =
   | { type: "ROUND_STARTED"; round: number }
+  /** Only once, before the first turn. The first one belongs to figure 0. */
+  | { type: "TURFS_DEALT"; pads: readonly number[] }
   | { type: "TURN_STARTED"; figure: number }
   | { type: "ROLLED"; figure: number; dice: Dice }
   | { type: "PICKED"; figure: number; die: number }
@@ -481,6 +489,8 @@ export type BoardEvent =
  */
 export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   ROUND_STARTED: 0,
+  // Everybody looks for their own flag on the whole map.
+  TURFS_DEALT: 2600,
   TURN_STARTED: 500,
   // Everybody has a throw of their own, see `throws.ts`.
   ROLLED: 1350,
@@ -551,6 +561,7 @@ export function stretchOf({ type }: BoardEvent, tempo: Tempo): number {
 const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   // A moment of its own, or nobody would notice that a new round begins.
   ROUND_STARTED: 2.4,
+  TURFS_DEALT: 2,
   TURN_STARTED: 0.9,
   // Just the numbers
   ROLLED: 0.4,

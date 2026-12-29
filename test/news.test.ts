@@ -139,7 +139,7 @@ describe("a question", () => {
         pad: figure === 0 ? pad : 3,
         cash: 10 + figure,
       })),
-      turfs: [{ pad: 50, owner: 1, takeoverPrice: 12 }],
+      turfs: [{ pad: 51, owner: 1, takeoverPrice: 12 }],
     };
     return askPlayer(decision, board, players);
   }
@@ -148,10 +148,31 @@ describe("a question", () => {
     // The fork at pad 6 leads to pad 7 or over the bridge to pad 97.
     const question = ask({ kind: "DIE", options: [3, 6], fallback: 6 }, 1);
     expect(question.options).toEqual([
-      { choice: 3, label: "Die 3", detail: "Tausch" },
-      { choice: 6, label: "Die 6", detail: "Revier oder Kohle" },
+      { choice: 3, label: "Die 3", detail: "Tausch, davor freies Revier" },
+      {
+        choice: 6,
+        label: "Die 6",
+        detail: "Eintopf oder Kohle, davor freies Revier",
+      },
     ]);
     expect(question.warning).toContain("6");
+  });
+
+  test("about the dice tells whose turf is on the way", () => {
+    const from = (pad: number) =>
+      ask({ kind: "DIE", options: [2, 3], fallback: 3 }, pad).options.map(
+        ({ detail }) => detail,
+      );
+    // Pad 51 belongs to Jonas.
+    expect(from(49)).toEqual([
+      "Revier von Jonas",
+      "Tausch, davor Revier von Jonas",
+    ]);
+  });
+
+  test("about the dice says nothing about the turf below the own feet", () => {
+    const { options } = ask({ kind: "DIE", options: [1], fallback: 1 }, 3);
+    expect(options[0]?.detail).toBe("Tausch");
   });
 
   test("about the way uses the signs of the district", () => {
@@ -168,9 +189,9 @@ describe("a question", () => {
   });
 
   test("about a turf names the price and the owner", () => {
-    const options = [50, "PASS"] as const;
+    const options = [51, "PASS"] as const;
     const decision = { kind: "TURF", options, fallback: "PASS" } as const;
-    const taken = ask({ ...decision, price: 12 }, 50);
+    const taken = ask({ ...decision, price: 12 }, 51);
     expect(taken.title).toContain("Jonas");
     expect(taken.options[0]?.label).toContain("12");
     const free = ask({ ...decision, options: [7, "PASS"], price: 8 }, 7);
@@ -214,12 +235,12 @@ describe("a question", () => {
     const { options } = ask(
       {
         kind: "TURF",
-        options: [50, "PASS"],
+        options: [51, "PASS"],
         fallback: "PASS",
         price: 10,
         credit: 2,
       },
-      50,
+      51,
       3,
     );
     expect(options[0]).toMatchObject({

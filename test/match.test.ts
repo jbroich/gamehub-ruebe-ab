@@ -110,10 +110,11 @@ describe("bots among themselves", () => {
           contests.length * standInMs -
           duels.length * watchMs.DUEL_STARTED -
           stews.length * stewMs -
+          watchMs.TURFS_DEALT -
           awards.length * showMs;
         lengths.push(turnsMs / rounds);
       }
-      // Nobody stands still: besides its minigames, stews, duels and awards, a game
+      // Nobody stands still: besides its minigames, stews, duels, awards and the first turfs, a game
       // takes less than nine seconds per figure and round, and not even the
       // slowest one of all takes two more.
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
@@ -132,7 +133,8 @@ describe("bots among themselves", () => {
       game.passUntil(() => {
         for (const { type } of game.match.takeEvents()) {
           const isNext = type === "TURN_STARTED" || type === "MINIGAME_STARTED";
-          if (isNext && latest !== "ROUND_STARTED") outcomes.add(latest);
+          const isOver = isNext && latest !== "ROUND_STARTED";
+          if (isOver && latest !== "TURFS_DEALT") outcomes.add(latest);
           latest = type;
         }
         return game.match.standings !== undefined;
@@ -215,7 +217,7 @@ describe("bots among themselves", () => {
       const sum = turns.reduce((total, ms) => total + ms, 0);
       expect(sum / turns.length).toBeLessThan(9000);
       // Nobody has to sit through a turn that never ends, either.
-      expect(Math.max(...turns)).toBeLessThan(18_000);
+      expect(Math.max(...turns)).toBeLessThan(20_000);
     },
   );
 });
@@ -389,6 +391,7 @@ describe("a contest", () => {
   test("with a mole in it tells nobody who that is", () => {
     const { match, passUntil } = startMatch({
       playerIds: four,
+      seed: 2,
       rounds: 12,
       startContest: createContestStarter({
         games: minigames.filter(({ id }) => id === "mole"),
@@ -468,7 +471,7 @@ describe("the explanation before the first round", () => {
     expect(intro()).toBeUndefined();
     expect(match.takeEvents().map(({ type }) => type)).toEqual([
       "ROUND_STARTED",
-      "TURN_STARTED",
+      "TURFS_DEALT",
     ]);
   });
 

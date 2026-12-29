@@ -24,7 +24,10 @@ const growthPerSecond = 2;
 const blowMs = 170;
 const spreadMs = 260;
 
-type Claim = Extract<BoardEvent, { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" }>;
+type Claim = Extract<
+  BoardEvent,
+  { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" | "TURFS_DEALT" }
+>;
 
 interface Flag {
   readonly object: Group;
@@ -240,6 +243,7 @@ function findBuilding(director: Director, pad: number): Cue | undefined {
 
 function isClaimOf(cue: Cue, pad: number): cue is Cue<Claim> {
   const { event } = cue;
+  if (event.type === "TURFS_DEALT") return event.pads.includes(pad);
   const isClaim =
     event.type === "TURF_CLAIMED" || event.type === "TURF_TAKEN_OVER";
   return isClaim && event.pad === pad;

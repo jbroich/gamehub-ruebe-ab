@@ -23,6 +23,10 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
 | Kiosk (bag) | Whoever walks past or stops there may buy one item |
 
+**The first turf is free.** Before the first turn, everybody gets one by lot, somewhere in the district. The camera stays on the whole map for it, all flags fall at once, and the line at the top says where the own one is. Everybody still starts together in the market with 10 cash. That way nobody has to be told what a turf is, and nobody sits there with nothing. It counts as if its owner had paid the usual 8, so taking it over costs 12.
+
+**Where turfs lie,** since real players complained on 2026-12-29 that some hit three of them in a row and others none: 14 instead of 18, and on every way there is, six to nine steps from one to the next. No die leads past two of them, nobody walks for more than nine steps without passing one, and whoever takes the other way at a fork passes about as many. Six of them, one in each area, are the ones that are dealt. `test/map.test.ts` holds all of that. The choice of a die or a way also tells whose turf is on the way there, because hardly anybody expected that they may buy one without stopping.
+
 **Turfs,** both rules approved by the owner on 2026-12-28, because too much cash was left in the end:
 - **Buying on the way.** Whoever walks past a turf that is free or belongs to somebody else may buy it as if they had stopped there, and then walks on. Only whoever can pay is asked, and not if a padlock is in the way. Nobody hears about it who refuses.
 - **The toll counts towards the price.** Whoever steps on a foreign turf pays the toll at once, as before. If they then take the turf over, on the way or at the end, the toll is a part of the price: 12 cash are 2 of toll and 10 more. The question says so. Nobody pays twice.
@@ -30,7 +34,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 - **It stays when the turf is taken over,** and the new owner has it. The price follows the usual rule, 4 more than everything the owner has put in, so 22 cash after 8 and 10. That moves four turfs between two figures, which is what a rich figure saves for.
 - **Items treat it like any other turf.** A padlock protects it, a crowbar saves the 4 and breaks the lock, a hand cart also rides to an own turf that has none yet. For awards, it means nothing.
 
-**Eintopf.** Nine of the former 17 duel pads, at least one in every area. The real players wanted everybody against everybody to be the normal case, and the other games only where somebody stops:
+**Eintopf.** 14 pads, at least one in every area. They were nine until 2026-12-29, when real players hardly ever got to see a game with teams. The real players wanted everybody against everybody to be the normal case, and the other games only where somebody stops:
 - **Whoever stops there gets everybody into a game with teams,** in the middle of the round. A pot drops onto them, and a headline says what comes and who is with whom. It is drawn from the even and the uneven games together, and none returns before all others had their turn.
 - **Few against many: whoever stopped there is among the few.** With six figures, a partner is drawn, somebody else each time. In even teams, partners change as before.
 - **Maulwurf keeps its secret.** The headline only says that nobody knows who is with whom, and whoever stopped there is a mole as rarely as anybody else.
@@ -59,24 +63,27 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Wanderpokal | Steps |
 | Stammkunde | Cash spent at the kiosk |
 
-**What bots say about it,** measured on 2026-12-29 with 2000 sessions of each kind, in which every game is decided by lot. In brackets, how it was before the Eintopf:
+**What the simulation says about it,** measured on 2026-12-29 with 2000 sessions of each kind, in which every game is decided by lot. In brackets, how it was with 18 turfs and without the first one for free. "People" know no plan: half of them take the die that leads to a turf, cash or a kiosk, as far as they can see that, the others take any die, and all of them turn down some offers. "Bots" are the ones of the game.
 
-| | 4 figures, 5 rounds | 4 figures, 8 rounds | 4 figures, 12 rounds | 6 figures, 8 rounds |
-|---|---|---|---|---|
-| Cash left per figure | 13.1 (12.6) | 15.1 (14.4) | 16.7 (16.0) | 14.8 (14.4) |
-| Turfs per figure, watchtowers count twice | 2.1 (2.0) | 3.5 (3.3) | 4.8 (4.6) | 2.9 (2.7) |
-| Watchtowers per figure | 0.5 (0.4) | 0.8 (0.7) | 1.4 (1.2) | 0.7 (0.6) |
-| Takeovers per figure | 0.7 (0.6) | 1.0 (1.0) | 1.9 (1.8) | 1.3 (1.2) |
-| Stews per session | 1.6 | 2.5 | 3.8 | 3.4 |
-| Duels per session | 0.7 | 1.1 (2.2) | 1.7 | 1.7 |
-| Wins of whoever earned most in minigames | 53 % (52 %) | 53 % (47 %) | 51 % (48 %) | 42 % (41 %) |
-| Wins of whoever earned least there | 8 % (8 %) | 8 % (8 %) | 6 % (8 %) | 3 % (4 %) |
-| The awards change who wins | 21 % (23 %) | 15 % (16 %) | 13 % (14 %) | 18 % (20 %) |
-| Wins by seat | 24 to 27 % | 23 to 27 % | 24 to 26 % | 15 to 19 % |
+| | People, 4 figures, 5 rounds | People, 4 figures, 8 rounds | People, 6 figures, 8 rounds | People, 2 figures, 8 rounds | Bots, 4 figures, 8 rounds |
+|---|---|---|---|---|---|
+| Turfs per figure, watchtowers count twice | 2.4 (1.7) | 3.1 (2.9) | 2.5 (2.4) | 4.6 (4.1) | 3.8 (3.4) |
+| Between the first and the last | 2.2 (2.3) | 2.9 (2.9) | 3.4 (3.4) | 1.8 (2.0) | 3.2 (3.0) |
+| Sessions in which somebody ends without any | 6 % (53 %) | 7 % (17 %) | 31 % (41 %) | 0 % (3 %) | 4 % (7 %) |
+| Sessions in which somebody was never asked to buy one | 8 % (18 %) | 0.4 % (2.5 %) | 1.7 % (3.8 %) | 0 % (1 %) | 0.1 % (0.2 %) |
+| Takeovers per session | 2.1 (1.1) | 4.1 (2.2) | 7.9 (4.4) | 1.2 (0.6) | 6.5 (4.2) |
+| Tolls per session | 5 (2) | 9 (4) | 18 (9) | 2 (1) | 10 (5) |
+| Stews per session | 1.3 (0.9) | 2.2 (1.5) | 3.0 (2.1) | 1.2 (0.7) | 3.4 (2.5) |
+| Duels per session | 1.0 (0.8) | 1.5 (1.3) | 2.3 (1.9) | 0.7 (0.6) | 1.7 (1.1) |
+| Cash left per figure | 19 (19) | 24 (21) | 23 (20) | 35 (33) | 16 (14) |
+| The awards change who wins | 23 % (21 %) | 17 % (18 %) | 17 % (18 %) | 12 % (11 %) | 16 % (17 %) |
+| Minutes longer than before | 0.7 | 1.0 | 1.5 | 0.6 | 1.3 |
 
-With six figures, whoever begins the first round wins 19 %, before the Eintopf as well as now (3000 and 5000 sessions). Without the lower payouts, the additional games would have left 17 to 18 cash, so the places behind the first one pay a bit less, and a stew less than the end of a round. Of 100 sessions with four figures and eight rounds, 3 have no stew, 14 a single one, 79 two to four and 4 more than that. About four of the cash left come from the last minigame, after the last turn.
+A single bot among three people wins 50 % (40 %). By seat, whoever begins the first round wins 29 % (27 %) among four people and 21 % (16 %) among six, because the first turf that is for sale lies three steps after the start. Among bots, it is 25 % and 19 %. By the area of the first turf, it is 23 to 27 % with four figures, and with six figures 13 % for the greenhouse and 16 to 19 % for the others. With four figures, whoever earned most in minigames wins 41 % among people and 52 % among bots.
 
-A whole session of eight rounds between bots, with all games really played, takes 14.7 minutes with four figures (12.7) and 18.2 with six (15.4), and a stew 58 seconds of that, from the pot to the next turn. A turn takes a bit more than nine seconds without minigames, stews, duels and awards. In these sessions, the few won 22 of 55 uneven games.
+Ways that did not work: with 10 to 12 turfs and nothing for free, 25 to 40 % of the sessions had somebody without any. A discount for whoever has none did not change that, because the others are still first. A last turf that nobody may take away helped, but halved the takeovers. Letting everybody start on their own turf made some places twice as good as others.
+
+Before the turfs moved, a whole session of eight rounds between bots, with all games really played, took 14.7 minutes with four figures (12.7) and 18.2 with six (15.4), and a stew 58 seconds of that, from the pot to the next turn. A turn takes a bit more than nine seconds without minigames, stews, duels and awards. In these sessions, the few won 22 of 55 uneven games.
 
 What single habits are worth, measured before the Eintopf with four figures over eight rounds, where 25 % would be fair: whoever never buys on the way wins 10 %, whoever never takes a turf from others 17 %, whoever never builds a watchtower 20 %. Whoever buys one whenever possible wins 26 %, and whoever never buys at the kiosk 26 %. `test/economy.test.ts` keeps the coarse picture.
 
@@ -125,6 +132,8 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 | A turn, 4 figures | 15.8 s | 11.8 s | 8.0 s |
 | Session of 8 rounds, 4 figures | 18 min | 16 min | 14 min |
 | Session of 8 rounds, 6 figures | 23 min | 20 min | 16 min |
+
+With the 14 stew pads, a session is about a minute longer than that.
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 
@@ -235,7 +244,7 @@ Map data, dice, walking, forks, cash and turfs, on the server without graphics.
 - [x] The same seed and the same input lead to the same game
 - [x] Nobody sees another player's choice of dice before everyone has chosen
 
-The district has 18 turfs. With the 8 of the prototype, a third of the simulated games for two over 8 rounds ended without a single owner.
+The district had 18 turfs at first, now 14, see above. With the 8 of the prototype, a third of the simulated games for two over 8 rounds ended without a single owner.
 
 ### 1.3 Board in the browser (L), after 1.1 and 1.2
 The whole district from the prototype.

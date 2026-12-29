@@ -240,9 +240,14 @@ export class BoardShow implements Show {
     return changes.includes(true);
   }
 
-  /** What somebody has to decide about, or who is about to fight. */
+  /** What somebody has to decide about, their first turf, or who is about to fight. */
   #findShiningPads(): readonly number[] {
     if (this.#padsInQuestion.length > 0) return this.#padsInQuestion;
+    const deal = this.running.find(({ event }) => event.type === "TURFS_DEALT");
+    if (deal?.event.type === "TURFS_DEALT") {
+      const own = deal.event.pads[this.#board.you];
+      return own === undefined ? nothing : [own];
+    }
     const duel = this.running.find(
       ({ event }) => event.type === "DUEL_STARTED",
     );
@@ -258,14 +263,16 @@ export class BoardShow implements Show {
 
   #aim(seconds: number, isCalm: boolean): void {
     const { view } = this.#scene;
-    const { you, decision } = this.#board;
+    const { you, decision, round, phase } = this.#board;
+    const turn = this.#director.turn?.figure;
     // The pads to choose from may be far apart.
     const isAboutFarPads =
       decision?.kind === "PADLOCK" || decision?.kind === "HAND_CART";
     const shot = chooseShot({
       you,
-      turn: this.#director.turn?.figure,
+      turn,
       isMapOpen: this.#isMapOpen || isAboutFarPads,
+      isOpening: round === 1 && phase === "ROLL" && turn === undefined,
       isDeciding: decision !== undefined,
       pointedAt: this.#pointedAt,
       running: this.#director.running,

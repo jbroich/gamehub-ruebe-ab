@@ -305,9 +305,32 @@ export class Board {
     this.#phase = "ROLL";
     this.#order = this.#arrangeOrder();
     this.#upcoming = [...this.#order];
-    this.#mention({ type: "ROUND_STARTED", round: this.#round }, () =>
-      this.#startNextTurn(),
-    );
+    this.#mention({ type: "ROUND_STARTED", round: this.#round }, () => {
+      if (this.#round === 1 && this.#map.homes.length > 0) this.#dealTurfs();
+      else this.#startNextTurn();
+    });
+  }
+
+  /**
+   * Nobody begins with empty hands, and everybody sees at once what a turf is.
+   * It counts as if its owner had paid the usual price.
+   */
+  #dealTurfs(): void {
+    const left = [...this.#map.homes];
+    const pads: number[] = [];
+    for (const owner of this.#figures) {
+      if (left.length === 0) break;
+      const pad = drawFrom(this.#random, left);
+      left.splice(left.indexOf(pad), 1);
+      pads.push(pad);
+      this.#turfs.set(pad, {
+        owner,
+        paid: rules.turfPrice,
+        isExtended: false,
+        lockedUntil: 0,
+      });
+    }
+    this.#show({ type: "TURFS_DEALT", pads }, () => this.#startNextTurn());
   }
 
   /** Whoever comes first in one round comes last in the next one. */

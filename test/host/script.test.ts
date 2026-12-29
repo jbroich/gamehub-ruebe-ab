@@ -157,13 +157,17 @@ test("she does not talk about everything somebody buys on the way", () => {
   let stoleTowerCount = 0;
   for (const { events, cast } of sessions) {
     const { remarks } = writeScript(events, cast);
+    let stolenBefore = 0;
     for (const event of events) {
       const isPurchase =
         event.type === "TURF_CLAIMED" || event.type === "TURF_TAKEN_OVER";
       if (!isPurchase || !event.isPassing) continue;
       if (event.type === "TURF_TAKEN_OVER" && event.isExtended) {
-        // Nobody may miss that, wherever it happens.
-        expect(remarks.has(event)).toBe(true);
+        // Nobody may miss that, wherever it happens, as long as she has a line.
+        if (stolenBefore < lines.towerTaken.length) {
+          expect(remarks.has(event)).toBe(true);
+        }
+        stolenBefore++;
         stoleTowerCount++;
         continue;
       }

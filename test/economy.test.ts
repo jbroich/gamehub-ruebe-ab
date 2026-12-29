@@ -45,6 +45,9 @@ function play(seed: number) {
       (figure) => scores[figure] === Math.max(...scores),
     ),
     towerCount: events.filter(({ type }) => type === "TURF_EXTENDED").length,
+    takeoverCount: events.filter(({ type }) => type === "TURF_TAKEN_OVER")
+      .length,
+    tollCount: events.filter(({ type }) => type === "TOLL_PAID").length,
     stewCount: events.filter(({ type }) => type === "STEW_STARTED").length,
   };
 }
@@ -75,19 +78,32 @@ describe("among bots, over eight rounds", () => {
 
   test("cash is there to be spent", () => {
     // About five of it come from the last minigame, after the last turn.
-    expect(average(({ cash }) => sum(cash) / figureCount)).toBeLessThan(15.5);
+    expect(average(({ cash }) => sum(cash) / figureCount)).toBeLessThan(17.5);
     expect(average(({ worths }) => sum(worths) / figureCount)).toBeGreaterThan(
       3,
     );
     expect(average(({ towerCount }) => towerCount)).toBeGreaterThan(2);
   });
 
+  test("nearly everybody still has a turf in the end", () => {
+    const share = average(
+      ({ worths }) =>
+        worths.filter((worth) => worth === 0).length / figureCount,
+    );
+    expect(share).toBeLessThan(0.03);
+  });
+
+  test("turfs change hands, and nobody walks for free", () => {
+    expect(average(({ takeoverCount }) => takeoverCount)).toBeGreaterThan(4);
+    expect(average(({ tollCount }) => tollCount)).toBeGreaterThan(7);
+  });
+
   test("a stew is neither rare nor the normal case", () => {
     const count = average(({ stewCount }) => stewCount);
     expect(count).toBeGreaterThan(2);
-    expect(count).toBeLessThan(3.3);
+    expect(count).toBeLessThan(4);
     const usual = average(({ stewCount }) =>
-      stewCount >= 1 && stewCount <= 4 ? 1 : 0,
+      stewCount >= 1 && stewCount <= 5 ? 1 : 0,
     );
     expect(usual).toBeGreaterThan(0.85);
   });

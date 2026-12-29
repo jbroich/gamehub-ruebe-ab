@@ -37,7 +37,8 @@ export function Intro({
     <main className="intro">
       <h1>Darum geht’s</h1>
       <p className="goal">
-        Wer am Ende die meisten <b>Reviere</b> hat, gewinnt.
+        Wer am Ende die meisten <b>Reviere</b> hat, gewinnt. Eins kriegt jeder
+        geschenkt.
       </p>
       <ol>
         <li>Würfeln.</li>

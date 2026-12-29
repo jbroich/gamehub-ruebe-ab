@@ -28,6 +28,7 @@ function createMap(kinds: readonly PadKind[]): BoardMap {
       next: [{ to: (pad + 1) % kinds.length }],
     })),
     startPad: 0,
+    homes: [],
     trapTargets: [],
   };
 }

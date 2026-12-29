@@ -24,6 +24,7 @@ function shoot(
     you,
     turn: 2,
     isMapOpen: false,
+    isOpening: false,
     isDeciding: false,
     pointedAt: undefined,
     running,
@@ -41,6 +42,13 @@ describe("the camera", () => {
     expect(shoot([claim])).toBe(2);
     expect(shoot([{ type: "TRAPPED", figure: 2, from: 6, to: 46 }])).toBe(2);
     expect(shoot([step], { turn: 3 })).toBe(3);
+  });
+
+  test("shows the whole map while everybody gets a first turf", () => {
+    const deal = { type: "TURFS_DEALT", pads: [16, 35, 51] } as const;
+    const opening = { turn: undefined, isOpening: true };
+    expect(shoot([], opening)).toBe("MAP");
+    expect(shoot([deal], opening)).toBe("MAP");
   });
 
   test("returns to the own figure for its turn, and around a minigame", () => {

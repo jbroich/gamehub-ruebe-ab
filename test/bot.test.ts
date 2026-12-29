@@ -27,6 +27,7 @@ function createMap(
       next: (ways[pad] ?? [(pad + 1) % kinds.length]).map((to) => ({ to })),
     })),
     startPad: 0,
+    homes: [],
     trapTargets: [0],
   };
 }

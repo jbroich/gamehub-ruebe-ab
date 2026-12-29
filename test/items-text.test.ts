@@ -71,7 +71,7 @@ describe("an item", () => {
   test("tells where glue would make somebody step", () => {
     expect(ask("GLUE", [1, "PASS"]).options[0]).toMatchObject({
       label: "Jonas",
-      detail: "latscht dann auf: Falle",
+      detail: "latscht dann auf: Kohle",
     });
   });
 });

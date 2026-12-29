@@ -102,6 +102,11 @@ class Picture {
           if (until < event.round) this.locks.delete(pad);
         }
         return;
+      case "TURFS_DEALT":
+        for (const [figure, pad] of event.pads.entries()) {
+          this.owners.set(pad, figure);
+        }
+        return;
       case "TURF_LOCKED":
         this.locks.set(event.pad, event.until);
         return;

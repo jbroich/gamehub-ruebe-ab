@@ -103,6 +103,10 @@ export const lines = {
     "Schöner Turm, {other}. Gewesen. Jetzt guckt {name} raus.",
     "Der Turm fällt an {name}. {other} fällt vom Glauben ab.",
     "{other} hat für {name} gebaut. Nett. Und saudumm.",
+    "{name} kriegt den Turm. {other} kriegt die Krise.",
+    "Neuer Türmer: {name}! {other} winkt von unten.",
+    "{other} zahlt die Baustelle, {name} hat die Aussicht.",
+    "Mitsamt Turm! {name} räumt bei {other} richtig auf.",
   ],
   takeover: [
     "{name} nimmt sich das einfach. Hat keiner Halt gesagt.",
