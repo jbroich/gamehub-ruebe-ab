@@ -817,6 +817,12 @@ svg.item {
   color: var(--ink);
   font: 900 30px/1.05 var(--headline);
 }
+/* Right next to whoever gets or loses it, there is a lot of room. */
+.payment.close {
+  padding: 0 14px 6px;
+  border-width: 5px;
+  font-size: clamp(38px, 5.4vw, 64px);
+}
 .payment.loss {
   background: var(--red);
   color: white;

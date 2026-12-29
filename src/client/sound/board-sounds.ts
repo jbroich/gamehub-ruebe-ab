@@ -7,18 +7,16 @@ import { district } from "../../shared/map.ts";
 import { characterNameOf } from "../characters.ts";
 import { type Cue, Director } from "../scene/board/director.ts";
 import {
-  cashDelayMs,
-  cashFlightMs,
-  cashFlightPerBundleMs,
-  countBundles,
   crowbarBlowMs,
   flagDropMs,
   turfDealtMs,
   flagRemovalMs,
   glueFallsMs,
   glueLandsMs,
+  grabMs,
   lockDropMs,
   lockFallsMs,
+  planCashFlight,
   towerBlowsMs,
   trapTimes,
   potDropMs,
@@ -134,11 +132,17 @@ function planThrow(
 }
 
 /** Somebody gets cash, bundle by bundle. */
-function listCatches(figure: number, amount: number, from = 0): PlannedSound[] {
-  const count = countBundles(amount);
-  const flightMs = cashFlightMs + count * cashFlightPerBundleMs;
+function listCatches(
+  figure: number,
+  amount: number,
+  isHandedOver = false,
+): PlannedSound[] {
+  const { count, startsAt, delay, duration } = planCashFlight(
+    amount,
+    isHandedOver,
+  );
   return Array.from({ length: count }, (_, index) => ({
-    at: from + index * cashDelayMs + flightMs,
+    at: startsAt + index * delay + duration,
     design: board.cashCaught,
     figure,
     pitch: 1 + index * 0.06,
@@ -199,8 +203,8 @@ export function planSounds(
       if (amount === 0) return [];
       const volume = volumeFor(figure, owner);
       return [
-        { at: 0, design: board.cashPaid, figure, volume },
-        ...listCatches(owner, amount).map((one) => ({ ...one, volume })),
+        { at: grabMs, design: board.cashPaid, figure, volume },
+        ...listCatches(owner, amount, true).map((one) => ({ ...one, volume })),
       ];
     }
     // The flag falls as soon as the camera is there.
@@ -223,11 +227,12 @@ export function planSounds(
     }
     case "TURF_TAKEN_OVER": {
       const { figure } = event;
+      const fallsAt = grabMs + flagRemovalMs;
       return [
-        { at: 0, design: board.flagTorn, figure },
-        { at: flagRemovalMs, design: board.flagFalls, figure },
-        { at: flagRemovalMs + flagDropMs, design: board.flagSticks, figure },
-        { at: flagRemovalMs + flagDropMs + 170, design: board.takeover },
+        { at: grabMs, design: board.flagTorn, figure },
+        { at: fallsAt, design: board.flagFalls, figure },
+        { at: fallsAt + flagDropMs, design: board.flagSticks, figure },
+        { at: fallsAt + flagDropMs + 170, design: board.takeover },
       ];
     }
     case "TURF_EXTENDED": {
@@ -330,7 +335,7 @@ export function planSounds(
     case "DUEL_WON":
       return [
         { at: 0, design: board.pounding },
-        ...listCatches(event.winner, event.amount),
+        ...listCatches(event.winner, event.amount, true),
       ];
     case "DUEL_DRAWN":
       return [{ at: 0, design: board.letdown }];

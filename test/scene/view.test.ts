@@ -190,3 +190,21 @@ test("a cut does not glide", () => {
   expectVisible(view, standingPlaceOn(48));
   expect(view.advance(0.01)).toBe(false);
 });
+
+test("a close-up is there at once, closer than usual, and over at once", () => {
+  const place = standingPlaceOn(16);
+  const view = new View();
+  view.focusOn(place);
+  view.advance();
+  const usual = view.camera.position.clone();
+  view.showCloseUp(place);
+  // Just as long as a single frame, without any gliding
+  view.advance(0.016);
+  const { position } = view.camera;
+  expect(position.distanceTo(place)).toBeLessThan(usual.distanceTo(place) / 2);
+  expectVisible(view, place);
+  expect(view.advance(0.016)).toBe(false);
+  view.focusOn(place);
+  view.advance(0.016);
+  expect(position.distanceTo(usual)).toBeLessThan(0.001);
+});

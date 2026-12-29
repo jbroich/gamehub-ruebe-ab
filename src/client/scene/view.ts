@@ -22,6 +22,9 @@ const mapReach = 27;
 /** How much further than close up the camera is away to show the whole map. */
 const overviewDistance = 1.68;
 
+/** Two figures fill the picture, seen from a bit lower than usual. */
+const closeUp = { height: 1.45, distance: 0.4, upwards: 0.1 };
+
 /** How far a player may turn the camera, as angles. */
 export const turnLimits = {
   sideways: { least: -0.6, most: 0.6 },
@@ -97,6 +100,7 @@ export class View {
   #shift = 0;
   #cover: Cover = { left: 0, bottom: 0 };
   #isCut = false;
+  #isCloseUp = false;
   #shakeStrength = 0;
   #shakeAge = shakeSeconds;
   readonly #shown = new Matrix4();
@@ -122,9 +126,24 @@ export class View {
    * @param foreground How many meters in front of it also have to be visible.
    */
   focusOn(position: Vector3, foreground = 0): void {
+    this.#endCloseUp();
     this.#goal.focus.copy(position);
     this.#goal.foreground = foreground;
     this.#goal.overview = 0;
+  }
+
+  /** Is right in front of somebody at once, as in a film. */
+  showCloseUp(position: Vector3): void {
+    if (!this.#isCloseUp) this.cut();
+    this.#isCloseUp = true;
+    this.#goal.focus.copy(position);
+    this.#goal.foreground = 0;
+    this.#goal.overview = 0;
+  }
+
+  #endCloseUp(): void {
+    if (this.#isCloseUp) this.cut();
+    this.#isCloseUp = false;
   }
 
   /**
@@ -137,6 +156,7 @@ export class View {
 
   /** Shows the whole map. */
   showOverview(): void {
+    this.#endCloseUp();
     this.#goal.overview = 1;
     this.turn(0, 0);
   }
@@ -197,6 +217,10 @@ export class View {
     this.#center.copy(overviewTarget);
     this.#center.x += this.#overviewShift;
     wanted.lerp(this.#center, this.#overview);
+    if (this.#isCloseUp) {
+      wanted.copy(goal.focus);
+      wanted.y += closeUp.height;
+    }
     for (const axis of ["x", "y", "z"] as const) {
       this.#target[axis] = approach(
         this.#target[axis],
@@ -208,13 +232,15 @@ export class View {
     const arm = this.#arm.copy(this.#drawnArm);
     arm.radius *= this.#distance;
     arm.phi = MathUtils.clamp(
-      arm.phi - 0.27 * this.#overview + this.#upwards,
+      arm.phi -
+        0.27 * this.#overview +
+        (this.#isCloseUp ? closeUp.upwards : this.#upwards),
       0.45,
       1.42,
     );
     // Whoever cannot see the whole map at once moves along it instead.
     const turn = this.#hiddenReach > 0 ? 1 - this.#overview : 1;
-    arm.theta += this.#sideways * turn;
+    if (!this.#isCloseUp) arm.theta += this.#sideways * turn;
     const offset = this.#offset.setFromSpherical(arm);
     this.camera.position.copy(offset).add(this.#target);
     this.camera.lookAt(this.#target);
@@ -266,8 +292,10 @@ export class View {
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2));
     const feet = (1 + place.y / place.z / slope) / 2;
     const missing = feet + leastGround + this.#cover.bottom - 1;
-    const lift =
-      MathUtils.clamp(missing, 0, highestLift) * (1 - this.#goal.overview);
+    // Close up, the feet do not matter.
+    const lift = this.#isCloseUp
+      ? 0
+      : MathUtils.clamp(missing, 0, highestLift) * (1 - this.#goal.overview);
     this.#lift = approach(this.#lift, lift, 5, seconds);
     this.#shift = approach(this.#shift, this.#cover.left / 2, 5, seconds);
     const shown = this.#shownOffset;
@@ -283,6 +311,7 @@ export class View {
 
   /** How far away the camera is, compared to the drawn view. */
   get #distance(): number {
+    if (this.#isCloseUp) return closeUp.distance;
     return 1 + overviewDistance * this.#overview;
   }
 

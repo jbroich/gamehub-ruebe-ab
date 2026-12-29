@@ -4,12 +4,7 @@ import type { Cue, Director } from "./director.ts";
 import type { Gang } from "./gang.ts";
 import { paymentsIn } from "./payments.ts";
 import { buildBundle } from "./props.ts";
-import {
-  cashDelayMs,
-  cashFlightMs,
-  cashFlightPerBundleMs,
-  countBundles,
-} from "./timing.ts";
+import { planCashFlight } from "./timing.ts";
 
 /** More are never on their way at the same time, except for a rich payday. */
 const poolSize = 10;
@@ -53,11 +48,13 @@ export class Cash {
     if (!winner || !to) return;
     const from = (payer && gang.positionOf(payer.figure)) ?? to;
     const isFromTheSky = cue.event.type === "PAID_OUT";
-    const count = countBundles(winner.amount);
+    const { count, startsAt, delay, duration } = planCashFlight(
+      winner.amount,
+      payer !== undefined,
+    );
     for (let number = 0; number < count; number++) {
       const progress =
-        (director.ageOf(cue) - number * cashDelayMs) /
-        (cashFlightMs + count * cashFlightPerBundleMs);
+        (director.ageOf(cue) - startsAt - number * delay) / duration;
       if (progress <= 0 || progress >= 1) continue;
       const bundle = this.#bundles[this.#used];
       if (!bundle) return;

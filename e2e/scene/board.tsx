@@ -91,6 +91,13 @@ function applyEvent(board: BoardView, event: BoardEvent): BoardView {
     );
     return { ...board, figures };
   }
+  if (event.type === "TURF_TAKEN_OVER") {
+    const { pad, figure } = event;
+    const others = board.turfs.filter((turf) => turf.pad !== pad);
+    const taken = { pad, owner: figure, takeoverPrice: 16 };
+    return { ...board, turfs: [...others, taken] };
+  }
+  if (event.type === "TOLL_PAID" || event.type === "DUEL_WON") return board;
   if (event.type === "TURF_DEALT") {
     const { pad, figure } = event;
     return { ...board, turfs: [{ pad, owner: figure, takeoverPrice: 12 }] };

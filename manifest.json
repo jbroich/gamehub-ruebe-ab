@@ -12,5 +12,5 @@
     "cpu": "500m",
     "memory": "256Mi"
   },
-  "maxSessionDurationMinutes": 90
+  "maxSessionDurationMinutes": 180
 }

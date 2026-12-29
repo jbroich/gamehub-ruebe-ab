@@ -181,8 +181,10 @@ export class SignPainter {
         const progress = this.#show.progressOf(cue);
         const { from, to } = paymentHeight;
         const height = from + (to - from) * progress;
-        const point = this.#show.projectHead(figure, height);
-        this.#place(sign, point, paymentLift);
+        const side = this.#show.projectSide(figure);
+        const point = side ?? this.#show.projectHead(figure, height);
+        this.#place(sign, point, side ? 0 : paymentLift);
+        sign.element.classList.toggle("close", side !== undefined);
         const text = amount > 0 ? `+${amount}` : `−${-amount}`;
         if (sign.element.textContent !== text) {
           sign.element.textContent = text;

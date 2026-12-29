@@ -15,6 +15,8 @@ export interface Cue<Event extends BoardEvent = BoardEvent> {
   readonly startsAt: number;
   /** Until then something is to be seen. The next cue may start earlier. */
   readonly endsAt: number;
+  /** From then on, the next thing may happen. */
+  readonly freeAt: number;
   /** Whatever moves has arrived by then, and stays for everybody to see. */
   readonly arrivesAt: number;
   /** How much longer than usual everything takes that belongs to it. */
@@ -39,12 +41,9 @@ const longerMs: Partial<Record<BoardEvent["type"], number>> = {
   PICKED: 720,
   // What somebody chose stays to be seen while it goes on.
   DECIDED: 900,
-  TOLL_PAID: 1300,
   CASH_FOUND: 1300,
   TURF_CLAIMED: 1700,
-  TURF_TAKEN_OVER: 1900,
   TURF_EXTENDED: 1500,
-  DUEL_WON: 2400,
   DUEL_DRAWN: 1600,
   STEW_LEFTOVERS: 1300,
   PAID_OUT: 2600,
@@ -283,6 +282,11 @@ export class Director {
     return endsAt - this.#time;
   }
 
+  /** Whether nothing else happens yet. */
+  isHeld({ freeAt }: Cue): boolean {
+    return this.#time < freeAt;
+  }
+
   /** How long it takes on the clock until everybody has seen everything. */
   timeUntilFree(now: number): number {
     this.advance(now);
@@ -352,10 +356,11 @@ export class Director {
       startsAt,
       arrivesAt,
       endsAt,
+      freeAt: startsAt + holdsMs,
       stretch,
       receivedAt: now,
     };
-    this.#freeAt = startsAt + holdsMs;
+    this.#freeAt = cue.freeAt;
     this.#waiting.push(cue);
     this.#latest = cue;
   }

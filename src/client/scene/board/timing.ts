@@ -42,6 +42,44 @@ export function countBundles(amount: number): number {
   return Math.ceil(amount / cashPerBundle);
 }
 
+/** Close up, first everybody sees who it is about. */
+export const grabMs = 520;
+/** Then every single bundle leaves one pocket and goes into the other. */
+const handoverDelayMs = 170;
+const handoverFlightMs = 640;
+const mostHandedOver = 5;
+
+/** How cash gets from one place to another */
+export interface CashFlight {
+  readonly count: number;
+  readonly startsAt: number;
+  /** Between two bundles */
+  readonly delay: number;
+  /** How long each of them is on its way */
+  readonly duration: number;
+}
+
+export function planCashFlight(
+  amount: number,
+  isHandedOver: boolean,
+): CashFlight {
+  if (isHandedOver) {
+    return {
+      count: Math.min(mostHandedOver, amount),
+      startsAt: grabMs,
+      delay: handoverDelayMs,
+      duration: handoverFlightMs,
+    };
+  }
+  const count = countBundles(amount);
+  return {
+    count,
+    startsAt: 0,
+    delay: cashDelayMs,
+    duration: cashFlightMs + count * cashFlightPerBundleMs,
+  };
+}
+
 /** Shares of the whole trap. From `turn` on, the figure is somewhere else. */
 export const trapTimes = {
   turn: 0.62,

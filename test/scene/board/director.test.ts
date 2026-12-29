@@ -117,7 +117,7 @@ describe("the order of the show", () => {
     expect(eventsOf(director)).toContainEqual({ type: "MINIGAME_STARTED" });
   });
 
-  test("toll is only paid after the hop, and nobody waits for it", () => {
+  test("toll is only paid after the hop, and nobody walks on before", () => {
     const toll = {
       type: "TOLL_PAID",
       figure: 0,
@@ -138,7 +138,14 @@ describe("the order of the show", () => {
       [step(0, 7)],
       stepMs,
     );
-    expect(eventsOf(director)).toEqual([toll, step(0, 7)]);
+    expect(eventsOf(director)).toEqual([toll]);
+    const [cue] = director.running;
+    expect(cue && director.isHeld(cue)).toBe(true);
+    // The show is late and hurries, so nobody knows exactly when that is.
+    let now = stepMs;
+    while (cue && director.isHeld(cue)) director.advance((now += 10));
+    expect(now).toBeLessThanOrEqual(stepMs + watchMs.TOLL_PAID);
+    expect(eventsOf(director)).toContainEqual(step(0, 7));
   });
 
   test("everybody gets paid at the same moment", () => {

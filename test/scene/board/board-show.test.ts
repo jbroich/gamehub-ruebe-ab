@@ -539,3 +539,63 @@ describe("the way to somebody on the other side of the map", () => {
     expect(measureFlight("EASY", false, [5, 6]).highest).toBe(0);
   });
 });
+
+describe("whoever takes something from somebody", () => {
+  const pad = 9;
+  const turfs = [{ pad, owner: 1, takeoverPrice: 12 }];
+  const turn = { figure: 0, stepsLeft: 0 };
+  const board = createBoard([pad, 40, 60], { turfs, turn });
+  const toll = {
+    type: "TOLL_PAID",
+    figure: 0,
+    owner: 1,
+    pad,
+    amount: 3,
+  } as const;
+  const halfway = watchMs.TOLL_PAID / 2;
+  const isVisible = ({ stage }: ReturnType<typeof open>) =>
+    stage.figures.slice(0, 3).map(({ object }) => object.visible);
+
+  test.each([false, true])(
+    "stands face to face with them, and then both are back (calm: %s)",
+    (isCalm) => {
+      const game = open(board);
+      game.run(100, isCalm);
+      const far = game.figureAt(1).clone();
+      game.show.receive(board, [toll]);
+      game.run(halfway, isCalm);
+      const between = game.figureAt(0).distanceTo(game.figureAt(1));
+      expect(between).toBeGreaterThan(1.5);
+      expect(between).toBeLessThan(3);
+      expect(game.figureAt(0).distanceTo(standingPlaceOn(pad))).toBeLessThan(2);
+      expect(isVisible(game)).toEqual([true, true, false]);
+      expect(game.show.projectSide(0)).toBeDefined();
+      expect(game.show.projectHead(2)).toBeUndefined();
+
+      game.run(waitMsOf(toll) - halfway + 2000, isCalm);
+      expect(game.figureAt(1).distanceTo(far)).toBeLessThan(0.01);
+      expect(isVisible(game)).toEqual([true, true, true]);
+      expect(game.show.projectSide(0)).toBeUndefined();
+      expect(game.show.findStandings()).toEqual([pad, 40, 60]);
+    },
+  );
+
+  test("does not disturb anybody who looks at the map", () => {
+    const game = open(board);
+    game.show.openMap(true);
+    game.run(100);
+    game.show.receive(board, [toll]);
+    game.run(halfway);
+    expect(game.figureAt(1).distanceTo(standingPlaceOn(40))).toBeLessThan(2);
+    expect(isVisible(game)).toEqual([true, true, true]);
+  });
+
+  test("does not leave anybody hidden if the board has to go", () => {
+    const game = open(board);
+    game.run(100);
+    game.show.receive(board, [toll]);
+    game.run(halfway);
+    game.show.close();
+    expect(isVisible(game)).toEqual([true, true, true]);
+  });
+});

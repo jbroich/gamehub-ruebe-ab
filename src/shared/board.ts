@@ -559,11 +559,11 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   // What comes of it follows at once.
   DECIDED: 0,
   STEPPED: 380,
-  // Whoever walks on pays on the way.
-  TOLL_PAID: 0,
+  // Close up, one hands it over to the other. The next two are seen like that, too.
+  TOLL_PAID: 1900,
   CASH_FOUND: 900,
   TURF_CLAIMED: 1000,
-  TURF_TAKEN_OVER: 1300,
+  TURF_TAKEN_OVER: 1900,
   TURF_EXTENDED: 900,
   // Long enough to notice that this was all.
   OWN_TURF_VISITED: 400,
@@ -590,7 +590,7 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   TEAMS_DRAWN: 3200,
   STEW_LEFTOVERS: 900,
   MINIGAME_STARTED: 900,
-  DUEL_WON: 1500,
+  DUEL_WON: 2100,
   DUEL_DRAWN: 1300,
   PAID_OUT: 1800,
   // Every step of the show has a timetable of its own, see `stage-moment.ts`.
@@ -612,7 +612,6 @@ const lastRoundMs = 3800;
 /** The same for whoever walks on afterwards, just until everything is there. */
 const passingMs: Partial<Record<BoardEvent["type"], number>> = {
   TURF_CLAIMED: 300,
-  TURF_TAKEN_OVER: 700,
   TURF_EXTENDED: 500,
 };
 
@@ -641,6 +640,10 @@ const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   PICKED: 0.25,
   DECIDED: 0.35,
   STEPPED: 0,
+  // The picture tells most of it.
+  TOLL_PAID: 0.6,
+  TURF_TAKEN_OVER: 0.7,
+  DUEL_WON: 0.7,
   // They have said no already.
   PASSED: 0,
   // Nothing has changed.
@@ -670,10 +673,13 @@ export function readingMsOf(type: BoardEvent["type"], tempo: Tempo): number {
 /** @returns how long it lasts until the next event may happen. */
 export function watchMsOf(event: BoardEvent, tempo: Tempo = "BRISK"): number {
   const isPassing = "isPassing" in event && event.isPassing;
+  // Whoever is broke hands nothing over, and nobody waits for it.
+  const isForNothing = event.type === "TOLL_PAID" && event.amount === 0;
   const isLastRound = event.type === "ROUND_STARTED" && event.isLast;
-  const briskly =
-    (isPassing && passingMs[event.type]) ||
-    (isLastRound ? lastRoundMs : watchMs[event.type]);
+  const briskly = isForNothing
+    ? 0
+    : (isPassing && passingMs[event.type]) ||
+      (isLastRound ? lastRoundMs : watchMs[event.type]);
   return briskly * stretchOf(event, tempo) + readingMsOf(event.type, tempo);
 }
 
@@ -683,10 +689,10 @@ export function watchMsOf(event: BoardEvent, tempo: Tempo = "BRISK"): number {
  * is only waiting for where they lead to.
  */
 export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
-  TOLL_PAID: 800,
+  TOLL_PAID: 500,
   CASH_FOUND: 200,
   TURF_CLAIMED: 700,
-  TURF_TAKEN_OVER: 1300,
+  TURF_TAKEN_OVER: 900,
   TURF_EXTENDED: 700,
   OWN_TURF_VISITED: 300,
   TURF_TOO_EXPENSIVE: 700,
@@ -704,7 +710,7 @@ export const pauseMs: Readonly<Partial<Record<BoardEvent["type"], number>>> = {
   TURF_BARRED: 700,
   STEW_LEFTOVERS: 400,
   MINIGAME_STARTED: 300,
-  DUEL_WON: 900,
+  DUEL_WON: 700,
   DUEL_DRAWN: 700,
   PAID_OUT: 900,
 };

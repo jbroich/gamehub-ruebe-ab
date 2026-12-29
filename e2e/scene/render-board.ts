@@ -54,6 +54,41 @@ const moments: Record<string, BoardRequest> = {
     event: { type: "GLUE_SPILLED", figure: 2, other: 1 },
     ageMs: 1950,
   },
+  // One hands something over to the other, right in front of everybody.
+  ...Object.fromEntries(
+    [300, 900, 1500].map((ageMs) => [
+      `toll-${ageMs}`,
+      {
+        pads: [26, 16, 5, 102],
+        turn: 1,
+        event: { type: "TOLL_PAID", figure: 1, owner: 0, pad: 16, amount: 5 },
+        ageMs,
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    [250, 1000, 1700].map((ageMs) => [
+      `takeover-${ageMs}`,
+      {
+        pads: [58, 60, 16, 16],
+        turn: 2,
+        event: {
+          type: "TURF_TAKEN_OVER",
+          figure: 2,
+          previousOwner: 3,
+          pad: 16,
+          price: 12,
+        },
+        ageMs,
+      },
+    ]),
+  ),
+  "duel-won": {
+    pads: [58, 60, 16, 40, 41, 77],
+    turn: 4,
+    event: { type: "DUEL_WON", winner: 5, loser: 4, amount: 6 },
+    ageMs: 1100,
+  },
   map: { pads: [3, 41, 58, 94], turn: 0, dice: [2, 5], isMapOpen: true },
 };
 

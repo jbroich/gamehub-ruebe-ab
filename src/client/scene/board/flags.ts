@@ -15,6 +15,7 @@ import { buildTurfSign } from "./props.ts";
 import {
   flagDropMs,
   flagRemovalMs,
+  grabMs,
   towerBlowsMs,
   turfDealtMs,
 } from "./timing.ts";
@@ -30,10 +31,23 @@ const growthPerSecond = 2;
 const blowMs = 170;
 const spreadMs = 260;
 
+/** Until the flag moves */
+const claimDelays = {
+  TURF_CLAIMED: 0,
+  TURF_TAKEN_OVER: grabMs,
+  TURF_DEALT: turfDealtMs,
+};
+
 type Claim = Extract<
   BoardEvent,
   { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" | "TURF_DEALT" }
 >;
+
+interface FlagOptions {
+  readonly isMapShown?: boolean;
+  /** Where two figures stand face to face at the moment */
+  readonly closeUpPad?: number | undefined;
+}
 
 interface Flag {
   readonly object: Group;
@@ -86,7 +100,7 @@ export class Flags {
     director: Director,
     seconds: number,
     isCalm: boolean,
-    isMapShown = false,
+    { isMapShown = false, closeUpPad }: FlagOptions = {},
   ): boolean {
     this.#seconds += seconds;
     let hasChanged = this.#resize(isMapShown ? sizeOnMap : 1, seconds, isCalm);
@@ -94,8 +108,9 @@ export class Flags {
     for (const [pad, owner] of director.owners) {
       const claim = isCalm ? undefined : findClaim(director, pad);
       const ageMs = claim ? ageOfClaim(director, claim) : Infinity;
+      const isTakenOver = claim?.event.type === "TURF_TAKEN_OVER";
       // Nobody owns it yet as long as the camera is on its way.
-      if (ageMs < 0) continue;
+      if (ageMs < 0 && !isTakenOver) continue;
       shown.add(pad);
       const flag = this.#flagOn(pad);
       const previous =
@@ -110,15 +125,16 @@ export class Flags {
         hasChanged = true;
       }
       if (previous === undefined) {
-        const isTakenOver = claim?.event.type === "TURF_TAKEN_OVER";
         plant(flag, ageMs - (isTakenOver ? flagRemovalMs : 0));
         // Nobody would trust a tower that turns with the wind.
         flag.object.rotation.y = isCalm || hasTower ? 0 : this.#windOn(flag);
         const building = isCalm ? undefined : findBuilding(director, pad);
         if (building) hammer(flag, director.ageOf(building));
       } else {
-        remove(flag, ageMs / flagRemovalMs);
+        remove(flag, Math.max(0, ageMs) / flagRemovalMs);
       }
+      // It stands between the two, who would hide it at the edge.
+      if (pad === closeUpPad) flag.object.position.x -= place.x;
       flag.object.scale.multiplyScalar(this.#size);
       this.#spread(flag, ageMs, isCalm);
       hasChanged ||= !isCalm;
@@ -244,8 +260,7 @@ function findClaim(director: Director, pad: number): Cue<Claim> | undefined {
 }
 
 function ageOfClaim(director: Director, claim: Cue<Claim>): number {
-  const { type } = claim.event;
-  return director.ageOf(claim) - (type === "TURF_DEALT" ? turfDealtMs : 0);
+  return director.ageOf(claim) - claimDelays[claim.event.type];
 }
 
 function findBuilding(director: Director, pad: number): Cue | undefined {

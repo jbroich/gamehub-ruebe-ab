@@ -17,6 +17,7 @@ function shoot(
     startsAt: 0,
     arrivesAt: 1,
     endsAt: 1,
+    freeAt: 1,
     stretch: 1,
     receivedAt: 0,
   }));

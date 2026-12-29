@@ -6,6 +6,7 @@ import { groundBelow, type Show, type Stage } from "../district-scene.ts";
 import type { Cover } from "../view.ts";
 import { readMood } from "./audience.ts";
 import { Cash } from "./cash.ts";
+import { type CloseUp, findCloseUp } from "./close-up.ts";
 import { Dice } from "./dice.ts";
 import { type Cue, Director } from "./director.ts";
 import { Flags } from "./flags.ts";
@@ -37,6 +38,10 @@ const startForeground = 3.6;
 const startSideways = 2.2;
 /** Options further away are only to be seen on the map. */
 const farthestForeground = 4.5;
+
+/** In meters, where an amount is to be read close up */
+const besideFigure = 1.5;
+const chestHeight = 1.7;
 
 const nothing: readonly never[] = [];
 
@@ -113,6 +118,7 @@ export class BoardShow implements Show {
   close(): void {
     if (this.#scene.show !== this) return;
     this.#scene.show = undefined;
+    this.#gang.leave();
     this.#scene.crowd.mood = {};
   }
 
@@ -195,6 +201,15 @@ export class BoardShow implements Show {
     return this.#scene.view.project(this.#place);
   }
 
+  /** Next to a figure, but only as long as it is seen close up. */
+  projectSide(figure: number): ScreenPoint | undefined {
+    const side = this.#gang.findSideOf(figure);
+    const position = this.#gang.positionOf(figure);
+    if (side === undefined || !position) return undefined;
+    const { x, y, z } = position;
+    return this.project(x + side * besideFigure, y + chestHeight, z);
+  }
+
   /** How far left or right a figure is to be seen, from -1 to 1. */
   findPan(figure: number): number {
     const x = this.projectHead(figure)?.x ?? 0.5;
@@ -224,11 +239,15 @@ export class BoardShow implements Show {
     const gang = this.#gang;
     director.advance(this.#now());
     this.onAdvance?.(director);
+    const closeUp = this.#findCloseUp();
     // All of them have to move, so nothing here may stop at the first change.
     const changes = [
-      gang.advance(director, seconds, isCalm),
+      gang.advance(director, seconds, isCalm, closeUp),
       this.#dice.advance(director, gang, seconds, isCalm),
-      this.#flags.advance(director, seconds, isCalm, this.#shot === "MAP"),
+      this.#flags.advance(director, seconds, isCalm, {
+        isMapShown: this.#shot === "MAP",
+        closeUpPad: closeUp?.pad,
+      }),
       this.#cash.advance(director, gang, isCalm),
       this.#loot.advance(director, gang, seconds, isCalm),
       this.#pot.advance(director, gang, seconds, isCalm),
@@ -246,8 +265,29 @@ export class BoardShow implements Show {
       ...(turn && { turn: gang.figureOf(turn.figure) }),
       ...(own && { own }),
     });
-    this.#aim(seconds, isCalm);
+    if (closeUp) {
+      // Afterwards, the camera has not come from anywhere.
+      this.#shot = undefined;
+      this.#scene.view.showCloseUp(groundBelow(closeUp.pad));
+    } else {
+      this.#aim(seconds, isCalm);
+    }
     return changes.includes(true);
+  }
+
+  /** Whoever looks for something on the map or has to decide is not disturbed. */
+  #findCloseUp(): CloseUp | undefined {
+    if (this.#isMapOpen || this.#board.decision) return undefined;
+    const { phase } = this.#board;
+    // In the end, everybody stands in a line.
+    if (phase === "AWARDS" || phase === "FINISHED") return undefined;
+    const director = this.#director;
+    return findCloseUp(
+      director.running,
+      (cue) => director.isHeld(cue),
+      director.pads,
+      director.turn?.figure,
+    );
   }
 
   /**
