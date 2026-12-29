@@ -671,11 +671,11 @@ export const district: readonly Pad[] = [
     area: "FOOD_ALLEY",
     next: [{ to: 59 }],
   },
-  // A landing stage at the quay, where the gang has just come ashore
+  // The deck of the barge that has just brought the gang
   {
-    x: -11.5,
-    y: 0,
-    z: 6.95,
+    x: -13,
+    y: 0.3,
+    z: 8.7,
     kind: "START",
     area: "MARKET",
     next: [{ to: 0 }],

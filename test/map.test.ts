@@ -32,7 +32,8 @@ test("neighbors are close enough for a jump", () => {
       if (!next) throw new Error(`There is no pad ${to}`);
       const distance = Math.hypot(next.x - pad.x, next.z - pad.z);
       expect(distance).toBeGreaterThan(1.3);
-      expect(distance).toBeLessThan(5);
+      // From the ship, it is a leap ashore.
+      expect(distance).toBeLessThan(pad.kind === "START" ? 6.5 : 5);
     }
   }
 });

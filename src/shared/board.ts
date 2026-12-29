@@ -401,7 +401,7 @@ export type BoardEvent =
       isLast?: true;
     }
   /** Only once, before the first turn. The first one belongs to figure 0. */
-  | { type: "TURFS_DEALT"; pads: readonly number[] }
+  | { type: "TURF_DEALT"; figure: number; pad: number }
   | { type: "TURN_STARTED"; figure: number }
   | { type: "ROLLED"; figure: number; dice: Dice }
   | { type: "PICKED"; figure: number; die: number }
@@ -549,8 +549,8 @@ export type BoardEvent =
  */
 export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   ROUND_STARTED: 0,
-  // Everybody looks for their own flag on the whole map.
-  TURFS_DEALT: 2600,
+  // Once for everybody: the camera flies there, and then the flag comes down.
+  TURF_DEALT: 2800,
   TURN_STARTED: 500,
   // Everybody has a throw of their own, see `throws.ts`.
   ROLLED: 1350,
@@ -633,6 +633,8 @@ const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   // A moment of its own, or nobody would notice that a new round begins.
   ROUND_STARTED: 0.95,
   TURN_STARTED: 0.35,
+  // It comes up to six times in a row.
+  TURF_DEALT: 0.5,
   // Just the numbers
   ROLLED: 0.15,
   PICKED: 0.25,

@@ -1,6 +1,7 @@
 import { Box3, type Group, Mesh, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
+import { turfDealtMs } from "../../../src/client/scene/board/timing.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
 import {
   rules,
@@ -336,24 +337,37 @@ describe("the flags", () => {
 describe.each([false, true])("the first turfs (calm: %s)", (isCalm) => {
   const homes = [16, 71];
   const turfs = homes.map((pad, owner) => ({ pad, owner, takeoverPrice: 12 }));
-  const deal = { type: "TURFS_DEALT", pads: homes } as const;
+  const deals = homes.map(
+    (pad, figure) => ({ type: "TURF_DEALT", figure, pad }) as const,
+  );
 
-  test("are shown on the whole map, before the camera returns", () => {
+  test("are shown one after the other, before the camera returns", () => {
     const phase = "ROLL";
     const { stage, show, run } = open(createBoard([0, 0], { phase }));
     run(3000, isCalm);
-    expect(homes.flatMap((pad) => findFlags(stage, pad))).toEqual([]);
-    show.receive(createBoard([0, 0], { turfs, phase }), [deal]);
-    run(1500, isCalm);
     const countThings = () => homes.map((pad) => findFlags(stage, pad).length);
-    // Around the own one, there is a ring as well.
-    expect(countThings()).toEqual([2, 1]);
+    expect(countThings()).toEqual([0, 0]);
     expect(show.overview).toBeGreaterThan(0.5);
+    deals.forEach((deal, figure) => {
+      show.receive(
+        createBoard([0, 0], { turfs: turfs.slice(0, figure + 1), phase }),
+        [deal],
+      );
+      if (!isCalm) {
+        // Nobody has it before the camera is there. Only the ring shows where.
+        run(turfDealtMs - 200, isCalm);
+        expect(countThings()).toEqual(figure ? [1, 1] : [1, 0]);
+      }
+      run(1500, isCalm);
+      expect(countThings()).toEqual(figure ? [1, 2] : [2, 0]);
+      expect(show.overview).toBeLessThan(0.2);
+      run(waitMsOf(deal), isCalm);
+    });
     const turn = { figure: 0, stepsLeft: 0 };
     show.receive(createBoard([0, 0], { turfs, turn, phase }), [
       { type: "TURN_STARTED", figure: 0 },
     ]);
-    run(waitMsOf(deal) + 2500, isCalm);
+    run(2500, isCalm);
     expect(show.overview).toBeLessThan(0.1);
     expect(countThings()).toEqual([1, 1]);
   });

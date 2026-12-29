@@ -1135,16 +1135,26 @@ describe("the first turfs", () => {
   };
 
   test("are dealt before the first turn, one for everybody", () => {
-    const { board, view, events } = start(4, 1);
-    const [round, deal, ...others] = events;
+    const { board, events } = start(4, 1);
+    const [round, ...first] = events;
     expect(round?.type).toBe("ROUND_STARTED");
-    expect(others).toEqual([]);
-    if (deal?.type !== "TURFS_DEALT") throw new Error("Nothing was dealt");
-    expect(view.turfs).toEqual(
-      deal.pads.map((pad, owner) => ({ pad, owner, takeoverPrice: 12 })),
-    );
-    expect(new Set(deal.pads).size).toBe(4);
-    for (const pad of deal.pads) expect(districtMap.homes).toContain(pad);
+    const pads: number[] = [];
+    // Nobody gets one before everybody has seen the one before.
+    for (let figure = 0; figure < 4; figure++) {
+      const shown = figure ? board.takeEvents() : first;
+      const [deal, ...others] = shown;
+      expect(others).toEqual([]);
+      if (deal?.type !== "TURF_DEALT") throw new Error("Nothing was dealt");
+      expect(deal.figure).toBe(figure);
+      pads.push(deal.pad);
+      expect(board.viewFor(0).turfs).toEqual(
+        pads.map((pad, owner) => ({ pad, owner, takeoverPrice: 12 })),
+      );
+      board.advance((figure + 1) * watchMs.TURF_DEALT);
+    }
+    const view = board.viewFor(0);
+    expect(new Set(pads).size).toBe(4);
+    for (const pad of pads) expect(districtMap.homes).toContain(pad);
     // Nobody has to pay for it, and all of them start together.
     expect(view.figures).toEqual(
       Array.from({ length: 4 }, () => ({
@@ -1152,7 +1162,6 @@ describe("the first turfs", () => {
         cash: rules.startCash,
       })),
     );
-    board.advance(watchMs.TURFS_DEALT);
     expect(board.takeEvents()).toEqual([{ type: "TURN_STARTED", figure: 0 }]);
   });
 
@@ -1172,9 +1181,10 @@ describe("the first turfs", () => {
       board.finishGame([board.requestedGame?.figures ?? []]);
       dealt += board
         .takeEvents()
-        .filter(({ type }) => type === "TURFS_DEALT").length;
+        .filter(({ type }) => type === "TURF_DEALT").length;
     }
-    expect(dealt).toBe(0);
+    // The other one was dealt while it started.
+    expect(dealt).toBe(1);
   });
 });
 
@@ -1409,7 +1419,10 @@ function createReplay(figureCount: number) {
   function apply(event: BoardEvent) {
     count(event);
     const isOwnTurn = !("figure" in event) || event.figure === turns.at(-1);
-    if (!isOwnTurn && !["TURN_STARTED", "PAID_OUT"].includes(event.type)) {
+    if (
+      !isOwnTurn &&
+      !["TURF_DEALT", "TURN_STARTED", "PAID_OUT"].includes(event.type)
+    ) {
       throw new Error(`${event.type} of ${event.figure} during another turn`);
     }
     switch (event.type) {
@@ -1417,11 +1430,9 @@ function createReplay(figureCount: number) {
         round = event.round;
         turns = [];
         return;
-      case "TURFS_DEALT":
-        expect(new Set(event.pads).size).toBe(figureCount);
-        for (const [figure, pad] of event.pads.entries()) {
-          owners.set(pad, figure);
-        }
+      case "TURF_DEALT":
+        expect(owners.has(event.pad)).toBe(false);
+        owners.set(event.pad, event.figure);
         return;
       case "TURN_STARTED":
         expect(event.figure).toBe((round - 1 + turns.length) % figureCount);
@@ -1495,9 +1506,9 @@ describe("whole games", () => {
       play(everySecond.map((second) => second * 1000)),
     );
     // A clock that was set back does not turn back the game.
-    expect(play([5000, 0])).toEqual(play([5000]));
-    expect(play([5000, 0]).view.decision?.remainingMs).toBe(
-      watchMs.TURFS_DEALT + rollingMs + firstLimitMs - 5000,
+    expect(play([8000, 0])).toEqual(play([8000]));
+    expect(play([8000, 0]).view.decision?.remainingMs).toBe(
+      2 * watchMs.TURF_DEALT + rollingMs + firstLimitMs - 8000,
     );
   });
 

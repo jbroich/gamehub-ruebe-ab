@@ -210,8 +210,8 @@ function stepsUpTo(most: number): number[] {
 }
 
 /** Between two next to each other, and how far the rows are from the middle */
-const startSpace = 1.9;
-const startRows = { front: 0.55, behind: -0.55 };
+const startSpace = 2.05;
+const startRows = { front: 0.75, behind: -0.45 };
 
 /** The small ones in front, and the tall ones look through their gaps. */
 function arrangeStart(sizes: readonly Size[]): Offset[] {

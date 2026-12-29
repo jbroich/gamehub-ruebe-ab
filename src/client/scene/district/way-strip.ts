@@ -37,7 +37,8 @@ export function buildWayStrip(district: Object3D): void {
 }
 
 /** Bridges are bent, so nothing flat fits onto them. */
-function isOnGround({ area, y }: Pad): boolean {
+function isOnGround({ area, y, kind }: Pad): boolean {
+  if (kind === "START") return false;
   return area !== "CANAL" || y < 0.05;
 }
 

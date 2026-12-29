@@ -5,15 +5,17 @@ import {
   type KresseResult,
   type KresseSaysDetails,
   type Verdict,
+  type Word,
 } from "../../../shared/minigames/kresse-says.ts";
 
 /** What everybody sees of her in a step, whatever the page already knows. */
 export interface Show {
   /** Counts from 0. */
   readonly number: number;
-  readonly hasZack: boolean;
-  /** So many steps ago, she opened her mouth. */
+  /** So many steps ago, she raised the sign. */
   readonly age: number;
+  /** Only once it is on the sign, and never if she says nothing. */
+  readonly word?: Word;
   /** Only once it is on the sign. */
   readonly command?: Command;
   /** For how many steps it has been there. */
@@ -34,14 +36,14 @@ export function findShow(
 ): Show | undefined {
   const order = findOrder(orders, seenStep);
   if (!order) return undefined;
-  const { from, hasZack, command, shownAt = Infinity } = order;
+  const { from, word, command, shownAt = Infinity } = order;
   const { endsAt = Infinity } = order;
   const number = orders.indexOf(order);
   const result = seenStep >= endsAt ? results[number] : undefined;
   return {
     number,
-    hasZack,
     age: seenStep - from,
+    ...(word && seenStep >= shownAt && { word }),
     ...(command && seenStep >= shownAt && { command }),
     commandAge: seenStep - shownAt,
     ...(result && { result }),

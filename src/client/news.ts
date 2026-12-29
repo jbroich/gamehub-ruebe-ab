@@ -73,8 +73,8 @@ function describeEvent(
       return event.isLast
         ? "Letzte Runde! Danach verschenkt Kresse noch Reviere."
         : `Runde ${event.round}. Würfel raus, ihr Rüben!`;
-    case "TURFS_DEALT":
-      return `Jeder kriegt ein Revier: ${event.pads.map((pad, figure) => `${name(figure)} (${areaOf(pad)})`).join(", ")}.`;
+    case "TURF_DEALT":
+      return `${name(event.figure)} kriegt zum Start ein Revier (${areaOf(event.pad)}).`;
     case "PICKED":
       return `${name(event.figure)} nimmt die ${event.die}.`;
     // The die says whose turn it is.

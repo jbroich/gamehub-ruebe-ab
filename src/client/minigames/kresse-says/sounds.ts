@@ -1,23 +1,17 @@
 import {
-  type Command,
-  commands,
   findSpot,
   isMistake,
   type KresseSaysDetails,
   readAction,
 } from "../../../shared/minigames/kresse-says.ts";
 import type { SoundDesign } from "../../sound/design.ts";
-import {
-  megaphoneOn,
-  syllables,
-  type Vowel,
-} from "../../sound/effects/host.ts";
+import { megaphoneOn, syllables } from "../../sound/effects/host.ts";
 import { materials } from "../../sound/materials.ts";
 import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 import { fallSteps, findShow } from "./show.ts";
 
-/** "Zack!": a whip, a plank and her voice, all at once. */
+/** Any word she shouts: a whip, a plank and her voice, all at once. */
 const zack: SoundDesign = {
   name: "Kresse sagt zack",
   seconds: 0.34,
@@ -166,12 +160,6 @@ const hops: SoundDesign = {
   },
 };
 
-const vowels: Readonly<Record<Command, Vowel>> = {
-  LEFT: "i",
-  RIGHT: "e",
-  JUMP: "o",
-  DUCK: "u",
-};
 /** News that come later than this belong to another moment, in steps. */
 const longestDelay = 10;
 
@@ -211,19 +199,15 @@ export function createKresseSaysSounds(
       if (!show) return;
       const isSame = last?.number === show.number;
       if (!isSame && show.age <= longestDelay) {
-        if (show.hasZack) speaker.play(zack);
-        else {
-          speaker.play(megaphoneOn);
-          speaker.play(syllables.e, { delay: 0.1, pitch: 0.85, volume: 0.7 });
-        }
+        speaker.play(megaphoneOn);
       }
       const { command } = show;
       const isShown = isSame && last.command !== undefined;
       if (command && !isShown && show.commandAge <= longestDelay) {
+        // It sounds the same whatever the word is, or nobody would have to look.
         speaker.play(signFlips);
-        const pitch = 1.1 - 0.06 * commands.indexOf(command);
-        const volume = show.hasZack ? 1 : 0.6;
-        speaker.play(syllables[vowels[command]], { pitch, volume });
+        if (show.word) speaker.play(zack);
+        else speaker.play(syllables.e, { pitch: 0.85, volume: 0.7 });
       }
       const { result, resultAge } = show;
       if (!result || resultAge > longestDelay + fallSteps) return;

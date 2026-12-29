@@ -1,6 +1,6 @@
-// Kresse sagt: she stands on her crate and gives orders. If she shouts "Zack!"
-// first, everybody has to do at once what her sign shows. If she does not,
-// whoever moves at all is wrong. And sometimes she shouts, and then nothing comes.
+// Kresse sagt: she stands on her crate and gives orders. If "Zack!" is on her
+// sign, everybody has to do at once what the arrow shows. If there is no word, or
+// one that only looks like it, whoever moves at all is wrong.
 //
 // How a slow connection stays fair
 //
@@ -9,9 +9,9 @@
 // counts is what was on the own screen, and how long it was already there. An
 // order is only decided once everybody has seen the end of it.
 //
-// What a page can learn: whether she shouts is only sent when she does, and the
-// command when it appears. An order without one looks like all the others until
-// the moment in which nothing comes.
+// What a page can learn: the word and the command are only sent when they appear,
+// both at once. Until then, every order looks like all the others, so nobody can
+// make up their mind before.
 
 import {
   createPawn,
@@ -21,26 +21,28 @@ import {
   round as roundNumber,
   stepsPerSecond,
 } from "../movement.ts";
-import { drawInteger, type Random } from "../random.ts";
+import { drawFrom, drawInteger, type Random } from "../random.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 import { Sight } from "./sight.ts";
 
 /** Every number of the rules. Times are in steps, from the first to the last. */
 export const kresseSays = {
   /** How many orders of each kind there are. */
-  zackCount: 8,
-  plainCount: 4,
-  bluffCount: 2,
+  zackCount: 10,
+  /** Without any word */
+  plainCount: 3,
+  /** With a word that is almost the right one */
+  fakeCount: 6,
   /** Until she opens her mouth for the first time. */
   opening: 36,
   /** From an answer to the next order, with everything that falls on heads. */
-  pause: { first: 40, last: 21 },
-  /** From the shout to the command. */
-  lead: { first: 24, last: 10 },
+  pause: { first: 32, last: 16 },
+  /** From the moment she raises the sign until something is on it. */
+  lead: { first: 22, last: 13 },
   /** By up to this share, it takes longer or shorter, so nobody can count. */
-  leadSpread: 0.3,
+  leadSpread: 0.4,
   /** So long, everybody has time to obey. */
-  window: { first: 44, last: 26 },
+  window: { first: 38, last: 23 },
   /** Whoever moves this soon after she began meant something else. */
   grace: 5,
   /** For the last answer, before it is over. */
@@ -60,15 +62,19 @@ export const kresseSays = {
 export const commands = ["LEFT", "RIGHT", "JUMP", "DUCK"] as const;
 export type Command = (typeof commands)[number];
 
+/** Only the first one counts. The others are there for whoever does not read. */
+export const words = ["ZACK", "ZICK", "SACK", "ZANK", "HACK"] as const;
+export type Word = (typeof words)[number];
+
 /** One time that she opens her mouth. */
 export interface Order {
   /** When she begins. */
   readonly from: number;
-  /** Whether she has shouted "Zack!". Only then, somebody has to obey. */
-  readonly hasZack: boolean;
-  /** Missing until it appears, and forever if she only pretended. */
+  /** What she shouts. Missing until it appears, and forever if she says none. */
+  readonly word?: Word;
+  /** Appears together with the word. */
   readonly command?: Command;
-  /** When the command appeared, */
+  /** When both appeared, */
   readonly shownAt?: number;
   /** and when everybody learned how it went. */
   readonly endsAt?: number;
@@ -102,7 +108,12 @@ export interface KresseSaysDetails {
 }
 
 export const orderCount =
-  kresseSays.zackCount + kresseSays.plainCount + kresseSays.bluffCount;
+  kresseSays.zackCount + kresseSays.plainCount + kresseSays.fakeCount;
+
+/** Only then, somebody has to obey. */
+export function isMeant({ word }: { readonly word?: Word }): boolean {
+  return word === "ZACK";
+}
 
 export function isMistake(verdict: Verdict | undefined): boolean {
   return verdict === "WRONG" || verdict === "LATE" || verdict === "FOOLED";
@@ -237,31 +248,37 @@ function findShare(steps: number): number {
   return 4 * share * (1 - share);
 }
 
-type Kind = "ZACK" | "PLAIN" | "BLUFF";
+type Kind = "ZACK" | "PLAIN" | "FAKE";
 
 /**
- * The first one means it and the second one does not, then everybody knows both.
- * After that, nobody can count on anything, but she never does the same more than
- * three times, and only bluffs once everybody has warmed up.
+ * The first one means it and the second one has a wrong word, then everybody
+ * knows both. After that, nobody can count on anything, but she never does the
+ * same more than three times.
  */
 function shuffleKinds(random: Random): Kind[] {
-  const { zackCount, plainCount, bluffCount } = kresseSays;
+  const { zackCount, plainCount, fakeCount } = kresseSays;
   const rest: Kind[] = [
     ...Array<Kind>(zackCount - 1).fill("ZACK"),
-    ...Array<Kind>(plainCount - 1).fill("PLAIN"),
-    ...Array<Kind>(bluffCount).fill("BLUFF"),
+    ...Array<Kind>(plainCount).fill("PLAIN"),
+    ...Array<Kind>(fakeCount - 1).fill("FAKE"),
   ];
   for (;;) {
     for (let last = rest.length - 1; last > 0; last--) {
       const other = drawInteger(random, 0, last);
       [rest[last], rest[other]] = [rest[other] as Kind, rest[last] as Kind];
     }
-    const all: Kind[] = ["ZACK", "PLAIN", ...rest];
+    const all: Kind[] = ["ZACK", "FAKE", ...rest];
     const isBoring = all.some((kind, index) =>
       [1, 2, 3].every((more) => all[index + more] === kind),
     );
-    if (!isBoring && !all.slice(0, 5).includes("BLUFF")) return all;
+    if (!isBoring) return all;
   }
+}
+
+function findWord(kind: Kind | undefined, random: Random): Word | undefined {
+  const [right, ...others] = words;
+  if (kind === "PLAIN") return undefined;
+  return kind === "ZACK" ? right : drawFrom(random, others);
 }
 
 /** What somebody has done first in this order, and when they saw it. */
@@ -293,20 +310,19 @@ export function createKresseSaysRules({
     const spread = Math.round(lead * kresseSays.leadSpread);
     showsAt = step + lead + drawInteger(random, -spread, spread);
     closesAt = showsAt + findPace(kresseSays.window, number);
-    orders = [...orders, { from: step, hasZack: kinds[number] !== "PLAIN" }];
+    orders = [...orders, { from: step }];
     answers = new Map();
   }
 
   function finish(order: Order, step: number): void {
-    const { hasZack, command } = order;
-    const isOrder = hasZack && command !== undefined;
+    const { command } = order;
     const isRight = (answer: Answer | undefined) =>
       answer?.command === command && (answer?.seenAt ?? 0) >= showsAt;
     const right = [...answers.values()].filter(isRight);
     const first = Math.min(...right.map(({ seenAt }) => seenAt));
     const verdicts = everybody.map((position): Verdict => {
       const answer = answers.get(position);
-      if (!isOrder) return answer ? "FOOLED" : "CALM";
+      if (!isMeant(order)) return answer ? "FOOLED" : "CALM";
       if (!answer) return "LATE";
       if (!isRight(answer)) return "WRONG";
       return answer.seenAt === first ? "FIRST" : "RIGHT";
@@ -349,20 +365,19 @@ export function createKresseSaysRules({
         return moved;
       }
       if (step === showsAt) {
-        const kind = kinds[orders.length - 1];
-        if (kind !== "BLUFF") {
-          const command = commands[drawInteger(random, 0, 3)] ?? "JUMP";
-          const shown = { ...latest, command, shownAt: step };
-          orders = [...orders.slice(0, -1), shown];
-        }
+        const command = drawFrom(random, commands);
+        const word = findWord(kinds[orders.length - 1], random);
+        const shown = { ...latest, ...(word && { word }), command };
+        orders = [...orders.slice(0, -1), { ...shown, shownAt: step }];
       }
       moved.forEach((pawn, position) => {
         const action = readAction(pawn);
         if (action?.steps !== 1 || answers.has(position)) return;
         const seenAt = sight.of(position);
-        const isMeant =
+        const isAnswer =
           seenAt >= latest.from + kresseSays.grace && seenAt < closesAt;
-        if (isMeant) answers.set(position, { command: action.command, seenAt });
+        if (isAnswer)
+          answers.set(position, { command: action.command, seenAt });
       });
       // Nobody has to wait if everybody has already done something.
       const isAnswered = answers.size === figureCount && step > showsAt + 3;

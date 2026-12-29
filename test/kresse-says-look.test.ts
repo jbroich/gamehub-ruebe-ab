@@ -21,7 +21,15 @@ function decide(
 ): KresseSaysDetails {
   return {
     figureCount: verdicts.length,
-    orders: [{ from: 10, hasZack, command: "LEFT", shownAt: 30, endsAt: 60 }],
+    orders: [
+      {
+        from: 10,
+        word: hasZack ? "ZACK" : "ZICK",
+        command: "LEFT",
+        shownAt: 30,
+        endsAt: 60,
+      },
+    ],
     results: [{ verdicts, scores: verdicts.map(() => 0) }],
   };
 }

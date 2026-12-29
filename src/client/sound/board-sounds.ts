@@ -13,6 +13,7 @@ import {
   countBundles,
   crowbarBlowMs,
   flagDropMs,
+  turfDealtMs,
   flagRemovalMs,
   glueFallsMs,
   glueLandsMs,
@@ -202,13 +203,16 @@ export function planSounds(
         ...listCatches(owner, amount).map((one) => ({ ...one, volume })),
       ];
     }
-    // All flags fall at the same moment.
-    case "TURFS_DEALT":
+    // The flag falls as soon as the camera is there.
+    case "TURF_DEALT": {
+      const { figure } = event;
+      const landsAt = turfDealtMs + flagDropMs;
       return [
-        { at: 0, design: board.flagFalls },
-        { at: flagDropMs, design: board.flagSticks },
-        { at: flagDropMs + 180, design: board.ownTurf },
+        { at: turfDealtMs, design: board.flagFalls, figure },
+        { at: landsAt, design: board.flagSticks, figure },
+        { at: landsAt + 180, design: board.ownTurf, figure },
       ];
+    }
     case "TURF_CLAIMED": {
       const { figure } = event;
       return [

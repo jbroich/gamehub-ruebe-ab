@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import type { Show } from "../../src/client/minigames/kresse-says/show.ts";
 import {
   createGameShot,
   fieldOfView,
@@ -10,7 +9,11 @@ import {
   signPlace,
   signReach,
 } from "../../src/client/scene/kresse-says/measures.ts";
-import { createKressePawns } from "../../src/shared/minigames/kresse-says.ts";
+import {
+  createKressePawns,
+  type Word,
+  words,
+} from "../../src/shared/minigames/kresse-says.ts";
 import { cardsBegin, lookFrom, usualHeight } from "./look-from.ts";
 
 /** Below this, the news and the title are over. */
@@ -45,18 +48,9 @@ describe.each([2, 4, 6])("with %i figures", (figureCount) => {
   });
 });
 
-test("her pose alone tells whether she means it", () => {
-  const usual = { age: 9, commandAge: -Infinity, resultAge: -Infinity };
-  for (let number = 0; number < 8; number++) {
-    for (const command of [undefined, "LEFT"] as const) {
-      const show = (hasZack: boolean): Show => ({
-        ...usual,
-        number,
-        hasZack,
-        ...(command && { command }),
-      });
-      expect(findHostPose(show(true))).toBe("POINT");
-      expect(findHostPose(show(false))).not.toBe("POINT");
-    }
-  }
+test("her pose does not tell whether she means it", () => {
+  const usual = { number: 1, age: 9, commandAge: 2, resultAge: -Infinity };
+  const poseWith = (word?: Word) =>
+    findHostPose({ ...usual, command: "LEFT", ...(word && { word }) });
+  for (const word of words) expect(poseWith(word)).toBe(poseWith());
 });

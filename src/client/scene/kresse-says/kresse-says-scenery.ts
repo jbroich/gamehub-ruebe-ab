@@ -1,6 +1,7 @@
 import { Group, Vector3 } from "three";
 import {
   findSpot,
+  isMeant,
   isMistake,
   type KresseSaysDetails,
   readAction,
@@ -50,17 +51,15 @@ export function buildKresseSaysScenery(
   return (workshop) => createScenery(workshop, readDetails);
 }
 
-/** Her pose alone tells whether she means it. */
+/** Her pose gives nothing away before it is decided. */
 export function findHostPose(show: Show | undefined): HostPose {
   if (!show) return "TALK";
-  const { hasZack, command, result, resultAge, number } = show;
+  const { command, result, resultAge } = show;
   if (!result) {
-    if (hasZack) return "POINT";
-    // Bored, or she grins because somebody will fall for it.
-    return number % 2 && command ? "LAUGH" : "BORED";
+    return command ? "POINT" : "TALK";
   }
   if (result.verdicts.some(isMistake)) return "LAUGH";
-  const isDisappointed = !hasZack || !command;
+  const isDisappointed = !isMeant(show);
   return isDisappointed && resultAge < 2 * signSteps ? "SHOCKED" : "BORED";
 }
 
@@ -157,8 +156,8 @@ function createScenery(
         show !== undefined && !show.result && (show.age < 12 || !!show.command);
       host.perform(findHostPose(show), isTalking && show.commandAge < 14);
       host.advance(seconds, isCalm);
-      // With a "Zack!", she jumps off her stool.
-      const shout = show?.hasZack && !show.result ? show.age : Infinity;
+      // With every command, she jumps off her stool.
+      const shout = show?.command && !show.result ? show.commandAge : Infinity;
       const hop =
         isCalm || shout > 9 ? 0 : 0.34 * Math.sin((shout / 9) * Math.PI);
       host.object.position.set(
@@ -166,7 +165,7 @@ function createScenery(
         hostPlace.y + Math.max(0, hop),
         hostPlace.z,
       );
-      if (show?.hasZack && show.number > shakenBy) {
+      if (show?.command && show.number > shakenBy) {
         shakenBy = show.number;
         camera.shake(0.05);
       }

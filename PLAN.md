@@ -23,7 +23,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
 | Kiosk (bag) | Whoever walks past or stops there may buy one item |
 
-**The first turf is free.** Before the first turn, everybody gets one by lot, somewhere in the district. The camera stays on the whole map for it, all flags fall at once, and the line at the top says where the own one is. Everybody still starts together in the market with 10 cash. That way nobody has to be told what a turf is, and nobody sits there with nothing. It counts as if its owner had paid the usual 8, so taking it over costs 12.
+**The first turf is free.** Before the first turn, everybody gets one by lot, somewhere in the district. One comes after the other: the camera flies to the turf, the flag of its owner comes down, and the line at the top says whose it is and where. Asked for by the owner on 2026-12-29, because nobody could tell who got which one while all flags fell at once. Everybody still starts together in the market with 10 cash. That way nobody has to be told what a turf is, and nobody sits there with nothing. It counts as if its owner had paid the usual 8, so taking it over costs 12.
 
 **Where turfs lie,** since real players complained on 2026-12-29 that some hit three of them in a row and others none: 14 instead of 18, and on every way there is, six to nine steps from one to the next. No die leads past two of them, nobody walks for more than nine steps without passing one, and whoever takes the other way at a fork passes about as many. Six of them, one in each area, are the ones that are dealt. `test/map.test.ts` holds all of that. The choice of a die or a way also tells whose turf is on the way there, because hardly anybody expected that they may buy one without stopping.
 
@@ -112,7 +112,7 @@ All numbers are starting values. Bots play thousands of games without graphics t
 **What matters is seen first.** The first real players found the map too full and could not tell what they saw, so the owner decided on 2026-12-29 that the way, the pads and the figures come first:
 
 - The way is a light strip with bold arrows, yellow where somebody has to choose. Town, stalls, neighbors and sky step back behind it, landmarks less than the rest.
-- Everybody starts on a landing stage at the quay, with a place of their own that stays theirs until they leave. No way leads back there. Asked for by the owner on 2026-12-29, because all of them were crammed onto the first pad.
+- The game starts on the deck of the barge that brought the gang into town. It lies in the canal, clear of the way, and a plank leads ashore. Everybody has a place of their own that stays theirs until they leave. No way leads back there. Asked for by the owner on 2026-12-29, because all of them were crammed onto the first pad.
 - Whoever uses an item holds it up first. Then the camera goes to where it works, such as the turf that gets a padlock, and is back in time for the dice.
 - All pads are of the same size and have eight corners, decided by the owner on 2026-12-29. Pads with cash show two notes and stay pale. All others carry a sign that is recognized by its outline: bats, a pot, two arrows, teeth, the booth of the kiosk. A free turf has a white flag, a taken one a rim and a banner in the color of its owner. The page shows the same symbols, in the explanation and next to the dice.
 - Whoever has the turn has a yellow rim, the own figure a white one, as in the minigames.

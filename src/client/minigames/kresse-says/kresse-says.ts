@@ -1,6 +1,7 @@
 import {
   createKresseMove,
   createKressePawns,
+  isMeant,
   isMistake,
   type KresseSaysDetails,
   orderCount,
@@ -21,11 +22,11 @@ import { createKresseSaysSounds } from "./sounds.ts";
 
 export const kresseSays: Minigame = {
   title: "Kresse sagt",
-  motto: "Nur wer Zack hört, macht zack",
-  goal: "Mach sofort, was das Schild zeigt. Aber nur mit ZACK!",
+  motto: "Erst lesen, dann zucken",
+  goal: "Steht ZACK! auf dem Schild, mach sofort, was der Pfeil zeigt.",
   demo: kresseSaysDemo,
   explanation:
-    "Ruft Kresse kein ZACK, rührst du dich nicht. Wer daneben liegt oder pennt, kriegt Kompost auf den Kopf und verliert einen Punkt.",
+    "Bei ZICK, SACK oder ganz ohne Wort rührst du dich nicht. Wer daneben liegt oder pennt, kriegt Kompost auf den Kopf und verliert einen Punkt.",
   keys: [{ keys: "WASD oder Pfeile", meaning: "tun, was sie sagt" }],
   verdicts: { winner: "Aufs Wort", others: "Kompostiert" },
 
@@ -122,7 +123,7 @@ export function tellNews(
         isMeant(verdict) ? [names[position] ?? ""] : [],
       ),
     );
-  const reason = show.hasZack && show.command ? "" : "Kein Zack! ";
+  const reason = isMeant(show) ? "" : "Kein Zack! ";
   if (verdicts.every(isMistake)) return `${reason}Kompost für alle.`;
   if (verdicts.some(isMistake)) {
     return `${reason}Kompost für ${namesOf(isMistake)}.`;

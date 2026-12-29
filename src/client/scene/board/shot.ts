@@ -59,8 +59,12 @@ function isAtWork(cue: Cue, clock: Clock): boolean {
 /** Decides whom the camera follows: whoever has the turn, with few exceptions. */
 export function chooseShot(situation: Situation): Shot {
   const { you, turn, running } = situation;
-  // The first turfs lie all over the district.
-  if (situation.isMapOpen || situation.isOpening) return "MAP";
+  if (situation.isMapOpen) return "MAP";
+  if (situation.isOpening) {
+    // The first turfs lie all over the district, so it goes from one to the next.
+    const deal = running.findLast(({ event }) => event.type === "TURF_DEALT");
+    return deal?.event.type === "TURF_DEALT" ? { pad: deal.event.pad } : "MAP";
+  }
   if (situation.isDeciding) return situation.pointedAt ?? you;
   // What is left of the turn before must not keep the camera.
   const latest = running.findLast(

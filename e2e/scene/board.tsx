@@ -37,6 +37,8 @@ const size = { width: innerWidth, height: innerHeight };
 
 function createBoard(request: BoardRequest): BoardView {
   const { pads: places, turn, dice, claimed = 0.4, event } = request;
+  // Before the first turn
+  const isOpening = event?.type === "TURF_DEALT";
   const turfs = [...pads.entries()]
     .filter(([, { kind }]) => kind === "TURF")
     // The same ones every time, spread over the whole map
@@ -52,14 +54,16 @@ function createBoard(request: BoardRequest): BoardView {
     }));
   return {
     you: 0,
-    round: 3,
+    round: isOpening ? 1 : 3,
     rounds: 8,
     tempo: "NORMAL",
     phase: "ROLL",
     order: [...places.keys()],
     figures: places.map((pad, figure) => ({ pad, cash: 6 + figure * 3 })),
     turfs,
-    turn: { figure: turn, stepsLeft: 0, ...(dice && { dice }) },
+    ...(!isOpening && {
+      turn: { figure: turn, stepsLeft: 0, ...(dice && { dice }) },
+    }),
     ...(dice &&
       turn === 0 && {
         decision: {
@@ -86,6 +90,10 @@ function applyEvent(board: BoardView, event: BoardEvent): BoardView {
       number === event.other ? { ...figure, isStuck: true as const } : figure,
     );
     return { ...board, figures };
+  }
+  if (event.type === "TURF_DEALT") {
+    const { pad, figure } = event;
+    return { ...board, turfs: [{ pad, owner: figure, takeoverPrice: 12 }] };
   }
   throw new Error(`Nobody knows what comes of ${event.type}`);
 }

@@ -3,6 +3,8 @@
 
 /** From the sky into the pad */
 export const flagDropMs = 260;
+/** At the start, the camera first flies to the turf that somebody gets. */
+export const turfDealtMs = 1050;
 /** A flag that has to go flies away before the next one lands. */
 export const flagRemovalMs = 420;
 

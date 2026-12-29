@@ -138,6 +138,10 @@ function explainEvent(
       return event.owner === you
         ? "Das Revier gehört dir."
         : `Das Revier gehört ${name(event.owner)}.`;
+    case "TURF_DEALT":
+      return event.figure === you
+        ? "Geschenkt! Wer drauftritt, zahlt dir Wegzoll."
+        : `Wer drauftritt, zahlt ${name(event.figure)} Wegzoll.`;
     case "TURF_CLAIMED":
       return event.figure === you
         ? `${event.price} Kohle weg. Wer drauftritt, zahlt dir ab jetzt Wegzoll.`
@@ -208,16 +212,15 @@ function describeEvent(
   switch (event.type) {
     case "ROUND_STARTED":
       return { text: `Runde ${event.round} von ${rounds}`, tone: "NEWS" };
-    case "TURFS_DEALT": {
-      const own = event.pads[you];
-      return own === undefined
-        ? { text: "Jeder kriegt ein Revier", tone: "NEWS" }
-        : {
-            text: `Jeder kriegt ein Revier. Deins: ${areaOf(own)}!`,
-            tone: "NEWS",
-            figure: you,
-          };
-    }
+    case "TURF_DEALT":
+      return {
+        text:
+          event.figure === you
+            ? `Dein erstes Revier: ${areaOf(event.pad)}!`
+            : `Revier für ${name(event.figure)}: ${areaOf(event.pad)}`,
+        tone: event.figure === you ? "OWN" : "NEWS",
+        figure: event.figure,
+      };
     case "TURN_STARTED":
       return event.figure === you
         ? { text: "Du bist dran!", tone: "OWN", figure: you }

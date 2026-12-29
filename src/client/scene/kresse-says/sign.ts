@@ -2,6 +2,8 @@ import { type Bone, MathUtils, Vector3 } from "three";
 import {
   type Command,
   commands,
+  type Word,
+  words,
 } from "../../../shared/minigames/kresse-says.ts";
 import type { Show } from "../../minigames/kresse-says/show.ts";
 import { signSteps } from "../../minigames/kresse-says/show.ts";
@@ -14,7 +16,6 @@ import {
   createBall,
   createCutout,
   createCylinder,
-  createRing,
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
@@ -27,82 +28,84 @@ const angles: Readonly<Record<Command, number>> = {
   LEFT: Math.PI,
   DUCK: -Math.PI / 2,
 };
-const plainColor = "#b4c1bf";
-const { smoothstep, lerp } = MathUtils;
+const { smoothstep } = MathUtils;
 
 /**
- * What Kresse says, for everybody without ears. With "Zack!", it is a star with
- * hard tips that jumps at everybody, with a red board on it and lamps. Without,
- * it is a round, pale plate that somebody holds up without any interest. So
- * nobody has to tell colors apart, or to read.
+ * What Kresse says, for everybody without ears. It is the same star every time,
+ * and every word is on the same red board in the same moment as the arrow. So
+ * nobody can tell whether she means it without reading.
  */
 export class Sign {
   readonly #star: Bone;
-  readonly #plate: Bone;
-  readonly #zack: Bone;
+  readonly #words: ReadonlyMap<Word, Bone>;
   readonly #dots: Bone;
   readonly #arrow: Bone;
   readonly #lamps: readonly Bone[];
 
   constructor(pieces: Pieces) {
     this.#star = pieces.add(buildStar);
-    this.#plate = pieces.add(buildPlate);
-    this.#zack = pieces.add((board) => {
-      buildWordBoard(board, "ZACK!", "STOP", 0.8);
-    });
+    this.#words = new Map(
+      words.map((word) => [
+        word,
+        pieces.add((board) => {
+          buildWordBoard(board, `${word}!`, "STOP", 0.8);
+        }),
+      ]),
+    );
     this.#dots = pieces.add(buildDots);
     this.#arrow = pieces.add(buildArrow);
     this.#lamps = [-1, 1].map(() => pieces.add(buildLamp));
-    for (const piece of [this.#star, this.#plate, this.#zack, this.#dots]) {
-      hidePiece(piece);
-    }
-    hidePiece(this.#arrow);
+    for (const piece of this.#all) hidePiece(piece);
+  }
+
+  get #all(): readonly Bone[] {
+    return [this.#star, ...this.#words.values(), this.#dots, this.#arrow];
   }
 
   /** @param age In steps with fractions, since the page began. */
   show(show: Show | undefined, time: number, isCalm: boolean): void {
     const { x, y, z } = signPlace;
-    const all = [this.#star, this.#plate, this.#zack, this.#dots, this.#arrow];
     const isUp = show !== undefined && show.resultAge < signSteps;
     this.#lamps.forEach((lamp, index) => {
       const side = index ? 1 : -1;
       lamp.position.set(x + side * 1.28, y - 1.12, z + 0.2);
       const isLit =
-        isUp && show.hasZack && (isCalm || (time * 6 + index) % 2 < 1.4);
+        isUp && show.command && (isCalm || (time * 6 + index) % 2 < 1.4);
       lamp.scale.setScalar(isLit ? 1.25 : 0);
     });
     if (!isUp) {
-      for (const piece of all) hidePiece(piece);
+      for (const piece of this.#all) hidePiece(piece);
       return;
     }
-    const { hasZack, age, command, commandAge, resultAge } = show;
+    const { word, age, command, commandAge, resultAge } = show;
     // Falls over once it is decided.
     const leaving = smoothstep(resultAge, signSteps - 6, signSteps);
     const coming = smoothstep(age, -1, 3);
-    const jump = isCalm ? 0 : Math.exp(-age / 4) * Math.cos(age * 0.9);
-    const size = coming * (1 - leaving) * (1 + (hasZack ? 0.35 : 0.06) * jump);
-    const [board, other] = hasZack
-      ? [this.#star, this.#plate]
-      : [this.#plate, this.#star];
-    hidePiece(other);
-    board.position.set(x, y, z);
-    board.scale.setScalar(Math.max(0, size));
-    const shake = hasZack && !isCalm ? 0.05 * Math.sin(time * 31) : 0;
-    board.rotation.z = shake * Math.exp(-age / 14) + (hasZack ? 0.04 : -0.05);
+    // It jumps at everybody with the command, whatever the word is.
+    const jump =
+      isCalm || !command ? 0 : Math.exp(-commandAge / 4) * Math.cos(commandAge);
+    const size = coming * (1 - leaving) * (1 + 0.3 * jump);
+    this.#star.position.set(x, y, z);
+    this.#star.scale.setScalar(Math.max(0, size));
+    const shake = command && !isCalm ? 0.05 * Math.sin(time * 31) : 0;
+    this.#star.rotation.z = shake * Math.exp(-commandAge / 14) + 0.04;
 
-    const flip = command ? smoothstep(commandAge, -0.5, 2.5) : 0;
-    const word = hasZack ? this.#zack : this.#dots;
-    hidePiece(hasZack ? this.#dots : this.#zack);
-    // The word makes room for the arrow, and stays, so that nobody forgets it.
-    word.position.set(x, y + (hasZack ? lerp(0, 0.98, flip) : 0), z + 0.32);
-    word.rotation.z = hasZack ? 0.07 : 0;
-    const wordSize = hasZack ? lerp(1.18, 0.86, flip) : 1 - flip;
-    word.scale.setScalar(Math.max(0, wordSize * size));
+    this.#dots.position.set(x, y, z + 0.32);
+    this.#dots.scale.setScalar(command ? 0 : Math.max(0, size));
+    for (const [one, board] of this.#words) {
+      if (one !== word) {
+        hidePiece(board);
+        continue;
+      }
+      board.position.set(x, y + 0.98, z + 0.32);
+      board.rotation.z = 0.07;
+      board.scale.setScalar(Math.max(0, 0.92 * size));
+    }
     if (!command) return hidePiece(this.#arrow);
-    this.#arrow.position.set(x, y - (hasZack ? 0.16 : 0), z + 0.3);
+    this.#arrow.position.set(x, y - 0.16, z + 0.3);
     this.#arrow.rotation.z = angles[command];
     const pop = isCalm ? 0 : 0.3 * Math.exp(-commandAge / 3);
-    this.#arrow.scale.setScalar(Math.max(0, flip * size * (1 + pop)));
+    this.#arrow.scale.setScalar(Math.max(0, size * (1 + pop)));
   }
 }
 
@@ -124,13 +127,6 @@ function buildStar(star: Thing): void {
   addPart(star, back, flat(palette.red), [0, 0, 0]).castShadow = false;
   const front = createCutout(createStar(13, signReach * 0.86, 0.86));
   addDecal(star, front, flat(palette.acid), [0, 0, 0.1]);
-}
-
-function buildPlate(plate: Thing): void {
-  const disc = createCylinder(1.06, 1.06, 0.08, 40);
-  addPart(plate, disc, cel(plainColor)).rotation.x = Math.PI / 2;
-  const rim = createRing(1.02, 0.05, 8, 40);
-  addPart(plate, rim, cel(palette.slate), [0, 0, 0.05]);
 }
 
 function buildDots(dots: Thing): void {

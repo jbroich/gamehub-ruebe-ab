@@ -30,7 +30,6 @@ import {
   addCoil,
   addFishBone,
   addGoods,
-  addLaundry,
   addManhole,
   addPallets,
   addPatch,
@@ -81,7 +80,7 @@ export function buildDetails(district: Object3D): Mover[] {
     ...furnishGreenhouse(district, heaps),
     ...furnishFoodAlley(district, heaps),
     ...furnishScrapyard(district, heaps),
-    ...furnishCanal(district, heaps),
+    ...furnishCanal(district),
     ...buildRailway(district, heaps),
     ...fillAreas(district),
   ];
@@ -227,7 +226,7 @@ function furnishGreenhouse(
   district: Object3D,
   [one, two, three]: Heaps,
 ): Mover[] {
-  const pump = { x: -12.45, z: 13.35, height: 2.55 };
+  const pump = { x: -20.1, z: 13.35, height: 2.55 };
   addWindPump(district, [pump.x, 0, pump.z], pump.height);
   buildScarecrow(district);
   addGoods(one, [-26.2, 0, 13], "TOMATOES", 0.1);
@@ -408,23 +407,8 @@ function buildWashingMachine(
   addDecal(machine, createDisc(0.05, 8), flat(palette.red), [0.22, 0.75, 0.33]);
 }
 
-function furnishCanal(district: Object3D, [one, two]: Heaps): Mover[] {
+function furnishCanal(district: Object3D): Mover[] {
   addWallArt(district, "SNITCH", 2.9, [-7.5, -0.58, 7.37], 0.02);
-  // The washing of whoever lives on the barge.
-  const [stern, bow] = [-19.6, -16.4];
-  const wood = cel(palette.darkPlank);
-  for (const [x, foot] of [
-    [stern, 0.7],
-    [bow, -0.3],
-  ] as const) {
-    addRod(two, new Vector3(x, foot, 9.9), new Vector3(x, 2, 9.9), 0.05, wood);
-  }
-  addLaundry(
-    one,
-    [stern, 1.95, 9.95],
-    [bow, 1.95, 9.95],
-    [palette.red, palette.navy, palette.bone, palette.acid],
-  );
   return [
     createWaterLights(district),
     createRunningRat(district),

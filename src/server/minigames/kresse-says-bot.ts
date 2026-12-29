@@ -1,6 +1,7 @@
 import {
   type Command,
   commands,
+  isMeant,
   type KresseSaysDetails,
   type Order,
 } from "../../shared/minigames/kresse-says.ts";
@@ -17,9 +18,9 @@ interface Weaknesses {
   spread: number;
   /** How often it presses the wrong key, */
   clumsiness: number;
-  /** obeys although nobody has shouted, */
+  /** obeys although there is no word at all, */
   haste: number;
-  /** cannot stand a shout after which nothing comes, */
+  /** does not read the word properly, */
   nerves: number;
   /** or looks somewhere else and comes far too late. */
   dreams: number;
@@ -27,27 +28,27 @@ interface Weaknesses {
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
-    reaction: 15,
+    reaction: 18,
     spread: 6,
     clumsiness: 0.13,
-    haste: 0.3,
-    nerves: 0.3,
+    haste: 0.2,
+    nerves: 0.42,
     dreams: 0.08,
   },
   AVERAGE: {
-    reaction: 13.2,
+    reaction: 16,
     spread: 5,
     clumsiness: 0.08,
-    haste: 0.17,
-    nerves: 0.17,
+    haste: 0.1,
+    nerves: 0.28,
     dreams: 0.04,
   },
   STRONG: {
-    reaction: 12.2,
+    reaction: 14.6,
     spread: 4.5,
     clumsiness: 0.05,
-    haste: 0.1,
-    nerves: 0.1,
+    haste: 0.05,
+    nerves: 0.17,
     dreams: 0.02,
   },
 };
@@ -78,14 +79,13 @@ export function createKresseSaysBot(
     const isNew = order.from !== before?.from;
     if (isNew) {
       press = undefined;
-      // A shout is enough for some, whatever comes after it.
-      if (order.hasZack && random() < nerves * 0.35) {
-        press = { command: drawFrom(random, commands), at: order.from + 26 };
-      }
     }
-    const { command, shownAt, hasZack } = order;
+    const { command, shownAt, word } = order;
     if (!command || shownAt === undefined || before?.command) return;
-    const isMoving = hasZack ? random() >= dreams : random() < haste;
+    const temptation = word ? nerves : haste;
+    const isMoving = isMeant(order)
+      ? random() >= dreams
+      : random() < temptation;
     const wanted = random() < clumsiness ? drawFrom(random, commands) : command;
     press = isMoving
       ? { command: wanted, at: shownAt + drawDelay() }

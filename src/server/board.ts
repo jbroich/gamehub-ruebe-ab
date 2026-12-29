@@ -330,7 +330,7 @@ export class Board {
         ...(isLast && { isLast }),
       },
       () => {
-        if (this.#round === 1 && this.#map.homes.length > 0) this.#dealTurfs();
+        if (this.#round === 1) this.#dealTurf(0, this.#map.homes);
         else this.#startNextTurn();
       },
     );
@@ -338,24 +338,25 @@ export class Board {
 
   /**
    * Nobody begins with empty hands, and everybody sees at once what a turf is.
-   * It counts as if its owner had paid the usual price.
+   * It counts as if its owner had paid the usual price. One figure comes after
+   * the other, so that everybody can see who gets which one.
    */
-  #dealTurfs(): void {
-    const left = [...this.#map.homes];
-    const pads: number[] = [];
-    for (const owner of this.#figures) {
-      if (left.length === 0) break;
-      const pad = drawFrom(this.#random, left);
-      left.splice(left.indexOf(pad), 1);
-      pads.push(pad);
-      this.#turfs.set(pad, {
-        owner,
-        paid: rules.turfPrice,
-        isExtended: false,
-        lockedUntil: 0,
-      });
-    }
-    this.#show({ type: "TURFS_DEALT", pads }, () => this.#startNextTurn());
+  #dealTurf(figure: number, homes: readonly number[]): void {
+    const owner = this.#figures[figure];
+    if (!owner || homes.length === 0) return this.#startNextTurn();
+    const pad = drawFrom(this.#random, homes);
+    this.#turfs.set(pad, {
+      owner,
+      paid: rules.turfPrice,
+      isExtended: false,
+      lockedUntil: 0,
+    });
+    this.#show({ type: "TURF_DEALT", figure, pad }, () =>
+      this.#dealTurf(
+        figure + 1,
+        homes.filter((home) => home !== pad),
+      ),
+    );
   }
 
   /** Whoever comes first in one round comes last in the next one. */

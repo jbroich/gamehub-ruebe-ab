@@ -39,7 +39,7 @@ const lamps = [
   { x: -26.2, z: 16.8 },
   { x: 10.7, z: 14.6 },
   { x: 27.2, z: 16.2 },
-  { x: -10.8, z: 14.6 },
+  { x: -22.9, z: 14.6 },
 ];
 
 /** The whole map with its six areas. The street is at y = 0, z points south. */

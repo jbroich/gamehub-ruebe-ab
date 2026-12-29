@@ -3,6 +3,7 @@ import {
   type Command,
   createKresseMove,
   createKresseSaysRules,
+  isMeant,
   isMistake,
   kresseSays,
   type KresseSaysDetails,
@@ -38,9 +39,9 @@ type Player = (
 
 const obey =
   (delay: number): Player =>
-  ({ hasZack, command }, age) =>
-    hasZack && command && age >= delay && age < delay + 3
-      ? keys[command]
+  (order, age) =>
+    isMeant(order) && order.command && age >= delay && age < delay + 3
+      ? keys[order.command]
       : idle;
 const stand: Player = () => idle;
 
@@ -73,11 +74,10 @@ function play(players: readonly Player[], seed = 1) {
 describe("an order", () => {
   test("gives a point to whoever obeys, and two to the first one", () => {
     const { orders, results, rank } = play([obey(6), obey(9), stand]);
-    orders.forEach(({ hasZack, command }, number) => {
-      const expected =
-        hasZack && command
-          ? ["FIRST", "RIGHT", "LATE"]
-          : ["CALM", "CALM", "CALM"];
+    orders.forEach((order, number) => {
+      const expected = isMeant(order)
+        ? ["FIRST", "RIGHT", "LATE"]
+        : ["CALM", "CALM", "CALM"];
       expect(results[number]?.verdicts).toEqual(expected);
     });
     expect(results.at(-1)?.scores).toEqual([
@@ -88,14 +88,14 @@ describe("an order", () => {
     expect(rank).toEqual([[0], [1], [2]]);
   });
 
-  test("punishes every movement without a Zack, and after a bluff", () => {
+  test("punishes every movement without a Zack, whatever the word is", () => {
     const fidget: Player = (_, __, ___, since) =>
       since > 6 && since < 9 ? keys.LEFT : idle;
     const { orders, results } = play([obey(5), fidget]);
     results.forEach(({ verdicts }, number) => {
-      const { hasZack, command } = orders[number] as Order;
       // Whoever moves before anything is shown was not told to.
-      expect(verdicts[1]).toBe(hasZack && command ? "WRONG" : "FOOLED");
+      const order = orders[number] as Order;
+      expect(verdicts[1]).toBe(isMeant(order) ? "WRONG" : "FOOLED");
     });
   });
 
@@ -105,12 +105,12 @@ describe("an order", () => {
     const { results } = play([obey(6), wrong]);
     expect(results.every(({ scores }) => scores[1] === 0)).toBe(true);
     const mistakes = results.filter(({ verdicts }) => isMistake(verdicts[1]));
-    expect(mistakes).toHaveLength(orderCount - kresseSays.bluffCount);
+    expect(mistakes).toHaveLength(orderCount);
     const clumsyOnce: Player = (...now) =>
       (now[2] === 2 ? wrong : obey(8))(...now);
     const played = play([clumsyOnce, stand], 5);
     const before = played.results[1]?.scores[0] ?? 0;
-    const isOrder = played.orders[2]?.hasZack && played.orders[2].command;
+    const isOrder = isMeant(played.orders[2] as Order);
     const change = (played.results[2]?.scores[0] ?? 0) - before;
     expect(change).toBe(isOrder || before > 0 ? -1 : 0);
   });
@@ -120,8 +120,8 @@ describe("an order", () => {
       obey(kresseSays.window.first + 2),
       obey(4),
     ]);
-    orders.forEach(({ hasZack, command }, number) => {
-      if (hasZack && command) {
+    orders.forEach((order, number) => {
+      if (isMeant(order)) {
         expect(results[number]?.verdicts[0]).toBe("LATE");
       }
     });
@@ -132,21 +132,27 @@ test("the first one means it, the second one does not, and it stays varied", () 
   for (let seed = 1; seed <= 40; seed++) {
     const { orders, seconds } = play([stand, stand], seed);
     expect(orders).toHaveLength(orderCount);
-    expect(orders[0]).toMatchObject({ hasZack: true });
-    expect(orders[1]).toMatchObject({ hasZack: false });
-    const bluffs = orders.filter((one) => one.hasZack && !one.command);
-    expect(bluffs).toHaveLength(kresseSays.bluffCount);
-    expect(orders.slice(0, 5)).not.toContain(bluffs[0]);
+    const said = orders.map(({ word }) => word);
+    expect(said[0]).toBe("ZACK");
+    expect(["ZACK", undefined]).not.toContain(said[1]);
+    const { zackCount, plainCount } = kresseSays;
+    expect(said.filter((word) => word === "ZACK")).toHaveLength(zackCount);
+    expect(said.filter((word) => !word)).toHaveLength(plainCount);
     // Even if everybody sleeps, nobody has to watch that for long.
-    expect(seconds).toBeLessThan(41);
+    expect(seconds).toBeLessThan(50);
   }
 });
 
 test("she gets faster from the first order to the last one", () => {
-  const { orders } = play([stand, stand], 3);
   const lengthOf = ({ from, endsAt = 0 }: Order) => endsAt - from;
-  const [first, last] = [orders[0] as Order, orders.at(-1) as Order];
-  expect(lengthOf(last)).toBeLessThan(0.7 * lengthOf(first));
+  let [first, last] = [0, 0];
+  // Each of them takes a bit longer or shorter by chance.
+  for (let seed = 1; seed <= 20; seed++) {
+    const { orders } = play([stand, stand], seed);
+    first += lengthOf(orders[0] as Order);
+    last += lengthOf(orders.at(-1) as Order);
+  }
+  expect(last).toBeLessThan(0.7 * first);
 });
 
 test("nobody learns anything before it is to be seen", () => {
@@ -161,10 +167,11 @@ test("nobody learns anything before it is to be seen", () => {
       const { orders, ...others } = rules.details;
       expect(Object.keys(others)).toEqual(["figureCount", "results"]);
       for (const order of orders) {
-        const { from, hasZack, command, shownAt, endsAt, ...rest } = order;
+        const { from, word, command, shownAt, endsAt, ...rest } = order;
         expect(rest).toEqual({});
         expect(from).toBeLessThanOrEqual(step);
-        expect(typeof hasZack).toBe("boolean");
+        // Until then, nothing tells one order from another.
+        if (shownAt === undefined) expect(word).toBeUndefined();
         expect(shownAt ?? 0).toBeLessThanOrEqual(step);
         expect(endsAt ?? 0).toBeLessThanOrEqual(step);
         expect(command === undefined).toBe(shownAt === undefined);
@@ -231,8 +238,9 @@ test("a slow connection costs nobody the first place", () => {
       const { others = 0 } = world.pages[player]?.mirror.visibleSteps ?? {};
       const { orders } = rules.details as KresseSaysDetails;
       const order = orders.findLast(({ from }) => from <= others);
-      const { command, hasZack, shownAt = Infinity } = order ?? {};
-      if (!command || !hasZack || others < shownAt) return idle;
+      const { command, shownAt = Infinity } = order ?? {};
+      if (!order || !command || !isMeant(order) || others < shownAt)
+        return idle;
       const seenAt = seen[player]?.get(shownAt) ?? now;
       seen[player]?.set(shownAt, seenAt);
       const pressedAt = seenAt + (reactionMs[player] ?? 0);

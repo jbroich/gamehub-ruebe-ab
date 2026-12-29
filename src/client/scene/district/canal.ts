@@ -24,8 +24,7 @@ export function buildCanal(district: Object3D): void {
   buildQuay(district);
   for (const x of [-15.4, 6.4, 18.6]) addDrain(district, x);
   for (const x of [-24.7, 1, 25.3]) addBridge(district, x);
-  // Beside the stage at the start, which it must not hide
-  addBarge(district, -17.6, "#8c3a28", [palette.leaf, palette.darkLeaf]);
+  // On this side, the barge of the gang lies at the quay, see `start-stage.ts`.
   addBarge(district, 13.2, palette.navy, [palette.orange, palette.darkOrange]);
 }
 

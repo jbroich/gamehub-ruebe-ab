@@ -115,7 +115,7 @@ describe("bots among themselves", () => {
           contests.length * standInMs -
           duels.length * watchMs.DUEL_STARTED -
           stews.length * stewMs -
-          watchMs.TURFS_DEALT -
+          figureCount * watchMs.TURF_DEALT -
           lastRoundMs -
           showMs;
         lengths.push(turnsMs / rounds);
@@ -140,7 +140,7 @@ describe("bots among themselves", () => {
         for (const { type } of game.match.takeEvents()) {
           const isNext = type === "TURN_STARTED" || type === "MINIGAME_STARTED";
           const isOver = isNext && latest !== "ROUND_STARTED";
-          if (isOver && latest !== "TURFS_DEALT") outcomes.add(latest);
+          if (isOver && latest !== "TURF_DEALT") outcomes.add(latest);
           latest = type;
         }
         return game.match.standings !== undefined;
@@ -477,7 +477,7 @@ describe("the explanation before the first round", () => {
     expect(intro()).toBeUndefined();
     expect(match.takeEvents().map(({ type }) => type)).toEqual([
       "ROUND_STARTED",
-      "TURFS_DEALT",
+      "TURF_DEALT",
     ]);
   });
 

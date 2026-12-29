@@ -45,11 +45,12 @@ describe("the camera", () => {
     expect(shoot([step], { turn: 3 })).toBe(3);
   });
 
-  test("shows the whole map while everybody gets a first turf", () => {
-    const deal = { type: "TURFS_DEALT", pads: [16, 35, 51] } as const;
+  test("goes from one first turf to the next", () => {
+    const deal = { type: "TURF_DEALT", figure: 1, pad: 35 } as const;
     const opening = { turn: undefined, isOpening: true };
     expect(shoot([], opening)).toBe("MAP");
-    expect(shoot([deal], opening)).toBe("MAP");
+    expect(shoot([deal], opening)).toEqual({ pad: 35 });
+    expect(shoot([deal], { ...opening, isMapOpen: true })).toBe("MAP");
   });
 
   test("returns to the own figure for its turn, and around a minigame", () => {

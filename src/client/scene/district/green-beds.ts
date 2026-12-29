@@ -18,10 +18,13 @@ import {
   type Putter,
 } from "./stock.ts";
 
-/** Whoever grows up here has a hard time later. */
+/**
+ * Whoever grows up here has a hard time later. In front of the barge at the
+ * start, nothing is tall enough to hide it.
+ */
 export function fillGreenhouse(put: Putter): void {
-  addShed(put, [-10.75, 0, 13]);
-  for (const [index, x] of [-22.1, -20.6, -19, -17.2, -15.4, -13.8].entries()) {
+  addShed(put, [-24.1, 0, 13]);
+  for (const [index, x] of [-22.4, -21.4].entries()) {
     addSunflower(put, [x, 0, 12.62], 2.6 + (index % 3) * 0.2, index);
   }
   addTunnel(put, [-24.3, 0, 22.1]);

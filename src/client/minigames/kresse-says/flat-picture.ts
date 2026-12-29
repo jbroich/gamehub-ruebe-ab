@@ -14,7 +14,7 @@ import {
   type Projection,
   writeFlat,
 } from "../frame/flat-picture.ts";
-import { fallSteps, findShow, signSteps } from "./show.ts";
+import { fallSteps, findShow, type Show, signSteps } from "./show.ts";
 
 const width = 960;
 const height = 560;
@@ -53,8 +53,8 @@ export function createFlatKresseSays(
       drawLine(canvas, 0, 270, width, 270);
       const show = findShow(readDetails(), moment.seenStep);
       const isSignUp = show && !(show.resultAge > signSteps);
-      drawSign(canvas, isSignUp ? show.hasZack : undefined, show?.command);
-      drawHost(canvas, isSignUp && show.hasZack);
+      if (isSignUp) drawSign(canvas, show);
+      drawHost(canvas, isSignUp && show.word !== undefined);
       for (const position of moment.pawns.keys()) {
         drawFlatPawn(canvas, paper, moment, position, 0);
         const { x, z } = findSpot(position, figureCount);
@@ -84,34 +84,31 @@ function drawHost(canvas: CanvasRenderingContext2D, isShouting = false): void {
   canvas.fillRect(642, 178, 46, isShouting ? 26 : 5);
 }
 
-/** A star that shouts, or a disc that does not. */
+/** The same star every time, so that only reading helps. */
 function drawSign(
   canvas: CanvasRenderingContext2D,
-  hasZack: boolean | undefined,
-  command: Command | undefined,
+  { word, command }: Show,
 ): void {
-  if (hasZack === undefined) return;
   const x = 440;
   canvas.beginPath();
-  const corners = hasZack ? 26 : 60;
+  const corners = 26;
   for (let corner = 0; corner < corners; corner++) {
     const angle = (corner / corners) * 2 * Math.PI;
-    const reach = hasZack ? (corner % 2 ? 92 : 138) : 88;
+    const reach = corner % 2 ? 92 : 138;
     canvas.lineTo(
       x + Math.cos(angle) * reach,
-      signY + Math.sin(angle) * reach * (hasZack ? 0.85 : 1),
+      signY + Math.sin(angle) * reach * 0.85,
     );
   }
   canvas.closePath();
-  canvas.fillStyle = hasZack ? acid : "#b9c4c2";
+  canvas.fillStyle = acid;
   canvas.fill();
   canvas.lineWidth = 7;
-  canvas.strokeStyle = hasZack ? "#e5341c" : ink;
+  canvas.strokeStyle = "#e5341c";
   canvas.stroke();
   canvas.strokeStyle = ink;
   if (!command) {
-    const text = hasZack ? "ZACK!" : "...";
-    writeFlat(canvas, text, { x, y: signY + 22, size: 66, color: bone });
+    writeFlat(canvas, "...", { x, y: signY + 22, size: 66, color: bone });
     return;
   }
   canvas.save();
@@ -133,8 +130,8 @@ function drawSign(
   canvas.fillStyle = ink;
   canvas.fill();
   canvas.restore();
-  if (hasZack) {
-    writeFlat(canvas, "ZACK!", { x, y: signY - 66, size: 44, color: bone });
+  if (word) {
+    writeFlat(canvas, `${word}!`, { x, y: signY - 66, size: 44, color: bone });
   }
 }
 

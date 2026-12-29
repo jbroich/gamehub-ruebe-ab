@@ -21,7 +21,7 @@ const average = (count: number) =>
   Array.from({ length: count }, () => "AVERAGE" as const);
 
 /**
- * Sees a sign after 0.3 seconds, needs a moment to choose one of four keys, and
+ * Needs almost half a second to read the word and to choose one of four keys, and
  * sometimes takes the wrong one, or falls for it.
  */
 function createPerson(seed: number): Trick {
@@ -31,12 +31,13 @@ function createPerson(seed: number): Trick {
     let press: { command: Command; at: number } | undefined;
     return (_, step) => {
       const { orders } = rules.details as KresseSaysDetails;
-      const { command, shownAt, hasZack } = orders.at(-1) ?? {};
+      const { command, shownAt, word } = orders.at(-1) ?? {};
       if (command && shownAt !== undefined && shownAt !== known) {
         known = shownAt;
-        const isMoving = random() < (hasZack ? 0.97 : 0.15);
+        const isMoving =
+          random() < (word === "ZACK" ? 0.96 : word ? 0.22 : 0.08);
         const wanted = random() < 0.07 ? drawFrom(random, commands) : command;
-        const at = shownAt + 10 + 7 * random();
+        const at = shownAt + 13 + 7 * random();
         press = isMoving ? { command: wanted, at } : undefined;
       }
       if (!press || step < press.at || step > press.at + 4) return idle;

@@ -12,7 +12,12 @@ import { toneOfProps } from "../district/emphasis.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
 import { buildTurfSign } from "./props.ts";
-import { flagDropMs, flagRemovalMs, towerBlowsMs } from "./timing.ts";
+import {
+  flagDropMs,
+  flagRemovalMs,
+  towerBlowsMs,
+  turfDealtMs,
+} from "./timing.ts";
 
 /** At the edge of the plate, behind the elbow of whoever stands there */
 const place = { x: -0.86, z: -0.42 };
@@ -27,7 +32,7 @@ const spreadMs = 260;
 
 type Claim = Extract<
   BoardEvent,
-  { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" | "TURFS_DEALT" }
+  { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" | "TURF_DEALT" }
 >;
 
 interface Flag {
@@ -85,10 +90,14 @@ export class Flags {
   ): boolean {
     this.#seconds += seconds;
     let hasChanged = this.#resize(isMapShown ? sizeOnMap : 1, seconds, isCalm);
+    const shown = new Set<number>();
     for (const [pad, owner] of director.owners) {
-      const flag = this.#flagOn(pad);
       const claim = isCalm ? undefined : findClaim(director, pad);
-      const ageMs = claim ? director.ageOf(claim) : Infinity;
+      const ageMs = claim ? ageOfClaim(director, claim) : Infinity;
+      // Nobody owns it yet as long as the camera is on its way.
+      if (ageMs < 0) continue;
+      shown.add(pad);
+      const flag = this.#flagOn(pad);
       const previous =
         claim?.event.type === "TURF_TAKEN_OVER" && ageMs < flagRemovalMs
           ? claim.event.previousOwner
@@ -115,12 +124,8 @@ export class Flags {
       hasChanged ||= !isCalm;
     }
     for (const [pad, { object, plate }] of this.#flags) {
-      if (object.visible && !director.owners.has(pad)) {
-        object.visible = false;
-        hasChanged = true;
-      } else {
-        object.visible = director.owners.has(pad);
-      }
+      hasChanged ||= object.visible !== shown.has(pad);
+      object.visible = shown.has(pad);
       plate.visible = object.visible;
       this.#scene.showAsFree?.(pad, !object.visible);
     }
@@ -238,6 +243,11 @@ function findClaim(director: Director, pad: number): Cue<Claim> | undefined {
   return undefined;
 }
 
+function ageOfClaim(director: Director, claim: Cue<Claim>): number {
+  const { type } = claim.event;
+  return director.ageOf(claim) - (type === "TURF_DEALT" ? turfDealtMs : 0);
+}
+
 function findBuilding(director: Director, pad: number): Cue | undefined {
   return director.running.find(
     ({ event }) => event.type === "TURF_EXTENDED" && event.pad === pad,
@@ -246,8 +256,9 @@ function findBuilding(director: Director, pad: number): Cue | undefined {
 
 function isClaimOf(cue: Cue, pad: number): cue is Cue<Claim> {
   const { event } = cue;
-  if (event.type === "TURFS_DEALT") return event.pads.includes(pad);
   const isClaim =
-    event.type === "TURF_CLAIMED" || event.type === "TURF_TAKEN_OVER";
+    event.type === "TURF_DEALT" ||
+    event.type === "TURF_CLAIMED" ||
+    event.type === "TURF_TAKEN_OVER";
   return isClaim && event.pad === pad;
 }

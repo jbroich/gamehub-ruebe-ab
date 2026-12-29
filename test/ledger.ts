@@ -42,10 +42,8 @@ export class Ledger {
         return this.#pay(event.figure, event.amount);
       case "ITEM_BOUGHT":
         return this.#pay(event.figure, -event.price);
-      case "TURFS_DEALT":
-        for (const [figure, pad] of event.pads.entries()) {
-          this.turfs.set(pad, figure);
-        }
+      case "TURF_DEALT":
+        this.turfs.set(event.pad, event.figure);
         return;
       case "TURF_CLAIMED":
       case "TURF_TAKEN_OVER":

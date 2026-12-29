@@ -1,6 +1,7 @@
 import {
   type Command,
   createKresseSaysRules,
+  isMeant,
   type Order,
   readAction,
 } from "../../../shared/minigames/kresse-says.ts";
@@ -9,10 +10,10 @@ import { createRandom } from "../../../shared/random.ts";
 import type { Demo, DemoCaption, DemoRound } from "../minigame.ts";
 
 /**
- * She means it, then she does not, then she does, and then not again. All four
- * commands appear once. Found by trying all of them.
+ * She means it, then the word is wrong, then she means it, and then there is no
+ * word at all. All four commands appear once. Found by trying all of them.
  */
-const seed = 538;
+const seed = 584;
 /** How long everybody else needs to understand something. */
 const delays = [15, 13, 17, 14, 16] as const;
 const starDelay = 10;
@@ -50,17 +51,17 @@ function create(figureCount: number, own: number): Play {
   return {
     rules,
     star,
-    length: 396,
+    length: 359,
     steer: (pawns, step) => {
       const { orders } = rules.details as { orders: readonly Order[] };
       const order = orders.at(-1);
       return pawns.map((pawn, position) => {
-        const { command, shownAt = Infinity, hasZack } = order ?? {};
-        if (!command) return idle;
+        const { command, shownAt = Infinity } = order ?? {};
+        if (!order || !command) return idle;
         const number = orders.length - 1;
         const wait =
           position === star ? starDelay : (delays[position % 5] ?? 0);
-        const isMoving = hasZack || isFooled(position, number);
+        const isMoving = isMeant(order) || isFooled(position, number);
         const isPressing = step >= shownAt + wait && step < shownAt + wait + 5;
         const action = readAction(pawn);
         const isDone = action !== undefined && action.steps > 5;
@@ -72,10 +73,10 @@ function create(figureCount: number, own: number): Play {
 
 function findCaptions({ rules, steer, length }: Play): DemoCaption[] {
   const texts = [
-    "Sie ruft ZACK! Sofort nachmachen",
-    "Kein ZACK, rundes Schild: still stehen!",
+    "ZACK! steht drauf: sofort machen, was der Pfeil zeigt",
+    "Das ist nicht ZACK: still stehen!",
     "Wer als Erster dran ist, kriegt das Doppelte",
-    "Kein ZACK, und trotzdem gezuckt: Kompost!",
+    "Gar kein Wort, und trotzdem gezuckt: Kompost!",
   ];
   const captions: DemoCaption[] = [{ from: 0, text: texts[0] ?? "" }];
   let { pawns } = rules;

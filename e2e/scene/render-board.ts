@@ -32,6 +32,14 @@ const moments: Record<string, BoardRequest> = {
   port: { pads: [15, 13, 42, 18], turn: 1 },
   // Everybody waits for the first turn.
   start: { pads: Array<number>(6).fill(startPad), turn: 0, dice: [2, 5] },
+  // Somebody gets their first turf.
+  "turf-dealt": {
+    pads: Array<number>(6).fill(startPad),
+    turn: 0,
+    claimed: 0,
+    event: { type: "TURF_DEALT", figure: 1, pad: 16 },
+    ageMs: 2300,
+  },
   // First everybody sees the item, then what comes of it.
   "padlock-shown": { pads: [58, 60, 5, 102], turn: 2, event: lock, ageMs: 600 },
   "padlock-works": {
