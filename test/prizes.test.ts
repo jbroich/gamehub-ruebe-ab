@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { rules } from "../src/shared/board.ts";
 import { findPrizes, limitPrizes } from "../src/shared/prizes.ts";
 
 const amountsOf = (prizes: Map<number, number>) => Object.fromEntries(prizes);
@@ -22,7 +23,7 @@ test("a team shares its result, and a draw is worth the average", () => {
 
 test("in a duel, the loser pays the winner", () => {
   const won = findPrizes("DUEL", [[4], [2]], false);
-  expect(amountsOf(won)).toEqual({ 4: 3, 2: -3 });
+  expect(amountsOf(won)).toEqual({ 4: rules.duelStake, 2: -rules.duelStake });
   const drawn = findPrizes("DUEL", [[4, 2]], false);
   expect(amountsOf(drawn)).toEqual({ 4: 0, 2: 0 });
 });

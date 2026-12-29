@@ -63,7 +63,7 @@ const duelDurations: Durations = {
   // are up to. The example says so in three captions.
   explanationMs: 10_000,
   patienceMs: 30_000,
-  // Long enough for two or three rounds.
+  // Long enough for a whole duel, and a bit of the next one.
   practiceMs: 60_000,
   // Long enough to read what it takes to win, and what is at stake.
   countdownSteps: 3 * stepsPerSecond,

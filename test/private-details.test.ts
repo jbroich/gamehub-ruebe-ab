@@ -288,11 +288,14 @@ describe("the solo version", () => {
     }
     vi.advanceTimersByTime(2000);
     server.stop();
-    expect(seen.at(-1)).toMatchObject({
-      details: { hasWhispered: [true, true, true, true] },
-      privateDetails: { own: "0 says salt" },
+    // Now and then a duel comes first or last. There the player may be the second
+    // one, or only watch.
+    const last = seen.findLast(({ privateDetails }) => privateDetails);
+    const own = last?.figures.indexOf(0) ?? -1;
+    expect(last).toMatchObject({
+      details: { hasWhispered: last?.figures.map(() => true) },
+      privateDetails: { own: `${own} says salt` },
     });
-    // Now and then a duel comes first, and there the player may be the second.
     for (const contest of seen) {
       const own = contest.figures.indexOf(0);
       const heard = contest.figures.flatMap((_, position) =>
