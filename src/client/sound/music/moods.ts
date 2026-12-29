@@ -1,5 +1,7 @@
+import { alleyPainters } from "../../../shared/minigames/alley-painters.ts";
 import { lastStep as hockeyEnds } from "../../../shared/minigames/barrel-hockey.ts";
 import { bottleHunt } from "../../../shared/minigames/bottle-hunt.ts";
+import { bulkyWaste } from "../../../shared/minigames/bulky-waste.ts";
 import { lastStep as cleaverEnds } from "../../../shared/minigames/cleaver.ts";
 import { cranePull } from "../../../shared/minigames/crane-pull.ts";
 import { crateChain } from "../../../shared/minigames/crate-chain.ts";
@@ -64,6 +66,7 @@ export const moods: Readonly<Record<string, Mood>> = {
   undercover: { piece: sneak, endsAt: undercover.duration },
 
   "barrel-hockey": { piece: brawl, endsAt: hockeyEnds },
+  "bulky-waste": { piece: brawl, endsAt: bulkyWaste.lastStep },
   cleaver: { piece: brawl, endsAt: cleaverEnds },
   "frying-pan": { piece: brawl, endsAt: fryingPanEnds },
   "juice-press": { piece: brawl, endsAt: juicePress.duration },
@@ -72,6 +75,7 @@ export const moods: Readonly<Record<string, Mood>> = {
   "potato-cannon": { piece: brawl },
   "wrecking-ball": { piece: brawl, endsAt: wreckingBallEnds },
 
+  "alley-painters": { piece: work, endsAt: alleyPainters.lastStep },
   "crane-pull": { piece: work, endsAt: cranePull.duration },
   "crate-chain": { piece: work, endsAt: crateChain.gameSteps },
   "crate-craze": { piece: work, endsAt: crateCrazeEnds },

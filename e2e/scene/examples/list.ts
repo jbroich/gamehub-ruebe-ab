@@ -1,8 +1,10 @@
 import type { Example } from "./example.ts";
+import { alleyPainters } from "./alley-painters.ts";
 import { barrelHockey } from "./barrel-hockey.ts";
 import { blackIce } from "./black-ice.ts";
 import { blackMarket } from "./black-market.ts";
 import { bottleHunt } from "./bottle-hunt.ts";
+import { bulkyWaste } from "./bulky-waste.ts";
 import { cleaver } from "./cleaver.ts";
 import { counterfeit } from "./counterfeit.ts";
 import { cranePull } from "./crane-pull.ts";
@@ -93,4 +95,6 @@ export const examples: Readonly<Record<string, Example>> = {
   "sausage-rope": sausageRope,
   "kresse-says": kresseSays,
   undercover,
+  "alley-painters": alleyPainters,
+  "bulky-waste": bulkyWaste,
 };

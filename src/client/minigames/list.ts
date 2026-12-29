@@ -1,8 +1,10 @@
 import type { Minigame } from "./minigame.ts";
+import { alleyPainters } from "./alley-painters/alley-painters.ts";
 import { barrelHockey } from "./barrel-hockey/barrel-hockey.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
 import { blackMarket } from "./black-market/black-market.ts";
 import { bottleHunt } from "./bottle-hunt/bottle-hunt.ts";
+import { bulkyWaste } from "./bulky-waste/bulky-waste.ts";
 import { cleaver } from "./cleaver/cleaver.ts";
 import { counterfeit } from "./counterfeit/counterfeit.ts";
 import { cranePull } from "./crane-pull/crane-pull.ts";
@@ -93,4 +95,6 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "sausage-rope": sausageRope,
   "kresse-says": kresseSays,
   undercover,
+  "alley-painters": alleyPainters,
+  "bulky-waste": bulkyWaste,
 };
