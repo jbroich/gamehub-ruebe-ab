@@ -75,7 +75,7 @@ export const alleyPainters: Minigame = {
 
 function describePawn(pawn: Pawn | undefined): string {
   if (findSmear(pawn)) return "malt für andere";
-  return findEmptySteps(pawn) > 0 ? "Eimer leer" : "kleckert";
+  return findEmptySteps(pawn) > 0 ? "Eimer leer" : "malt";
 }
 
 function findSplashes({ pawns }: Moment, before: Moment): Happening[] {

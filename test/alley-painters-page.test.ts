@@ -199,7 +199,7 @@ test("tells who paints for whom, and only for a moment", () => {
   expect(game.tellNews?.(at(48), names)).toBe("Jonas malt für Mia");
   expect(game.tellNews?.(at(5), names)).toBe("");
   expect(game.describePawn(1, at(48))).toBe("malt für andere");
-  expect(game.describePawn(0, at(48))).toBe("kleckert");
+  expect(game.describePawn(0, at(48))).toBe("malt");
 });
 
 test.each([2, 4, 5, 6])("the whole alley is in the picture (%i)", (count) => {
