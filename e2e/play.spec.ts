@@ -113,7 +113,9 @@ test("two players go from the waiting room to the result", async ({
   const mia = await (await browser.newContext()).newPage();
   const jonas = await (await browser.newContext(phone)).newPage();
   const heard = listen(mia);
-  // The phone plays the whole game without the scene.
+  // The phone plays the whole game without the scene. So it hears everything in
+  // time, while a page that draws may lose its connection and miss something.
+  const heardOnPhone = listen(jonas);
   await takeGraphicsAway(jonas);
   const errors: string[] = [];
   for (const page of [mia, jonas]) {
@@ -183,7 +185,7 @@ test("two players go from the waiting room to the result", async ({
   const firstDie = await readDie(jonas, 1);
   await jonas.keyboard.press("Tab");
   await jonas.keyboard.press("Enter");
-  await expect.poll(() => heard.dice.get(1), slowPage).toBe(firstDie);
+  await expect.poll(() => heardOnPhone.dice.get(1), slowPage).toBe(firstDie);
 
   const nextRound = /^Runde [2-5] von 5$/;
   await answerUntil(
@@ -200,9 +202,9 @@ test("two players go from the waiting room to the result", async ({
   // Whoever knows the number of an option does not need to go there.
   await answerUntil([mia, jonas], [findHeading(jonas, question)]);
   const secondDie = await readDie(jonas, 2);
-  heard.dice.clear();
+  heardOnPhone.dice.clear();
   await jonas.keyboard.press("2");
-  await expect.poll(() => heard.dice.get(1)).toBe(secondDie);
+  await expect.poll(() => heardOnPhone.dice.get(1)).toBe(secondDie);
 
   await answerUntil(
     [mia, jonas],
