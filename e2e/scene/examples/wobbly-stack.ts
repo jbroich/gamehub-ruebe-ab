@@ -12,13 +12,13 @@ import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
 
 /** Which barrels they pull, one after another. The last one is a mistake. */
-const plan = [10, 7, 3, 1, 5, 8, 0, 2, 4, 6, 9, 11];
+const plan = [10, 4, 7, 3, 1, 5, 8, 0, 2, 6, 9, 11];
 /** So long, everybody looks at the stack before they pull. */
 const thinkingSteps = 44;
 
 export const wobblyStack: Example = {
-  // The lowest layer has given in, and everything comes down.
-  referenceStep: 253,
+  // A layer has given in, and everything comes down on whoever pulled.
+  referenceStep: 130,
   seed: 6,
   figureCount: 2,
   own: 0,

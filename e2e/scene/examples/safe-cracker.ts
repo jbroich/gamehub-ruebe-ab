@@ -11,7 +11,7 @@ const alertness = [3, 6];
 
 export const safeCracker: Example = {
   // Both have two bolts open, and the own needle trembles at the last one.
-  referenceStep: 125,
+  referenceStep: 154,
   seed: 1,
   figureCount: 2,
   characters: [5, 1],
