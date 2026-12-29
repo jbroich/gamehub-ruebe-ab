@@ -555,7 +555,7 @@ describe("a turf", () => {
     poor.untilAsked(0, "DUEL");
     poor.board.decide(0, "DUEL", 1);
     poor.board.finishGame([[0], [1]]);
-    expect(poor.cash()).toEqual([13, 7]);
+    expect(poor.cash()).toEqual([15, 5]);
     poor.untilPhase("MINIGAME");
     // It stood there, but nobody asked, so it did not refuse either.
     expect(poor.positions()).toEqual([1, 2]);
@@ -890,7 +890,7 @@ describe("the other pads", () => {
 
   test("the challenger can lose a duel, and a draw costs nothing", () => {
     for (const { ranking, expected } of [
-      { ranking: [[1], [0]], expected: [7, 16] },
+      { ranking: [[1], [0]], expected: [5, 18] },
       { ranking: [[0, 1]], expected: [10, 13] },
     ]) {
       const { board, untilAsked, ...game } = startBoard({
@@ -1259,7 +1259,7 @@ describe("invalid input", () => {
     const situations = new Set<string>();
     let refused = 0;
     playRandomly({
-      seed: 11,
+      seed: 2,
       figureCount: 6,
       rounds: 12,
       onTick: (board) => {

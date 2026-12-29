@@ -17,8 +17,9 @@ const revengeRange = 1.9;
 const emptyShove = 6;
 /** From when on something happens, so that everybody has read why. */
 const attackFrom = 22;
-const revengeFrom = 120;
-const finishFrom = 160;
+/** The second round has begun. */
+const revengeFrom = 145;
+const finishFrom = 192;
 
 export const palletSumoDemo: Demo = {
   /** Whoever stands on the right wants to see how it is done from there. */
@@ -51,11 +52,8 @@ export const palletSumoDemo: Demo = {
         x: distance > closeRange ? Math.sign(x) : 0,
         shove: distance < shoveRange && me.shoveCoolDownSteps === 0,
       };
-      if (hasFallen(rival)) {
-        // Back to the middle, where most of the planks are.
-        const isAway = Math.abs(me.x) > 0.4;
-        return [isAway ? { ...idle, x: -Math.sign(me.x) } : idle, idle];
-      }
+      // The pallet puts everybody back in their place.
+      if (hasFallen(rival)) return [idle, idle];
       if (!hasReturned) {
         return step < attackFrom ? [idle, fidget(step)] : [attack, idle];
       }
@@ -74,12 +72,12 @@ export const palletSumoDemo: Demo = {
     return {
       rules,
       star,
-      length: 270,
+      length: 290,
       captions: [
         { from: 0, text: "Schubs die Konkurrenz ins Wasser" },
-        { from: 74, text: "Einmal fischt der Kran dich raus" },
-        { from: revengeFrom, text: "Spring, dann geht der Schubs ins Leere" },
-        { from: finishFrom + 4, text: "Zweimal baden, und es ist vorbei" },
+        { from: 68, text: "Ein Punkt! Der Kran fischt sie wieder raus" },
+        { from: 138, text: "Spring, dann geht der Schubs ins Leere" },
+        { from: finishFrom + 4, text: "Wer drei Punkte hat, gewinnt" },
       ],
       steer(pawns, step) {
         const me = pawns[star];

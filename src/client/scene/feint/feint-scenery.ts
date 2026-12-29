@@ -1,11 +1,13 @@
 import { Group, Vector3 } from "three";
-import { feint, type Pair } from "../../../shared/minigames/feint.ts";
+import type { Pair } from "../../../shared/minigames/duel.ts";
+import { feint } from "../../../shared/minigames/feint.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import {
   type Choreography,
   choreograph,
   findAdvance,
   findBeat,
+  sceneSpeed,
   type Stunt,
 } from "../../minigames/feint/choreography.ts";
 import type { FeintWatch } from "../../minigames/feint/feint-watch.ts";
@@ -57,6 +59,8 @@ const actions: Readonly<Record<Stunt, Action>> = {
 };
 /** So far, both turn away from each other so that everybody sees their faces. */
 const turnToCamera = 0.8;
+/** After the last blow of all, both understand that this was it. */
+const rejoicingAfter = 0.6;
 /** Where a blow lands, between the face and the fist. */
 const impactReach = 0.42;
 const impactY = 1.08;
@@ -108,6 +112,13 @@ function createScenery(
       figure.speed = 0;
       // Whoever is hit flies backwards.
       figure.course = Math.PI;
+      const { winner } = watch.details;
+      const last = scene?.choreography.impacts.at(-1)?.at ?? 0;
+      const joy = scene ? scene.seconds - last - rejoicingAfter : 0;
+      if (winner !== undefined && joy > 0) {
+        figure.perform(position === winner ? "CHEER" : "SULK", joy);
+        return true;
+      }
       const seconds = beat && scene.seconds - beat.at;
       figure.perform(actions[beat?.stunt ?? "GUARD"], seconds);
       return true;
@@ -138,7 +149,7 @@ function describeBlows({ details }: FeintWatch, { seenStep }: Moment) {
     const choreography: Choreography = choreograph(exchange);
     const seconds = (seenStep - exchange.step) / stepsPerSecond;
     for (const { at, target, loss, isBlocked } of choreography.impacts) {
-      const secondsAgo = seconds - at;
+      const secondsAgo = seconds - at / sceneSpeed;
       if (secondsAgo < 0) continue;
       const side = target === 0 ? -1 : 1;
       const part = choreography.parts[target === 0 ? 0 : 1];
@@ -153,7 +164,7 @@ function describeBlows({ details }: FeintWatch, { seenStep }: Moment) {
         isBlocked,
       });
       losses[target === 0 ? 0 : 1].push({ x, secondsAgo, count: loss });
-      const step = exchange.step + at * stepsPerSecond;
+      const step = exchange.step + (at / sceneSpeed) * stepsPerSecond;
       latest = { step, secondsAgo, loss };
     }
   }

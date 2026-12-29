@@ -23,18 +23,22 @@ interface Cunning {
   readonly trap: number;
   /** Mixes the moves so that nobody can take advantage of it. */
   readonly bluff: number;
+  /** How often it notices that the other one does the same again and again. */
+  readonly attention: number;
 }
 
 /** Whoever has none of it does what looks strongest, as everybody expects. */
 const cunning: Record<BotStrength, Cunning> = {
-  WEAK: { trap: 0, bluff: 0.1 },
-  AVERAGE: { trap: 0.12, bluff: 0.74 },
-  STRONG: { trap: 0.18, bluff: 0.82 },
+  WEAK: { trap: 0, bluff: 0.1, attention: 0.2 },
+  AVERAGE: { trap: 0.12, bluff: 0.74, attention: 0.7 },
+  STRONG: { trap: 0.18, bluff: 0.82, attention: 0.9 },
 };
 
 /** Nobody decides at once, and nobody waits until the last moment. */
-const shortestThought = 0.4 * stepsPerSecond;
-const longestThought = 1.1 * stepsPerSecond;
+const shortestThought = 0.7 * stepsPerSecond;
+const longestThought = 2 * stepsPerSecond;
+/** Whoever did the same so often in a row will do it again. */
+const habitLength = 3;
 /** Enough that the habits hardly change anymore. */
 const rehearsals = 300;
 
@@ -57,17 +61,20 @@ export function createFeintBot(
     decidesAt = opensAt + drawInteger(random, shortestThought, longestThought);
     const [first, second] = readStandings(details.log);
     const [me, rival] = position === 0 ? [first, second] : [second, first];
-    move = chooseMove(me.strengths, rival.strengths);
+    const habit = findHabit(details.log, position === 0 ? 1 : 0);
+    const isNoticed =
+      habit !== undefined && random() < cunning[strength].attention;
+    move =
+      habit && isNoticed
+        ? findAnswer(habit)
+        : chooseMove(me.strengths, rival.strengths);
   }
 
   function chooseMove(own: Strengths, rival: Strengths): FeintMove {
     const { trap, bluff } = cunning[strength];
     const mood = random();
     if (mood < trap) {
-      const threat = findStrongest(rival, random);
-      return (
-        feintMoves.find((one) => one !== threat && beats(one, threat)) ?? threat
-      );
+      return findAnswer(findStrongest(rival, random));
     }
     if (mood < trap + bluff) return drawMove(rehearse(own, rival), random);
     return findStrongest(own, random);
@@ -112,6 +119,27 @@ export function rehearse(own: Strengths, rival: Strengths): Habits {
     BLOCK: counts.BLOCK / total,
     FEINT: counts.FEINT / total,
   };
+}
+
+/** What somebody has done in all of the latest exchanges, if it was the same. */
+function findHabit(
+  log: FeintDetails["log"],
+  position: 0 | 1,
+): FeintMove | undefined {
+  const [first, ...others] = log
+    .slice(-habitLength)
+    .map(({ moves }) => moves[position]);
+  if (first === undefined || first === "NOTHING") return undefined;
+  const isHabit =
+    others.length === habitLength - 1 && others.every((move) => move === first);
+  return isHabit ? first : undefined;
+}
+
+function findAnswer(threat: FeintMove): FeintMove {
+  // Two blows hit both, so the same move is no answer.
+  return (
+    feintMoves.find((move) => move !== threat && beats(move, threat)) ?? threat
+  );
 }
 
 function drawMove(habits: Habits, random: Random): FeintMove {

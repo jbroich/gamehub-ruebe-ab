@@ -262,9 +262,9 @@ export function createWobblyStackSounds(course: Course): MinigameSounds {
         speaker.play(pullsBarrel, { volume, pan });
         pulledTurn = pull.by;
       }
-      if (situation.phase === "CHOOSING" && turn !== pulledTurn) {
-        pulledTurn = undefined;
-      }
+      const isNextTurn = situation.phase === "CHOOSING" && turn !== pulledTurn;
+      // The same one may begin with the next stack.
+      if (isNextTurn || situation.phase === "REFILLING") pulledTurn = undefined;
 
       for (const one of course.pulls) {
         if (!hasPassed(findDrop(course, one), before.step, step)) continue;
@@ -291,6 +291,7 @@ export function createWobblyStackSounds(course: Course): MinigameSounds {
         });
       }
 
+      if (!collapse) hasFallen = false;
       const downfall = findDownfall(situation);
       if (!collapse || !downfall || hasFallen) return;
       hasFallen = true;

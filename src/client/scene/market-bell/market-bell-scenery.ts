@@ -1,6 +1,7 @@
 import { Group, Vector3 } from "three";
 import {
   countPoints,
+  marketBell,
   type MarketBellDetails,
   type MarketBellEvent,
   type Signal,
@@ -13,6 +14,7 @@ import type {
   Workshop,
 } from "../minigame/minigame-scene.ts";
 import { Pieces } from "../minigame/pieces.ts";
+import { performRoundEnd } from "../minigame/round-end.ts";
 import { Bulbs } from "./bulbs.ts";
 import { Instruments, signalSeconds } from "./signals.ts";
 import { buildSquare } from "./square.ts";
@@ -74,6 +76,18 @@ function createScenery(
         target: [winner.x - 0.95, 1.25, winner.z],
         pace: 3.2,
       };
+    },
+
+    performFor(position, { phase, seenStep }) {
+      if (phase !== "PLAYING") return undefined;
+      const latest = readDetails().log.findLast(({ step }) => step <= seenStep);
+      if (!latest || !("reason" in latest)) return undefined;
+      const steps = seenStep - latest.step;
+      return performRoundEnd(position, {
+        winner: "winner" in latest ? latest.winner : undefined,
+        secondsPast: steps / stepsPerSecond,
+        secondsLeft: (marketBell.breakLength - steps) / stepsPerSecond,
+      });
     },
 
     advance({ phase, seenStep }, seconds, isCalm) {

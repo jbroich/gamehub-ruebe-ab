@@ -101,9 +101,9 @@ describe("both fighters", () => {
     const actionsAt = (step: number) => show(step).map(({ action }) => action);
     expect(actionsAt(99)).toEqual(["GUARD", "GUARD"]);
     expect(actionsAt(105)).toEqual(["FEINT", "BLOCK"]);
-    expect(actionsAt(118)).toEqual(["SHOVE", "STAGGER"]);
+    expect(actionsAt(127)).toEqual(["SHOVE", "STAGGER"]);
     expect(actionsAt(100 + feint.showSteps)).toEqual(["GUARD", "GUARD"]);
-    const [left, right] = show(118);
+    const [left, right] = show(127);
     expect((right?.x ?? 0) - (left?.x ?? 0)).toBeLessThan(1.5);
   });
 });

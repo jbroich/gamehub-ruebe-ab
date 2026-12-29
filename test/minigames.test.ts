@@ -494,9 +494,14 @@ describe("a duel takes less time", () => {
     const first = findDurations("DUEL", { isKnown: false, hasPlayers: false });
     const known = findDurations("DUEL", { isKnown: true, hasPlayers: false });
     expect(first.explanationMs).toBeLessThan(usual.explanationMs);
-    expect(first.countdownSteps).toBeLessThan(usual.countdownSteps);
+    expect(first.countdownSteps).toBe(usual.countdownSteps);
     expect(first.rankingSteps).toBeLessThan(usual.rankingSteps);
     expect(known.explanationMs).toBeLessThan(first.explanationMs);
+    expect(known.patienceMs).toBeLessThan(first.patienceMs);
+    // The board needs two seconds to show who challenges whom. After that,
+    // everybody has to see the first half of the example at least.
+    expect(first.explanationMs).toBeGreaterThanOrEqual(2000 + 7000);
+    expect(known.explanationMs).toBeGreaterThanOrEqual(2000 + 4000);
   });
 
   test("and two bots only take long until everybody has seen it", () => {

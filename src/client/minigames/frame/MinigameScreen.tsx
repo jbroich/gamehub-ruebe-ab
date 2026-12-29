@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { rules as boardRules } from "../../../shared/board.ts";
 import type { ContestView } from "../../../shared/contest.ts";
 import type { Connection } from "../../connection.ts";
 import { SceneStage } from "../../scene/SceneStage.tsx";
@@ -9,6 +10,7 @@ import { Finale } from "../finale/Finale.tsx";
 import { FinaleShow } from "../finale/finale-show.ts";
 import type { Minigame } from "../minigame.ts";
 import { Countdown, Exits, RoundNews } from "./Announcements.tsx";
+import { BreakSign } from "./BreakSign.tsx";
 import { castDemo } from "./cast.ts";
 import { FlatView } from "./FlatView.tsx";
 import "./feedback.css";
@@ -225,6 +227,14 @@ export function MinigameScreen({
           contenders={contenders}
           unready={phase === "EXPLAINING" ? contest.unready : undefined}
           practicing={contest.practicing}
+        />
+      )}
+      {!show && play.round.readBreak && (
+        <BreakSign
+          play={play}
+          contenders={contenders}
+          goal={minigame.goal ?? minigame.motto}
+          stake={isPractice ? undefined : boardRules.duelStake}
         />
       )}
       {!show && (

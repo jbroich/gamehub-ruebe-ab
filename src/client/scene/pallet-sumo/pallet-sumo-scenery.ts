@@ -1,9 +1,14 @@
 import { Group, MathUtils, Vector3 } from "three";
 import {
+  isWon,
   type Pallet,
   palletSumo,
 } from "../../../shared/minigames/pallet-sumo.ts";
-import { hasFallen, type Pawn } from "../../../shared/movement.ts";
+import {
+  hasFallen,
+  type Pawn,
+  stepsPerSecond,
+} from "../../../shared/movement.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
   BuildScenery,
@@ -21,11 +26,11 @@ export const fieldOfView = 34;
 
 /** The whole pallet, with water on all sides of it. */
 export const wideShot: Shot = {
-  position: [0, 3.9, 10.9],
+  position: [0, 4, 11.2],
   target: [0, 0.55, 0],
 };
 /** What is left of it in the end. */
-export const closeShot: Shot = { position: [0, 3, 8.2], target: [0, 0.7, 0] };
+export const closeShot: Shot = { position: [0, 3.1, 8.8], target: [0, 0.7, 0] };
 /** The explanation covers the left side, so everything else is on the right. */
 const introShot: Shot = { position: [-2, 1.9, 7.6], target: [-1.45, 0.95, 0] };
 
@@ -42,6 +47,8 @@ const divingSeconds = 0.65;
 /** A pawn higher than any jump hangs on the hook, or has just been let go. */
 const hookedFrom = 1.5;
 const hookRestY = 9;
+/** Whoever got the point has seen by then that they did. */
+const cheeringFrom = 8;
 
 /** Palettensumo: a pallet on a pile, and a harbor that has seen everything. */
 export function buildPalletSumoScenery(pallet: Pallet): BuildScenery {
@@ -117,6 +124,22 @@ function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
       };
     },
 
+    performFor(position, { phase, seenStep, pawns }) {
+      const interval = pallet.findInterval(seenStep);
+      const pawn = pawns[position];
+      if (phase !== "PLAYING" || !interval || !pawn) return undefined;
+      const { fall, isLast, stepsPast } = interval;
+      const isCheering =
+        position !== fall.loser &&
+        !hasFallen(pawn) &&
+        stepsPast >= cheeringFrom &&
+        // Then they have to walk back to their place.
+        (isLast || stepsPast < palletSumo.repairSteps);
+      if (!isCheering) return undefined;
+      const seconds = (stepsPast - cheeringFrom) / stepsPerSecond;
+      return { action: "CHEER", seconds };
+    },
+
     advance({ step, pawns, winners }, seconds, isCalm) {
       time += seconds;
       const winner = pawns[winners[0] ?? -1];
@@ -145,7 +168,9 @@ function createScenery(workshop: Workshop, pallet: Pallet): Scenery {
         }
       }
       figure.object.visible = !isUnderWater;
-      if (position !== pallet.details.loser || seconds < divingSeconds) return;
+      const { falls } = pallet.details;
+      const hasLost = isWon(falls) && falls.at(-1)?.loser === position;
+      if (!hasLost || seconds < divingSeconds) return;
       // Comes up again where everybody can enjoy it.
       const rise = MathUtils.smoothstep(
         seconds,

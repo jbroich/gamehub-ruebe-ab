@@ -3,8 +3,8 @@ import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
 
 export const palletSumo: Example = {
-  // Splitter leaves the pallet, planks swim away, and the next two are cracking.
-  referenceStep: 146,
+  // One of them flies off, a plank swims away, and the next one is cracking.
+  referenceStep: 162,
   seed: 3,
   figureCount: 2,
   characters: [0, 3],
@@ -22,6 +22,6 @@ export const palletSumo: Example = {
       x: isClose ? Math.sign(x) * 0.2 : Math.sign(x),
       shove: isClose && step % 2 === 0,
     };
-    return [step < 120 ? idle : chase, { ...idle, z: step < 12 ? 0.5 : 0 }];
+    return [step < 140 ? idle : chase, { ...idle, z: step < 12 ? 0.5 : 0 }];
   },
 };

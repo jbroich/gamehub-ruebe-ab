@@ -1,32 +1,48 @@
 import {
+  countWins,
+  findSafeInterval,
   findTremble,
   isCaught,
   readDial,
   readSpin,
   type SafeCrackerDetails,
+  type SafeCrackerInterval,
   type SafeCrackerSecrets,
 } from "../../../shared/minigames/safe-cracker.ts";
+import type { Pair } from "../../../shared/minigames/duel.ts";
 import type { Pawn } from "../../../shared/movement.ts";
 
 /**
  * What this page knows about both locks: how many bolts are open, and as soon as
- * the own dial is close enough, how much its needle trembles.
+ * a dial is close enough, how much its needle trembles. Also of the other one, or
+ * whoever only watches would see two dials that turn for no reason.
  */
 export class Locks {
   #details: SafeCrackerDetails;
-  #catchesAt: number | undefined;
   /** The position of this player, or -1 for whoever only watches. */
   readonly own: number;
 
   constructor(details: SafeCrackerDetails, secrets?: SafeCrackerSecrets) {
     this.#details = details;
-    this.#catchesAt = secrets?.catchesAt;
     this.own = secrets?.position ?? -1;
   }
 
-  update(details: SafeCrackerDetails, secrets?: SafeCrackerSecrets): void {
+  update(details: SafeCrackerDetails): void {
     this.#details = details;
-    this.#catchesAt = secrets?.catchesAt;
+  }
+
+  /** What happened between two rounds, or after the last one. */
+  findInterval(step: number): SafeCrackerInterval | undefined {
+    return findSafeInterval(this.#details.wins, step);
+  }
+
+  /** How many safes everybody has opened up to this step. */
+  readScore(step: number): Pair<number> {
+    return countWins(this.#details.wins.filter((win) => win.step < step));
+  }
+
+  #catchOf(position: number): number | undefined {
+    return this.#details.catches[position === 0 ? 0 : 1] ?? undefined;
   }
 
   countOf(position: number): number {
@@ -39,15 +55,17 @@ export class Locks {
     return lock && lock.count > 0 ? lock.at : undefined;
   }
 
-  /** From 0 to 1. Nobody hears anything at the safe of the other one. */
+  /** From 0 to 1. */
   trembleOf(position: number, dial: number): number {
-    if (position !== this.own || this.#catchesAt === undefined) return 0;
-    return findTremble(dial, this.#catchesAt);
+    const catchesAt = this.#catchOf(position);
+    if (catchesAt === undefined) return 0;
+    return findTremble(dial, catchesAt, this.#details.wins.length);
   }
 
   /** Whether the bolt springs open if nobody touches the dial now. */
   hasCaughtAt(position: number, pawn: Pawn): boolean {
-    if (position !== this.own || this.#catchesAt === undefined) return false;
-    return readSpin(pawn) === 0 && isCaught(readDial(pawn), this.#catchesAt);
+    const catchesAt = this.#catchOf(position);
+    if (catchesAt === undefined || readSpin(pawn) !== 0) return false;
+    return isCaught(readDial(pawn), catchesAt, this.#details.wins.length);
   }
 }

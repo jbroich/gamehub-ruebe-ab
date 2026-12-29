@@ -4,8 +4,8 @@ import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
 
 export const marketBell: Example = {
-  // The bell rings, the second blow lands, and the second bulb lights up.
-  referenceStep: 117,
+  // The bell rings, the blow lands, and the first bulb lights up.
+  referenceStep: 129,
   seed: 3,
   figureCount: 2,
   characters: [4, 1],

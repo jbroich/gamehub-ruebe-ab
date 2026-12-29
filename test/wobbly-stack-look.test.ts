@@ -8,6 +8,7 @@ import {
   sagAt,
   viewStack,
 } from "../src/client/minigames/wobbly-stack/stack-view.ts";
+import { describeCollapse } from "../src/client/minigames/wobbly-stack/news.ts";
 import { plungeInto } from "../src/client/minigames/toppling.ts";
 import {
   Course,
@@ -23,8 +24,7 @@ const names = ["Mia", "Jonas"];
 
 /** Mia pulls the one above, and Jonas the only other one that holds it. */
 const tipping: WobblyStackDetails = {
-  missing: [],
-  beginner: 0,
+  stacks: [{ missing: [], beginner: 0 }],
   pulls: [
     { step: 20, slot: 10 },
     { step: 60, slot: 9 },
@@ -32,8 +32,7 @@ const tipping: WobblyStackDetails = {
 };
 /** Everything rests on the lowest board, and Jonas takes the best barrel. */
 const snapping: WobblyStackDetails = {
-  missing: [8],
-  beginner: 1,
+  stacks: [{ missing: [8], beginner: 1 }],
   pulls: [{ step: 20, slot: 1 }],
 };
 
@@ -51,15 +50,16 @@ function at(step: number, changes: Partial<Moment> = {}): Moment {
 
 describe("what everybody reads", () => {
   const round = wobblyStack.start(tipping, 2);
+  const course = new Course(tipping);
   const cardsAt = (step: number) =>
     names.map((_, position) => round.describePawn(position, at(step)));
 
-  test("whose turn it is, and for how long", () => {
+  test("whose turn it is, and how it stands", () => {
     expect(round.tellNews?.(at(5), names)).toBe("Mia ist dran.");
     expect(cardsAt(5)).toEqual(["ist dran", "schaut zu"]);
     expect(round.readMeter(at(9))).toEqual({
-      value: "4,2",
-      caption: "Sekunden",
+      value: "0:0",
+      caption: "2 Punkte gewinnen",
     });
     expect(cardsAt(22)[0]).toBe("zieht");
     expect(round.tellNews?.(at(22), names)).toBe("");
@@ -67,9 +67,51 @@ describe("what everybody reads", () => {
   });
 
   test("whose fault it was", () => {
-    expect(round.tellNews?.(at(100), names)).toBe("Jonas war’s.");
-    expect(cardsAt(100)).toEqual(["ist fein raus", "ist voll Ei"]);
-    expect(round.readMeter(at(100)).value).toBe("Rums!");
+    // The point and the eggs do not always go to different ones.
+    const isOnWinner = course.at(100).collapse?.side === -1;
+    expect(cardsAt(100)).toEqual(
+      isOnWinner
+        ? ["trotzdem voll Ei", "ist schuld"]
+        : ["ist fein raus", "ist voll Ei"],
+    );
+    expect(round.readMeter(at(100)).value).toBe("1:0");
+    expect(round.readScore?.(0, at(100))).toEqual({ value: 1, goal: 2 });
+    expect(round.isDecisive?.(at(100))).toBe(true);
+    const fallsAt = course.at(100).since;
+    expect(round.readBreak?.(at(fallsAt + 5), names)).toBeUndefined();
+    expect(round.readBreak?.(at(fallsAt + 20), names)).toMatchObject({
+      kind: "RESULT",
+      title: "Punkt für Mia!",
+      reason: "Jonas zieht, und der Stapel kippt.",
+      winner: 0,
+    });
+    const next = fallsAt + rules.fallSteps + rules.refillSteps;
+    expect(round.readBreak?.(at(next - 5), names)).toMatchObject({
+      kind: "NEXT",
+      title: "Runde 2",
+    });
+    expect(cardsAt(next - 5)).toEqual([
+      "macht sich bereit",
+      "macht sich bereit",
+    ]);
+    expect(round.readBreak?.(at(next), names)).toBeUndefined();
+  });
+
+  test("why it is over", () => {
+    // Nobody pulls anything, so time is up again and again.
+    const lazy = new Course({
+      stacks: [{ missing: [8], beginner: 1 }],
+      pulls: [],
+    });
+    lazy.pull({ step: 20, slot: 1, isForced: true });
+    const { since } = lazy.at(60);
+    expect(describeCollapse(lazy, since + 20, names)?.reason).toBe(
+      "Jonas hat zu lange getrödelt.",
+    );
+    const snapped = new Course(snapping);
+    expect(describeCollapse(snapped, 60, names)?.reason).toBe(
+      "Jonas zieht, und das Brett bricht.",
+    );
   });
 
   test("the one who has the turn is marked", () => {
@@ -108,7 +150,10 @@ describe("the picture", () => {
   });
 
   test("everybody sees which barrel would make it fall", () => {
-    const course = new Course({ missing: [], beginner: 0, pulls: [] });
+    const course = new Course({
+      stacks: [{ missing: [], beginner: 0 }],
+      pulls: [],
+    });
     const [mia, jonas] = createDuelists();
     if (!mia || !jonas) throw new Error("Somebody is missing");
     const pointAt = (slot: number) => {
@@ -121,7 +166,10 @@ describe("the picture", () => {
   });
 
   test("a board only sags in its gap", () => {
-    const course = new Course({ missing: [4], beginner: 0, pulls: [] });
+    const course = new Course({
+      stacks: [{ missing: [4], beginner: 0 }],
+      pulls: [],
+    });
     const [, board] = viewStack(course, 60).boards;
     if (!board) throw new Error("There is no board");
     expect(sagAt(board, 0)).toBeGreaterThan(0.05);
@@ -135,7 +183,10 @@ describe("the picture", () => {
   });
 
   test("the own barrel comes out before the server has answered", () => {
-    const course = new Course({ missing: [], beginner: 0, pulls: [] });
+    const course = new Course({
+      stacks: [{ missing: [], beginner: 0 }],
+      pulls: [],
+    });
     const [mia, jonas] = createDuelists();
     if (!mia || !jonas) throw new Error("Somebody is missing");
     const pawns = [{ ...mia, staggerSteps: pullLock - 4 }, jonas];
@@ -146,10 +197,17 @@ describe("the picture", () => {
 });
 
 describe("the end", () => {
+  /** The first stack, as soon as it does not stand anymore. */
+  function watchFall(course: Course) {
+    let step = 0;
+    while (course.at(step).phase !== "FALLEN") step++;
+    return { situation: course.at(step), step };
+  }
+
   /** Everything that fell, with the way it takes. */
   function fallOf(details: WobblyStackDetails) {
     const course = new Course(details);
-    const situation = course.at(300);
+    const { situation } = watchFall(course);
     const downfall = findDownfall(situation);
     if (!downfall) throw new Error("It still stands");
     return { situation, downfall };
@@ -184,7 +242,7 @@ describe("the end", () => {
     expect(left?.placeAt(0.3).angle).toBeGreaterThan(0.3);
     expect(right?.placeAt(0.3).angle).toBeLessThan(-0.3);
     expect(left?.placeAt(1).y).toBeLessThan(0);
-    expect(viewStack(new Course(snapping), 300).tray).toBeUndefined();
+    expect(viewStack(new Course(snapping), 40).tray).toBeUndefined();
   });
 
   test("whatever plunges into a gap turns towards it", () => {

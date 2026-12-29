@@ -32,7 +32,7 @@ const details: OnionTearsDetails = {
 };
 /** The same slice, before anybody knows how it ends. */
 const running: OnionTearsDetails = {
-  practiceCount: 2,
+  practiceCount: 1,
   cut: slice,
   closedAt: [-1, -1],
   log: [],
@@ -86,7 +86,7 @@ describe("what a page shows", () => {
     expect(watch.readTears(momentAt(66))).toEqual([1, 0]);
     expect(watch.findEnding(0, momentAt(66))).toBe("COWARD");
     // Then they look again, and one of them looks worse than before.
-    expect(watch.findLook(0, momentAt(95))).toBe(2);
+    expect(watch.findLook(0, momentAt(95))).toBe(1);
     expect(watch.findLook(1, momentAt(95))).toBe(0);
   });
 
@@ -98,12 +98,12 @@ describe("what a page shows", () => {
     };
     const watch = new OnionWatch({ ...details, log: [late] });
     expect(watch.findLook(1, momentAt(70))).toBe("WEEPING");
-    expect(watch.findLook(1, momentAt(110))).toBe(2);
+    expect(watch.findLook(1, momentAt(110))).toBe(1);
     const last = { ...late, opensAt: 102, ringAt: 115, cutAt: 145, step: 150 };
-    watch.details = { ...details, log: [late, last] };
+    watch.details = { ...details, log: [late, late, last], winner: 0 };
     expect(watch.isDecided).toBe(true);
     expect(watch.findLook(1, momentAt(400))).toBe("WEEPING");
-    expect(watch.listCuts(momentAt(400))).toEqual([60, 145]);
+    expect(watch.listCuts(momentAt(400))).toEqual([60, 60, 145]);
   });
 });
 
@@ -118,32 +118,72 @@ describe("words", () => {
     expect(writeMargin({ ...slice, closedAt: [-1, 60] }, 0)).toBe("zu spät");
   });
 
-  test("say who it was, and why", () => {
-    expect(describeSlice(slice, names)).toBe("Mia hat zuerst gekniffen.");
-    const describe = (first: Slice["endings"][0], second: typeof first) =>
-      describeSlice({ ...slice, endings: [first, second] }, names);
-    expect(describe("BRAVE", "LATE")).toBe(
-      "Jonas kriegt die Zwiebel ins Auge.",
-    );
-    expect(describe("LATE", "LATE")).toBe("Beide voll erwischt.");
-    expect(describe("BRAVE", "BRAVE")).toBe("Genau gleich mutig.");
+  const tell = (
+    changes: Partial<OnionTearsDetails>,
+    [first, second]: Slice["endings"] = slice.endings,
+  ) => {
+    const log = [
+      ...(changes.log ?? []),
+      { ...slice, endings: [first, second] },
+    ];
+    const all = { ...details, ...changes, log } as OnionTearsDetails;
+    return describeSlice(all, log.length - 1, 40, names);
+  };
+
+  test("say who dared more, and why", () => {
+    expect(describeSlice(details, 0, 5, names)).toBeUndefined();
+    expect(tell({})).toEqual({
+      kind: "RESULT",
+      title: "Jonas ist mutiger!",
+      reason: "Mia hat zuerst gekniffen.",
+      winner: 1,
+    });
+    expect(tell({}, ["BRAVE", "LATE"])).toMatchObject({
+      title: "Zwiebel im Auge!",
+      reason: "Jonas hat zu spät zugemacht.",
+      winner: 0,
+    });
+    const both = tell({}, ["LATE", "LATE"]);
+    expect(both).toMatchObject({ title: "Beide heulen!" });
+    expect(both?.winner).toBeUndefined();
+    expect(tell({}, ["BRAVE", "BRAVE"])?.title).toBe("Keine Träne!");
   });
 
-  test("the first slices are for practice, and that is announced", () => {
-    const round = look.start(running, 2);
-    const tell = (step: number) => round.tellNews?.(momentAt(step), names);
-    expect(tell(5)).toMatch(/^Zum Üben/);
-    expect(round.readMeter(momentAt(5))).toEqual({
-      value: "1/2",
-      caption: "Übung",
+  test("say what is at stake, and why it is over", () => {
+    expect(tell({ log: [slice] })?.outlook).toBe(
+      "Noch eine Träne, und Mia verliert.",
+    );
+    const other: Slice = { ...slice, endings: ["BRAVE", "LATE"] };
+    expect(tell({ log: [slice, other, other] })?.outlook).toBe(
+      "Die nächste Träne entscheidet.",
+    );
+    expect(tell({ log: [slice, slice], winner: 1 })).toEqual({
+      kind: "END",
+      title: "Jonas gewinnt!",
+      reason: "Mia hat 3 Tränen, Jonas nur 0.",
+      winner: 1,
     });
-    const practice = { ...slice, isPractice: true };
-    const log = [practice, practice];
-    round.update({ ...details, practiceCount: 2, log });
-    expect(tell(105)).toBe("Ab jetzt gibt es Tränen");
+    const even = tell({ log: [other], winner: 1 });
+    expect(even?.reason).toBe("Gleich viele Tränen. Das Los entscheidet.");
+  });
+
+  test("the first slice is for practice, and that is announced", () => {
+    const round = look.start(running, 2);
+    const tellNews = (step: number) => round.tellNews?.(momentAt(step), names);
+    expect(tellNews(5)).toMatch(/^Zum Üben/);
+    expect(round.readMeter(momentAt(5))).toEqual({
+      value: "0:0",
+      caption: "nur Übung",
+    });
+    const log = [{ ...slice, isPractice: true }];
+    round.update({ ...details, practiceCount: 1, log });
+    expect(round.readBreak?.(momentAt(90), names)?.outlook).toBe(
+      "Ab jetzt gibt es Tränen.",
+    );
+    expect(tellNews(105)).toBe("");
     expect(round.readMeter(momentAt(105))).toEqual({
-      value: "1",
-      caption: "Scheibe",
+      value: "0:0",
+      caption: "bei 3 ist Schluss",
     });
     expect(round.readScore?.(0, momentAt(105))?.value).toBe(0);
   });
@@ -167,7 +207,7 @@ test("everybody hears once how both got through a slice", () => {
   });
 });
 
-test.each([0, 1, -1])("the demo shows all three endings (%i)", (own) => {
+test.each([0, 1, -1])("the demo shows both ways to shed a tear (%i)", (own) => {
   const round = look.demo?.start(2, own);
   if (!round) throw new Error("There is no demo");
   const { rules, star, length } = round;
@@ -178,10 +218,8 @@ test.each([0, 1, -1])("the demo shows all three endings (%i)", (own) => {
   const [mine, other] = star === 0 ? ([0, 1] as const) : ([1, 0] as const);
   expect(log.map(({ endings }) => [endings[mine], endings[other]])).toEqual([
     ["COWARD", "BRAVE"],
-    ["BRAVE", "COWARD"],
     ["BRAVE", "LATE"],
   ]);
-  expect(rules.rank()[0]).toEqual([star]);
   const { step: last = Infinity } = log.at(-1) ?? {};
   expect(length - last).toBeGreaterThan(1.4 * stepsPerSecond);
 });

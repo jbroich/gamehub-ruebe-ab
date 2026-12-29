@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { sceneSpeed } from "../../src/client/minigames/feint/choreography.ts";
 import { FeintWatch } from "../../src/client/minigames/feint/feint-watch.ts";
 import { createFeintSounds } from "../../src/client/minigames/feint/sounds.ts";
 import {
@@ -29,7 +30,7 @@ function listenTo(exchange: Omit<FeintExchange, "step">) {
   show({ step: 60, seenStep: 60 });
   watch.details = { ...quiet, opensAt: 140, log: [{ step: 61, ...exchange }] };
   const heard: { name: string; seconds: number }[] = [];
-  for (let frame = 0; frame < 80; frame++) {
+  for (let frame = 0; frame < 120; frame++) {
     const seenStep = 61 + frame / 2;
     const { names } = show({ step: seenStep, seenStep });
     const seconds = frame / 2 / stepsPerSecond;
@@ -45,8 +46,8 @@ test("a blow is heard when it lands, and every tooth after it", () => {
     "Finte tooth",
     "Finte tooth",
   ]);
-  expect(heard[0]?.seconds).toBeGreaterThan(0.35);
-  expect(heard[0]?.seconds).toBeLessThan(0.4);
+  expect(heard[0]?.seconds).toBeGreaterThan(0.36 / sceneSpeed - 0.01);
+  expect(heard[0]?.seconds).toBeLessThan(0.36 / sceneSpeed + 0.04);
 });
 
 test("a block comes before the answer to it", () => {
@@ -84,7 +85,7 @@ test("the clock only ticks for whoever has not decided yet", () => {
     watch.details = { ...quiet, hasChosen: [true, false] };
     show({ step: 12 });
     const names: string[] = [];
-    for (let step = 13; step < 82; step++) names.push(...show({ step }).names);
+    for (let step = 13; step < 160; step++) names.push(...show({ step }).names);
     return names;
   };
   expect(listenToClock(0)).toEqual([]);

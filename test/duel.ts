@@ -35,7 +35,7 @@ export function playDuel(
   const states: (readonly Pawn[])[] = [rules.pawns];
   let step = 0;
   while (!rules.isOver) {
-    if (step > 60 * stepsPerSecond) throw new Error("This never ends");
+    if (step > 90 * stepsPerSecond) throw new Error("This never ends");
     step++;
     const pawns = states.at(-1) ?? [];
     const inputs = steerers.map((steer) => steer(pawns, step));

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  countPoints,
   createPalletSumoRules,
   Pallet,
   palletSumo,
@@ -63,7 +64,7 @@ describe("the pallet", () => {
     // The first one stands where its card is.
     expect(left.x).toBeLessThan(0);
     expect([left.facingX, right.facingX]).toEqual([1, -1]);
-    expect(rules.details).toEqual({ breaks: [], baths: [0, 0] });
+    expect(rules.details).toEqual({ breaks: [], falls: [] });
   });
 
   test("loses planks from both sides, until only the middle is left", () => {
@@ -75,7 +76,7 @@ describe("the pallet", () => {
         { side: "FRONT", step: 40 },
         { side: "BACK", step: 50 },
       ],
-      baths: [0, 0],
+      falls: [],
     });
     const { plankWidth, plankCount, halfLength } = palletSumo;
     const edgesAt = (step: number) => {
@@ -111,17 +112,16 @@ describe("the pallet", () => {
   test("announces every break, but only once it can be seen", () => {
     for (const seed of range(20)) {
       const duel = startDuel(seed);
-      let known = 0;
+      const announced = new Set<number>();
       while (!duel.rules.isOver) {
         duel.pass(1);
-        const { breaks } = duel.details();
-        const news = breaks.slice(known);
-        for (const { step } of news) {
+        for (const { step } of duel.details().breaks) {
+          if (announced.has(step)) continue;
           expect(step - duel.now()).toBe(palletSumo.announcedSteps);
+          announced.add(step);
         }
-        known = Math.max(known, breaks.length);
       }
-      expect(known).toBeGreaterThan(4);
+      expect(announced.size).toBeGreaterThan(8);
     }
   });
 
@@ -129,7 +129,7 @@ describe("the pallet", () => {
     const firstSides = new Set<string | undefined>();
     for (const seed of range(30)) {
       const duel = startDuel(seed);
-      duel.passUntil(() => isOver(duel));
+      duel.passUntil(() => duel.details().falls.length > 0);
       let difference = 0;
       const { breaks } = duel.details();
       firstSides.add(breaks[0]?.side);
@@ -143,68 +143,85 @@ describe("the pallet", () => {
   });
 });
 
+const { breakSteps, dropSteps, finaleSteps, repairSteps, startX } = palletSumo;
+
 describe("whoever falls off", () => {
-  test("gets back once, on the side where the other one is not", () => {
+  test("gives the other one a point, and both begin again on a new pallet", () => {
     const duel = startDuel();
-    duel.place(1, { x: 1 });
-    duel.place(0, beyond);
+    duel.passUntil(() => duel.details().breaks.length > 1);
+    duel.pass(palletSumo.announcedSteps);
+    const { pallet } = duel.rules;
+    expect(pallet.countPlanks(duel.now())).toBeLessThan(palletSumo.plankCount);
+    duel.place(1, { x: 0, y: 0 });
+    duel.place(0, { ...beyond, y: 0 });
     duel.pass(1);
-    expect(hasFallen(duel.pawnOf(0))).toBe(true);
-    expect(duel.details().baths).toEqual([1, 0]);
+    expect(countPoints(duel.details().falls)).toEqual([0, 1]);
     expect(duel.rules.isOver).toBe(false);
-    let waited = 0;
-    while (hasFallen(duel.pawnOf(0))) {
-      duel.pass(1);
-      expect(waited++).toBeLessThan(1.5 * stepsPerSecond);
+    duel.pass(repairSteps);
+    expect(pallet.countPlanks(duel.now())).toBe(palletSumo.plankCount);
+    expect(hasFallen(duel.pawnOf(0))).toBe(true);
+    duel.pass(dropSteps - repairSteps);
+    // From up there, onto their own place.
+    expect(duel.pawnOf(0).y).toBeGreaterThan(palletSumo.dropHeight - 0.1);
+    duel.pass(breakSteps - dropSteps);
+    for (const [position, side] of [-1, 1].entries()) {
+      const { x, y, z, facingX } = duel.pawnOf(position);
+      expect(x).toBeCloseTo(side * startX, 1);
+      expect([y, facingX]).toEqual([0, -side]);
+      expect(z).toBeCloseTo(0, 1);
     }
-    const { y, x } = duel.pawnOf(0);
-    expect(y).toBeGreaterThan(palletSumo.dropHeight - 0.1);
-    expect(x).toBeLessThan(0);
-    duel.pass(20);
-    expect(duel.pawnOf(0).y).toBe(0);
   });
 
-  test("has lost after the second time", () => {
+  test("has time to get up, and nobody can do anything until then", () => {
     const duel = startDuel();
-    for (const baths of [1, 2]) {
-      duel.place(1, { x: 0, z: 0, y: 0 });
+    duel.place(0, beyond);
+    duel.pass(1);
+    // Runs towards the water with all their might.
+    const run = { x: 1, shove: true };
+    duel.pass(breakSteps, [{ x: -1 }, run]);
+    expect(duel.pawnOf(1).x).toBeCloseTo(startX, 1);
+    expect(duel.pawnOf(1).shoveCoolDownSteps).toBe(0);
+    duel.pass(5, [{ x: -1 }, run]);
+    expect(duel.pawnOf(1).x).toBeGreaterThan(startX + 0.3);
+  });
+
+  test("has lost after the third time, and everybody sees it before the ranking", () => {
+    const duel = startDuel();
+    for (const points of [1, 2, 3]) {
       duel.place(0, { ...beyond, y: 0 });
       duel.pass(1);
-      expect(duel.details().baths).toEqual([baths, 0]);
-      expect(duel.rules.isOver).toBe(baths === 2);
+      expect(countPoints(duel.details().falls)).toEqual([0, points]);
+      expect(duel.rules.isOver).toBe(false);
+      if (points < 3) duel.pass(breakSteps);
     }
+    duel.pass(finaleSteps - 1);
+    expect(duel.rules.isOver).toBe(false);
+    duel.pass(1);
+    expect(duel.rules.isOver).toBe(true);
     expect(duel.rules.rank()).toEqual([[1], [0]]);
-    expect(duel.details().loser).toBe(0);
     duel.pass(3 * stepsPerSecond);
     expect(hasFallen(duel.pawnOf(0))).toBe(true);
   });
 
-  test("does not get back onto the last planks", () => {
+  test("can still win after two falls", () => {
     const duel = startDuel();
-    // Whoever is still in the air falls nowhere.
-    duel.passUntil(() => {
-      duel.place(0, { x: 0, y: 1, velocityY: 0 });
-      duel.place(1, { x: 0, y: 1, velocityY: 0, z: 1.2 });
-      const { pallet } = duel.rules;
-      return pallet.countPlanks(duel.now()) < palletSumo.fewestPlanks;
-    });
-    duel.place(0, { ...beyond, y: 0 });
-    duel.pass(1);
-    expect(duel.details().baths).toEqual([1, 0]);
-    expect(duel.rules.rank()).toEqual([[1], [0]]);
+    for (const loser of [0, 0, 1, 1, 1]) {
+      duel.place(loser, { ...beyond, y: 0 });
+      duel.pass(breakSteps + 1);
+    }
+    expect(duel.rules.isOver).toBe(true);
+    expect(duel.rules.rank()).toEqual([[0], [1]]);
   });
 
-  test("takes nobody along who has already won", () => {
+  test("takes nobody along who has just got the point", () => {
     const duel = startDuel();
-    for (let bath = 0; bath < palletSumo.mostBaths; bath++) {
-      duel.place(0, { ...beyond, y: 0 });
-      duel.pass(1);
-    }
-    // The other one leaves the pallet as well, but too late to lose.
+    duel.place(0, { ...beyond, y: 0 });
+    duel.pass(1);
+    // The other one leaves the pallet as well, but too late.
     duel.place(1, { x: -4.4, y: 0 });
-    duel.pass(30);
+    duel.pass(20);
     const winner = duel.pawnOf(1);
-    expect(duel.rules.rank()).toEqual([[1], [0]]);
+    expect(countPoints(duel.details().falls)).toEqual([0, 1]);
     expect(winner.y).toBe(0);
     const { center, halfWidth } = duel.rules.pallet.arenaAt(duel.now());
     expect(Math.abs(winner.x - center.x)).toBeLessThanOrEqual(halfWidth);
@@ -213,45 +230,95 @@ describe("whoever falls off", () => {
   test("in the same step as the other one loses if they were further out", () => {
     const fallTogether = (first: number, second: number, seed = 1) => {
       const duel = startDuel(seed);
-      for (const x of [first, second]) {
-        const position = x === first ? 0 : 1;
-        duel.place(position, { x: 50, y: 0 });
-        duel.pass(1);
-        duel.place(position, { x: 0, y: 1, z: position * 1.5 });
-      }
       duel.place(0, { x: first, y: 0, z: 0 });
       duel.place(1, { x: second, y: 0, z: 0 });
       duel.pass(1);
-      expect(duel.rules.isOver).toBe(true);
-      return duel.rules.rank();
+      return duel.details().falls.map(({ loser }) => loser);
     };
-    expect(fallTogether(-4.5, 4.4)).toEqual([[1], [0]]);
-    expect(fallTogether(-4.2, 4.4)).toEqual([[0], [1]]);
+    expect(fallTogether(-4.5, 4.4)).toEqual([0]);
+    expect(fallTogether(-4.2, 4.4)).toEqual([1]);
     // Exactly the same, so nobody is always the lucky one.
-    const winners = range(12).map(
-      (seed) => fallTogether(-4.4, 4.4, seed)[0]?.[0],
-    );
-    expect(new Set(winners)).toEqual(new Set([0, 1]));
+    const losers = range(12).flatMap((seed) => fallTogether(-4.4, 4.4, seed));
+    expect(new Set(losers)).toEqual(new Set([0, 1]));
+  });
+
+  test("everybody is told why", () => {
+    const shoved = startDuel();
+    shoved.place(0, { x: 3, facingX: 1 });
+    shoved.place(1, { x: 4 });
+    shoved.pass(1, [{ x: 1, shove: true }]);
+    shoved.pass(30);
+    expect(shoved.details().falls[0]).toMatchObject({
+      loser: 1,
+      reason: "SHOVED",
+    });
+
+    const far = startDuel();
+    far.passUntil(() => {
+      far.pass(1, [{ x: -1 }]);
+      return far.details().falls.length > 0;
+    });
+    expect(far.details().falls[0]).toMatchObject({ loser: 0, reason: "FAR" });
+
+    const broke = startDuel();
+    broke.place(0, { x: -3.9 });
+    broke.place(1, { x: 3.9 });
+    broke.passUntil(() => broke.details().falls.length > 0);
+    expect(broke.details().falls[0]).toMatchObject({ reason: "BROKE" });
   });
 });
 
+test("a single shove throws nobody off from the middle, whatever the way", () => {
+  for (const [x, z] of [
+    [1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const duel = startDuel();
+    duel.place(0, { x: -x, z: -z });
+    duel.place(1, { x: 0.1 * x, z: 0.1 * z });
+    duel.pass(1, [{ x, z, shove: true }]);
+    duel.pass(40);
+    const { x: atX, z: atZ } = duel.pawnOf(1);
+    expect(Math.hypot(atX, atZ)).toBeGreaterThan(1.2);
+    expect(duel.details().falls).toEqual([]);
+  }
+});
+
+test("even if the safety net of all games ends it, there is a winner", () => {
+  const duel = startDuel();
+  expect(duel.rules.rank()).toHaveLength(2);
+});
+
+test("the first round is the calmest one", () => {
+  const [first, ...others] = palletSumo.breaking;
+  let before = first;
+  for (const next of others) {
+    expect(next.first).toBeLessThan(before.first);
+    expect(next.pace).toBeLessThan(before.pace);
+    before = next;
+  }
+  // Even at the very end, a plank shakes for longer than anybody hesitates.
+  expect(palletSumo.announcedSteps).toBeGreaterThan(stepsPerSecond);
+});
+
 describe("waiting is no way to a draw", () => {
-  test("if nobody does anything, somebody still falls twice", () => {
-    const losers = new Set<number | undefined>();
-    for (const seed of range(40)) {
+  test("if nobody does anything, somebody still loses", () => {
+    const winners = new Set<number | undefined>();
+    for (const seed of range(30)) {
       const duel = startDuel(seed);
       duel.passUntil(() => isOver(duel));
-      expect(duel.now()).toBeLessThan(10 * stepsPerSecond);
+      expect(duel.now()).toBeLessThan(55 * stepsPerSecond);
       expect(duel.rules.rank()).toHaveLength(2);
-      losers.add(duel.details().loser);
+      winners.add(duel.rules.rank()[0]?.[0]);
     }
-    expect(losers).toEqual(new Set([0, 1]));
+    expect(winners).toEqual(new Set([0, 1]));
   });
 
-  test("if both only want to stay in the middle, it is over after 11 seconds", () => {
-    for (const seed of range(40)) {
+  test("if both only want to stay in the middle, a round ends after 16 seconds", () => {
+    for (const seed of range(30)) {
       const duel = startDuel(seed);
-      while (!duel.rules.isOver) {
+      while (duel.details().falls.length === 0) {
         const { center } = duel.rules.pallet.arenaAt(duel.now() + 40);
         const goHome = (position: number, offset: number) => {
           const { x, z } = duel.pawnOf(position);
@@ -261,9 +328,8 @@ describe("waiting is no way to a draw", () => {
           };
         };
         duel.pass(1, [goHome(0, -0.5), goHome(1, 0.5)]);
-        expect(duel.now()).toBeLessThan(11 * stepsPerSecond);
+        expect(duel.now()).toBeLessThan(18 * stepsPerSecond);
       }
-      expect(duel.rules.rank()).toHaveLength(2);
     }
   });
 });
@@ -272,6 +338,7 @@ test("nothing breaks anymore once it is decided", () => {
   const duel = startDuel(4);
   duel.passUntil(() => isOver(duel));
   const { breaks } = duel.details();
+  expect(breaks.length).toBeGreaterThan(0);
   duel.pass(3 * stepsPerSecond);
   expect(duel.details().breaks).toEqual(breaks);
   expect(breaks.at(-1)?.step).toBeLessThan(duel.now());
@@ -286,7 +353,8 @@ test("the same pallet can be played on both sides of the network", () => {
     duel.pass(1);
     page.details = duel.details();
     pawns = page.move(before, [idle, idle], duel.now());
-    if (!duel.rules.isOver) {
+    // Only the server decides who falls first if both do.
+    if (duel.details().falls.at(-1)?.step !== duel.now()) {
       expect(pawns).toEqual([duel.pawnOf(0), duel.pawnOf(1)]);
     }
   }

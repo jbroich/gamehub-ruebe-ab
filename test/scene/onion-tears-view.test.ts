@@ -36,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The first one was too late, and has lost with that. */
+/** The first one was too late again and again, and has lost with that. */
 const details: OnionTearsDetails = {
   practiceCount: 0,
   cut: { opensAt: 142, ringAt: 155, cutAt: 185 },
@@ -50,6 +50,7 @@ const details: OnionTearsDetails = {
     endings: ["LATE", "BRAVE"],
     isPractice: false,
   })),
+  winner: 1,
 };
 
 function createFigure(name: FigureName): Figure {
@@ -156,8 +157,9 @@ test("only one film lies on a face", () => {
 
 describe("both", () => {
   test("stare until the knife is down, and then only one of them cries", () => {
+    const { winner: _, ...open } = details;
     const first = {
-      ...details,
+      ...open,
       cut: { opensAt: 70, ringAt: 78, cutAt: 98 },
       log: details.log.slice(0, 1),
     };
@@ -167,7 +169,7 @@ describe("both", () => {
     expect(actionsAt(20)).toEqual(["STARE", "STARE"]);
     expect(actionsAt(34)).toEqual(["WEEP", "STARE"]);
     expect(actionsAt(90)).toEqual(["STARE", "STARE"]);
-    // The second tear is the last one.
+    // This tear is the last one.
     const over = openScene();
     expect(actionsAt(102, over)).toEqual(["WEEP", "CHEER"]);
     expect(actionsAt(400, over)).toEqual(["WEEP", "CHEER"]);

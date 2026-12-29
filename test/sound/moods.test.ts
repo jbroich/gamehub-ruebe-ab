@@ -50,6 +50,17 @@ describe("the music of a game", () => {
     expect(findMusic("rat-race", "PLAYING").seconds).toBeUndefined();
   });
 
+  test("hurries as soon as the next point decides, but not before", () => {
+    const calm = findMusic("pallet-sumo", "PLAYING", 300, false);
+    const urgent = findMusic("pallet-sumo", "PLAYING", 300, true);
+    expect(calm.seconds).toBeUndefined();
+    expect(urgent).toMatchObject({ piece: calm.piece, seconds: 0 });
+    // The ranking comes after the decision.
+    expect(findMusic("pallet-sumo", "RANKING", 300, true)).toEqual(
+      findMusic("pallet-sumo", "RANKING", 300, false),
+    );
+  });
+
   test("leaves everybody alone who has to listen", () => {
     for (const game of ["safe-cracker", "market-bell", "mole"]) {
       expect(findMusic(game, "PLAYING").piece).toBeUndefined();

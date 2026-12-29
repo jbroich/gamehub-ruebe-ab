@@ -1,7 +1,11 @@
-import type {
-  FeintExchange,
-  FeintMove,
+import {
+  type FeintDetails,
+  type FeintExchange,
+  type FeintMove,
+  isLastBite,
+  readStandings,
 } from "../../../shared/minigames/feint.ts";
+import type { RoundBreak } from "../minigame.ts";
 
 /** What a move is called, and what somebody does who does it. */
 export const moveWords: Readonly<
@@ -12,13 +16,18 @@ export const moveWords: Readonly<
   FEINT: { name: "Täuschung", doing: "zeigt ins Leere" },
 };
 
-/** One dry line about what just happened. */
+/** One dry line about what just happened, and which move has beaten which. */
 export function describeExchange(
   { moves, losses }: FeintExchange,
   names: readonly string[],
 ): string {
   const [first, second] = moves;
-  if (losses[0] > 0 && losses[1] > 0) return "Beide treffen. Beide bereuen es.";
+  const isCross = first === "STRIKE" && second === "STRIKE";
+  if (isCross) {
+    // Nobody can win with both on the floor.
+    if (losses[0] + losses[1] === 0) return "Beide treffen. Die Zähne halten.";
+    return "Beide treffen. Beide bereuen es.";
+  }
   if (losses[0] === 0 && losses[1] === 0) return describeNothing(first, second);
   const winner = losses[0] > 0 ? 1 : 0;
   const [won = "", lost = ""] = [names[winner], names[1 - winner]];
@@ -26,11 +35,11 @@ export function describeExchange(
   if (isDozing) return `${lost} schläft, ${won} nicht.`;
   switch (winner === 0 ? first : second) {
     case "STRIKE":
-      return `${lost} zeigt noch, ${won} haut schon.`;
+      return "Schlag trifft Täuschung.";
     case "BLOCK":
-      return `${won} hält dicht und gibt zurück.`;
+      return "Block stoppt Schlag und gibt zurück.";
     default:
-      return `${lost} hat wirklich hingeguckt.`;
+      return "Täuschung foppt Block.";
   }
 }
 
@@ -43,10 +52,53 @@ function describeNothing(
     case "BLOCK":
       return "Zwei machen dicht. Spannend.";
     case "FEINT":
-      return "Da drüben ist wirklich nichts.";
+      return "Beide täuschen. Da ist wirklich nichts.";
     default:
       return "Beide pennen.";
   }
+}
+
+/** What everybody reads after an exchange, and once it is all over. */
+export function describeBite(
+  details: FeintDetails,
+  seenStep: number,
+  names: readonly string[],
+): RoundBreak | undefined {
+  const log = details.log.filter(({ step }) => step <= seenStep);
+  const exchange = log.at(-1);
+  if (!exchange) return undefined;
+  const { losses } = exchange;
+  const [first, second] = readStandings(log);
+  const teeth = [first.teeth, second.teeth] as const;
+  const reason = describeExchange(exchange, names);
+  const { winner } = details;
+  if (winner !== undefined && log.length === details.log.length) {
+    const isLot = teeth[0] === teeth[1];
+    return {
+      kind: "END",
+      title: `${names[winner]} gewinnt!`,
+      reason: isLot
+        ? "Gleich viele Zähne. Das Los entscheidet."
+        : `${names[winner]} hat ${countTeeth(teeth[winner])}, ${names[1 - winner]} ${teeth[1 - winner] || "keinen"}.`,
+      winner,
+    };
+  }
+  const isBothHit = losses[0] > 0 && losses[1] > 0;
+  const loser = losses[0] > 0 ? 0 : 1;
+  const count = losses[loser];
+  const outlook = isLastBite(log) ? "Jetzt kann es vorbei sein." : undefined;
+  if (count === 0) {
+    return { kind: "RESULT", title: "Kein Zahn weg!", reason, outlook };
+  }
+  return {
+    kind: "RESULT",
+    title: isBothHit
+      ? "Autsch, beide!"
+      : `${names[loser]} verliert ${count === 1 ? "einen Zahn" : `${count} Zähne`}!`,
+    reason,
+    outlook,
+    winner: isBothHit ? undefined : loser === 0 ? 1 : 0,
+  };
 }
 
 export function countTeeth(teeth: number): string {

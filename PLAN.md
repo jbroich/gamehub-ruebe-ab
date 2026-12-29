@@ -11,13 +11,13 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 **One round**
 1. **Turns, one after another.** Before the dice, whoever has the turn may use one item. Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
 2. **The order changes.** Whoever begins in one round comes last in the next one.
-3. **Minigame.** Everybody plays, and everybody for themselves, since the first evening with real players on 2026-12-29. Games with teams only come from the Eintopf pad, see below. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 20. Whoever practices the game meanwhile gets up to 90 seconds, in a duel 60, see below. Placement pays 8 / 5 / 3 / 2 / 1 / 0 cash with six figures, 8 / 4 / 2 / 1 with four, so a victory is worth a turf.
+3. **Minigame.** Everybody plays, and everybody for themselves, since the first evening with real players on 2026-12-29. Games with teams only come from the Eintopf pad, see below. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 30, and 20 if it is already known. Whoever practices the game meanwhile gets up to 90 seconds, in a duel 60, see below. Placement pays 8 / 5 / 3 / 2 / 1 / 0 cash with six figures, 8 / 4 / 2 / 1 with four, so a victory is worth a turf.
 
 | Pad | Effect |
 |---|---|
 | Kohle (a bolt in the mockups, two notes since the feedback of 2026-12-29) | +3 cash |
 | Revier (flag) | Claim the turf for 8 cash, or take it over for 4 more than its owner has put into it, on the way or at the end of it. An own one gets a watchtower for 10. Whoever steps on a foreign turf pays its owner 2, see below |
-| Duell (controller) | Challenge one player to a ten-second duel for 3 cash |
+| Duell (controller) | Challenge one player to a duel of about half a minute for 5 cash |
 | Eintopf (pot over flames) | A game with teams for everybody, right away, see below |
 | Tausch (arrows) | Swap places with a player of your choice |
 | Falle (spiral) | The map strikes. In the market, the forklift carries you somewhere else |
@@ -91,6 +91,8 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | The awards change who wins | 23 % (21 %) | 17 % (18 %) | 17 % (18 %) | 12 % (11 %) | 16 % (17 %) |
 | Minutes longer than before | 0.7 | 1.0 | 1.5 | 0.6 | 1.3 |
 
+Since a duel is about 5 cash instead of 3, bots fight 1.5 instead of 1.7 of them per session, because they only do so if both can pay. The awards change the winner in 14 % instead of 16 %, and everything else stays as it is. Measured with 1500 sessions of bots, not with people.
+
 A single bot among three people wins 50 % (40 %). By seat, whoever begins the first round wins 29 % (27 %) among four people and 21 % (16 %) among six, because the first turf that is for sale lies three steps after the start. Among bots, it is 25 % and 19 %. By the area of the first turf, it is 23 to 27 % with four figures, and with six figures 13 % for the greenhouse and 16 to 19 % for the others. With four figures, whoever earned most in minigames wins 41 % among people and 52 % among bots.
 
 Ways that did not work: with 10 to 12 turfs and nothing for free, 25 to 40 % of the sessions had somebody without any. A discount for whoever has none did not change that, because the others are still first. A last turf that nobody may take away helped, but halved the takeovers. Letting everybody start on their own turf made some places twice as good as others.
@@ -156,6 +158,8 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 | The show after the last round, 4 figures | 46 s | 42 s | 38 s |
 
 Since the second feedback of 2026-12-29, everything that has to be read stays longer once more, and a second line below it says what the news mean, such as who gets the toll from now on.
+
+Since duels are decided in several rounds, one takes 46 seconds from the explanation to the result between bots, so a session is about half a minute longer than the table says.
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 
@@ -309,11 +313,25 @@ Milestone M2 is reached with version 0.2.0. In CI, two people play five rounds a
 The pads themselves work since 1.3b, and the market has its forklift. What is missing are duels worth the name: until now, two figures play a whole Häcksler. The first two also lay the ground for their building blocks, Palettensumo for the arena and Marktglocke for timing.
 - [x] Palettensumo and Marktglocke are played on the Duell pad, Häcksler is not a duel any more
 - [x] From the start of a duel to its result, it takes 20 seconds at most on average, with about ten seconds of playing
+- [x] Since the owner found them too short and too fast on 2026-12-29, see below: about half a minute of playing in several rounds
 - [ ] Somebody who sees a duel for the first time understands it from the explanation alone
 - [x] Every pad says what happened, even if nothing did, such as on the own turf
 - [x] The owner has approved the look of both
 
 Measured between bots: Palettensumo takes 7 s of playing on average and Marktglocke 8 s, and the left side wins 50 to 51 % of both. From the start to the result, it is 17 to 19 s. With people, that depends on how fast they are ready. Whether newcomers understand both from the explanation alone, only people can say.
+
+**Longer duels.** All six are decided in several rounds with a score, so that no single accident decides. The first round is the calmest one. After each of them, a sign says who got the point and why, the two get up again, and the last round is announced as such. There are no draws. What is still even in the end goes to a lot, or to whoever did not have the turn. Seconds of playing between two average bots, with at least 1000 duels each, and 100 of Wackelstapel:
+
+| | Before: shortest, median, longest | Now: one in ten is shorter | Median | One in ten is longer | Decided by |
+|---|---|---|---|---|---|
+| Palettensumo | 3 / 7 / 10 | 19 | 27 | 35 | 3 falls of the other one |
+| Marktglocke | 4 / 8 / 15 | 19 | 29 | 37 | 3 points |
+| Finte | 7 / 11 / 14 | 19 | 29 | 38 | 6 teeth each |
+| Wackelstapel | 3 / 16 / 30 | 22 | 31 | 46 | 2 of 3 stacks |
+| Tresorknacker | 5 / 9 / 18 | 19 | 28 | 35 | 2 of 3 safes |
+| Zwiebeltränen | 12 / 15 / 21 | 23 | 29 | 38 | 3 tears, after one slice for practice |
+
+The left side wins 48 to 52 % everywhere. `test/duel-length.test.ts` keeps the length, the sides, and that no single key wins.
 
 ### 2.2 to 2.9 Minigames in waves, after 1.6
 One package per building block, each with all games of the block. The order brings variety early: 2.2 Arena (L), 2.3 Timing (L), 2.4 Bluff (M), 2.5 Vehicle (L), 2.6 Look and remember (M), 2.7 Aim and throw (M), 2.8 Track (S), 2.9 Stack and connect (M). They can be played in the GameHub after every wave.

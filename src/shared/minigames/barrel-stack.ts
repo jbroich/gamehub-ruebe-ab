@@ -355,7 +355,7 @@ export function takeBarrel(stack: Stack, slot: number, pull: number): Stack {
 }
 
 /** So long after a pull, a stack that will fall has fallen. */
-const foresightSteps = 75;
+const foresightSteps = 90;
 
 /** The largest strain if nobody touches it from now on. With 1, it falls. */
 export function foreseeStrain(stack: Stack): number {

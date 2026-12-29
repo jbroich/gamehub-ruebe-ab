@@ -1,4 +1,7 @@
-import { readDial } from "../../../shared/minigames/safe-cracker.ts";
+import {
+  readDial,
+  safeCracker,
+} from "../../../shared/minigames/safe-cracker.ts";
 import type { SoundDesign } from "../../sound/design.ts";
 import { materials } from "../../sound/materials.ts";
 import type { MinigameSounds } from "../../sound/minigame-sounds.ts";
@@ -151,7 +154,7 @@ export function createSafeCrackerSounds(locks: Locks): MinigameSounds {
     ],
 
     play(speaker, { now, before, own }) {
-      const { phase, pawns, winners } = now;
+      const { phase, pawns, winners, seenStep } = now;
       const isPlaying = phase === "PLAYING";
       for (const [position, pan] of pans.entries()) {
         const [pawn, last] = [pawns[position], before.pawns[position]];
@@ -159,7 +162,9 @@ export function createSafeCrackerSounds(locks: Locks): MinigameSounds {
         const isLoud = position === own || own < 0;
         const volume = isLoud ? 1 : 0.3;
         const dial = readDial(pawn);
-        const tremble = isPlaying ? locks.trembleOf(position, dial) : 0;
+        // Whoever listens to their own lock must not hear the other one.
+        const isAudible = isPlaying && isLoud;
+        const tremble = isAudible ? locks.trembleOf(position, dial) : 0;
         const mark = Math.floor(dial);
         const hasTurned = mark !== Math.floor(readDial(last));
         if (hasTurned && tremble > 0) {
@@ -180,7 +185,7 @@ export function createSafeCrackerSounds(locks: Locks): MinigameSounds {
             pitch: 0.9 + 0.3 * tremble,
           });
         }
-        const hasCaught = isPlaying && locks.hasCaughtAt(position, pawn);
+        const hasCaught = isAudible && locks.hasCaughtAt(position, pawn);
         if (hasCaught && !locks.hasCaughtAt(position, last)) {
           speaker.play(boltCatches, { pan, volume });
         }
@@ -196,11 +201,17 @@ export function createSafeCrackerSounds(locks: Locks): MinigameSounds {
         knownCounts[position] = count;
       }
 
-      if (phase !== "RANKING" || winners.length !== 1) return;
-      const isLeft = winners[0] === 0;
-      if (before.phase !== "RANKING") {
-        speaker.play(doorOpens, { pan: pans[isLeft ? 0 : 1] });
-      }
+      const interval = locks.findInterval(seenStep);
+      const winner = interval?.win.winner ?? winners[0];
+      if (winner === undefined || winners.length > 1) return;
+      const isLeft = winner === 0;
+      const isOpening = interval && !locks.findInterval(before.seenStep);
+      if (isOpening) speaker.play(doorOpens, { pan: pans[isLeft ? 0 : 1] });
+      // It is quiet again before anybody has to listen to the next lock.
+      const isQuiet =
+        !interval ||
+        (!interval.isLast && interval.stepsPast > safeCracker.breakSteps - 24);
+      if (isQuiet && phase !== "RANKING") return;
       speaker.keep(alarmRings, { pan: pans[isLeft ? 1 : 0], volume: 0.6 });
     },
   };

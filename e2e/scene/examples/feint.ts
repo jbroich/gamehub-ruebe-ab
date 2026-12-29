@@ -1,4 +1,5 @@
 import {
+  type FeintDetails,
   type FeintMove,
   pressMove,
 } from "../../../src/shared/minigames/feint.ts";
@@ -8,15 +9,13 @@ import type { Example } from "./example.ts";
 
 /** What both do, one exchange after the other. */
 const plan: readonly (readonly [FeintMove, FeintMove])[] = [
-  ["STRIKE", "FEINT"],
   ["STRIKE", "BLOCK"],
   ["FEINT", "BLOCK"],
-  ["STRIKE", "STRIKE"],
 ];
 
 export const feint: Example = {
   // The one on the left was pointing at nothing, now teeth fly on the right.
-  referenceStep: 169,
+  referenceStep: 180,
   seed: 1,
   figureCount: 2,
   // A mountain against a stick, so that everybody sees who is who.
@@ -24,18 +23,14 @@ export const feint: Example = {
   own: 1,
   createRandom,
 
-  /** Both decide one second after they may, without any hesitation. */
-  steer: () => {
-    let step = 0;
+  /** Both decide soon after they may, without any hesitation. */
+  steer: (rules) => (_, step) => {
+    const { log, opensAt } = rules.details as FeintDetails;
+    const isPressing = step >= opensAt + 20 && step < opensAt + 24;
     const choose = (position: 0 | 1): Input => {
-      const exchange = Math.floor((step - 20) / 60);
-      const isPressing = step >= 20 && (step - 20) % 60 < 4;
-      const move = plan[exchange]?.[position];
+      const move = plan[log.length]?.[position];
       return isPressing && move ? pressMove(move, position) : idle;
     };
-    return () => {
-      step++;
-      return [choose(0), choose(1)];
-    };
+    return [choose(0), choose(1)];
   },
 };

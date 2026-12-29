@@ -4,15 +4,15 @@ import type { WobblyStackDetails } from "../src/shared/minigames/wobbly-stack.ts
 import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
 /** Whole duels take a while on a busy computer. */
-test("equal bots win equally often on both sides, after about a quarter of a minute", () => {
+test("equal bots win equally often on both sides, after about half a minute", () => {
   const pair = comparePair(wobblyStack, 100, ["AVERAGE", "AVERAGE"]);
   expect(pair.winShare).toBeGreaterThan(0.36);
   expect(pair.winShare).toBeLessThan(0.64);
-  expect(pair.drawCount).toBeLessThan(6);
-  expect(pair.averageSeconds).toBeGreaterThan(12);
-  expect(pair.averageSeconds).toBeLessThan(22);
-  expect(pair.shortestSeconds).toBeGreaterThan(2);
-  expect(pair.longestSeconds).toBeLessThan(60);
+  expect(pair.drawCount).toBe(0);
+  expect(pair.averageSeconds).toBeGreaterThan(25);
+  expect(pair.averageSeconds).toBeLessThan(38);
+  expect(pair.shortestSeconds).toBeGreaterThan(10);
+  expect(pair.longestSeconds).toBeLessThan(65);
 });
 
 test("whoever begins has neither an advantage nor a disadvantage", () => {
@@ -20,8 +20,8 @@ test("whoever begins has neither an advantage nor a disadvantage", () => {
     playDuel(wobblyStack, seed + 200, ["AVERAGE", "AVERAGE"]),
   );
   const isWonByBeginner = duels.filter(({ details, winner }) => {
-    const { beginner } = details as WobblyStackDetails;
-    return winner === beginner;
+    const { stacks } = details as WobblyStackDetails;
+    return winner === stacks[0]?.beginner;
   });
   const share = isWonByBeginner.length / duels.length;
   expect(share).toBeGreaterThan(0.36);

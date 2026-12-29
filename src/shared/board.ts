@@ -21,7 +21,8 @@ export const rules = {
   toll: 2,
   /** As long as the turf has a padlock. */
   lockedToll: 4,
-  duelStake: 3,
+  /** As much as the second place of a minigame with six, for half a minute. */
+  duelStake: 5,
   /** What the kiosk charges. Turfs have to remain the main thing. */
   itemPrices: {
     THIRD_DIE: 2,

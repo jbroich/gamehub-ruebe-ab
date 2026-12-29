@@ -13,8 +13,7 @@ import { listenToGame } from "./listen-to-game.ts";
 
 /** Mia pulls the one above, and Jonas the only other one that holds it. */
 const tipping: WobblyStackDetails = {
-  missing: [],
-  beginner: 0,
+  stacks: [{ missing: [], beginner: 0 }],
   pulls: [
     { step: 20, slot: 10 },
     { step: 60, slot: 9 },
@@ -22,8 +21,7 @@ const tipping: WobblyStackDetails = {
 };
 /** Everything rests on the lowest board, and Jonas takes the best barrel. */
 const snapping: WobblyStackDetails = {
-  missing: [8],
-  beginner: 1,
+  stacks: [{ missing: [8], beginner: 1 }],
   pulls: [{ step: 20, slot: 1 }],
 };
 
@@ -67,7 +65,7 @@ test("a stack that falls does so only once, with all of its eggs", () => {
   const { course, heard, stepsOf } = listenTo(tipping, 300);
   const [fallsAt, ...others] = stepsOf("Wackelstapel tips over");
   expect(others).toEqual([]);
-  expect(fallsAt).toBe(course.at(300).since);
+  expect(fallsAt).toBe(course.at(100).since);
   expect(stepsOf("Wackelstapel egg")).toHaveLength(5);
   expect(stepsOf("Wackelstapel board lands").length).toBeGreaterThan(0);
   expect(heard.some(({ name }) => name === "Wackelstapel board snaps")).toBe(
@@ -82,7 +80,10 @@ test("a board that snaps does not sound like a stack that tips over", () => {
 });
 
 test("the own pull is heard at once, and not again when it is confirmed", () => {
-  const course = new Course({ missing: [], beginner: 0, pulls: [] });
+  const course = new Course({
+    stacks: [{ missing: [], beginner: 0 }],
+    pulls: [],
+  });
   const [mia, jonas] = createDuelists();
   if (!mia || !jonas) throw new Error("Somebody is missing");
   const show = listenToGame(createWobblyStackSounds(course), [mia, jonas]);
@@ -97,7 +98,10 @@ test("the own pull is heard at once, and not again when it is confirmed", () => 
 });
 
 test("everybody hears how the rope goes around another barrel", () => {
-  const course = new Course({ missing: [], beginner: 0, pulls: [] });
+  const course = new Course({
+    stacks: [{ missing: [], beginner: 0 }],
+    pulls: [],
+  });
   const [mia, jonas] = createDuelists();
   if (!mia?.hand || !jonas?.hand) throw new Error("Somebody is missing");
   const show = listenToGame(createWobblyStackSounds(course), [mia, jonas], 1);

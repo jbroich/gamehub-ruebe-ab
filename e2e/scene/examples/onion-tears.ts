@@ -5,7 +5,7 @@ import type { Example } from "./example.ts";
 
 export const onionTears: Example = {
   // The ring is almost closed, and only one of them still dares to look.
-  referenceStep: 229,
+  referenceStep: 276,
   seed: 2,
   figureCount: 2,
   // Two large faces, and neither of them is an onion.
@@ -17,7 +17,7 @@ export const onionTears: Example = {
   steer(rules) {
     return (_, step) => {
       const { cut, log } = rules.details as OnionTearsDetails;
-      return [13, log.length === 3 ? -9 : 4].map((margin): Input => {
+      return [13, log.length === 1 ? -9 : 4].map((margin): Input => {
         const closesAt = cut.cutAt - margin;
         return { ...idle, jump: step >= closesAt && step < closesAt + 4 };
       });

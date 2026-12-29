@@ -90,7 +90,7 @@ describe("the signals", () => {
     const waits = new Set<number>();
     const fakeCounts = new Set<number>();
     const sounds = new Set<string>();
-    for (const seed of range(80)) {
+    for (const seed of range(120)) {
       const duel = startDuel(seed);
       const bell = duel.passUntilSignal(isBell);
       const signals = duel
@@ -108,8 +108,30 @@ describe("the signals", () => {
       fakeCounts.add(signals.length - 1);
     }
     expect(waits.size).toBeGreaterThan(40);
-    expect(fakeCounts).toEqual(new Set([0, 1, 2]));
+    // The first round is the same for everybody: one false signal, and the bell.
+    expect(fakeCounts).toEqual(new Set([1]));
     expect(sounds).toEqual(new Set(["BELL", "PAN", "HORN"]));
+  });
+
+  test("get more misleading once the next point can end it", () => {
+    const counts = { usual: new Set<number>(), decisive: new Set<number>() };
+    for (const seed of range(150)) {
+      const duel = startDuel(seed);
+      for (const round of range(3)) {
+        const { length } = duel.log();
+        duel.passUntilSignal(isBell);
+        const heard = duel
+          .log()
+          .slice(length)
+          .filter((one) => "signal" in one);
+        if (round === 1) counts.usual.add(heard.length - 1);
+        if (round === 2) counts.decisive.add(heard.length - 1);
+        duel.pass(8);
+        duel.pass(1, [strike]);
+      }
+    }
+    expect(counts.usual).toEqual(new Set([0, 1, 2]));
+    expect(counts.decisive).toEqual(new Set([1, 2, 3]));
   });
 });
 
@@ -225,13 +247,13 @@ describe("the duel ends", () => {
     duel.pass(1, position === 0 ? [strike] : [undefined, strike]);
   };
 
-  test("with the second point, and leaves a moment to enjoy it", () => {
+  test("with the third point, and leaves a moment to enjoy it", () => {
     const duel = startDuel(3);
-    for (const winner of [0, 1, 1]) {
+    for (const winner of [0, 1, 0, 1, 1]) {
       expect(duel.rules.isOver).toBe(false);
       strikeAfter(duel, winner);
     }
-    expect(countPoints(duel.log())).toEqual([1, 2]);
+    expect(countPoints(duel.log())).toEqual([2, 3]);
     expect(duel.rules.isOver).toBe(false);
     const { length } = duel.log();
     duel.pass(marketBell.finaleLength);
@@ -242,23 +264,30 @@ describe("the duel ends", () => {
     expect(duel.log()).toHaveLength(length);
   });
 
-  test("in a draw if nobody ever strikes, but soon", () => {
-    const duel = startDuel(5);
-    while (!duel.rules.isOver) duel.pass();
-    expect(duel.rules.rank()).toEqual([[0, 1]]);
-    expect(duel.now()).toBeLessThan(13 * stepsPerSecond);
+  test("by lot if nobody ever strikes, but soon", () => {
+    const winners = range(40).map((seed) => {
+      const duel = startDuel(seed);
+      while (!duel.rules.isOver) duel.pass();
+      expect(duel.log().at(-1)).toMatchObject({ reason: "LOT" });
+      expect(duel.now()).toBeLessThan(26 * stepsPerSecond);
+      return duel.rules.rank()[0]?.[0];
+    });
+    expect(new Set(winners)).toEqual(new Set([0, 1]));
   });
 
-  test("after five rounds, whatever happens", () => {
+  test("after nine rounds, and always with a winner", () => {
     const duel = startDuel(6);
     let isDown = false;
     while (!duel.rules.isOver) {
       isDown = !isDown;
       duel.pass(1, isDown ? [strike, strike] : []);
     }
-    const results = duel.log().filter((event) => "reason" in event);
-    expect(results).toHaveLength(marketBell.mostRounds);
-    expect(duel.rules.rank()).toEqual([[0, 1]]);
+    const reasons = duel
+      .log()
+      .flatMap((event) => ("reason" in event ? [event.reason] : []));
+    expect(reasons).toHaveLength(marketBell.mostRounds + 1);
+    expect(reasons.at(-1)).toBe("LOT");
+    expect(duel.rules.rank()).toHaveLength(2);
   });
 });
 

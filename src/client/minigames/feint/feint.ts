@@ -7,12 +7,13 @@ import {
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
+import { sceneSpeed } from "./choreography.ts";
 import { feintDemo } from "./demo.ts";
 import { FeintWatch } from "./feint-watch.ts";
 import { createFeintOverlay } from "./FeintOverlay.tsx";
 import { createFlatFeint } from "./flat-picture.ts";
 import { createFeintSounds } from "./sounds.ts";
-import { countTeeth, describeExchange, moveWords } from "./words.ts";
+import { countTeeth, describeBite, moveWords } from "./words.ts";
 
 const strikes = "Schlag, trifft Täuschung";
 const blocks = "Block, stoppt Schlag";
@@ -49,19 +50,24 @@ export const feint: Minigame = {
         watch.details = news as FeintDetails;
         watch.privateDetails = (privateNews ?? {}) as FeintPrivateDetails;
       },
-      readMeter: (moment) => ({
-        value: `${countExchange(watch, moment)}/${rules.mostExchanges}`,
-        caption: "Runde",
-      }),
+      readMeter(moment) {
+        const number = countExchange(watch, moment);
+        // Whoever loses the next tooth after the last round has lost.
+        return number > rules.mostExchanges
+          ? { value: String(number), caption: "der nächste Zahn zählt" }
+          : { value: `${number}/${rules.mostExchanges}`, caption: "Runde" };
+      },
       describePawn: (position, moment) =>
         describePawn(watch, position === 0 ? 0 : 1, moment),
-      tellNews(moment, names) {
+      readBreak(moment, names) {
+        if (moment.phase !== "PLAYING") return undefined;
         const scene = watch.findScene(moment);
-        if (!scene) return "";
-        const lastImpact = scene.choreography.impacts.at(-1)?.at ?? 0.35;
-        const isTold = scene.seconds >= lastImpact;
-        return isTold ? describeExchange(scene.exchange, names) : "";
+        if (scene && !watch.hasLanded(scene)) return undefined;
+        // The last sign stays until the ranking comes.
+        if (!scene && !watch.isDecided) return undefined;
+        return describeBite(watch.details, moment.seenStep, names);
       },
+      isDecisive: (moment) => watch.isLastBite(moment),
       readScore: (position, moment) => ({
         value: watch.readStandings(moment)[position === 0 ? 0 : 1].teeth,
       }),
@@ -88,7 +94,7 @@ function findImpacts(
   if (!scene) return [];
   const { step } = scene.exchange;
   const { seconds } = scene;
-  const secondsBefore = (seenBefore - step) / stepsPerSecond;
+  const secondsBefore = ((seenBefore - step) / stepsPerSecond) * sceneSpeed;
   return scene.choreography.impacts.flatMap(
     ({ at, target, isBlocked }): Happening[] => {
       if (at > seconds || at <= secondsBefore) return [];
@@ -104,7 +110,7 @@ function countExchange(watch: FeintWatch, moment: Moment): number {
   const isShown = watch.findScene(moment) !== undefined || watch.isDecided;
   const over = watch.details.log.filter(({ step }) => step <= moment.seenStep);
   const number = over.length + (isShown ? 0 : 1);
-  return Math.min(rules.mostExchanges, Math.max(1, number));
+  return Math.max(1, number);
 }
 
 function describePawn(

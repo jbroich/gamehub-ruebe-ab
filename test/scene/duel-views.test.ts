@@ -81,7 +81,7 @@ describe("Palettensumo shows", () => {
   });
 
   test("the loser in the water, close enough to the winner", () => {
-    const pallet = new Pallet({ breaks: [], baths: [0, 0] });
+    const pallet = new Pallet({ breaks: [], falls: [] });
     const wide = pallet.arenaAt(0);
     const narrow = { ...wide, halfWidth: 1.35 };
     // To the right if possible, because the ranking covers the left side.
@@ -96,7 +96,7 @@ describe("Palettensumo shows", () => {
     const pieces = new ListedPieces();
     const scenery = new PalletScenery(pieces);
     const breaks: PalletBreak[] = [{ side: "LEFT", step: 60 }];
-    const pallet = new Pallet({ breaks, baths: [0, 0] });
+    const pallet = new Pallet({ breaks, falls: [] });
     const splashes: number[] = [];
     const show = (step: number) =>
       scenery.show(pallet, step, false, (x) => splashes.push(x));

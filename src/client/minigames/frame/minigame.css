@@ -313,6 +313,59 @@
     opacity: 0;
   }
 }
+/* Between the cards of a duel, and it points at whoever it is good for. */
+.break-sign {
+  bottom: 1.1em;
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: 46em;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.break-sign > div {
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  padding: 0.6em 3.2em 0.75em;
+  background: var(--ink);
+  color: var(--bone);
+  text-align: center;
+  clip-path: polygon(2% 5%, 99% 0, 98% 96%, 1% 100%);
+  animation: break-sign 0.24s ease-out;
+}
+.break-sign [data-winner="0"] {
+  clip-path: polygon(0 50%, 5% 3%, 99% 0, 98% 97%, 5% 100%);
+}
+.break-sign [data-winner="1"] {
+  clip-path: polygon(1% 0, 95% 3%, 100% 50%, 95% 100%, 2% 97%);
+}
+@keyframes break-sign {
+  from {
+    transform: translateY(1em) scale(1.12) rotate(-1.5deg);
+  }
+}
+.break-sign b {
+  padding: 0 0.4em 0.08em;
+  color: var(--acid);
+  font: 900 2.7em/1.1 var(--headline);
+}
+/* In the color of whoever has won it, like their card. */
+.break-sign [data-winner] b {
+  background: var(--acid);
+  color: var(--ink);
+  border-bottom: 0.14em solid var(--figure);
+}
+.break-sign [data-kind="NEXT"] b {
+  font-size: 3.4em;
+}
+.break-sign span {
+  font: 400 1.6em/1.15 var(--headline);
+}
+.break-sign em {
+  color: var(--acid);
+  font: 400 1.35em/1.15 var(--headline);
+}
 .loading-note {
   bottom: 6.5em;
   left: 50%;
@@ -476,8 +529,16 @@
   .player-cards ul {
     flex-wrap: wrap;
   }
+  /* The cards need the whole width. */
+  .break-sign {
+    bottom: 7.4em;
+    max-width: calc(100% - 1.5em);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .break-sign > div {
+    animation: none;
+  }
   .signal {
     animation: none;
   }

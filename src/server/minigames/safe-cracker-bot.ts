@@ -1,4 +1,5 @@
 import {
+  findSafeInterval,
   findTremble,
   readDial,
   readSpin,
@@ -59,16 +60,21 @@ export function createSafeCrackerBot(
   return (pawns, step) => {
     const me = pawns[position];
     if (!me) return idle;
-    const { details, privateDetails } = observe();
-    const count = details.opened[position]?.count ?? 0;
+    const { opened, catches, wins } = observe().details;
+    if (findSafeInterval(wins, step)) {
+      searchAgain();
+      return idle;
+    }
+    const count = opened[position]?.count ?? 0;
     if (count !== knownCount) {
       knownCount = count;
       searchAgain();
     }
     const dial = readDial(me);
-    const { catchesAt } = privateDetails;
+    const catchesAt = catches[position === 0 ? 0 : 1] ?? undefined;
+    const round = wins.length;
     const isTrembling =
-      catchesAt !== undefined && findTremble(dial, catchesAt) > visible;
+      catchesAt !== undefined && findTremble(dial, catchesAt, round) > visible;
     if (guess === undefined) {
       if (isTrembling && reactsAt === undefined) {
         const { fastest, slowest, inattention } = weakness;

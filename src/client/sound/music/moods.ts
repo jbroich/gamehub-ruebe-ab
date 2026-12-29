@@ -119,11 +119,14 @@ const playingVolume = 0.9;
 /**
  * Which music a minigame needs right now.
  * @param step How long it has been running, for whoever opens the page later.
+ * @param isDecisive Whether it can be over any moment, as in the last round of a
+ * duel. Nobody knows how long that takes, so it gets urgent at once.
  */
 export function findMusic(
   game: string,
   phase: ContestPhase,
   step = 0,
+  isDecisive = false,
 ): MusicRequest {
   const isInFront = true;
   // Everything stands still until the stage opens, and so does the band.
@@ -132,6 +135,9 @@ export function findMusic(
   if (!piece) return { isInFront };
   if (phase !== "PLAYING") {
     return { isInFront, piece, volume: waitingVolume, isWaiting: true };
+  }
+  if (isDecisive) {
+    return { isInFront, piece, volume: playingVolume, seconds: 0 };
   }
   return {
     isInFront,

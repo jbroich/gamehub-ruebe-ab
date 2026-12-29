@@ -1,5 +1,4 @@
 import {
-  countPoints,
   createMarketBellRules,
   type Signal,
 } from "../../../shared/minigames/market-bell.ts";
@@ -7,10 +6,13 @@ import { idle, type Input } from "../../../shared/movement.ts";
 import { createRandom } from "../../../shared/random.ts";
 import type { Demo } from "../minigame.ts";
 
-/** The bell, then a false signal, and then a false one before the bell. */
-const seed = 3861;
+/** First the pan, and in the second round the horn before the bell. */
+const seed = 14_694;
 /** From a signal to the blow, as for somebody who is wide awake, or not. */
-const [quick, slow] = [8, 17];
+const [quick, slow] = [10, 19];
+
+/** In which step what sounds, with this seed. */
+const [panAt, hornAt, bellAt] = [43, 192, 245];
 
 export const marketBellDemo: Demo = {
   start(figureCount, own) {
@@ -19,20 +21,16 @@ export const marketBellDemo: Demo = {
       figureCount,
       random: createRandom(seed),
     });
-
-    /** Falls for the first false signal, and has learned from it. */
-    const isFooled = () => countPoints(rules.details.log)[1 - star] === 0;
-
     return {
       rules,
       star,
-      length: 285,
+      length: bellAt + 95,
       captions: [
         { from: 0, text: "Warte auf die Glocke" },
-        { from: 43, text: "DONG! Wer zuerst zuschlägt, kriegt den Punkt" },
-        { from: 99, text: "Nur die Pfanne! Das kostet den Punkt" },
-        { from: 158, text: "Auch bei der Hupe: stillhalten" },
-        { from: 203, text: "Zwei Treffer, gewonnen" },
+        { from: panAt + slow, text: "Nur die Pfanne! Das kostet den Punkt" },
+        { from: hornAt - 6, text: "Auch bei der Hupe: stillhalten" },
+        { from: bellAt, text: "DONG! Wer zuerst zuschlägt, kriegt den Punkt" },
+        { from: bellAt + 48, text: "Drei Punkte gewinnen" },
       ],
       steer(_, step) {
         const last = rules.details.log.at(-1);
@@ -42,11 +40,16 @@ export const marketBellDemo: Demo = {
           step === heard.step + delay &&
           isTaken(heard.signal);
         return [0, 1].map((position): Input => {
-          const isStar = position === star;
-          const jump = isStar
-            ? strikes(quick, (signal) => signal === "BELL" || isFooled())
-            : strikes(slow, (signal) => signal === "BELL");
-          return { ...idle, jump };
+          if (position === star) {
+            return {
+              ...idle,
+              jump: strikes(quick, (signal) => signal === "BELL"),
+            };
+          }
+          // Falls for the pan, is angry about it, and has learned from it.
+          const isAngry = step === panAt + slow + 74;
+          const jump = strikes(slow, (signal) => signal !== "HORN");
+          return { ...idle, jump: jump || isAngry };
         });
       },
     };

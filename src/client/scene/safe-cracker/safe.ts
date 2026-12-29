@@ -50,6 +50,8 @@ export interface SafeState {
   readonly sinceBolt: number;
   /** From 0, closed, to 1, wide open. */
   readonly openShare: number;
+  /** Whether the next safe is about to stand there. */
+  readonly isClosing: boolean;
   readonly step: number;
   readonly isCalm: boolean;
 }
@@ -216,7 +218,7 @@ export class SafeDoor {
 
   show(state: SafeState): void {
     const { dial, tremble, hasCaught, openCount, sinceBolt } = state;
-    const { openShare, step, isCalm } = state;
+    const { openShare, isClosing, step, isCalm } = state;
     this.#swing.setFromEuler(
       new Euler(0, -this.#side * openAngle * openShare, 0),
     );
@@ -250,7 +252,7 @@ export class SafeDoor {
       this.#place(bolt, x, (index - 1) * 0.72 - 0.1, -0.04, 0);
     });
     this.#fallDust(tremble, step, isCalm);
-    this.#throwLoot(openShare);
+    this.#throwLoot(isClosing ? 0 : openShare);
   }
 
   /** Puts something where it belongs on the door, however far that is open. */
