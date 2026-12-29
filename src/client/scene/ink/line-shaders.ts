@@ -3,13 +3,12 @@
  * would need more than 160 looks per pixel: first every pixel learns the
  * distance to the next edge in its own row, then the last step combines the
  * rows. Red stands for edges between things, green for edges inside of one, and
- * blue for the thing that has to stand out.
+ * blue for the thing that has to stand out. Alpha stands for edges between two
+ * quiet things, if there are any, see `InkRenderer.softenLines`.
  */
 
 /** How far lines reach at most, in pixels. Thicker lines would be cut off. */
 const reach = 8;
-/** Of the light around whatever has to stand out, in pixels of the drawing. */
-const rimWidth = "4.6";
 /** Distances are stored in one byte, this one means that no edge is near. */
 const farAway = 15;
 
@@ -25,12 +24,13 @@ export const edgeShader = `
 varying vec2 place;
 uniform sampler2D numbers, normals;
 uniform vec2 resolution;
-uniform float outstanding;
+uniform float outstanding, mostQuiet;
 
 void main() {
   vec4 own = texture2D(numbers, place);
   vec3 ownNormal = texture2D(normals, place).rgb;
   vec2 edges = vec2(0.0);
+  float quietEdge = 0.0;
   for (int side = 0; side < 4; side++) {
     vec2 step = (
       side == 0 ? vec2(1, 0) :
@@ -38,14 +38,16 @@ void main() {
       side == 2 ? vec2(0, 1) : vec2(0, -1)
     ) / resolution;
     vec4 other = texture2D(numbers, place + step);
-    if (abs(own.b - other.b) > 0.002) edges.x = 1.0;
-    else if (
+    if (abs(own.b - other.b) > 0.002) {
+      if (max(own.b, other.b) < mostQuiet) quietEdge = 1.0;
+      else edges.x = 1.0;
+    } else if (
       distance(own.rg, other.rg) > 0.003 ||
       distance(texture2D(normals, place + step).rgb, ownNormal) > 0.5
     ) edges.y = 1.0;
   }
   float isOutstanding = 1.0 - step(0.002, abs(own.b - outstanding));
-  gl_FragColor = vec4(edges, isOutstanding, 1.0);
+  gl_FragColor = vec4(edges, isOutstanding, quietEdge);
 }`;
 
 /** Distance to the next edge in the same row. */
@@ -55,15 +57,16 @@ uniform sampler2D edges;
 uniform vec2 resolution;
 
 void main() {
-  vec3 nearest = vec3(${farAway}.0);
+  vec4 nearest = vec4(${farAway}.0);
   for (int x = -${reach}; x <= ${reach}; x++) {
-    vec3 found = texture2D(edges, place + vec2(float(x), 0.0) / resolution).rgb;
+    vec4 found = texture2D(edges, place + vec2(float(x), 0.0) / resolution);
     float away = abs(float(x));
     if (found.x > 0.5) nearest.x = min(nearest.x, away);
     if (found.y > 0.5) nearest.y = min(nearest.y, away);
     if (found.z > 0.5) nearest.z = min(nearest.z, away);
+    if (found.w > 0.5) nearest.w = min(nearest.w, away);
   }
-  gl_FragColor = vec4(nearest / ${farAway}.0, 1.0);
+  gl_FragColor = nearest / ${farAway}.0;
 }`;
 
 /**
@@ -75,7 +78,8 @@ export const inkShader = `
 varying vec2 place;
 uniform sampler2D colors, numbers, normals, rowDistances;
 uniform vec2 resolution;
-uniform float scale, outerWidth, innerWidth;
+uniform float scale, outerWidth, innerWidth, rimWidth;
+uniform float mostQuiet, quietWidth, quietStrength;
 uniform vec3 ink, rim;
 
 float randomAt(vec2 point) {
@@ -97,21 +101,24 @@ void main() {
   vec2 wobble = vec2(noiseAt(point / 34.0), noiseAt(point / 34.0 + 71.0)) - 0.5;
   vec2 source = place + wobble * 3.2 * scale / resolution;
 
-  vec3 nearest = vec3(99.0);
+  vec4 nearest = vec4(99.0);
   for (int y = -${reach}; y <= ${reach}; y++) {
     float row = float(y);
-    vec3 inRow = texture2D(
+    vec4 inRow = texture2D(
       rowDistances, source + vec2(0.0, row) / resolution
-    ).rgb * ${farAway}.0;
+    ) * ${farAway}.0;
     if (inRow.x < 14.5) nearest.x = min(nearest.x, length(vec2(inRow.x, row)));
     if (inRow.y < 14.5) nearest.y = min(nearest.y, length(vec2(inRow.y, row)));
     if (inRow.z < 14.5) nearest.z = min(nearest.z, length(vec2(inRow.z, row)));
+    if (inRow.w < 14.5) nearest.w = min(nearest.w, length(vec2(inRow.w, row)));
   }
   float outer = outerWidth * scale * mix(0.62, 1.25, noiseAt(point / 60.0 + 9.0));
   float inner = innerWidth * scale;
+  float innerLine = clamp(inner - 0.5 - nearest.y, 0.0, 1.0);
+  if (texture2D(numbers, source).b < mostQuiet) innerLine *= quietStrength;
   float line = max(
-    clamp(outer - 0.5 - nearest.x, 0.0, 1.0),
-    clamp(inner - 0.5 - nearest.y, 0.0, 1.0)
+    max(clamp(outer - 0.5 - nearest.x, 0.0, 1.0), innerLine),
+    clamp(outer * quietWidth - 0.5 - nearest.w, 0.0, 1.0) * quietStrength
   );
 
   // Only the half light between light and shadow is hatched.
@@ -128,7 +135,7 @@ void main() {
   // Outside of its ink line, whatever has to stand out gets a light rim, like a
   // figure that was cut out of paper. Nothing of that is on the figure itself.
   float edge = outer * 0.8 - 0.5;
-  float rimEnd = min(edge + ${rimWidth} * scale, ${reach}.0 - 0.5);
+  float rimEnd = min(edge + rimWidth * scale, ${reach}.0 - 0.5);
   float isRim = clamp(nearest.z - edge, 0.0, 1.0) *
     clamp(rimEnd - nearest.z, 0.0, 1.0);
 

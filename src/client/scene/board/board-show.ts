@@ -236,6 +236,8 @@ export class BoardShow implements Show {
       this.#board.phase === "FINISHED",
       (figure) => gang.positionOf(figure),
     );
+    const { turn } = director;
+    this.#scene.highlight?.(turn && gang.figureOf(turn.figure));
     this.#aim(seconds, isCalm);
     return changes.includes(true);
   }

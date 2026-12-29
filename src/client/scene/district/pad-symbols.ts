@@ -15,13 +15,17 @@ const padColors: Record<PadKind, string> = {
   KIOSK: "#3f9a4b",
 };
 
-type Symbol = (context: CanvasRenderingContext2D) => void;
+export type Symbol = (context: CanvasRenderingContext2D) => void;
 
 /** Draws a path in bone with an ink outline, so that it reads on any color. */
-function strokeTwice(context: CanvasRenderingContext2D, path: Symbol): void {
+export function strokeTwice(
+  context: CanvasRenderingContext2D,
+  path: Symbol,
+  paint: string = palette.bone,
+): void {
   for (const [width, color] of [
     [32, palette.ink],
-    [14, palette.bone],
+    [14, paint],
   ] as const) {
     context.lineWidth = width;
     context.strokeStyle = color;
@@ -31,7 +35,7 @@ function strokeTwice(context: CanvasRenderingContext2D, path: Symbol): void {
   }
 }
 
-function drawBolt(context: CanvasRenderingContext2D): void {
+export function drawBolt(context: CanvasRenderingContext2D): void {
   strokeTwice(context, () => {
     context.moveTo(18, -70);
     context.lineTo(-42, 12);
@@ -45,7 +49,7 @@ function drawBolt(context: CanvasRenderingContext2D): void {
   context.fill();
 }
 
-function drawController(context: CanvasRenderingContext2D): void {
+export function drawController(context: CanvasRenderingContext2D): void {
   strokeTwice(context, () => context.roundRect(-64, -36, 128, 72, 30));
   context.fillStyle = palette.bone;
   context.fill();
@@ -67,7 +71,7 @@ function drawController(context: CanvasRenderingContext2D): void {
   }
 }
 
-function drawArrows(context: CanvasRenderingContext2D): void {
+export function drawArrows(context: CanvasRenderingContext2D): void {
   strokeTwice(context, () => {
     for (const side of [1, -1]) {
       context.moveTo(-52 * side, -22 * side);
@@ -79,16 +83,20 @@ function drawArrows(context: CanvasRenderingContext2D): void {
   });
 }
 
-function drawSpiral(context: CanvasRenderingContext2D): void {
-  strokeTwice(context, () => {
+export function drawSpiral(
+  context: CanvasRenderingContext2D,
+  paint: string = palette.bone,
+): void {
+  const path = () => {
     for (let angle = 1; angle < 12.5; angle += 0.15) {
       const radius = angle * 4.8;
       context.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
     }
-  });
+  };
+  strokeTwice(context, path, paint);
 }
 
-function drawFlag(context: CanvasRenderingContext2D): void {
+export function drawFlag(context: CanvasRenderingContext2D): void {
   strokeTwice(context, () => {
     context.moveTo(-30, -62);
     context.lineTo(-30, 64);
@@ -109,7 +117,10 @@ const rim = { inside: 200, outside: 256 };
 const corner = Math.PI / 4;
 
 /** An octagon, like the pad itself. */
-function traceOctagon(context: CanvasRenderingContext2D, reach: number): void {
+export function traceOctagon(
+  context: CanvasRenderingContext2D,
+  reach: number,
+): void {
   for (let side = 0; side < 8; side++) {
     const angle = (side + 0.5) * corner;
     context.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
@@ -256,7 +267,7 @@ function drawFlames(context: CanvasRenderingContext2D): void {
 }
 
 /** Everybody ends up in it. The lid does not stay on. */
-function drawPot(context: CanvasRenderingContext2D): void {
+export function drawPot(context: CanvasRenderingContext2D): void {
   context.scale(0.8, 0.8);
   strokeTwice(context, () => {
     for (const side of [1, -1]) {
@@ -292,7 +303,7 @@ function drawPot(context: CanvasRenderingContext2D): void {
 }
 
 /** A bag that somebody carries away from the kiosk. */
-function drawBag(context: CanvasRenderingContext2D): void {
+export function drawBag(context: CanvasRenderingContext2D): void {
   strokeTwice(context, () => {
     context.moveTo(-26, -24);
     context.bezierCurveTo(-26, -78, 26, -78, 26, -24);

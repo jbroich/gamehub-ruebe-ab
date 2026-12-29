@@ -6,6 +6,7 @@ import {
   type Vector3,
 } from "three";
 import type { BoardEvent } from "../../../shared/board.ts";
+import { district as pads } from "../../../shared/map.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
 import { padHeight } from "../district/pads.ts";
 import type { Cue, Director } from "./director.ts";
@@ -59,6 +60,8 @@ export class Flags {
   constructor(scene: Stage, looks: readonly Look[], you: number) {
     this.#you = you;
     this.#scene = scene;
+    // The scene may remember who owned them in the game before.
+    for (const pad of pads.keys()) scene.showAsFree?.(pad, true);
     this.#patterns = looks.map((look, figure) => {
       const { flag, tower, plate } = buildTurfSign(look, figure === you);
       const pattern = {
@@ -116,6 +119,7 @@ export class Flags {
         object.visible = director.owners.has(pad);
       }
       plate.visible = object.visible;
+      this.#scene.showAsFree?.(pad, !object.visible);
     }
     return hasChanged;
   }

@@ -3,8 +3,18 @@ import { district as pads } from "../../shared/map.ts";
 import { boardScale } from "./board/looks.ts";
 import type { Crowd } from "./district/crowd.ts";
 import { buildDistrict } from "./district/district.ts";
+import {
+  type Clarity,
+  createToneFinder,
+  emphases,
+  type Emphasis,
+  findNeighborTone,
+  findSkyTone,
+  usualClarity,
+} from "./district/emphasis.ts";
 import type { Mover } from "./district/life.ts";
 import { padHeight } from "./district/pads.ts";
+import { Pennants } from "./district/pennants.ts";
 import { sky, skyReach } from "./district/sky.ts";
 import { createFigure, type FigureName } from "./figures/cast.ts";
 import type { Figure } from "./figures/figure.ts";
@@ -13,6 +23,9 @@ import { Backdrop } from "./ink/backdrop.ts";
 import { Baker } from "./ink/baker.ts";
 import { InkMaterials } from "./ink/ink-materials.ts";
 import { type FrameStatistics, InkRenderer } from "./ink/ink-renderer.ts";
+import type { Part } from "./ink/parts.ts";
+import { palette } from "./ink/palette.ts";
+import type { Tone } from "./ink/tone.ts";
 import type { Pieces } from "./minigame/pieces.ts";
 import { View } from "./view.ts";
 
@@ -47,10 +60,14 @@ export interface Show {
 export type Stage = Pick<
   DistrictScene,
   "view" | "forklift" | "show" | "gather" | "addProp" | "addCopy" | "addPieces"
-> & {
-  /** Whoever lives here and watches */
-  readonly crowd: Pick<Crowd, "mood">;
-};
+> &
+  Partial<Pick<DistrictScene, "highlight" | "showAsFree">> & {
+    /** Whoever lives here and watches */
+    readonly crowd: Pick<Crowd, "mood">;
+  };
+
+/** All others are left for the pads, the gang and whatever belongs to them. */
+const mostQuietThings = 170;
 
 /**
  * Where the gang hangs around until a game places them. Whoever is not listed
@@ -83,23 +100,40 @@ export class DistrictScene {
   readonly #renderer: InkRenderer;
   readonly #materials = new InkMaterials();
   readonly #backdrop: Backdrop;
-  readonly #baker = new Baker();
+  readonly #baker: Baker;
+  readonly #emphasis: Emphasis | undefined;
   readonly #flames: Group;
+  /** The numbers in the picture that get a rim, see `InkRenderer`. */
+  readonly #rims = new Map<Figure, number>();
   readonly #moving: { readonly prop: Group; readonly mover: Mover }[];
+  readonly #pennants: Pennants | undefined;
   /** Kresse, as soon as somebody has invited her. */
   #corner: HostCorner | undefined;
   #time = 0;
 
-  constructor(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
+  /** @param clarity How strictly it sorts what matters from what does not. */
+  constructor(
+    canvas: HTMLCanvasElement,
+    context: WebGL2RenderingContext,
+    clarity: Clarity = usualClarity,
+  ) {
     this.#renderer = new InkRenderer(canvas, context);
+    const emphasis = clarity === "TODAY" ? undefined : emphases[clarity];
+    this.#emphasis = emphasis;
+    this.#baker = new Baker(emphasis && { quietThings: mostQuietThings });
+    if (emphasis) {
+      this.#renderer.softenLines(mostQuietThings, emphasis.quietLines);
+    }
+    const toneOf = emphasis && createToneFinder(emphasis);
     this.#backdrop = new Backdrop(
       this.view.camera,
       sky,
       this.#materials,
       skyReach,
+      emphasis && findSkyTone(emphasis),
     );
 
-    const district = buildDistrict();
+    const district = buildDistrict(emphasis);
     const { movers } = district;
     const streets = this.#baker.bake(district.root, {
       without: [
@@ -108,17 +142,27 @@ export class DistrictScene {
         ...movers.map(({ object }) => object),
       ],
       cellOf: districtCellOf,
+      ...(toneOf && { toneOf }),
     });
-    this.#flames = this.addProp(district.flames);
-    this.forklift = this.addProp(district.forklift);
+    this.#flames = this.addProp(district.flames, toneOf);
+    this.forklift = this.addProp(district.forklift, toneOf);
     this.#moving = movers.map((mover) => ({
-      prop: this.addProp(mover.object),
+      prop: this.addProp(mover.object, toneOf),
       mover,
     }));
 
     this.crowd = district.crowd;
-    for (const pieces of this.crowd.pieces) this.addPieces(pieces);
+    for (const pieces of this.crowd.pieces) {
+      const { x, z } = this.crowd.placeOf(pieces) ?? { x: 0, z: 0 };
+      const tone = emphasis && findNeighborTone(emphasis, x, z);
+      this.addPieces(pieces, tone && (() => tone));
+    }
     this.crowd.limitToAreas();
+
+    if (emphasis) {
+      this.#pennants = new Pennants();
+      this.addPieces(this.#pennants.pieces);
+    }
 
     const placeFigure = (name: Regular): Figure => {
       const figure = this.#createFigure(name);
@@ -156,12 +200,34 @@ export class DistrictScene {
   #createFigure(name: FigureName): Figure {
     const figure = createFigure(name, this.#baker, this.#materials, boardScale);
     this.#renderer.add(figure.object);
+    // The figure was the last thing that got a number.
+    this.#rims.set(figure, this.#baker.latestNumber);
     return figure;
   }
 
-  /** Adds something that moves on its own. It appears where it was built. */
-  addProp(built: Object3D): Group {
-    const prop = this.#materials.createGroup(this.#baker.bake(built));
+  /** Puts a light rim around whoever has the turn, if anybody stands out. */
+  highlight(figure: Figure | undefined): void {
+    if (!this.#emphasis) return;
+    const number = figure && this.#rims.get(figure);
+    this.#renderer.putRimAround(number, {
+      // The same yellow says on the page whose turn it is.
+      color: palette.acid,
+      width: this.#emphasis.rimWidth,
+    });
+  }
+
+  /** Whether a turf has the white flag that says that it is still to be had. */
+  showAsFree(pad: number, isFree: boolean): void {
+    this.#pennants?.show(pad, isFree);
+  }
+
+  /**
+   * Adds something that moves on its own. It appears where it was built.
+   * @param toneOf How far something steps back behind everything else.
+   */
+  addProp(built: Object3D, toneOf?: (part: Part) => Tone | undefined): Group {
+    const batches = this.#baker.bake(built, toneOf && { toneOf });
+    const prop = this.#materials.createGroup(batches);
     built.matrixWorld.decompose(prop.position, prop.quaternion, prop.scale);
     this.#renderer.add(prop);
     return prop;
@@ -175,8 +241,8 @@ export class DistrictScene {
   }
 
   /** Adds many small things at once, see `Pieces`. */
-  addPieces(pieces: Pieces): void {
-    pieces.bake(this.#baker, this.#materials);
+  addPieces(pieces: Pieces, toneOf?: (part: Part) => Tone | undefined): void {
+    pieces.bake(this.#baker, this.#materials, toneOf);
     this.#renderer.add(pieces.object);
   }
 

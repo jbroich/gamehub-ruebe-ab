@@ -34,6 +34,8 @@ import { palette } from "./palette.ts";
 const drawnHeight = 1440;
 const outerWidth = 3.9;
 const innerWidth = 1.5;
+/** Of the light around whatever has to stand out */
+const rimWidth = 4.6;
 
 const shadowPixels = 4096;
 const sunDirection = new Vector3(-9, 12, 9);
@@ -107,6 +109,13 @@ export class InkRenderer {
   readonly #scale = { value: 1 };
   readonly #outerWidth = { value: outerWidth };
   readonly #innerWidth = { value: innerWidth };
+  readonly #rimWidth = { value: rimWidth };
+  readonly #rim = { value: new Color(palette.bone) };
+  readonly #outstanding = { value: outstandingThing / 255 };
+  /** Nothing is quiet as long as this is below every number. */
+  readonly #mostQuiet = { value: -1 };
+  readonly #quietWidth = { value: 1 };
+  readonly #quietStrength = { value: 1 };
   readonly #passes: {
     edges: ScreenPass;
     rowDistances: ScreenPass;
@@ -157,7 +166,8 @@ export class InkRenderer {
         numbers: { value: numbers },
         normals: { value: normals },
         resolution: this.#resolution,
-        outstanding: { value: outstandingThing / 255 },
+        outstanding: this.#outstanding,
+        mostQuiet: this.#mostQuiet,
       }),
       rowDistances: new ScreenPass(rowDistanceShader, {
         edges: { value: this.#edges.texture },
@@ -173,7 +183,11 @@ export class InkRenderer {
         outerWidth: this.#outerWidth,
         innerWidth: this.#innerWidth,
         ink: { value: new Color(palette.ink) },
-        rim: { value: new Color(palette.bone) },
+        rim: this.#rim,
+        rimWidth: this.#rimWidth,
+        mostQuiet: this.#mostQuiet,
+        quietWidth: this.#quietWidth,
+        quietStrength: this.#quietStrength,
       }),
     };
   }
@@ -184,6 +198,33 @@ export class InkRenderer {
 
   remove(...objects: Object3D[]): void {
     this.#scene.remove(...objects);
+  }
+
+  /**
+   * Draws the outlines of quiet things thinner and paler than all others.
+   * @param quietThings Everything up to this number is quiet, see `Baker`.
+   * @param look Compared to all other outlines, from 0 to 1
+   */
+  softenLines(
+    quietThings: number,
+    { width, strength }: { width: number; strength: number },
+  ): void {
+    this.#mostQuiet.value = (quietThings + 0.5) / 255;
+    this.#quietWidth.value = width;
+    this.#quietStrength.value = strength;
+  }
+
+  /**
+   * Gives a thing a light rim, instead of the one that was baked to have it.
+   * @param number Of the thing, see `Baker.latestNumber`, or nothing at all
+   */
+  putRimAround(
+    number: number | undefined,
+    { color, width }: { color: string; width: number },
+  ): void {
+    this.#outstanding.value = (number ?? outstandingThing) / 255;
+    this.#rim.value.set(color);
+    this.#rimWidth.value = width;
   }
 
   /**

@@ -8,8 +8,10 @@ import {
   Quaternion,
   Vector3,
 } from "three";
+import { describeTone } from "./baker.ts";
 import { type InkMaterials, writeInk } from "./ink-materials.ts";
 import type { Drawing } from "./paint.ts";
+import type { Tone } from "./tone.ts";
 
 const distance = 170;
 /** How much larger than the picture the plane is, for when the camera turns. */
@@ -29,12 +31,14 @@ export class Backdrop {
    * @param reach How much further than that the drawing goes to each side and
    * upwards, as shares of what the camera sees. With more at the sides, the
    * picture passes by as soon as the camera turns.
+   * @param tone How far it steps back behind everything in front of it.
    */
   constructor(
     camera: PerspectiveCamera,
     drawing: Drawing,
     materials: InkMaterials,
     reach = { aside: 0, above: 0 },
+    tone?: Tone,
   ) {
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2));
     const height = 2 * distance * slope;
@@ -55,12 +59,18 @@ export class Backdrop {
     // gets a thick outline.
     const numbers = new Uint8Array(uv.count * 4);
     geometry.setAttribute("inkNumbers", new BufferAttribute(numbers, 4, true));
+    if (tone) {
+      const tones = new Uint8Array(
+        Array.from({ length: uv.count }, () => describeTone(tone)).flat(),
+      );
+      geometry.setAttribute("inkTone", new BufferAttribute(tones, 4, true));
+    }
     const material = writeInk(
       new MeshBasicMaterial({
         map: materials.textureOf(drawing),
         depthWrite: false,
       }),
-      { isDecal: false },
+      { isDecal: false, isToned: tone !== undefined },
     );
     this.mesh = new Mesh(geometry, material);
     this.mesh.quaternion.copy(camera.quaternion);

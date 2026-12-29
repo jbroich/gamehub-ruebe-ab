@@ -4,8 +4,12 @@ import { SceneStage, type Trouble } from "./SceneStage.tsx";
 import type { CreateScene } from "./stage.ts";
 
 async function loadDistrict(): Promise<CreateScene<DistrictScene>> {
-  const { DistrictScene } = await import("./district-scene.ts");
-  return (canvas, context) => new DistrictScene(canvas, context);
+  const [{ DistrictScene }, { readClarity }] = await Promise.all([
+    import("./district-scene.ts"),
+    import("./district/emphasis.ts"),
+  ]);
+  const clarity = readClarity(location.search);
+  return (canvas, context) => new DistrictScene(canvas, context, clarity);
 }
 
 const explanations: Record<Trouble, string> = {

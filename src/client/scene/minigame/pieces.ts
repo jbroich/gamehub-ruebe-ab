@@ -2,7 +2,8 @@ import { Bone, Group, Matrix4, Skeleton } from "three";
 import type { Baker } from "../ink/baker.ts";
 import type { InkMaterials } from "../ink/ink-materials.ts";
 import { Jointed } from "../ink/joints.ts";
-import { addThing, type Thing } from "../ink/parts.ts";
+import { addThing, type Part, type Thing } from "../ink/parts.ts";
+import type { Tone } from "../ink/tone.ts";
 
 /** One byte per point says which piece it belongs to. */
 const mostPieces = 256;
@@ -54,13 +55,20 @@ export class Pieces {
     return new Jointed(() => pulls);
   }
 
-  /** Has to be called once, after the last piece was added. */
-  bake(baker: Baker, materials: InkMaterials): void {
+  /**
+   * Has to be called once, after the last piece was added.
+   * @param toneOf How far something steps back behind everything else.
+   */
+  bake(
+    baker: Baker,
+    materials: InkMaterials,
+    toneOf?: (part: Part) => Tone | undefined,
+  ): void {
     // All pieces are built around the origin, so no joint has to be undone.
     const nothing = this.#joints.map(() => new Matrix4());
     const skeleton = new Skeleton(this.#joints, nothing);
     const surface = materials.createJointedGroup(
-      baker.bake(this.#plan),
+      baker.bake(this.#plan, toneOf && { toneOf }),
       skeleton,
     );
     // Three.js would have to look at every piece to find out how large it is.

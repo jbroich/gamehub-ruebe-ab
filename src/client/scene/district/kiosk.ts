@@ -13,6 +13,8 @@ import {
 } from "../shapes/geometries.ts";
 import { writeStencil } from "../shapes/stencil.ts";
 
+import { rankAs } from "./emphasis.ts";
+
 /** Where the kiosk of each pad stands. The counter faces whoever comes. */
 export const kioskPlaces: ReadonlyMap<
   number,
@@ -43,8 +45,8 @@ const sign: Drawing = {
 /** One shady booth in every area, wherever the map has a pad for it. */
 export function buildKiosks(district: Object3D): void {
   // They never touch each other, so they share the numbers for their outlines.
-  const booths = addThing(district);
-  const dealers = addThing(district);
+  const booths = rankAs(addThing(district), "PAD");
+  const dealers = rankAs(addThing(district), "PAD");
   for (const [pad, { kind }] of pads.entries()) {
     if (kind !== "KIOSK") continue;
     const place = kioskPlaces.get(pad);
