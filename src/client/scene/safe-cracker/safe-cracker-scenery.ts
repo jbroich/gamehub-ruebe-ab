@@ -1,5 +1,10 @@
 import { Group, MathUtils, Vector3 } from "three";
-import { readDial } from "../../../shared/minigames/safe-cracker.ts";
+import {
+  readDial,
+  safeCracker,
+  type SafeCrackerInterval,
+} from "../../../shared/minigames/safe-cracker.ts";
+import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Locks } from "../../minigames/safe-cracker/locks.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
@@ -8,6 +13,7 @@ import type {
   Workshop,
 } from "../minigame/minigame-scene.ts";
 import { Pieces } from "../minigame/pieces.ts";
+import { performRoundEnd } from "../minigame/round-end.ts";
 import { addSafeBody, type SafeColors, SafeDoor } from "./safe.ts";
 import { Alarms, buildVault } from "./vault.ts";
 
@@ -32,6 +38,9 @@ const colors: readonly [SafeColors, SafeColors] = [
 /** Shows a dial between two steps. Fast enough that a stop is a stop. */
 const dialRate = 45;
 const openSeconds = 0.85;
+/** After a round, the door is closed again before the next one, in steps. */
+const closingSteps = 14;
+const closesFrom = safeCracker.breakSteps - closingSteps - 6;
 /** In steps. Nothing moves anymore because of something that long ago. */
 const longAgo = -1000;
 
@@ -53,7 +62,6 @@ function createScenery(workshop: Workshop, locks: Locks): Scenery {
   });
   pieces.bake(baker, materials);
   const shownDials: (number | undefined)[] = doors.map(() => undefined);
-  const openSince = doors.map(() => 0);
   const knownCounts = doors.map(() => 0);
 
   return {
@@ -76,10 +84,25 @@ function createScenery(workshop: Workshop, locks: Locks): Scenery {
       };
     },
 
-    performFor: (_, { phase }) =>
-      phase === "RANKING" ? undefined : { action: "LISTEN" },
+    performFor(position, { phase, seenStep }) {
+      if (phase === "RANKING") return undefined;
+      const interval = locks.findInterval(seenStep);
+      if (!interval) return { action: "LISTEN" };
+      const { win, isLast, stepsPast } = interval;
+      const stepsLeft = isLast ? Infinity : safeCracker.breakSteps - stepsPast;
+      return performRoundEnd(position, {
+        winner: win.winner,
+        secondsPast: stepsPast / stepsPerSecond,
+        secondsLeft: stepsLeft / stepsPerSecond,
+      });
+    },
 
-    advance({ phase, step, seenStep, pawns, winners }, seconds, isCalm) {
+    advance({ phase, step, seenStep, pawns }, seconds, isCalm) {
+      const interval = locks.findInterval(seenStep);
+      const isClosing =
+        interval !== undefined &&
+        !interval.isLast &&
+        interval.stepsPast > closesFrom;
       doors.forEach((door, position) => {
         const pawn = pawns[position];
         if (!pawn) return;
@@ -89,9 +112,6 @@ function createScenery(workshop: Workshop, locks: Locks): Scenery {
         const dial = MathUtils.lerp(before, goal, share);
         shownDials[position] = Math.abs(goal - dial) < 0.01 ? goal : dial;
 
-        const isWinner = phase === "RANKING" && winners.includes(position);
-        const isAlone = isWinner && winners.length === 1;
-        if (isAlone) openSince[position] = (openSince[position] ?? 0) + seconds;
         const now = position === locks.own ? step : seenStep;
         const openCount = locks.countOf(position);
         if (openCount !== knownCounts[position]) {
@@ -104,22 +124,26 @@ function createScenery(workshop: Workshop, locks: Locks): Scenery {
           hasCaught: locks.hasCaughtAt(position, pawn),
           openCount,
           sinceBolt: Math.max(0, now - (locks.openedAt(position) ?? longAgo)),
-          openShare: MathUtils.smoothstep(
-            (openSince[position] ?? 0) / openSeconds,
-            0,
-            1,
-          ),
+          openShare:
+            interval?.win.winner === position ? findOpenShare(interval) : 0,
+          isClosing,
           step,
           isCalm,
         });
       });
-      const [winner] = winners;
-      const isDecided = phase === "RANKING" && winners.length === 1;
-      alarms.show(
-        isDecided && winner !== undefined ? 1 - winner : undefined,
-        step,
-        isCalm,
-      );
+      const isRinging = interval !== undefined && !isClosing;
+      const ringing = isRinging ? 1 - interval.win.winner : undefined;
+      alarms.show(ringing, step, isCalm);
     },
   };
+}
+
+/** From 0 to 1, and back again before the next round begins. */
+function findOpenShare({ stepsPast, isLast }: SafeCrackerInterval): number {
+  const opened = stepsPast / stepsPerSecond / openSeconds;
+  const closed = isLast ? 0 : (stepsPast - closesFrom) / closingSteps;
+  return (
+    MathUtils.smoothstep(opened, 0, 1) *
+    (1 - MathUtils.smoothstep(closed, 0, 1))
+  );
 }

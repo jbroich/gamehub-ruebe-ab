@@ -32,7 +32,7 @@ export const demo: Demo = {
       rules,
       steer,
       star,
-      length: lastBolt + 75,
+      length: lastBolt + 58,
       captions: [
         { from: 0, text: "Dreh, bis die Nadel zittert" },
         { from: turnsBackAt, text: "Zu weit? Ein bisschen zurück" },
@@ -40,7 +40,7 @@ export const demo: Demo = {
           from: Math.max(firstBolt - 6, turnsBackAt + readable),
           text: "Loslassen, und ein Bolzen springt auf",
         },
-        { from: lastBolt, text: "Wer zuerst drei auf hat, räumt ab" },
+        { from: lastBolt, text: "Drei auf, Tresor auf. Zwei davon gewinnen" },
       ],
     };
   },
@@ -67,8 +67,8 @@ function perform(star: 0 | 1) {
       isBack[position] = false;
       return idle;
     }
-    const { catchesAt } = rules.privateDetailsFor(position);
-    if (catchesAt === undefined) return { ...idle, x: 1 };
+    const catchesAt = rules.details.catches[position === 0 ? 0 : 1];
+    if (catchesAt === null) return { ...idle, x: 1 };
     const missing = catchesAt - readDial(pawn);
     if (!isHasty || missing < -overshoot) isBack[position] = true;
     if (!isBack[position]) return { ...idle, x: 1 };
@@ -93,7 +93,7 @@ function rehearse(star: 0 | 1) {
   let { pawns } = rules;
   let turnsBackAt: number | undefined;
   const bolts: number[] = [];
-  for (let step = 1; !rules.isOver; step++) {
+  for (let step = 1; rules.details.wins.length === 0; step++) {
     pawns = rules.step(pawns, steer(pawns, step), step);
     if (isBack()) turnsBackAt ??= step;
     const { count = 0 } = rules.details.opened[star] ?? {};

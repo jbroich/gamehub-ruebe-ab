@@ -47,7 +47,7 @@ export function createFlatSafeCracker(locks: Locks): FlatPicture {
 function drawDoor(
   paper: CanvasRenderingContext2D,
   locks: Locks,
-  { pawns, contenders, own, step, winners }: FlatMoment,
+  { pawns, contenders, own, step, seenStep, winners }: FlatMoment,
   position: number,
   middle: number,
   dial: OffscreenCanvas,
@@ -55,7 +55,8 @@ function drawDoor(
   const pawn = pawns[position];
   const contender = contenders[position];
   if (!pawn || !contender) return;
-  const isOpen = winners.length === 1 && winners.includes(position);
+  const opener = locks.findInterval(seenStep)?.win.winner ?? winners[0];
+  const isOpen = opener === position;
   const left = middle - doorWidth / 2;
   paper.fillStyle = isOpen ? flatAcid : "#4f6070";
   paper.fillRect(left, 92, doorWidth, 408);

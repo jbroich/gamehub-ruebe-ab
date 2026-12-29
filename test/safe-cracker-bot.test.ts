@@ -36,7 +36,7 @@ function play(seed: number, line: readonly [BotStrength, BotStrength]) {
   return { seconds: step / stepsPerSecond, ranking: rules.rank() };
 }
 
-test("a duel takes about ten seconds, and no side is better", () => {
+test("a duel takes about half a minute, and no side is better", () => {
   const count = 400;
   const lengths: number[] = [];
   let leftWins = 0;
@@ -49,10 +49,11 @@ test("a duel takes about ten seconds, and no side is better", () => {
   }
   lengths.sort((one, other) => one - other);
   const median = lengths[count / 2] ?? 0;
-  expect(median).toBeGreaterThan(6);
-  expect(median).toBeLessThan(12);
-  expect(lengths[Math.floor(count * 0.95)]).toBeLessThan(18);
-  expect(lengths.at(-1)).toBeLessThan(29);
+  expect(lengths[0]).toBeGreaterThan(14);
+  expect(median).toBeGreaterThan(25);
+  expect(median).toBeLessThan(33);
+  expect(lengths[Math.floor(count * 0.95)]).toBeLessThan(42);
+  expect(lengths.at(-1)).toBeLessThan(52);
   expect(leftWins / count).toBeGreaterThan(0.4);
   expect(leftWins / count).toBeLessThan(0.6);
 });
@@ -76,8 +77,12 @@ test("a bot does not react before the needle trembles", () => {
   const catchesAt = 1000;
   const steer = createSafeCrackerBot(
     () => ({
-      details: { opened: [{ count: 0, at: 0 }] },
-      privateDetails: { position: 0, catchesAt },
+      details: {
+        opened: [{ count: 0, at: 0 }],
+        catches: [catchesAt, null] as const,
+        wins: [],
+      },
+      privateDetails: { position: 0 },
     }),
     { position: 0, strength: "STRONG", random: createRandom(2) },
   );

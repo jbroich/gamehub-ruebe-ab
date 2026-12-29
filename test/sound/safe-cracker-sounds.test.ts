@@ -14,6 +14,8 @@ const locked: SafeCrackerDetails = {
     { count: 0, at: 0 },
     { count: 0, at: 0 },
   ],
+  catches: [null, null],
+  wins: [],
 };
 
 /** Both figures, with this dial for one of them. */
@@ -28,11 +30,11 @@ function turnPast(
   marks: readonly number[],
   { catchesAt, position = 0, own = 0 }: Partial<Record<string, number>>,
 ) {
-  const secrets = {
-    position: own,
-    ...(catchesAt !== undefined && { catchesAt }),
-  };
-  const locks = new Locks(locked, own < 0 ? undefined : secrets);
+  const catches = [0, 1].map((dial) =>
+    dial === position ? (catchesAt ?? null) : null,
+  ) as [number | null, number | null];
+  const secrets = own < 0 ? undefined : { position: own };
+  const locks = new Locks({ ...locked, catches }, secrets);
   const show = listenToGame(
     createSafeCrackerSounds(locks),
     turnTo((marks[0] ?? 0) - 0.5, position),
@@ -63,7 +65,8 @@ test("close to the catch, the marks sound different", () => {
 });
 
 test("the lock catches once the dial stands still in the right place", () => {
-  const locks = new Locks(locked, { position: 0, catchesAt: 40 });
+  const details = { ...locked, catches: [40, null] as const };
+  const locks = new Locks(details, { position: 0 });
   const show = listenToGame(createSafeCrackerSounds(locks), turnTo(40.2));
   expect(show({ pawns: turnTo(40.4) }).names).toEqual([]);
   const { names } = show({ pawns: turnTo(40.4, 0, 0) });
@@ -73,18 +76,19 @@ test("the lock catches once the dial stands still in the right place", () => {
 
 test("the page knows earlier where the catch is, but nobody hears it", () => {
   const { tellReach, noticeable } = safeCracker;
-  const marks = marksFrom(40 - tellReach, tellReach - noticeable - 1);
+  const [first = 0] = noticeable;
+  const marks = marksFrom(40 - tellReach, tellReach - first - 1);
   const known = turnPast(marks, { catchesAt: 40 });
   expect(known).toEqual(turnPast(marks, {}));
 });
 
-test("nobody hears anything about the safe of the other one", () => {
+test("nobody hears the lock of the other one, unless they only watch", () => {
   const marks = marksFrom(34, 12);
   const other = { position: 1, catchesAt: 40 };
   expect(turnPast(marks, other)).toEqual(turnPast(marks, { position: 1 }));
-  const heard = turnPast(marks, { position: 1, own: -1 });
+  const heard = turnPast(marks, { ...other, own: -1 });
   const names = heard.flatMap(({ played }) => played.map(({ name }) => name));
-  expect(new Set(names)).toEqual(new Set(["Tresorknacker tick"]));
+  expect(names).toContain("Tresorknacker tick at the catch");
 });
 
 test("a bolt springs open once, and in the end the door does", () => {
@@ -93,13 +97,23 @@ test("a bolt springs open once, and in the end the door does", () => {
   const show = listenToGame(createSafeCrackerSounds(locks), pawns);
   expect(show({ step: 10 }).names).toEqual([]);
   const [, other] = locked.opened;
-  locks.update({ opened: [{ count: 1, at: 11 }, other] } as SafeCrackerDetails);
+  locks.update({
+    ...locked,
+    opened: [{ count: 1, at: 11 }, other],
+  } as SafeCrackerDetails);
   expect(show({ step: 12 }).names).toEqual(["Tresorknacker bolt"]);
   expect(show({ step: 13 }).names).toEqual([]);
-  const end = show({ step: 14, phase: "RANKING", winners: [0] });
+  locks.update({
+    ...locked,
+    wins: [{ step: 13, winner: 0, reason: "OPEN" }],
+  });
+  const end = show({ step: 14, seenStep: 14 });
   expect(end.names).toEqual(["Tresorknacker door"]);
   expect(end.loops).toEqual(["Tresorknacker alarm"]);
-  expect(show({ step: 15 }).names).toEqual([]);
+  expect(show({ step: 15, seenStep: 15 }).names).toEqual([]);
+  // Nobody could listen to the next lock with that noise.
+  const next = 13 + safeCracker.breakSteps - 5;
+  expect(show({ step: next, seenStep: next }).loops).toEqual([]);
 });
 
 test("without a winner, no door opens", () => {
