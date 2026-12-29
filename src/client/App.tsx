@@ -96,7 +96,8 @@ function Game({
       !isContestOpen &&
       !isSomebodyAsked &&
       (tone === undefined ||
-        tone === "CALM" ||
+        // Between two turns and while the dice fly, there is time for her.
+        (tone === "CALM" && board?.phase === "ROLL") ||
         running.some(({ type }) => type === "ROUND_STARTED")),
     mustStop: isContestOpen || isAsked || tone === "LOUD",
   });

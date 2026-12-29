@@ -541,6 +541,12 @@ svg.item {
   display: grid;
   gap: 5px;
 }
+/* A phone has to show the board, too. */
+@media (max-width: 60rem) {
+  .offer:not(:has(li svg)) ul {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 .offer li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

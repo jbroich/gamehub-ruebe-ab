@@ -156,9 +156,13 @@ function describeEvent(
         if (event.kind === "WAY") return undefined;
         // What comes of it has a line of its own.
         if (event.choice !== "PASS") {
-          return tell(event.figure, "greift zu", "greifst zu", {
-            tone: event.figure === you ? "OWN" : "CALM",
-          });
+          const isPurchase = ["KIOSK", "TURF", "EXTEND"].includes(event.kind);
+          return tell(
+            event.figure,
+            isPurchase ? "greift zu" : "hat gewählt",
+            isPurchase ? "greifst zu" : "hast gewählt",
+            { tone: event.figure === you ? "OWN" : "CALM" },
+          );
         }
       }
       const [others, own] = refusals[event.kind] ?? [
