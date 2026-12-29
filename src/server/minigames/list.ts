@@ -12,6 +12,7 @@ import { crateChain } from "./crate-chain.ts";
 import { crateCraze } from "./crate-craze.ts";
 import { crosscut } from "./crosscut.ts";
 import { feint } from "./feint.ts";
+import { flySwatter } from "./fly-swatter.ts";
 import { floodlight } from "./floodlight.ts";
 import { foreman } from "./foreman.ts";
 import { forklift } from "./forklift.ts";
@@ -43,6 +44,7 @@ import { shredder } from "./shredder.ts";
 import { smugglerBoat } from "./smuggler-boat.ts";
 import { stocktaking } from "./stocktaking.ts";
 import { undercover } from "./undercover.ts";
+import { trayRide } from "./tray-ride.ts";
 import { wobblyStack } from "./wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball.ts";
 
@@ -94,4 +96,6 @@ export const minigames: readonly Minigame[] = [
   undercover,
   alleyPainters,
   bulkyWaste,
+  trayRide,
+  flySwatter,
 ];

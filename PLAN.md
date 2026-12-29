@@ -90,18 +90,18 @@ All numbers are starting values. Bots play thousands of games without graphics t
 
 **The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
 
-**40 minigames for 1.0**, decided by the owner. At the end of a round, everybody plays for themselves. The two kinds with teams start on the Eintopf pad, duels on the Duell pad. No game comes back before all others that start at the same place had their turn.
+**48 minigames.** The owner decided on 40 for 1.0. After the first evening with real players on 2026-12-29, the owner approved eight more in which everybody plays for themselves, because these are the normal case now. At the end of a round, everybody plays for themselves. The two kinds with teams start on the Eintopf pad, duels on the Duell pad. No game comes back before all others that start at the same place had their turn.
 
 | Kind | Games |
 |---|---|
-| Everyone for themselves (18) | Häcksler, Rampensau, Nachtwächter, Schwarzmarkt, Stapelwahn, Pfandjagd, Gurkenglas, Falsche Waage, Kanalratte, Kurzschluss, Inventur, Abrissbirne, Schälmaschine, Glatteis, Falschgeld, Bratfett, Rattenrennen, Letzte Bestellung |
+| Everyone for themselves (26) | Häcksler, Rampensau, Nachtwächter, Schwarzmarkt, Stapelwahn, Pfandjagd, Gurkenglas, Falsche Waage, Kanalratte, Kurzschluss, Inventur, Abrissbirne, Schälmaschine, Glatteis, Falschgeld, Bratfett, Rattenrennen, Letzte Bestellung, Heiße Knolle, Wurstspringen, Kresse sagt, Untergetaucht, Gassenmaler, Sperrmüll, Schlittenfahrt, Fliegenklatsche |
 | Two against two, three against three with six figures (8) | Staplerfahrer, Kranziehen, Kistenkette, Baumsäge, Fluchtwagen, Rohrbruch, Fasshockey, Schmugglerboot |
 | One against three, two against four with six figures (8) | Hackbeil, Schrottmagnet, Flutlicht, Saftpresse, Kettenhund, Kartoffelkanone, Schichtleiter, Maulwurf |
 | Duels (6) | Finte, Marktglocke, Palettensumo, Zwiebeltränen, Wackelstapel, Tresorknacker |
 
 Party games as a genre are the model for the size and the mix. Ideas, names, rules and scenes are our own. What each game is about is described on the page of the map.
 
-**How 40 games stay affordable.** They share eight building blocks. A block brings controls, camera, bots and scoring. A game adds its rules and its scene.
+**How so many games stay affordable.** They share eight building blocks. A block brings controls, camera, bots and scoring. A game adds its rules and its scene.
 
 | Block | Games built with it |
 |---|---|

@@ -12,6 +12,7 @@ import { crateChain } from "./crate-chain/crate-chain.ts";
 import { crateCraze } from "./crate-craze/crate-craze.ts";
 import { crosscut } from "./crosscut/crosscut.ts";
 import { feint } from "./feint/feint.ts";
+import { flySwatter } from "./fly-swatter/fly-swatter.ts";
 import { floodlight } from "./floodlight/floodlight.ts";
 import { foreman } from "./foreman/foreman.ts";
 import { forklift } from "./forklift/forklift.ts";
@@ -43,6 +44,7 @@ import { shredder } from "./shredder/shredder.ts";
 import { smugglerBoat } from "./smuggler-boat/smuggler-boat.ts";
 import { stocktaking } from "./stocktaking/stocktaking.ts";
 import { undercover } from "./undercover/undercover.ts";
+import { trayRide } from "./tray-ride/tray-ride.ts";
 import { wobblyStack } from "./wobbly-stack/wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball/wrecking-ball.ts";
 
@@ -97,4 +99,6 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   undercover,
   "alley-painters": alleyPainters,
   "bulky-waste": bulkyWaste,
+  "tray-ride": trayRide,
+  "fly-swatter": flySwatter,
 };
