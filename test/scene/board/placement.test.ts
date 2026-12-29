@@ -9,6 +9,12 @@ import {
   arrangeFigures,
   type Offset,
 } from "../../../src/client/scene/board/placement.ts";
+import {
+  groundHeight,
+  heightOf,
+  padHeight,
+  padRadius,
+} from "../../../src/client/scene/district/pads.ts";
 import { district } from "../../../src/shared/map.ts";
 
 const looks = findLooks([0, 1, 2, 3, 4, 5]);
@@ -61,6 +67,37 @@ test.each(groups.map((group) => [group]))(
   },
 );
 
+/** Both feet of everybody are on a plate or next to it, and never on its edge. */
+test("nobody floats, whatever pad they share", () => {
+  const plates = district.filter(({ kind }) => kind !== "CASH");
+  const wrong: string[] = [];
+  for (const [number, pad] of district.entries()) {
+    // There, everybody stands closer together, see below.
+    if (pad.area === "CANAL") continue;
+    for (const group of groups) {
+      const pads = numbers.map((figure) =>
+        group.includes(figure) ? number : district.length + figure,
+      );
+      const offsets = arrangeFigures(pads, looks);
+      for (const figure of group) {
+        const { x, y, z } = at(offsets, figure);
+        const distances = plates
+          .filter((other) => Math.abs(other.y - pad.y) < 0.05)
+          .map((other) => Math.hypot(other.x - pad.x - x, other.z - pad.z - z));
+        const nearest = Math.min(...distances);
+        const isOnPlate = nearest < padRadius - 0.13;
+        const isBeside = nearest > padRadius + 0.21;
+        const height = isOnPlate ? padHeight : groundHeight;
+        const isRight = Math.abs(heightOf(pad) + y - height) < 0.001;
+        if (!isRight || (!isOnPlate && !isBeside)) {
+          wrong.push(`${group} on pad ${number}`);
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
 test("the small ones stand in front of the tall ones", () => {
   const { offsets } = arrange(numbers);
   const front = Math.max(...offsets.map(({ z }) => z));
@@ -74,9 +111,20 @@ test.each(numbers)("figure %i stands in front when it has the turn", (turn) => {
     const pads = numbers.map((figure) =>
       group.includes(figure) ? street : elsewhere + figure,
     );
-    const offsets = arrangeFigures(pads, looks, turn);
+    const offsets = arrangeFigures(pads, looks, { turn });
     const front = Math.max(...group.map((figure) => at(offsets, figure).z));
     expect(at(offsets, turn).z).toBe(front);
+  }
+});
+
+test("the own figure stands in front, too, whoever has the turn", () => {
+  for (const own of numbers) {
+    for (const turn of [undefined, ...numbers]) {
+      const pads = numbers.map(() => street);
+      const offsets = arrangeFigures(pads, looks, { turn, own });
+      const front = Math.max(...numbers.map((one) => at(offsets, one).z));
+      expect(at(offsets, own).z).toBe(front);
+    }
   }
 });
 

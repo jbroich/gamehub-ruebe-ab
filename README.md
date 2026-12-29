@@ -39,7 +39,7 @@ The last three commands each need their own terminal. Then open http://localhost
 
 ## The Look
 
-`e2e/scene.spec.ts` compares the board with two pictures that the owner approved and fails if it drifts. If the look changes with the owner's consent, `node e2e/scene/render-district.ts e2e/scene references` renders new ones. `node e2e/scene/render-district.ts <folder>` shows the board as it is now, in every area and with the number of draw calls.
+`e2e/scene.spec.ts` compares the board with two pictures that the owner approved and fails if it drifts. If the look changes with the owner's consent, `node e2e/scene/render-district.ts e2e/scene references` renders new ones. `node e2e/scene/render-district.ts <folder>` shows the board as it is now, in every area and with the number of draw calls. `node e2e/scene/render-board.ts <folder>` does the same with the signs and panels of the page on top. `src/client/scene/district/emphasis.ts` says how far everything steps back that is not important for a player.
 
 In the game, F2 shows the frame rate and the resolution. A slow computer gets a lower resolution, never a simpler look.
 

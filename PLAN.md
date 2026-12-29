@@ -109,6 +109,13 @@ All numbers are starting values. Bots play thousands of games without graphics t
 
 **The map: one whole district.** 103 pads in six areas: market, cold store, container port, greenhouse, food alley and scrapyard. A canal with three bridges divides it. Five forks lead to detours and shortcuts, so that two players rarely take the same way. The map exists as data in `prototype`, a check proves that no way ends and every pad can be reached.
 
+**What matters is seen first.** The first real players found the map too full and could not tell what they saw, so the owner decided on 2026-12-29 that the way, the pads and the figures come first:
+
+- The way is a light strip with bold arrows, yellow where somebody has to choose. Town, stalls, neighbors and sky step back behind it, landmarks less than the rest.
+- Pads with cash are small, round and flat. All others are larger, have eight corners and carry a sign that is recognized by its outline: bats, a pot, two arrows, teeth, the booth of the kiosk. A free turf has a white flag, a taken one a rim and a banner in the color of its owner. The page shows the same symbols, in the explanation and next to the dice.
+- Whoever has the turn has a yellow rim, the own figure a white one, as in the minigames.
+- While somebody plays, areas far away step back further. On the whole map, all are equally clear.
+
 **48 minigames.** The owner decided on 40 for 1.0. After the first evening with real players on 2026-12-29, the owner approved eight more in which everybody plays for themselves, because these are the normal case now. At the end of a round, everybody plays for themselves. The two kinds with teams start on the Eintopf pad, duels on the Duell pad. No game comes back before all others that start at the same place had their turn.
 
 | Kind | Games |

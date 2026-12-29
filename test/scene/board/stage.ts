@@ -31,6 +31,7 @@ export class TestStage implements Stage {
   readonly props: Group[] = [];
   /** Of every throw, in the order of the figures. */
   readonly pieces: Group[] = [];
+  rims: { turn?: Figure; own?: Figure } = {};
   show: Show | undefined;
   readonly #baker = new Baker();
   readonly #materials = new InkMaterials();
@@ -42,6 +43,10 @@ export class TestStage implements Stage {
   gather(names: readonly FigureName[]): Figure[] {
     this.figures.push(...names.map((name) => new Figure(figureDesigns[name])));
     return this.figures;
+  }
+
+  putRims(rims: { turn?: Figure; own?: Figure }): void {
+    this.rims = rims;
   }
 
   addProp(built: Object3D): Group {

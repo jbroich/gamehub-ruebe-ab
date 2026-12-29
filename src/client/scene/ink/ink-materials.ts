@@ -17,10 +17,18 @@ import {
   type Skeleton,
   SkinnedMesh,
   SRGBColorSpace,
+  Vector3,
   type WebGLProgramParametersWithUniforms,
 } from "three";
 import type { Batch } from "./baker.ts";
 import type { Drawing } from "./paint.ts";
+import {
+  toneFragmentDeclaration,
+  toneLightCode,
+  toneSurfaceCode,
+  toneVertexCode,
+  toneVertexDeclaration,
+} from "./tone.ts";
 
 /** Fails loudly if a new version of three.js no longer contains the place. */
 function replaceIn(code: string, place: string, replacement: string): string {
@@ -60,16 +68,29 @@ const inkOutputs: Record<Writer, string> = {
 /** Lets a material of three.js write everything the ink lines need in one go. */
 export function writeInk<Kind extends Material>(
   material: Kind,
-  options: { isDecal: boolean },
+  options: {
+    isDecal: boolean;
+    /** Only for whatever has a tone, see `InkMaterials.focus`. */
+    focus?: { readonly value: Vector3 } | undefined;
+  },
 ): Kind {
+  const { focus } = options;
+  const isToned = focus !== undefined;
   const isCel = material instanceof MeshToonMaterial;
   const writer = options.isDecal ? "DECAL" : isCel ? "CEL" : "FLAT";
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    if (focus) shader.uniforms["inkFocus"] = focus;
     shader.vertexShader = `
 attribute vec4 inkNumbers;
-flat varying vec4 inkNumbersIn;
+flat varying vec4 inkNumbersIn;${isToned ? toneVertexDeclaration : ""}
 ${replaceIn(
-  shader.vertexShader,
+  isToned
+    ? replaceIn(
+        shader.vertexShader,
+        "#include <project_vertex>",
+        `#include <project_vertex>${toneVertexCode}`,
+      )
+    : shader.vertexShader,
   "#include <begin_vertex>",
   "#include <begin_vertex>\ninkNumbersIn = inkNumbers;",
 )}`;
@@ -85,21 +106,38 @@ ${replaceIn(
         litToonLighting,
       );
     }
+    if (isToned) {
+      const isAdded = material.blending === AdditiveBlending;
+      fragmentShader = replaceIn(
+        fragmentShader,
+        "#include <opaque_fragment>",
+        `${isAdded ? toneLightCode : toneSurfaceCode}\n#include <opaque_fragment>`,
+      );
+    }
     shader.fragmentShader = `
 layout(location = 1) out highp vec4 inkNumbersOut;
 layout(location = 2) out highp vec4 inkNormalOut;
 flat varying vec4 inkNumbersIn;
-float inkLight = 0.0;
+float inkLight = 0.0;${isToned ? toneFragmentDeclaration : ""}
 ${fragmentShader}`;
   };
   // Materials with the same key share their shader.
-  material.customProgramCacheKey = () => `ink ${writer} ${isCel}`;
+  const isAdded = isToned && material.blending === AdditiveBlending;
+  material.customProgramCacheKey = () =>
+    `ink ${writer} ${isCel} ${isToned} ${isAdded}`;
   return material;
 }
 
 /** Turns baked batches into meshes and remembers what has to be freed later. */
 export class InkMaterials {
+  /**
+   * Where the camera looks, as x and z on the map, and how much whatever is far
+   * away from there steps back, from 0 to 1. Only for what has a `Tone`.
+   */
+  readonly focus = { value: new Vector3() };
   readonly #materials = new Map<string, Material>();
+  /** Those whose points have a tone */
+  readonly #toned = new Set<Material>();
   readonly #textures = new Map<Drawing, CanvasTexture>();
   readonly #meshes: Mesh[] = [];
   readonly #skeletons = new Set<Skeleton>();
@@ -170,7 +208,9 @@ export class InkMaterials {
     paint,
     isDecal,
     isJointed,
-  }: Pick<Batch, "paint" | "isDecal" | "isJointed">): Material {
+    isToned,
+  }: Pick<Batch, "paint" | "isDecal" | "isJointed"> &
+    Partial<Pick<Batch, "isToned">>): Material {
     const texture = paint.drawing ? this.textureOf(paint.drawing) : null;
     const key = [
       paint.finish,
@@ -181,6 +221,7 @@ export class InkMaterials {
       isDecal,
       // Three.js would prepare the shader again and again if both shared one.
       isJointed,
+      isToned ?? false,
     ].join();
     const known = this.#materials.get(key);
     if (known) return known;
@@ -203,7 +244,8 @@ export class InkMaterials {
       paint.finish === "CEL"
         ? new MeshToonMaterial({ ...options, gradientMap: this.#steps })
         : new MeshBasicMaterial(options);
-    writeInk(material, { isDecal });
+    writeInk(material, { isDecal, focus: isToned ? this.focus : undefined });
+    if (isToned) this.#toned.add(material);
     this.#materials.set(key, material);
     return material;
   }
@@ -230,7 +272,10 @@ export class InkMaterials {
     }
     if (glow && tinted instanceof MeshToonMaterial) tinted.emissive.set(glow);
     // Three.js does not copy what was added to the shader.
-    writeInk(tinted, { isDecal: material.transparent });
+    writeInk(tinted, {
+      isDecal: material.transparent,
+      focus: this.#focusOf(material),
+    });
     this.#materials.set(key, tinted);
     return tinted;
   }
@@ -250,9 +295,13 @@ export class InkMaterials {
     hidden.transparent = true;
     hidden.opacity = opacity;
     // Three.js does not copy what was added to the shader.
-    writeInk(hidden, { isDecal: true });
+    writeInk(hidden, { isDecal: true, focus: this.#focusOf(material) });
     this.#materials.set(key, hidden);
     return hidden;
+  }
+
+  #focusOf(material: Material) {
+    return this.#toned.has(material) ? this.focus : undefined;
   }
 
   dispose(): void {

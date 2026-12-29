@@ -94,7 +94,7 @@ export class BoardShow implements Show {
     this.#looks = findLooks(characters);
     this.#dice = new Dice(scene, this.#looks);
     const trap = new Trap(scene.forklift, hole);
-    this.#gang = new Gang(scene, this.#looks, trap);
+    this.#gang = new Gang(scene, this.#looks, trap, board.you);
     this.#flags = new Flags(scene, this.#looks, board.you);
     this.#cash = new Cash(scene);
     this.#rings = new Rings(scene);
@@ -236,6 +236,12 @@ export class BoardShow implements Show {
       this.#board.phase === "FINISHED",
       (figure) => gang.positionOf(figure),
     );
+    const { turn } = director;
+    const own = gang.figureOf(this.#board.you);
+    this.#scene.putRims?.({
+      ...(turn && { turn: gang.figureOf(turn.figure) }),
+      ...(own && { own }),
+    });
     this.#aim(seconds, isCalm);
     return changes.includes(true);
   }

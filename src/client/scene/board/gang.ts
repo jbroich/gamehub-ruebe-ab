@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from "three";
 import type { BoardEvent } from "../../../shared/board.ts";
 import { district } from "../../../shared/map.ts";
 import { type Stage, standingPlaceOn } from "../district-scene.ts";
-import { padHeight } from "../district/pads.ts";
+import { heightOf, padHeight } from "../district/pads.ts";
 import type { Action } from "../figures/animation.ts";
 import type { Figure } from "../figures/figure.ts";
 import { hop, hopSecondsBetween } from "../figures/hop.ts";
@@ -99,7 +99,11 @@ export class Gang {
   /** Who stands where in the line */
   #ranks: readonly number[] = [];
 
-  constructor(scene: Stage, looks: readonly Look[], trap: Trap) {
+  readonly #own: number;
+
+  /** @param own The figure of whoever looks at this page */
+  constructor(scene: Stage, looks: readonly Look[], trap: Trap, own: number) {
+    this.#own = own;
     this.#actors = scene
       .gather(looks.map(({ name }) => name))
       .map((figure) => new Actor(figure));
@@ -210,8 +214,9 @@ export class Gang {
     // Whoever shares a pad stands next to its middle on purpose.
     const place = this.#wanted.copy(actor.figure.position).sub(actor.offset);
     const pad = district.findIndex(
-      ({ x, y, z }) =>
-        Math.hypot(place.x - x, place.y - y - padHeight, place.z - z) < 0.01,
+      ({ x, y, z, kind }) =>
+        Math.hypot(place.x - x, place.y - y - heightOf({ kind }), place.z - z) <
+        0.01,
     );
     return pad < 0 ? undefined : pad;
   }
@@ -232,7 +237,10 @@ export class Gang {
   #arrange(pads: readonly number[], turn?: number): void {
     this.#pads = [...pads];
     this.#turn = turn;
-    this.#offsets = arrangeFigures(pads, this.#looks, turn);
+    this.#offsets = arrangeFigures(pads, this.#looks, {
+      turn,
+      own: this.#own,
+    });
   }
 
   /** The place itself never changes, so it is only looked up once. */

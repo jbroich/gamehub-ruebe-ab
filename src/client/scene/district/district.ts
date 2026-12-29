@@ -1,4 +1,5 @@
 import { Group } from "three";
+import { addGroup } from "../ink/parts.ts";
 import { buildBorders } from "./borders.ts";
 import { buildCanal } from "./canal.ts";
 import { buildColdStore } from "./cold-store.ts";
@@ -12,10 +13,12 @@ import { buildKiosks } from "./kiosk.ts";
 import { buildMarket } from "./market.ts";
 import type { Mover } from "./life.ts";
 import { addStreetLamp, buildNightLights } from "./night-lights.ts";
+import { rankAs } from "./emphasis.ts";
 import { buildPads } from "./pads.ts";
 import { buildPort } from "./port.ts";
 import { buildScrapyard } from "./scrapyard.ts";
 import { buildTown } from "./town.ts";
+import { buildWayStrip } from "./way-strip.ts";
 
 export interface District {
   readonly root: Group;
@@ -44,7 +47,7 @@ export function buildDistrict(): District {
   const root = new Group();
   buildGround(root);
   buildBorders(root);
-  buildTown(root);
+  buildTown(rankAs(addGroup(root), "TOWN"));
   buildHarbor(root);
   const { flames, forklift, cleaver } = buildMarket(root);
   buildCanal(root);
@@ -57,6 +60,7 @@ export function buildDistrict(): District {
   buildNightLights(root);
   buildKiosks(root);
   const movers = [cleaver, ...fans, ...buildDetails(root)];
+  buildWayStrip(root);
   buildPads(root);
   return { root, flames, forklift, movers, crowd: new Crowd() };
 }

@@ -1,8 +1,9 @@
 import { type BufferGeometry, type Object3D, PlaneGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cel, type Paint } from "../ink/paint.ts";
-import { addPart, addThing, layDown, type Thing } from "../ink/parts.ts";
+import { addGroup, addPart, addThing, layDown } from "../ink/parts.ts";
 import { createCutout, type FlatPoint } from "../shapes/geometries.ts";
+import { rankAs } from "./emphasis.ts";
 import { ballastTile, streetTile, waterTile } from "./ground-around.ts";
 import type { GroundDrawing, Plot } from "./ground-brush.ts";
 import { coldStoreGround, marketGround, portGround } from "./ground-north.ts";
@@ -54,14 +55,15 @@ export function buildGround(district: Object3D): void {
     const piece = createGroundPiece(corners, drawing.plot);
     addFloor(ground, piece, cel("#ffffff", { drawing }));
   }
-  addTiles(ground, streetTile, [
+  const surroundings = rankAs(addGroup(ground), "TOWN");
+  addTiles(surroundings, streetTile, [
     { left: -66, back: horizon, width: 77.7, depth: -7.4 - horizon },
     { left: -66, back: -7.4, width: 38.8, depth: 14.6 },
     { left: -66, back: 12.4, width: 37.8, depth: 10.7 },
     { left: 28.8, back: 12.4, width: 37.2, depth: 10.7 },
     { left: -66, back: 26.7, width: 132, depth: 32 },
   ]);
-  addTiles(ground, ballastTile, [
+  addTiles(surroundings, ballastTile, [
     { left: -66, back: 23.1, width: 132, depth: 3.6 },
   ]);
   const harbor = addThing(district, [0, harborLevel, 0]);
@@ -105,7 +107,7 @@ function createGroundPiece(
 
 /** Covers the places with one picture that repeats, all in one part. */
 function addTiles(
-  ground: Thing,
+  ground: Object3D,
   drawing: GroundDrawing,
   places: readonly Plot[],
 ): void {

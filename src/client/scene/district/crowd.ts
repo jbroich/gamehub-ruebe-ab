@@ -35,8 +35,8 @@ const earshot = 11;
 const widestLook = 1.15;
 /** Neighbors get different outlines, see `Baker`. */
 const outlinesPerArea = 2;
-/** A bit more than half as tall as the gang */
-const size = 1.12;
+/** About half as tall as the gang, so that nobody mistakes them for players */
+const size = 0.98;
 /** In meters per second, with something heavy */
 const pace = 0.62;
 
@@ -103,6 +103,11 @@ export class Crowd {
       });
     }
     this.#areas.push({ pieces, bounds: findBounds(residents) });
+  }
+
+  /** Where the neighbors of these pieces are, in the middle of all of them. */
+  placeOf(pieces: Pieces): Vector3 | undefined {
+    return this.#areas.find((area) => area.pieces === pieces)?.bounds.center;
   }
 
   /** Has to be called once everything is baked. */

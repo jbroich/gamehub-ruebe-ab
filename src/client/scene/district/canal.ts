@@ -11,6 +11,7 @@ import {
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
+import { rankAs } from "./emphasis.ts";
 import { plankColorOf } from "./props.ts";
 
 /** Bridges run along z, the pads in `map.ts` follow their arch. */
@@ -61,7 +62,7 @@ function archAt(z: number): number {
 }
 
 function addBridge(district: Object3D, x: number): void {
-  const thing = addThing(district, [x, 0, 0]);
+  const thing = rankAs(addThing(district, [x, 0, 0]), "WAY");
   const boardCount = 17;
   for (let board = 0; board < boardCount; board++) {
     const progress = (board + 0.5) / boardCount;

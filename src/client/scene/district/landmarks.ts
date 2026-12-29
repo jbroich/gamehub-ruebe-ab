@@ -22,6 +22,7 @@ import {
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
+import { rankAs } from "./emphasis.ts";
 import { addWallArt } from "./wall-art.ts";
 
 /**
@@ -32,7 +33,7 @@ import { addWallArt } from "./wall-art.ts";
 
 /** Market: a turnip as large as a truck, and the cleaver that got it. */
 export function addGiantTurnip(district: Object3D, position: Position): void {
-  const turnip = addThing(district, position);
+  const turnip = rankAs(addThing(district, position), "LANDMARK");
   turnip.scale.setScalar(0.82);
   const iron = cel(palette.iron);
   for (const x of [-1, 0.9]) {
@@ -94,7 +95,7 @@ export function addGiantTurnip(district: Object3D, position: Position): void {
 
 /** Cold store: it has been stuck at the bottom for years. */
 export function addThermometer(district: Object3D, position: Position): void {
-  const tower = addThing(district, position);
+  const tower = rankAs(addThing(district, position), "LANDMARK");
   const iron = cel("#3f6474");
   for (const side of [-1, 1]) {
     addPart(tower, createBlock(0.14, 3.4, 0.14), iron, [side * 0.5, 1.7, -0.1]);
@@ -154,7 +155,7 @@ export function addThermometer(district: Object3D, position: Position): void {
 
 /** Port: shows ships the way that rather came at night. */
 export function addLighthouse(district: Object3D, position: Position): void {
-  const tower = addThing(district, position);
+  const tower = rankAs(addThing(district, position), "LANDMARK");
   const base = createCylinder(1.35, 1.5, 0.5, 20);
   addPart(tower, base, cel(palette.concrete), [0, 0.25, 0]);
   const ringCount = 5;
@@ -197,7 +198,7 @@ export function addWindPump(
   position: Position,
   height: number,
 ): void {
-  const tower = addThing(district, position);
+  const tower = rankAs(addThing(district, position), "LANDMARK");
   const wood = cel(palette.darkPlank);
   const corners = [
     [-1, -1],
@@ -251,7 +252,7 @@ export function addWindPump(
 
 /** Food alley: in this city, everybody knows who that was. */
 export function addGiantFries(district: Object3D, position: Position): void {
-  const sign = addThing(district, position);
+  const sign = rankAs(addThing(district, position), "LANDMARK");
   const iron = cel("#2f2a38");
   for (const x of [-0.5, 0.5]) {
     const post = createCylinder(0.12, 0.14, 1, 12);
@@ -287,7 +288,7 @@ export function addScrapGiant(
   position: Position,
 ): { eyes: Position[]; eyeRadius: number } {
   const size = 0.76;
-  const giant = addThing(district, position);
+  const giant = rankAs(addThing(district, position), "LANDMARK");
   giant.scale.setScalar(size);
   const rust = cel("#a8442a");
   const steel = cel(palette.steel);

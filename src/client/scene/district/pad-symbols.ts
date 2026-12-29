@@ -4,24 +4,35 @@ import { palette } from "../ink/palette.ts";
 
 const size = 512;
 
-const padColors: Record<PadKind, string> = {
-  CASH: palette.blue,
-  TURF: "#f4c41c",
-  DUEL: palette.orange,
-  /** Beetroot has been in there. The stove around it is dark. */
-  STEW: "#e0457f",
-  SWAP: palette.purple,
-  TRAP: "#d6301c",
-  KIOSK: "#3f9a4b",
+/**
+ * Chosen so that any two of them also differ for somebody who cannot tell red
+ * from green. The trap is the darkest and the turf the brightest of all.
+ */
+export const padColors: Record<PadKind, string> = {
+  CASH: "#90abb0",
+  TURF: "#fad224",
+  DUEL: "#d86722",
+  /** Beetroot has been in there. */
+  STEW: "#ab2d61",
+  SWAP: "#7451b2",
+  TRAP: "#1b1420",
+  KIOSK: "#30bb76",
 };
+
+/** Nothing special happens where there is only cash, and it is round. */
+export const isSpecial = (kind: PadKind) => kind !== "CASH";
 
 type Symbol = (context: CanvasRenderingContext2D) => void;
 
 /** Draws a path in bone with an ink outline, so that it reads on any color. */
-function strokeTwice(context: CanvasRenderingContext2D, path: Symbol): void {
+function strokeTwice(
+  context: CanvasRenderingContext2D,
+  path: Symbol,
+  paint: string = palette.bone,
+): void {
   for (const [width, color] of [
     [32, palette.ink],
-    [14, palette.bone],
+    [14, paint],
   ] as const) {
     context.lineWidth = width;
     context.strokeStyle = color;
@@ -79,13 +90,14 @@ function drawArrows(context: CanvasRenderingContext2D): void {
   });
 }
 
-function drawSpiral(context: CanvasRenderingContext2D): void {
-  strokeTwice(context, () => {
+function drawSpiral(context: CanvasRenderingContext2D, paint: string): void {
+  const path = () => {
     for (let angle = 1; angle < 12.5; angle += 0.15) {
       const radius = angle * 4.8;
       context.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
     }
-  });
+  };
+  strokeTwice(context, path, paint);
 }
 
 function drawFlag(context: CanvasRenderingContext2D): void {
@@ -104,8 +116,6 @@ function drawFlag(context: CanvasRenderingContext2D): void {
   context.fill();
 }
 
-/** Where the feet of a figure leave it free, a rim says the same once more. */
-const rim = { inside: 200, outside: 256 };
 const corner = Math.PI / 4;
 
 /** An octagon, like the pad itself. */
@@ -115,144 +125,6 @@ function traceOctagon(context: CanvasRenderingContext2D, reach: number): void {
     context.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
   }
   context.closePath();
-}
-
-function drawPlainRim(context: CanvasRenderingContext2D): void {
-  context.lineWidth = 9;
-  context.strokeStyle = palette.bone;
-  context.beginPath();
-  traceOctagon(context, rim.inside + 22);
-  context.stroke();
-}
-
-/** Every other piece of the rim is dark. */
-function drawBlocks(
-  context: CanvasRenderingContext2D,
-  color: string,
-  slant: number,
-): void {
-  context.save();
-  context.beginPath();
-  traceOctagon(context, rim.outside);
-  traceOctagon(context, rim.inside);
-  context.clip("evenodd");
-  context.fillStyle = color;
-  context.fillRect(-size / 2, -size / 2, size, size);
-  context.fillStyle = palette.ink;
-  const step = corner / 2;
-  for (let block = 0; block < 16; block += 2) {
-    const angle = block * step;
-    context.beginPath();
-    for (const [turn, reach] of [
-      [0, 170],
-      [slant, 270],
-      [slant + step, 270],
-      [step, 170],
-    ] as const) {
-      const direction = angle + turn;
-      context.lineTo(Math.cos(direction) * reach, Math.sin(direction) * reach);
-    }
-    context.fill();
-  }
-  context.restore();
-  context.lineWidth = 10;
-  context.strokeStyle = palette.ink;
-  context.beginPath();
-  traceOctagon(context, rim.inside);
-  context.stroke();
-}
-
-/** Teeth that bite into the middle. */
-function drawTeeth(context: CanvasRenderingContext2D): void {
-  context.fillStyle = palette.bone;
-  context.strokeStyle = palette.ink;
-  context.lineWidth = 9;
-  for (let tooth = 0; tooth < 16; tooth++) {
-    context.save();
-    context.rotate((tooth + 0.5) * (corner / 2));
-    context.beginPath();
-    context.moveTo(262, -46);
-    context.lineTo(186, 0);
-    context.lineTo(262, 46);
-    context.closePath();
-    context.fill();
-    context.stroke();
-    context.restore();
-  }
-}
-
-/** Two arrows that chase each other. */
-function drawOrbit(context: CanvasRenderingContext2D): void {
-  const reach = 212;
-  for (const turn of [0, Math.PI]) {
-    context.save();
-    context.rotate(turn);
-    for (const [width, color] of [
-      [42, palette.ink],
-      [22, palette.bone],
-    ] as const) {
-      context.lineWidth = width;
-      context.strokeStyle = color;
-      context.beginPath();
-      context.arc(0, 0, reach, 0.35, 2.5);
-      context.moveTo(Math.cos(0.62) * (reach - 38), Math.sin(0.62) * 174);
-      context.lineTo(Math.cos(0.3) * reach, Math.sin(0.3) * reach);
-      context.lineTo(Math.cos(0.5) * 246, Math.sin(0.5) * 246);
-      context.stroke();
-    }
-    context.restore();
-  }
-}
-
-/** The awning of the kiosk, seen from above. */
-function drawAwning(context: CanvasRenderingContext2D): void {
-  context.fillStyle = palette.bone;
-  context.strokeStyle = palette.ink;
-  context.lineWidth = 9;
-  for (let bow = 0; bow < 16; bow++) {
-    context.save();
-    context.rotate((bow + 0.5) * (corner / 2));
-    context.beginPath();
-    context.arc(246, 0, 38, 0, Math.PI * 2);
-    if (bow % 2) context.fill();
-    context.stroke();
-    context.restore();
-  }
-}
-
-/** The gas below the pot, with a tall flame next to every small one. */
-function drawFlames(context: CanvasRenderingContext2D): void {
-  context.fillStyle = palette.ink;
-  context.fillRect(-size / 2, -size / 2, size, size);
-  context.fillStyle = padColors.STEW;
-  context.beginPath();
-  traceOctagon(context, 178);
-  context.fill();
-  for (let flame = 0; flame < 16; flame++) {
-    context.save();
-    context.rotate((flame + 0.5) * (corner / 2));
-    const tip = flame % 2 ? 252 : 232;
-    for (const [color, reach, breadth] of [
-      [palette.fire, tip, 36],
-      [palette.lampLight, tip - 26, 17],
-    ] as const) {
-      context.beginPath();
-      context.moveTo(186, -breadth * 0.7);
-      context.bezierCurveTo(205, -breadth * 1.5, 222, -breadth, reach, 6);
-      context.bezierCurveTo(
-        222,
-        breadth * 0.4,
-        212,
-        breadth * 1.5,
-        186,
-        breadth,
-      );
-      context.closePath();
-      context.fillStyle = color;
-      context.fill();
-    }
-    context.restore();
-  }
 }
 
 /** Everybody ends up in it. The lid does not stay on. */
@@ -318,11 +190,8 @@ function drawBag(context: CanvasRenderingContext2D): void {
   context.fill();
 }
 
-function createSymbol(
-  kind: PadKind,
-  drawSymbol: Symbol,
-  drawRim: Symbol = drawPlainRim,
-): Drawing {
+/** One symbol, one color, and a single line around both. */
+function createSymbol(kind: PadKind, drawSymbol: Symbol): Drawing {
   return {
     width: size,
     height: size,
@@ -331,8 +200,14 @@ function createSymbol(
       context.fillRect(0, 0, size, size);
       context.translate(size / 2, size / 2);
       context.lineJoin = context.lineCap = "round";
-      drawRim(context);
-      context.scale(2.15, 2.15);
+      if (isSpecial(kind)) {
+        context.lineWidth = 20;
+        context.strokeStyle = kind === "TRAP" ? palette.red : palette.bone;
+        context.beginPath();
+        traceOctagon(context, 238);
+        context.stroke();
+      }
+      context.scale(2.5, 2.5);
       drawSymbol(context);
     },
   };
@@ -340,14 +215,10 @@ function createSymbol(
 
 export const padSymbols: Record<PadKind, Drawing> = {
   CASH: createSymbol("CASH", drawBolt),
-  TURF: createSymbol("TURF", drawFlag, (context) =>
-    drawBlocks(context, palette.bone, 0),
-  ),
-  DUEL: createSymbol("DUEL", drawController, drawTeeth),
-  STEW: createSymbol("STEW", drawPot, drawFlames),
-  SWAP: createSymbol("SWAP", drawArrows, drawOrbit),
-  TRAP: createSymbol("TRAP", drawSpiral, (context) =>
-    drawBlocks(context, palette.acid, 0.3),
-  ),
-  KIOSK: createSymbol("KIOSK", drawBag, drawAwning),
+  TURF: createSymbol("TURF", drawFlag),
+  DUEL: createSymbol("DUEL", drawController),
+  STEW: createSymbol("STEW", drawPot),
+  SWAP: createSymbol("SWAP", drawArrows),
+  TRAP: createSymbol("TRAP", (context) => drawSpiral(context, palette.red)),
+  KIOSK: createSymbol("KIOSK", drawBag),
 };

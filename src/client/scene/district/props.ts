@@ -19,6 +19,8 @@ import {
   type FlatPoint,
 } from "../shapes/geometries.ts";
 
+import { rankAs } from "./emphasis.ts";
+
 /** Things that stand in more than one area. */
 
 /** The colors of the side walls and of the frame with its ribs. */
@@ -65,7 +67,7 @@ export function addPlankway(
   const start = toVector(from);
   const way = toVector(to).sub(start);
   const boardLength = (way.length() / boardCount) * 0.86;
-  const plankway = addThing(district);
+  const plankway = rankAs(addThing(district), "WAY");
   for (let board = 0; board < boardCount; board++) {
     const place = start
       .clone()
