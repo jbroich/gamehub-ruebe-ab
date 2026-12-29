@@ -15,6 +15,11 @@ export interface ContestView {
    * not said yet that they are ready to go on. Nobody waits for bots.
    */
   unready?: readonly number[];
+  /**
+   * During the explanation, the figures of players who try the game out on their
+   * own page right now, no matter if they are ready. Missing if nobody does.
+   */
+  practicing?: readonly number[];
   /** For so many steps of the room, everybody waits for the start signal. */
   countdownSteps: number;
   /** The figures that take part, in the order of the pawns of the room. */

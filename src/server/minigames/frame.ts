@@ -30,6 +30,8 @@ export interface Durations {
    * for so long.
    */
   readonly patienceMs: number;
+  /** The same for whoever tries the game out on their own page meanwhile. */
+  readonly practiceMs: number;
   /** With whatever has to happen before the first number, see `findCount`. */
   readonly countdownSteps: number;
   /** The end, the stage of the winner, the payout and the ranking. */
@@ -44,6 +46,7 @@ export const leastRankingSteps = Math.round(2.4 * stepsPerSecond);
 const usualDurations: Durations = {
   explanationMs: 12_000,
   patienceMs: 45_000,
+  practiceMs: 90_000,
   countdownSteps: 3 * stepsPerSecond,
   rankingSteps: Math.round(6.8 * stepsPerSecond),
   botRankingSteps: 3 * stepsPerSecond,
@@ -57,10 +60,14 @@ const duelDurations: Durations = {
   // Whoever only watches two bots does not have to know the keys.
   explanationMs: 5000,
   patienceMs: 20_000,
+  // Long enough for two or three rounds.
+  practiceMs: 60_000,
   countdownSteps: 2 * stepsPerSecond,
   rankingSteps: 5 * stepsPerSecond,
   botRankingSteps: 2.5 * stepsPerSecond,
 };
+/** Whoever comes back from practicing still has so much time to read. */
+export const returnMs = 15_000;
 /** Whoever has already seen it only has to see which one it is. */
 const knownDuelMs = 3800;
 
@@ -105,6 +112,11 @@ export class MinigameContest implements Contest {
   readonly #durations: Durations;
   /** The positions of players who want to begin, or to go on after the end. */
   readonly #ready = new Set<number>();
+  /** The positions of players who try the game out on their own page. */
+  readonly #practicing = new Set<number>();
+  /** Whether everybody waits for one of them, and until when they did. */
+  #isPracticeAwaited = false;
+  #practicedUntil = -Infinity;
   readonly #openedAt: number;
   /** Until then it is explained. Changes as long as there is no room. */
   #explainedAt = 0;
@@ -166,6 +178,7 @@ export class MinigameContest implements Contest {
       ...this.#findPhase(),
       countdownSteps: this.#durations.countdownSteps,
       ...((!this.#room || this.#end) && { unready: this.#findUnready() }),
+      ...this.#describePractice(),
       figures: this.#figures,
       details: this.#round.rules.details,
       ...(this.#end && {
@@ -208,6 +221,14 @@ export class MinigameContest implements Contest {
     this.#updateEnd();
   }
 
+  setPracticing(figure: number, isPracticing: boolean): void {
+    const position = this.#figures.indexOf(figure);
+    if (position < 0 || this.#room) return;
+    if (isPracticing) this.#practicing.add(position);
+    else this.#practicing.delete(position);
+    this.#updateStart();
+  }
+
   assign({ figure, playerId }: Contestant): void {
     const position = this.#figures.indexOf(figure);
     const isBot = playerId === undefined;
@@ -225,14 +246,40 @@ export class MinigameContest implements Contest {
     );
   }
 
+  #describePractice(): Pick<ContestView, "practicing"> {
+    if (this.#room) return {};
+    const practicing = this.#figures.filter(
+      (_, position) => !this.#isBot[position] && this.#practicing.has(position),
+    );
+    return practicing.length > 0 ? { practicing } : {};
+  }
+
+  /**
+   * How long those who are ready wait for the others. Whoever practices gets more
+   * time. How often somebody begins or stops does not make it any longer.
+   */
+  #findPatience(): number {
+    const { patienceMs, practiceMs } = this.#durations;
+    if (this.#isPracticeAwaited) return practiceMs;
+    const untilRead = this.#practicedUntil - this.#openedAt + returnMs;
+    return Math.min(practiceMs, Math.max(patienceMs, untilRead));
+  }
+
   /** Begins as soon as the last player is ready, or has left. */
   #updateStart(): void {
     if (this.#room) return;
-    const { explanationMs, patienceMs } = this.#durations;
+    const { explanationMs } = this.#durations;
+    const isPracticeAwaited = [...this.#practicing].some(
+      (position) => !this.#isBot[position] && !this.#ready.has(position),
+    );
+    if (this.#isPracticeAwaited && !isPracticeAwaited) {
+      this.#practicedUntil = this.#now;
+    }
+    this.#isPracticeAwaited = isPracticeAwaited;
     if (this.#isBot.every(Boolean)) {
       this.#explainedAt = this.#openedAt + explanationMs;
     } else if (this.#findUnready().length > 0) {
-      this.#explainedAt = this.#openedAt + patienceMs;
+      this.#explainedAt = this.#openedAt + this.#findPatience();
     } else this.#explainedAt = this.#now;
     // Whoever watches two bots has already waited for the player who left.
     this.#explainedAt = Math.max(this.#explainedAt, this.#now);

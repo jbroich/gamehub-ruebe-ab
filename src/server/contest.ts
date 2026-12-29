@@ -33,6 +33,11 @@ export interface Contest {
    * explanation nor how it ended.
    */
   setReady?(figure: number): void;
+  /**
+   * The player of this figure tries the game out on their own page, or comes back
+   * from there. During the explanation, they get more time for it.
+   */
+  setPracticing?(figure: number, isPracticing: boolean): void;
   /** Lets a bot take over from a player, or the other way around. */
   assign(contestant: Contestant): void;
 }

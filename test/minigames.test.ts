@@ -4,6 +4,7 @@ import {
   findDurations,
   leastRankingSteps,
   longestGameSteps,
+  returnMs,
 } from "../src/server/minigames/frame.ts";
 import { minigames } from "../src/server/minigames/list.ts";
 import type {
@@ -369,6 +370,99 @@ describe("the explanation", () => {
     contest.setReady?.(3);
     pass(1);
     expect(contest.view.unready).toEqual([0, 1]);
+  });
+});
+
+describe("whoever practices", () => {
+  const { patienceMs, practiceMs } = findDurations("EVERYONE", {
+    isKnown: false,
+    hasPlayers: true,
+  });
+
+  test("gets more time, but the others never wait longer than that", () => {
+    const { contest, pass } = startContest({ bots: [2], hasReaders: true });
+    pass(20_000);
+    contest.setPracticing?.(1, true);
+    contest.setReady?.(0);
+    contest.setReady?.(3);
+    expect(contest.view).toMatchObject({
+      phase: "EXPLAINING",
+      unready: [1],
+      practicing: [1],
+      remainingMs: practiceMs - 20_000,
+    });
+    pass(practiceMs - 20_000 - 1);
+    // Beginning once more does not help.
+    contest.setPracticing?.(1, false);
+    contest.setPracticing?.(1, true);
+    expect(contest.view.phase).toBe("EXPLAINING");
+    pass(1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+    expect(contest.view).not.toHaveProperty("practicing");
+    expect(practiceMs).toBeLessThanOrEqual(90_000);
+  });
+
+  test("gets it neither for others who are ready nor for bots", () => {
+    const { contest, pass } = startContest({ bots: [2], hasReaders: true });
+    contest.setPracticing?.(0, true);
+    contest.setPracticing?.(2, true);
+    contest.setReady?.(0);
+    // Whoever is ready may go on for as long as somebody else reads.
+    expect(contest.view).toMatchObject({ practicing: [0], unready: [1, 3] });
+    expect(contest.view.remainingMs).toBe(patienceMs);
+    contest.setReady?.(1);
+    contest.setReady?.(3);
+    pass(1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+  });
+
+  test("still has some time to read afterwards", () => {
+    const { contest, pass } = startContest({ hasReaders: true });
+    contest.setPracticing?.(1, true);
+    pass(10_000);
+    contest.setPracticing?.(1, false);
+    expect(contest.view.remainingMs).toBe(patienceMs - 10_000);
+    contest.setPracticing?.(1, true);
+    pass(50_000);
+    contest.setPracticing?.(1, false);
+    expect(contest.view.remainingMs).toBe(returnMs);
+    contest.setPracticing?.(1, true);
+    pass(practiceMs - 60_000 - 5000);
+    contest.setPracticing?.(1, false);
+    expect(contest.view.remainingMs).toBe(5000);
+  });
+
+  test("does not keep anybody waiting after leaving", () => {
+    const { contest, pass } = startContest({ bots: [2, 3], hasReaders: true });
+    contest.setPracticing?.(1, true);
+    contest.setReady?.(0);
+    pass(60_000);
+    contest.assign({ figure: 1, playerId: undefined });
+    pass(1);
+    expect(contest.view.phase).toBe("COUNTDOWN");
+  });
+
+  test("has less time in a duel, and changes nothing by only watching", () => {
+    const duel = findDurations("DUEL", { isKnown: false, hasPlayers: true });
+    const { contest } = startContest({
+      games: [createStaringContest("duel", "DUEL", [2])],
+      kind: "DUEL",
+      figures: [0, 1],
+      hasReaders: true,
+    });
+    contest.setPracticing?.(3, true);
+    expect(contest.view).not.toHaveProperty("practicing");
+    expect(contest.view.remainingMs).toBe(duel.patienceMs);
+    contest.setPracticing?.(1, true);
+    expect(contest.view.remainingMs).toBe(duel.practiceMs);
+    expect(duel.practiceMs).toBeLessThan(practiceMs);
+  });
+
+  test("changes nothing any more once the game runs", () => {
+    const { contest, pass } = startContest();
+    pass(explanationMs + spareMs);
+    contest.setPracticing?.(1, true);
+    expect(contest.view).not.toHaveProperty("practicing");
   });
 });
 

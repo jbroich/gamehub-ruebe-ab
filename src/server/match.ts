@@ -158,6 +158,11 @@ export class Match {
     this.#contest?.game.setReady?.(figure);
   }
 
+  /** They try the current contest out on their own page, or stop doing so. */
+  setPracticing(figure: number, isPracticing: boolean): void {
+    this.#contest?.game.setPracticing?.(figure, isPracticing);
+  }
+
   viewFor(figure: number): { board: BoardView; contest?: ContestView } {
     const board = this.#board.viewFor(figure);
     if (!this.#contest) return { board };

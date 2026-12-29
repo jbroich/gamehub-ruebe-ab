@@ -296,6 +296,9 @@ export function createWebServer(options: {
         case "READY":
           session.setReady(playerId);
           return update();
+        case "PRACTICE":
+          session.setPracticing(playerId, message.isPracticing);
+          return update();
         case "INPUT":
           // The last ones still arrive after the room is closed.
           return page.place?.receive(message, roundTripOf(page));

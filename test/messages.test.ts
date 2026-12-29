@@ -32,6 +32,8 @@ test("accepts what pages send", () => {
   for (const message of [
     { type: "START" },
     { type: "READY" },
+    { type: "PRACTICE", isPracticing: true },
+    { type: "PRACTICE", isPracticing: false },
     { type: "PICK_CHARACTER", character: 0 },
     { type: "PICK_CHARACTER", character: 5 },
     { type: "SET_ROUNDS", rounds: 12 },
@@ -52,6 +54,8 @@ test.each([
   ["an unknown type", { type: "WIN" }],
   ["no type", { ...input, type: undefined }],
   ["additional fields", { type: "START", now: true }],
+  ["half a practice", { type: "PRACTICE" }],
+  ["an unclear practice", { type: "PRACTICE", isPracticing: 1 }],
   ["an unknown character", { type: "PICK_CHARACTER", character: 6 }],
   ["half a character", { type: "PICK_CHARACTER", character: 0.5 }],
   ["a character as text", { type: "PICK_CHARACTER", character: "1" }],

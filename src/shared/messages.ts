@@ -122,6 +122,8 @@ export type ClientMessage =
   | { type: "DECIDE"; kind: DecisionKind; choice: Choice }
   /** The player has read what the next contest is about. */
   | { type: "READY" }
+  /** The player tries it out on their own page, or is back from there. */
+  | { type: "PRACTICE"; isPracticing: boolean }
   | InputMessage;
 
 /** What the player does during one step. Pages send one for every step. */
@@ -229,6 +231,11 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
       return fieldCount === 1 ? { type: "START" } : undefined;
     case "READY":
       return fieldCount === 1 ? { type: "READY" } : undefined;
+    case "PRACTICE": {
+      const { isPracticing } = fields;
+      const isValid = fieldCount === 2 && typeof isPracticing === "boolean";
+      return isValid ? { type: "PRACTICE", isPracticing } : undefined;
+    }
     case "PICK_CHARACTER": {
       const { character } = fields;
       const isValid =

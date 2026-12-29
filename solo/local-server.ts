@@ -72,6 +72,9 @@ export class LocalServer {
       case "READY":
         this.#session.setReady(you);
         break;
+      case "PRACTICE":
+        this.#session.setPracticing(you, message.isPracticing);
+        break;
       case "INPUT":
         return this.#place?.receive(message);
     }
