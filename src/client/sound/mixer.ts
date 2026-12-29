@@ -20,8 +20,6 @@ const leaseSeconds = 0.3;
 const loopFadeSeconds = 0.05;
 /** A loop does not have to follow every single frame. */
 const leaseCheckSeconds = 0.05;
-/** What is left of the music while something important sounds */
-const duckedMusic = 0.35;
 const bandIntervalMs = 200;
 /** The master fades out within this time, and then everything stands still. */
 const sleepDelayMs = 120;
@@ -41,8 +39,6 @@ interface Desk {
   readonly master: GainNode;
   readonly effects: GainNode;
   readonly music: GainNode;
-  /** Goes down while something important sounds. */
-  readonly duck: GainNode;
   /** Whether it can be heard. A new one runs before anybody has decided that. */
   isAwake?: boolean;
 }
@@ -66,7 +62,6 @@ export class Mixer implements Speaker {
   #requests: MusicRequest[] = [];
   readonly #loops = new Map<string, KeptLoop>();
   #voiceCount = 0;
-  #duckedUntil = 0;
 
   constructor(options: {
     /** Is called once, after the player pressed something. */
@@ -251,29 +246,34 @@ export class Mixer implements Speaker {
       return gain;
     };
     const { music, effects } = this.#volumes;
-    const master = createGain(0, connectLimiter(context));
-    const effectsGain = createGain(toGain(effects), master);
-    const musicGain = createGain(toGain(music), master);
-    const duck = createGain(1, musicGain);
+    const master = createGain(0, connectGuard(context));
+    // One limiter for both would push the music down with every loud effect, and
+    // everybody would hear it breathe.
+    const effectsGain = createGain(
+      toGain(effects),
+      connectLimiter(context, master),
+    );
+    const musicGain = createGain(
+      toGain(music),
+      connectLimiter(context, master),
+    );
     return {
       context,
       library,
-      band: new Band(context, library, duck, { files: this.#musicFiles }),
+      band: new Band(context, library, musicGain, { files: this.#musicFiles }),
       master,
       effects: effectsGain,
       music: musicGain,
-      duck,
     };
   }
 
   #start(
-    desk: Desk,
+    { context, effects }: Desk,
     design: SoundDesign,
     recording: AudioBuffer,
     { volume = 1, pan = 0, pitch = 1, delay = 0 }: PlayOptions,
   ): void {
     if (this.#voiceCount >= mostVoices && design.level !== "SIGNAL") return;
-    const { context, effects } = desk;
     const source = context.createBufferSource();
     source.buffer = recording;
     source.playbackRate.value = pitch;
@@ -287,19 +287,7 @@ export class Mixer implements Speaker {
       panner.disconnect();
       this.#voiceCount--;
     };
-    const startsAt = context.currentTime + delay;
-    source.start(startsAt);
-    if (design.isImportant) {
-      this.#makeRoom(desk, startsAt, startsAt + design.seconds / pitch);
-    }
-  }
-
-  /** The music steps back until nothing important sounds any longer. */
-  #makeRoom({ duck }: Desk, from: number, until: number): void {
-    this.#duckedUntil = Math.max(this.#duckedUntil, until);
-    duck.gain.cancelScheduledValues(from);
-    duck.gain.setTargetAtTime(duckedMusic, from, 0.03);
-    duck.gain.setTargetAtTime(1, this.#duckedUntil, 0.35);
+    source.start(context.currentTime + delay);
   }
 
   #startLoop(
@@ -341,7 +329,10 @@ const limit = -3;
 const limiterRatio = 20;
 
 /** Keeps the sum of everything from clipping. Usually, it has nothing to do. */
-export function connectLimiter(context: BaseAudioContext): AudioNode {
+export function connectLimiter(
+  context: BaseAudioContext,
+  target: AudioNode = connectGuard(context),
+): AudioNode {
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = limit;
   limiter.knee.value = 0;
@@ -352,14 +343,22 @@ export function connectLimiter(context: BaseAudioContext): AudioNode {
   // is that number, turned around.
   const makeUp = context.createGain();
   makeUp.gain.value = 10 ** ((0.6 * limit * (1 - 1 / limiterRatio)) / 20);
-  // Too quick even for the limiter, such as many hits in the same moment.
-  const guard = context.createWaveShaper();
-  guard.curve = createSoftCurve();
-  limiter.connect(makeUp).connect(guard).connect(context.destination);
+  limiter.connect(makeUp).connect(target);
   const input = context.createGain();
   input.gain.value = boost;
   input.connect(limiter);
   return input;
+}
+
+/**
+ * For whatever is too quick even for the limiter, such as many hits in the same
+ * moment, and for music and effects together.
+ */
+function connectGuard(context: BaseAudioContext): AudioNode {
+  const guard = context.createWaveShaper();
+  guard.curve = createSoftCurve();
+  guard.connect(context.destination);
+  return guard;
 }
 
 /** Changes nothing until it gets really loud, and then nothing gets above 1. */

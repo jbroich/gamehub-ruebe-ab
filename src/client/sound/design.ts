@@ -36,7 +36,7 @@ export interface SoundDesign {
    * to fit into `seconds` a whole number of times.
    */
   readonly isLoop?: boolean;
-  /** The music steps back for it. */
+  /** Once is enough, even if it belongs to several figures at the same moment. */
   readonly isImportant?: boolean;
   /** Puts it together. See `Studio` for what there is to work with. */
   build(studio: Studio): void;

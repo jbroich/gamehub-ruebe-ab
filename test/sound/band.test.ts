@@ -164,7 +164,7 @@ test("a piece with an end stops there", async () => {
   expect(listNotes()).toHaveLength(8);
 });
 
-test("the music steps back for something important", async () => {
+test("the music stays as loud as it is, whatever else sounds", async () => {
   // Only the music is to be heard here.
   const { mixer, pass, listen } = await open({ effects: 0 });
   const alarm = {
@@ -178,14 +178,11 @@ test("the music steps back for something important", async () => {
   mixer.requestMusic({ piece: drone, fromBar: 0 });
   await pass(5.5);
   const usual = listen();
-  // Two of them overlap, and it has to wait for the second one.
-  mixer.play(alarm);
-  await pass(0.6);
-  mixer.play(alarm);
-  await pass(0.6);
-  expect(listen()).toBeLessThan(0.5 * usual);
-  await pass(3);
-  expect(listen()).toBeGreaterThan(0.95 * usual);
+  for (let count = 0; count < 5; count++) {
+    mixer.play(alarm);
+    await pass(0.3);
+    expect(listen()).toBeGreaterThan(0.95 * usual);
+  }
 });
 
 test("a whole session of music leaves nothing behind", async () => {
