@@ -121,7 +121,6 @@ export const uses: Readonly<Record<string, readonly Use[]>> = {
     ["Schwarzmarkt boards burst", 1.15],
     ["Palettensumo plank breaks", 1.05],
     ["Häcksler crate is crushed", 0.9],
-    ["Sperrmüll wardrobe", 0.7],
     ["Sperrmüll shattered", 1.2],
     ["Schlittenfahrt boxes", 1.15],
     ["Maulwurf floor gives way", 0.75],
