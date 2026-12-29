@@ -37,6 +37,7 @@ import { shortCircuit } from "./short-circuit.ts";
 import { shredder } from "./shredder.ts";
 import { smugglerBoat } from "./smuggler-boat.ts";
 import { stocktaking } from "./stocktaking.ts";
+import { trayRide } from "./tray-ride.ts";
 import { wobblyStack } from "./wobbly-stack.ts";
 import { wreckingBall } from "./wrecking-ball.ts";
 
@@ -82,4 +83,5 @@ export const minigames: readonly Minigame[] = [
   juicePress,
   cleaver,
   mole,
+  trayRide,
 ];

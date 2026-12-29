@@ -54,6 +54,7 @@ export const moods: Readonly<Record<string, Mood>> = {
   "rat-race": { piece: chase },
   sewer: { piece: chase },
   shredder: { piece: chase },
+  "tray-ride": { piece: chase },
 
   counterfeit: { piece: sneak },
   floodlight: { piece: sneak, endsAt: floodlight.duration },

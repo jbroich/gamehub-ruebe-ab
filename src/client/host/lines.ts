@@ -418,6 +418,7 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
     "Tresor, die zweite! Die Zahlen haben gewechselt, ihr Füchse.",
     "Noch ein Tresor? Wem gehören die eigentlich alle?",
   ],
+  "tray-ride": ["Schlittenfahrt! Gebremst wird unten. Mit dem Gesicht."],
   "wobbly-stack": [
     "Wackelstapel! Wer niest, verliert.",
     "Der Stapel steht wieder. Noch. Bitte nicht atmen.",
