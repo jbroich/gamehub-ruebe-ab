@@ -67,7 +67,13 @@ describe("what everybody reads", () => {
   });
 
   test("whose fault it was", () => {
-    expect(cardsAt(100)).toEqual(["ist fein raus", "ist voll Ei"]);
+    // The point and the eggs do not always go to different ones.
+    const isOnWinner = course.at(100).collapse?.side === -1;
+    expect(cardsAt(100)).toEqual(
+      isOnWinner
+        ? ["trotzdem voll Ei", "ist schuld"]
+        : ["ist fein raus", "ist voll Ei"],
+    );
     expect(round.readMeter(at(100)).value).toBe("1:0");
     expect(round.readScore?.(0, at(100))).toEqual({ value: 1, goal: 2 });
     expect(round.isDecisive?.(at(100))).toBe(true);

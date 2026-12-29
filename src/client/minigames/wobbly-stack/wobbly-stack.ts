@@ -4,6 +4,7 @@ import {
   Course,
   createDuelists,
   moveHand,
+  sideOf,
   type WobblyStackDetails,
   wobblyStack as rules,
 } from "../../../shared/minigames/wobbly-stack.ts";
@@ -85,7 +86,10 @@ function describePawn(
   const situation = course.at(Math.floor(seenStep));
   const { turn, pulled, stack } = situation;
   if (situation.phase === "FALLEN") {
-    return pulled?.by === position ? "ist voll Ei" : "ist fein raus";
+    // It often comes down on the side of whoever has the point.
+    const isHit = situation.collapse?.side === sideOf(position);
+    if (pulled?.by === position) return isHit ? "ist voll Ei" : "ist schuld";
+    return isHit ? "trotzdem voll Ei" : "ist fein raus";
   }
   const isScary = findStrain(stack) > scary;
   if (situation.phase === "REFILLING") {
