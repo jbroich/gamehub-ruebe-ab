@@ -48,6 +48,8 @@ export interface Piece {
   readonly barCount?: number;
   /** Brings it to the same loudness as all others, see `sound.spec.ts`. */
   readonly level?: number;
+  /** The same for a recording, if it has to be quieter than all others. */
+  readonly tapeLevel?: number;
   /** In beats per minute. Stays the same within a bar. */
   tempoAt(bar: number, urgency?: Urgency): number;
   harmonyAt(bar: number, urgency?: Urgency): Harmony;

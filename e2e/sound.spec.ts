@@ -160,6 +160,27 @@ test("a file with music plays instead of the band, again and again", async ({
   expect(tape.jumpAtSeam).toBeLessThanOrEqual(tape.largestJump);
 });
 
+test("every recording fits between the end and the beginning", async ({
+  page,
+  address,
+}) => {
+  await openSounds(page, address);
+  const names = await page.evaluate(() => window.sounds.recordings());
+  for (const name of names) {
+    const tape = await page.evaluate(
+      (piece) => window.sounds.performRecording(piece),
+      name,
+    );
+    const quieter = { nerves: 7, sneak: 2 }[name] ?? 0;
+    const expected = musicLevel.usual - quieter;
+    expect(Math.abs(tape.average - expected), name).toBeLessThan(2.5);
+    expect(tape.peak, name).toBeLessThan(0.9);
+    // Somebody may hold their breath while sneaking.
+    expect(tape.longestSilence, name).toBeLessThan(2);
+    expect(tape.jumpAtSeam, name).toBeLessThanOrEqual(tape.largestJump);
+  }
+});
+
 declare global {
   interface Window {
     /** Every one the page has asked for. */

@@ -37,6 +37,7 @@ function composeBar(number: number): readonly Note[] {
 export const nerves: Piece = {
   name: "nerves",
   level: 0.67,
+  tapeLevel: 0.45,
   instruments: [accordion, bass, bottles, clarinet],
   beatsPerBar: 4,
   tempoAt: () => 66,

@@ -10,6 +10,7 @@ import {
 import { record, type Samples } from "../../src/client/sound/recording.ts";
 import { connectLimiter, toGain } from "../../src/client/sound/mixer.ts";
 import { closing } from "../../src/client/sound/music/closing.ts";
+import { musicFiles } from "../../src/client/sound/music/files.ts";
 import { market } from "../../src/client/sound/music/market.ts";
 import type { Piece } from "../../src/client/sound/music/piece.ts";
 import { brawl } from "../../src/client/sound/music/brawl.ts";
@@ -80,6 +81,10 @@ declare global {
        * listens to several rounds of it.
        */
       performTape: (piece: string, barCount: number) => Promise<TapeTest>;
+      /** Listens to the recording that the game has of a piece, until its end. */
+      performRecording: (piece: string) => Promise<TapeTest>;
+      /** The names of all pieces with a recording */
+      recordings: () => string[];
     };
   }
 }
@@ -326,17 +331,41 @@ window.sounds = {
       sampleRate,
       files: new Map([[name, address]]),
     });
-    const [left, right] = [music.getChannelData(0), music.getChannelData(1)];
-    const middle = left.map((one, index) => (one + (right[index] ?? 0)) / 2);
-    // It begins a breath after it was asked for.
-    const seam = Math.round((0.05 + seconds) * sampleRate);
-    const around = Math.round(0.002 * sampleRate);
-    return {
-      average: measureAverageLoudness(middle, sampleRate),
-      peak: Math.max(findPeak(left), findPeak(right)),
-      longestSilence: findLongestSilence(middle),
-      jumpAtSeam: findLargestJump(left.slice(seam - around, seam + around)),
-      largestJump: findLargestJump(left),
-    };
+    return listenToTape(music, seconds);
+  },
+  recordings: () => [...musicFiles.keys()],
+  async performRecording(name) {
+    const address = musicFiles.get(name);
+    if (!address) throw new Error(`There is no recording of ${name}`);
+    const response = await fetch(address);
+    const decoder = new OfflineAudioContext(2, 1, sampleRate);
+    const { duration } = await decoder.decodeAudioData(
+      await response.arrayBuffer(),
+    );
+    const piece = findPiece(name);
+    const music = await renderPiece(piece, {
+      fromBar: 0,
+      // A bit of the second round, if there is one
+      seconds: duration + (piece.barCount === undefined ? 3 : 0),
+      sampleRate,
+      files: new Map([[name, address]]),
+    });
+    return listenToTape(music, duration);
   },
 };
+
+/** @param seconds When the second round begins */
+function listenToTape(music: AudioBuffer, seconds: number): TapeTest {
+  const [left, right] = [music.getChannelData(0), music.getChannelData(1)];
+  const middle = left.map((one, index) => (one + (right[index] ?? 0)) / 2);
+  // It begins a breath after it was asked for.
+  const seam = Math.round((0.05 + seconds) * sampleRate);
+  const around = Math.round(0.002 * sampleRate);
+  return {
+    average: measureAverageLoudness(middle, sampleRate),
+    peak: Math.max(findPeak(left), findPeak(right)),
+    longestSilence: findLongestSilence(middle),
+    jumpAtSeam: findLargestJump(left.slice(seam - around, seam + around)),
+    largestJump: findLargestJump(left),
+  };
+}

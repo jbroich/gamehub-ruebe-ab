@@ -223,12 +223,13 @@ export class Band {
   }
 
   #adjustPlayback(
-    { door, output, tape }: Playback,
+    { door, output, tape, piece }: Playback,
     { volume = 1, isWaiting = false, fromBar }: MusicRequest,
   ): void {
     const { currentTime: now } = this.#context;
     const pace = fromBar === undefined ? 0.25 : breathSeconds / 4;
-    output.gain.setTargetAtTime(volume * tape.level, now, pace);
+    const level = tape.level * (piece.tapeLevel ?? 1);
+    output.gain.setTargetAtTime(volume * level, now, pace);
     const frequency = isWaiting ? doorFrequency : openFrequency;
     door.frequency.setTargetAtTime(frequency, now, 0.2);
   }

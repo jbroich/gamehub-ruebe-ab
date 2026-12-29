@@ -158,6 +158,7 @@ function composeBar(
 export const sneak: Piece = {
   name: "sneak",
   level: 0.61,
+  tapeLevel: 0.8,
   instruments: [
     bass,
     pizzicato,
