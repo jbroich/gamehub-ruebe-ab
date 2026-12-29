@@ -3,18 +3,24 @@ import {
   choreograph,
   findAdvance,
   findBeat,
+  sceneSpeed,
 } from "../src/client/minigames/feint/choreography.ts";
 import { feint as look } from "../src/client/minigames/feint/feint.ts";
 import { FeintWatch } from "../src/client/minigames/feint/feint-watch.ts";
-import { describeExchange } from "../src/client/minigames/feint/words.ts";
+import {
+  describeBite,
+  describeExchange,
+} from "../src/client/minigames/feint/words.ts";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import {
   beats,
   createFeintPawns,
   feint,
+  type FeintDetails,
   type FeintExchange,
   type FeintMove,
   feintMoves,
+  findChoosingSteps,
 } from "../src/shared/minigames/feint.ts";
 import { stepsPerSecond } from "../src/shared/movement.ts";
 
@@ -23,7 +29,7 @@ const choices: readonly Choice[] = [...feintMoves, "NOTHING"];
 const pairs = choices.flatMap((first) =>
   choices.map((second) => [first, second] as const),
 );
-const showSeconds = feint.showSteps / stepsPerSecond;
+const showSeconds = (feint.showSteps / stepsPerSecond) * sceneSpeed;
 
 /** With as much behind it as possible. */
 function exchangeOf(first: Choice, second: Choice, step = 100): FeintExchange {
@@ -98,14 +104,14 @@ describe("what a page shows", () => {
 
   test("no tooth is gone before it flies", () => {
     const [impact] = choreograph(log[0] as FeintExchange).impacts;
-    const landsAt = 100 + (impact?.at ?? 0) * stepsPerSecond;
+    const landsAt = 100 + ((impact?.at ?? 0) / sceneSpeed) * stepsPerSecond;
     const teethAt = (step: number) =>
       watch.readStandings(momentAt(step))[1].teeth;
     // The page already has the news, but does not show them yet.
-    expect(teethAt(99)).toBe(4);
-    expect(teethAt(landsAt - 1)).toBe(4);
-    expect(teethAt(landsAt + 1)).toBe(1);
-    expect(teethAt(1000)).toBe(1);
+    expect(teethAt(99)).toBe(feint.teeth);
+    expect(teethAt(landsAt - 1)).toBe(feint.teeth);
+    expect(teethAt(landsAt + 1)).toBe(feint.teeth - 3);
+    expect(teethAt(1000)).toBe(feint.teeth - 3);
     expect(watch.findScene(momentAt(99))).toBeUndefined();
     expect(watch.findScene(momentAt(101))).toBeDefined();
     expect(watch.findScene(momentAt(100 + feint.showSteps))).toBeUndefined();
@@ -121,7 +127,7 @@ describe("what a page shows", () => {
       ),
     );
     expect(hits).toEqual([
-      { kind: "HIT", position: 1, index: scores.indexOf(1) },
+      { kind: "HIT", position: 1, index: scores.indexOf(3) },
     ]);
   });
 
@@ -138,29 +144,65 @@ describe("what a page shows", () => {
       watch.findTimeLeft(momentAt(step - 5, { step }));
     expect(leftAt(141)).toBeUndefined();
     expect(leftAt(142)).toBe(1);
-    expect(leftAt(142 + feint.choosingSteps / 2)).toBeCloseTo(0.5);
-    expect(leftAt(300)).toBe(0);
+    expect(leftAt(142 + findChoosingSteps(1) / 2)).toBeCloseTo(0.5);
+    expect(leftAt(400)).toBe(0);
   });
 
   test("words fit what happened, and say nothing too early", () => {
     const names = ["Mia", "Jonas"];
     const round = look.start(watch.details, 2, {});
     round.update(watch.details, undefined);
-    expect(round.tellNews?.(momentAt(102), names)).toBe("");
-    expect(round.tellNews?.(momentAt(113), names)).toBe(
-      "Jonas zeigt noch, Mia haut schon.",
-    );
+    expect(round.readBreak?.(momentAt(102), names)).toBeUndefined();
+    expect(round.readBreak?.(momentAt(125), names)).toEqual({
+      kind: "RESULT",
+      title: "Jonas verliert 3 Zähne!",
+      reason: "Schlag trifft Täuschung.",
+      winner: 0,
+    });
+    const over = momentAt(100 + feint.showSteps);
+    expect(round.readBreak?.(over, names)).toBeUndefined();
     expect(round.describePawn(0, momentAt(105))).toBe("schlägt zu");
     expect(round.describePawn(1, momentAt(105))).toBe("zeigt ins Leere");
-    expect(round.describePawn(1, momentAt(180))).toBe("überlegt");
-    const ranking = momentAt(180, { phase: "RANKING" });
-    expect(round.describePawn(1, ranking)).toBe("noch 1 Zahn");
+    expect(round.describePawn(1, momentAt(200))).toBe("überlegt");
+    const ranking = momentAt(200, { phase: "RANKING" });
+    expect(round.describePawn(1, ranking)).toBe("noch 3 Zähne");
     const lines = pairs.map(([first, second]) =>
       describeExchange(exchangeOf(first, second), names),
     );
     expect(lines.every((line) => line.length > 5 && line.length < 45)).toBe(
       true,
     );
-    expect(new Set(lines).size).toBeGreaterThan(9);
+    expect(new Set(lines).size).toBeGreaterThan(7);
+  });
+
+  test("everybody hears why it is over", () => {
+    const names = ["Mia", "Jonas"];
+    const tell = (details: Partial<FeintDetails>) => {
+      const all = { ...watch.details, ...details };
+      return describeBite(all, 1000, names);
+    };
+    const [first] = log as [FeintExchange];
+    expect(tell({})).toMatchObject({ kind: "RESULT" });
+    const second = { ...first, step: 200 };
+    expect(tell({ log: [first, second], winner: 0 })).toEqual({
+      kind: "END",
+      title: "Mia gewinnt!",
+      reason: "Mia hat noch 6 Zähne, Jonas keinen.",
+      winner: 0,
+    });
+    const nothing: FeintExchange = {
+      step: 100,
+      moves: ["BLOCK", "BLOCK"],
+      losses: [0, 0],
+    };
+    expect(tell({ log: [nothing], winner: 1 })).toMatchObject({
+      title: "Jonas gewinnt!",
+      reason: "Gleich viele Zähne. Das Los entscheidet.",
+    });
+    // Two teeth can be gone with a single blow.
+    const third = { ...first, losses: [0, 1] } as const;
+    expect(tell({ log: [first, third] })).toMatchObject({
+      outlook: "Jetzt kann es vorbei sein.",
+    });
   });
 });

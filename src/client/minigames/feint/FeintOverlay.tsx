@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from "react";
+import type { Pair } from "../../../shared/minigames/duel.ts";
 import {
   feint,
   type FeintMove,
   feintMoves,
-  type Pair,
 } from "../../../shared/minigames/feint.ts";
 import type { Play } from "../frame/play.ts";
 import { useMoment } from "../frame/use-play.ts";

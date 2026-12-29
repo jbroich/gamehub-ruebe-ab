@@ -9,6 +9,7 @@ import {
   type FeintDetails,
   type FeintMove,
   feintMoves,
+  findChoosingSteps,
   pressMove,
   readMove,
   readStandings,
@@ -21,8 +22,11 @@ type Choice = FeintMove | "NOTHING";
 const keyFor = (choice: Choice, position: number): Input =>
   choice === "NOTHING" ? idle : pressMove(choice, position);
 
-function startRound() {
-  const rules = createFeintRules({ figureCount: 2, random: createRandom(1) });
+function startRound(seed = 1) {
+  const rules = createFeintRules({
+    figureCount: 2,
+    random: createRandom(seed),
+  });
   let step = 0;
   const pass = (count: number, first: Choice, second: Choice) => {
     for (; count > 0; count--) {
@@ -136,7 +140,7 @@ describe("an exchange", () => {
     expect(quick.rules.details.log).toHaveLength(1);
 
     const slow = startRound();
-    slow.pass(feint.choosingSteps, "STRIKE", "NOTHING");
+    slow.pass(findChoosingSteps(0), "STRIKE", "NOTHING");
     expect(slow.rules.details.log).toHaveLength(0);
     slow.pass(1, "NOTHING", "NOTHING");
     expect(slow.rules.details.log).toHaveLength(1);
@@ -166,43 +170,75 @@ describe("an exchange", () => {
 });
 
 describe("a round", () => {
+  const readTeeth = (round: ReturnType<typeof startRound>) =>
+    readStandings(round.rules.details.log).map(({ teeth }) => teeth);
+
+  test("leaves everybody more time in the beginning", () => {
+    expect(findChoosingSteps(0)).toBeGreaterThan(findChoosingSteps(2));
+    expect(findChoosingSteps(2)).toBeGreaterThan(findChoosingSteps(50));
+    // Even at the end, whoever hesitates finds the key.
+    expect(findChoosingSteps(50)).toBeGreaterThanOrEqual(3 * stepsPerSecond);
+  });
+
   test("ends with the last tooth, once everybody has seen it fly", () => {
     const round = startRound();
-    round.exchange("BLOCK", "FEINT");
-    round.exchange("BLOCK", "BLOCK");
-    round.exchange("BLOCK", "BLOCK");
-    expect(round.rules.isOver).toBe(false);
-    round.exchange("STRIKE", "FEINT");
-    round.exchange("BLOCK", "STRIKE");
-    expect(readStandings(round.rules.details.log)[1].teeth).toBe(0);
+    for (const _ of [1, 2]) {
+      round.exchange("BLOCK", "BLOCK");
+      round.exchange("BLOCK", "BLOCK");
+      expect(round.rules.details.winner).toBeUndefined();
+      round.exchange("STRIKE", "FEINT");
+    }
+    expect(readTeeth(round)).toEqual([6, 0]);
+    expect(round.rules.details.winner).toBe(0);
     expect(round.rules.isOver).toBe(false);
     round.pass(feint.finaleSteps, "NOTHING", "STRIKE");
     expect(round.rules.isOver).toBe(true);
-    expect(round.rules.details.log).toHaveLength(5);
+    expect(round.rules.details.log).toHaveLength(6);
     expect(round.rules.rank()).toEqual([[0], [1]]);
   });
 
-  test("ends after five exchanges, and equals share the victory", () => {
+  test("goes on after the last exchange until somebody has more teeth", () => {
     const round = startRound();
     for (let count = 0; count < feint.mostExchanges; count++) {
       round.exchange("BLOCK", "BLOCK");
     }
+    expect(round.rules.details.winner).toBeUndefined();
+    round.exchange("FEINT", "BLOCK");
+    expect(round.rules.details.winner).toBe(0);
     round.pass(feint.finaleSteps, "NOTHING", "NOTHING");
-    expect(round.rules.isOver).toBe(true);
-    expect(round.rules.rank()).toEqual([[0, 1]]);
+    expect(round.rules.rank()).toEqual([[0], [1]]);
   });
 
-  test("both can lose their last tooth at the same time", () => {
+  test.each<[Choice, number]>([
+    ["BLOCK", feint.lastExchange],
+    ["NOTHING", feint.mostNaps],
+  ])("leaves it to chance if both only ever choose %s", (choice, length) => {
+    const winners = new Set<number | undefined>();
+    for (let seed = 1; seed < 12; seed++) {
+      const round = startRound(seed);
+      while (round.rules.details.winner === undefined) {
+        round.exchange(choice, choice);
+      }
+      expect(round.rules.details.log).toHaveLength(length);
+      expect(round.rules.rank()).toHaveLength(2);
+      winners.add(round.rules.details.winner);
+    }
+    expect(winners).toEqual(new Set([0, 1]));
+  });
+
+  test("nobody can lose their last tooth together with the other one", () => {
     const round = startRound();
-    round.exchange("STRIKE", "STRIKE");
     round.exchange("BLOCK", "BLOCK");
-    round.exchange("FEINT", "FEINT");
+    round.exchange("BLOCK", "BLOCK");
     round.exchange("STRIKE", "STRIKE");
-    const teeth = readStandings(round.rules.details.log).map(
-      (standing) => standing.teeth,
-    );
-    expect(teeth).toEqual([0, 0]);
-    expect(round.rules.rank()).toEqual([[0, 1]]);
+    expect(readTeeth(round)).toEqual([3, 3]);
+    round.exchange("BLOCK", "BLOCK");
+    round.exchange("BLOCK", "BLOCK");
+    round.exchange("STRIKE", "STRIKE");
+    expect(readTeeth(round)).toEqual([1, 1]);
+    expect(round.rules.details.winner).toBeUndefined();
+    round.exchange("STRIKE", "FEINT");
+    expect(round.rules.details.winner).toBe(0);
   });
 });
 
@@ -270,7 +306,7 @@ describe("a bot", () => {
         random: createRandom(seed),
       });
       const inputs: Input[] = [];
-      for (let step = 1; step <= 60; step++) {
+      for (let step = 1; step <= 90; step++) {
         const input = steer(rules.pawns, step);
         inputs.push(input);
         rules.step(rules.pawns, [keyFor(rivalMove, 0), input], step);
@@ -308,7 +344,7 @@ describe("a bot", () => {
         strength: "AVERAGE",
         random: createRandom(seed),
       });
-      for (let step = 1; step <= feint.choosingSteps; step++) {
+      for (let step = 1; step <= findChoosingSteps(0); step++) {
         const move = readMove(steer(rules.pawns, step), 0);
         if (!move) continue;
         delays[move].push(step);
@@ -322,28 +358,26 @@ describe("a bot", () => {
     expect(Math.max(...averages) - Math.min(...averages)).toBeLessThan(3);
   });
 
-  test("fights for about ten seconds, and neither side is better", () => {
+  test("fights for about half a minute, and neither side is better", () => {
     const wins = [0, 0];
-    let ties = 0;
     let seconds = 0;
     let exchanges = 0;
     const count = 400;
     for (const seed of seeds(count)) {
       const round = play(seed, ["AVERAGE", "AVERAGE"]);
       const [best = []] = round.ranking;
-      if (best.length === 2) ties++;
-      else wins[best[0] ?? 0]!++;
+      expect(best).toHaveLength(1);
+      wins[best[0] ?? 0]!++;
       seconds += round.seconds;
       exchanges += round.log.length;
       // Bots never sleep.
       expect(round.log.flatMap(({ moves }) => moves)).not.toContain("NOTHING");
-      expect(round.seconds).toBeLessThan(17);
+      expect(round.seconds).toBeLessThan(52);
     }
-    expect(seconds / count).toBeGreaterThan(8);
-    expect(seconds / count).toBeLessThan(12);
-    expect(exchanges / count).toBeGreaterThan(3);
-    expect(ties / count).toBeLessThan(0.2);
-    for (const count of wins) expect(count / 400).toBeGreaterThan(0.35);
+    expect(seconds / count).toBeGreaterThan(25);
+    expect(seconds / count).toBeLessThan(35);
+    expect(exchanges / count).toBeGreaterThan(5);
+    for (const count of wins) expect(count / 400).toBeGreaterThan(0.42);
   });
 
   test("a stronger one wins more often", () => {

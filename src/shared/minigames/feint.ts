@@ -4,26 +4,39 @@
 // knows what the other one would like to do, and what that one expects.
 
 import { createPawn, idle, stepsPerSecond, type Input } from "../movement.ts";
+import { drawInteger } from "../random.ts";
+import { findLeader, type Pair, rankPair } from "./duel.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Times are in steps. */
 export const feint = {
   /** Whoever has none left loses. */
-  teeth: 4,
+  teeth: 6,
   leastStrength: 1,
   mostStrength: 3,
-  /** Whoever has not decided by then just stands there. */
-  choosingSteps: 2.4 * stepsPerSecond,
+  /**
+   * Whoever has not decided by then just stands there. By the number of the
+   * exchange, and the last one is for all others: at first, everybody still has
+   * to find the keys.
+   */
+  choosingSteps: [5, 4.5, 4, 3.5, 3].map((seconds) => seconds * stepsPerSecond),
   /** Whoever is so much too early only knew it sooner. */
   headStartSteps: 0.5 * stepsPerSecond,
   /** Once both have decided, there is one breath before it happens. */
-  hushSteps: 0.3 * stepsPerSecond,
+  hushSteps: 0.5 * stepsPerSecond,
   /** To see what happened, before the next choice counts. */
-  showSteps: 1.4 * stepsPerSecond,
-  /** After that, whoever has more teeth wins. */
-  mostExchanges: 5,
+  showSteps: 2.7 * stepsPerSecond,
+  /**
+   * After that, whoever has more teeth wins. If nobody has, the next one who
+   * loses a tooth has lost.
+   */
+  mostExchanges: 8,
+  /** Whoever only ever agrees with the other one has to leave it to chance. */
+  lastExchange: 10,
+  /** The same goes for two who only stand around. */
+  mostNaps: 3,
   /** The last blow has to land before the ranking covers it. */
-  finaleSteps: 1.2 * stepsPerSecond,
+  finaleSteps: 2.4 * stepsPerSecond,
   /** So far from the middle, both stand. */
   homeX: 1.12,
 } as const;
@@ -37,8 +50,6 @@ const victims: Readonly<Record<FeintMove, FeintMove>> = {
   BLOCK: "STRIKE",
   FEINT: "BLOCK",
 };
-
-export type Pair<Item> = readonly [first: Item, second: Item];
 
 /** What both did in the same step. Whoever did not decide did nothing. */
 export interface FeintExchange {
@@ -57,6 +68,8 @@ export interface FeintDetails {
   readonly hasChosen: Pair<boolean>;
   /** Everything that is over. Never anything that is still to come. */
   readonly log: readonly FeintExchange[];
+  /** Once it is decided. */
+  readonly winner?: 0 | 1;
 }
 
 export interface FeintPrivateDetails {
@@ -176,7 +189,22 @@ function settle(
   };
 }
 
-export function createFeintRules({ figureCount }: MinigameStart): FeintRules {
+/** How long both may think about an exchange. The first one has the index 0. */
+export function findChoosingSteps(index: number): number {
+  const { choosingSteps } = feint;
+  return choosingSteps[index] ?? choosingSteps.at(-1) ?? 0;
+}
+
+/** Whether everything can be over with the next exchange. */
+export function isLastBite(log: readonly FeintExchange[]): boolean {
+  const teeth = readStandings(log).map((standing) => standing.teeth);
+  return log.length >= feint.mostExchanges - 1 || Math.min(...teeth) <= 2;
+}
+
+export function createFeintRules({
+  figureCount,
+  random,
+}: MinigameStart): FeintRules {
   if (figureCount !== 2) throw new RangeError("Two figures fight");
   const pawns = createFeintPawns();
   const choices: [FeintMove | undefined, FeintMove | undefined] = [
@@ -185,7 +213,8 @@ export function createFeintRules({ figureCount }: MinigameStart): FeintRules {
   ];
   let log: readonly FeintExchange[] = [];
   let opensAt = 1;
-  let closesAt = opensAt + feint.choosingSteps;
+  let closesAt = opensAt + findChoosingSteps(0);
+  let winner: 0 | 1 | undefined;
   /** When the ranking may come, once it is decided. */
   let endsAt = Infinity;
   let isOver = false;
@@ -210,18 +239,36 @@ export function createFeintRules({ figureCount }: MinigameStart): FeintRules {
       move: FeintMove | "NOTHING",
       other: FeintMove | "NOTHING",
     ) => (move !== "NOTHING" && beats(move, other) ? strengths[move] : 0);
-    const losses: Pair<number> = [
-      Math.min(first.teeth, strike(second, moves[1], moves[0])),
-      Math.min(second.teeth, strike(first, moves[0], moves[1])),
+    const rate = (kept: number): Pair<number> => [
+      Math.min(first.teeth - kept, strike(second, moves[1], moves[0])),
+      Math.min(second.teeth - kept, strike(first, moves[0], moves[1])),
     ];
+    let losses = rate(0);
+    // Two without teeth would be no winner, so everybody keeps their last one.
+    if (losses[0] === first.teeth && losses[1] === second.teeth) {
+      losses = rate(1);
+    }
     log = [...log, { step, moves, losses }];
     choices[0] = choices[1] = undefined;
     opensAt = step + feint.showSteps;
-    closesAt = opensAt + feint.choosingSteps;
-    const isDecided =
-      readStandings(log).some(({ teeth }) => teeth === 0) ||
-      log.length >= feint.mostExchanges;
-    if (isDecided) endsAt = step + feint.finaleSteps;
+    closesAt = opensAt + findChoosingSteps(log.length);
+    winner = findWinner();
+    if (winner !== undefined) endsAt = step + feint.finaleSteps;
+  }
+
+  function findWinner(): 0 | 1 | undefined {
+    const [first, second] = readStandings(log);
+    const isToothless = first.teeth === 0 || second.teeth === 0;
+    const naps = log.filter(({ moves }) =>
+      moves.every((move) => move === "NOTHING"),
+    );
+    const isAsleep = naps.length >= feint.mostNaps;
+    const isLate = isAsleep || log.length >= feint.mostExchanges;
+    if (!isToothless && !isLate) return undefined;
+    const leader = findLeader([first.teeth, second.teeth]);
+    const isEndless = isAsleep || log.length >= feint.lastExchange;
+    if (leader !== undefined || !isEndless) return leader;
+    return drawInteger(random, 0, 1) === 0 ? 0 : 1;
   }
 
   return {
@@ -235,6 +282,7 @@ export function createFeintRules({ figureCount }: MinigameStart): FeintRules {
           choices[1] !== undefined,
         ] as const,
         log,
+        ...(winner !== undefined && { winner }),
       };
     },
     privateDetailsFor(position) {
@@ -254,9 +302,7 @@ export function createFeintRules({ figureCount }: MinigameStart): FeintRules {
       return isOver;
     },
     rank() {
-      const [first, second] = readStandings(log);
-      if (first.teeth === second.teeth) return [[0, 1]];
-      return first.teeth > second.teeth ? [[0], [1]] : [[1], [0]];
+      return rankPair(winner);
     },
   };
 }

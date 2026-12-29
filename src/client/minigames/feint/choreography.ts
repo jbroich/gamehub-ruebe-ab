@@ -1,15 +1,15 @@
+import type { Pair } from "../../../shared/minigames/duel.ts";
 import {
   beats,
   feint,
   type FeintExchange,
   type FeintMove,
-  type Pair,
 } from "../../../shared/minigames/feint.ts";
 
 /** What a fighter does from some moment on, until the next beat comes. */
 export type Stunt = FeintMove | "HIT" | "GUARD" | "DOZE";
 
-/** Times are in seconds since both moves became visible. */
+/** Times are since both moves became visible, in seconds of the scene. */
 export interface Beat {
   readonly at: number;
   readonly stunt: Stunt;
@@ -45,6 +45,11 @@ export interface Choreography {
   readonly impacts: readonly Impact[];
 }
 
+/**
+ * Everything below was timed for a fight that is over in no time. So much slower,
+ * people see who did what even if they have never seen it before.
+ */
+export const sceneSpeed = 0.72;
 /** From the first frame of a blow to its impact. */
 const blowSeconds = 0.08;
 const staggerSeconds = 0.42;

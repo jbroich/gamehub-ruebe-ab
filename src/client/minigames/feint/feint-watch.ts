@@ -1,3 +1,4 @@
+import type { Pair } from "../../../shared/minigames/duel.ts";
 import {
   feint,
   type FeintDetails,
@@ -5,18 +6,19 @@ import {
   type FeintMove,
   type FeintPrivateDetails,
   type FeintStanding,
-  type Pair,
+  findChoosingSteps,
+  isLastBite,
   readStandings,
 } from "../../../shared/minigames/feint.ts";
 import { stepsPerSecond } from "../../../shared/movement.ts";
 import type { Moment } from "../moment.ts";
-import { type Choreography, choreograph } from "./choreography.ts";
+import { type Choreography, choreograph, sceneSpeed } from "./choreography.ts";
 
 /** What everybody sees at the moment of an exchange. */
 export interface Scene {
   readonly exchange: FeintExchange;
   readonly choreography: Choreography;
-  /** Since both moves became visible. */
+  /** Since both moves became visible, in time with the choreography. */
   readonly seconds: number;
 }
 
@@ -39,8 +41,9 @@ export class FeintWatch {
   findScene({ seenStep }: Moment): Scene | undefined {
     const exchange = this.details.log.findLast(({ step }) => step <= seenStep);
     if (!exchange) return undefined;
-    const seconds = (seenStep - exchange.step) / stepsPerSecond;
-    if (seconds >= feint.showSteps / stepsPerSecond) return undefined;
+    const steps = seenStep - exchange.step;
+    if (steps >= feint.showSteps) return undefined;
+    const seconds = (steps / stepsPerSecond) * sceneSpeed;
     if (this.#choreographed?.exchange.step !== exchange.step) {
       this.#choreographed = { exchange, result: choreograph(exchange) };
     }
@@ -80,20 +83,33 @@ export class FeintWatch {
   /** How much of the time to choose is left, from 1 to 0. */
   findTimeLeft({ phase, step }: Moment): number | undefined {
     if (phase !== "PLAYING" || this.isDecided) return undefined;
-    const { opensAt } = this.details;
+    const { opensAt, log } = this.details;
     if (step < opensAt) return undefined;
     // Not `closesAt`: that comes earlier once both have chosen, which the page
     // hears of too late to show it without a jump.
-    const left = 1 - (step - opensAt) / feint.choosingSteps;
+    const left = 1 - (step - opensAt) / findChoosingSteps(log.length);
     return Math.max(0, left);
   }
 
   /** Whether there will not be another exchange. */
   get isDecided(): boolean {
+    return this.details.winner !== undefined;
+  }
+
+  /** Whether the next blow may be the last one, once everybody has seen why. */
+  isLastBite(moment: Moment): boolean {
     const { log } = this.details;
-    return (
-      log.length >= feint.mostExchanges ||
-      readStandings(log).some(({ teeth }) => teeth === 0)
-    );
+    const scene = this.findScene(moment);
+    if (scene && !this.hasLanded(scene)) return false;
+    return isLastBite(log.filter(({ step }) => step <= moment.seenStep));
+  }
+
+  /** Whether everything has been seen, so that somebody may talk about it. */
+  hasLanded({ choreography, seconds }: Scene): boolean {
+    const last = choreography.impacts.at(-1)?.at ?? awkwardAt;
+    return seconds >= last + 0.15;
   }
 }
+
+/** When everybody understands that nobody hits anybody. */
+const awkwardAt = 0.4;

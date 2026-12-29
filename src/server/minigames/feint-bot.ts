@@ -33,8 +33,8 @@ const cunning: Record<BotStrength, Cunning> = {
 };
 
 /** Nobody decides at once, and nobody waits until the last moment. */
-const shortestThought = 0.4 * stepsPerSecond;
-const longestThought = 1.1 * stepsPerSecond;
+const shortestThought = 0.7 * stepsPerSecond;
+const longestThought = 2 * stepsPerSecond;
 /** Enough that the habits hardly change anymore. */
 const rehearsals = 300;
 

@@ -1,8 +1,8 @@
+import type { Pair } from "../../../shared/minigames/duel.ts";
 import {
   createFeintRules,
   feint,
   type FeintMove,
-  type Pair,
   pressMove,
 } from "../../../shared/minigames/feint.ts";
 import { idle, type Input } from "../../../shared/movement.ts";
@@ -13,7 +13,7 @@ import type { Demo } from "../minigame.ts";
 const plan: readonly Pair<FeintMove>[] = [
   ["STRIKE", "FEINT"],
   ["FEINT", "STRIKE"],
-  // It has rested for so long that it takes all the teeth that are left.
+  // It has rested for so long that it takes three teeth at once.
   ["BLOCK", "STRIKE"],
 ];
 /** After they may, so that everybody has read what it is about. */
