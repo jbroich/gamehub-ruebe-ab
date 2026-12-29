@@ -387,6 +387,7 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
   "potato-cannon": ["Kartoffelkanone! Heute gibt's Brei. Aus euch."],
   "rat-race": ["Rattenrennen! Die Ratten sind nüchtern. Als Einzige."],
   "rigged-scales": ["Falsche Waage! Mein Daumen liegt da nur zufällig drauf."],
+  "sausage-rope": ["Wurstspringen! Alles hat ein Ende. Meistens im Gesicht."],
   "scrap-magnet": ["Schrottmagnet! Alles Eisen nach oben, Nerven behalten."],
   sewer: ["Kanalratte! Köpfe runter. Mund zu. Besonders Mund zu."],
   "short-circuit": ["Kurzschluss! Wer brutzelt, hat sich was falsch gemerkt."],

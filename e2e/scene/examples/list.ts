@@ -32,6 +32,7 @@ import { potatoCannon } from "./potato-cannon.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
 import { safeCracker } from "./safe-cracker.ts";
+import { sausageRope } from "./sausage-rope.ts";
 import { scrapMagnet } from "./scrap-magnet.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
@@ -87,4 +88,5 @@ export const examples: Readonly<Record<string, Example>> = {
   cleaver,
   mole,
   "hot-potato": hotPotato,
+  "sausage-rope": sausageRope,
 };

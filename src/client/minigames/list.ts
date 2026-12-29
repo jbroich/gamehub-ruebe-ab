@@ -32,6 +32,7 @@ import { potatoCannon } from "./potato-cannon/potato-cannon.ts";
 import { ratRace } from "./rat-race/rat-race.ts";
 import { riggedScales } from "./rigged-scales/rigged-scales.ts";
 import { safeCracker } from "./safe-cracker/safe-cracker.ts";
+import { sausageRope } from "./sausage-rope/sausage-rope.ts";
 import { scrapMagnet } from "./scrap-magnet/scrap-magnet.ts";
 import { sewer } from "./sewer/sewer.ts";
 import { shortCircuit } from "./short-circuit/short-circuit.ts";
@@ -87,4 +88,5 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   cleaver,
   mole,
   "hot-potato": hotPotato,
+  "sausage-rope": sausageRope,
 };

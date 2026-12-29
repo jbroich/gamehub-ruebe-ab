@@ -95,6 +95,8 @@ export const moods: Readonly<Record<string, Mood>> = {
   "market-bell": { piece: undefined },
   mole: { piece: undefined },
   "safe-cracker": { piece: undefined },
+  // The sausages beat the time themselves, and they do not always keep it.
+  "sausage-rope": { piece: undefined },
   // The crews sing on their own, and exactly to the beat.
   "smuggler-boat": { piece: undefined },
 };
