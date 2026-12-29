@@ -150,11 +150,22 @@ test("two players go from the waiting room to the result", async ({
   await expect(mia.getByRole("radio", { name: "Knarz" })).toBeDisabled();
   await mia.getByRole("radio", { name: "5 kurz" }).click();
   await expect(jonas.getByRole("status")).toContainText("5 Runden");
+  // Nobody here needs time to read.
+  await mia.getByRole("radio", { name: "Flott" }).click();
+  await expect(jonas.getByRole("status")).toContainText("flott");
 
   await start.focus();
   await mia.keyboard.press("Enter");
-  // Mia has the first turn. Jonas sees that, and that he is next.
-  await expect(jonas.getByText("Mia überlegt: die")).toBeVisible();
+  // It begins as soon as both have read what it is about.
+  await jonas.getByRole("button", { name: "Bereit!" }).click();
+  await expect(jonas.getByText("Mia liest noch.")).toBeVisible();
+  await mia.keyboard.press("Enter");
+  // Mia has the first turn. Jonas sees that, what she may choose from, and that
+  // he is next.
+  await expect(jonas.getByText("Mia überlegt")).toBeVisible();
+  const offer = jonas.getByRole("region", { name: "Mia: Welcher Würfel?" });
+  await expect(offer.getByRole("listitem")).toHaveCount(2);
+  await expect(offer.getByRole("button")).toHaveCount(0);
   await expect(jonas.getByText("Danach bist du dran!")).toBeVisible();
   await expect(findHeading(jonas, question)).toBeHidden();
   const cards = jonas.getByRole("list", { name: "Wer wann dran ist" });
@@ -232,6 +243,7 @@ test("six people play a round", async ({ browser }) => {
     await mia.getByRole("radio", { name: "Kolben" }).click();
     await jonas.getByRole("radio", { name: "Locke" }).click();
     await expect(mia.getByRole("listitem")).toHaveCount(6);
+    await mia.getByRole("radio", { name: "Flott" }).click();
     await mia.getByRole("button", { name: "Spiel starten" }).click();
 
     for (const page of [mia, jonas]) {
