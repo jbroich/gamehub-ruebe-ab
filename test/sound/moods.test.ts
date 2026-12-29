@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { planFinale } from "../../src/client/minigames/finale/plan.ts";
+import { brawl } from "../../src/client/sound/music/brawl.ts";
 import {
   losing,
   losingDuel,
@@ -10,6 +11,7 @@ import {
   findMusic,
   findStageMusic,
   moods,
+  recorded,
 } from "../../src/client/sound/music/moods.ts";
 import type { Piece } from "../../src/client/sound/music/piece.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
@@ -29,6 +31,18 @@ test("no piece belongs to more than a quarter of all games", () => {
   expect(counts.size).toBeGreaterThanOrEqual(6);
   for (const [name, count] of counts) {
     expect(count, name).toBeLessThanOrEqual(games.length / 4);
+  }
+});
+
+test("a recording without a file is replaced by a similar piece", () => {
+  const files = new Map([["ring", "ring.ogg"]]);
+  expect(recorded("ring", brawl, files)).toEqual({ ...brawl, name: "ring" });
+  expect(recorded("drill", brawl, files)).toBe(brawl);
+});
+
+test("a fight does not sound like waiting", () => {
+  for (const game of ["feint", "pallet-sumo", "kresse-says"]) {
+    expect(moods[game]?.piece?.name).not.toBe("nerves");
   }
 });
 

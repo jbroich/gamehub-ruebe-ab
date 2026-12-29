@@ -26,6 +26,7 @@ import type { FinaleMoment } from "../../minigames/finale/finale-moment.ts";
 import type { MusicRequest } from "./band.ts";
 import { brawl } from "./brawl.ts";
 import { chase } from "./chase.ts";
+import { musicFiles } from "./files.ts";
 import {
   losing,
   losingDuel,
@@ -47,55 +48,82 @@ interface Mood {
 }
 
 /**
+ * Music that only exists as a recording. Until its file is there, a similar piece
+ * stands in for it.
+ */
+export const recorded = (
+  name: string,
+  standIn: Piece,
+  files: ReadonlyMap<string, string> = musicFiles,
+): Piece => (files.has(name) ? { ...standIn, name } : standIn);
+
+/** Two in a ring, and everybody around it shouts. */
+const ring = recorded("ring", brawl);
+/** Orders, one after the other, and faster all the time. */
+const drill = recorded("drill", kitchen);
+/** Whatever slides. */
+const frost = recorded("frost", chase);
+/** Engines and too much speed. */
+const road = recorded("road", chase);
+/** Everybody cheats, and nobody says so. */
+const deal = recorded("deal", kitchen);
+/** Everything is wet, and everybody has fun. */
+const flood = recorded("flood", work);
+/** Something with teeth is behind you. */
+const beast = recorded("beast", chase);
+/** Heavy machines that do not stop for anybody. */
+const doom = recorded("doom", brawl);
+
+/**
  * What every minigame sounds like, by its name on the server. All of it is in one
  * place, because only next to each other it shows that no evening has the same
  * piece three times in a row.
  */
 export const moods: Readonly<Record<string, Mood>> = {
-  "black-ice": { piece: chase },
+  "black-ice": { piece: frost },
   foreman: { piece: chase },
-  getaway: { piece: chase },
-  "guard-dog": { piece: chase, endsAt: guardDogEnds },
+  getaway: { piece: road },
+  "guard-dog": { piece: beast, endsAt: guardDogEnds },
   "hot-potato": { piece: chase, endsAt: hotPotatoEnds },
-  "rat-race": { piece: chase },
+  "rat-race": { piece: beast },
   sewer: { piece: chase },
-  shredder: { piece: chase },
-  "tray-ride": { piece: chase },
+  shredder: { piece: doom },
+  "tray-ride": { piece: frost },
 
-  counterfeit: { piece: sneak },
+  counterfeit: { piece: deal },
   floodlight: { piece: sneak, endsAt: floodlight.duration },
   "night-watchman": { piece: sneak, endsAt: nightWatchman.duration },
   undercover: { piece: sneak, endsAt: undercover.duration },
 
-  "barrel-hockey": { piece: brawl, endsAt: hockeyEnds },
+  "barrel-hockey": { piece: frost, endsAt: hockeyEnds },
   "bulky-waste": { piece: brawl, endsAt: bulkyWaste.lastStep },
-  cleaver: { piece: brawl, endsAt: cleaverEnds },
+  cleaver: { piece: doom, endsAt: cleaverEnds },
   "frying-pan": { piece: brawl, endsAt: fryingPanEnds },
-  "juice-press": { piece: brawl, endsAt: juicePress.duration },
-  "loading-ramp": { piece: brawl, endsAt: loadingRamp.lastStep },
-  "pallet-sumo": { piece: brawl },
+  "juice-press": { piece: doom, endsAt: juicePress.duration },
+  "loading-ramp": { piece: road, endsAt: loadingRamp.lastStep },
+  "pallet-sumo": { piece: ring },
   "potato-cannon": { piece: brawl },
-  "wrecking-ball": { piece: brawl, endsAt: wreckingBallEnds },
+  "wrecking-ball": { piece: doom, endsAt: wreckingBallEnds },
 
-  "alley-painters": { piece: work, endsAt: alleyPainters.lastStep },
+  "alley-painters": { piece: flood, endsAt: alleyPainters.lastStep },
   "crane-pull": { piece: work, endsAt: cranePull.duration },
   "crate-chain": { piece: work, endsAt: crateChain.gameSteps },
   "crate-craze": { piece: work, endsAt: crateCrazeEnds },
   crosscut: { piece: work, endsAt: crosscut.duration },
   forklift: { piece: work, endsAt: forklift.duration },
-  "pipe-burst": { piece: work },
+  "pipe-burst": { piece: flood },
   "scrap-magnet": { piece: work },
 
-  "black-market": { piece: kitchen },
+  "black-market": { piece: deal },
   "bottle-hunt": { piece: kitchen, endsAt: bottleHunt.lastStep },
   "fly-swatter": { piece: kitchen, endsAt: flySwatter.duration },
   "last-order": { piece: kitchen, endsAt: lastOrderEnds },
   "pickle-jar": { piece: kitchen, endsAt: pickleJar.lastStep },
-  "rigged-scales": { piece: kitchen },
-  stocktaking: { piece: kitchen },
+  "rigged-scales": { piece: deal },
+  stocktaking: { piece: deal },
 
-  feint: { piece: nerves },
-  "kresse-says": { piece: nerves },
+  feint: { piece: ring },
+  "kresse-says": { piece: drill },
   "onion-tears": { piece: nerves },
   peeler: { piece: nerves },
   "short-circuit": { piece: nerves },
