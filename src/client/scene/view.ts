@@ -30,6 +30,26 @@ const closeUp = { share: 0.66, nearest: 0.26, farthest: 0.6, upwards: 0.1 };
 /** How quickly the camera comes closer, and how quickly it leaves again */
 const closeUpPace = 6;
 
+/**
+ * From one place to another far away: straight there in a gentle arc, never over
+ * the middle of the map. The height is a share of the way up to the whole map.
+ */
+const flight = {
+  leastSeconds: 0.6,
+  secondsPerMeter: 0.012,
+  /** By then, the flag of a first turf falls. */
+  mostSeconds: 1,
+  heightPerMeter: 0.011,
+  mostHeight: 0.42,
+};
+
+interface Flight {
+  readonly from: Vector3;
+  readonly seconds: number;
+  readonly height: number;
+  age: number;
+}
+
 /** How far a player may turn the camera, as angles. */
 export const turnLimits = {
   sideways: { least: -0.6, most: 0.6 },
@@ -107,6 +127,9 @@ export class View {
   #shift = 0;
   #cover: Cover = { left: 0, bottom: 0, top: 0 };
   #isCut = false;
+  #flight: Flight | undefined;
+  /** How high it is on its way, on top of `#overview` */
+  #arc = 0;
   /** From 0, as usual, to 1, right in front of somebody. */
   #closeness = 0;
   /** Of whoever is seen close up */
@@ -155,16 +178,24 @@ export class View {
     this.#goal.overview = 0;
   }
 
-  /**
-   * Moves away from the ground, so that everybody sees where it goes.
-   * @param height Up to 1, from where the whole map is to be seen.
-   */
-  rise(height: number): void {
-    this.#goal.overview = height;
+  /** Call it before `focusOn` a place that is too far away to glide there. */
+  flyTo(position: Vector3): void {
+    const from = this.#target.clone();
+    const distance = from.distanceTo(lookNear(this.#wanted, position));
+    this.#flight = {
+      from,
+      seconds: Math.min(
+        flight.mostSeconds,
+        flight.leastSeconds + distance * flight.secondsPerMeter,
+      ),
+      height: Math.min(flight.mostHeight, distance * flight.heightPerMeter),
+      age: 0,
+    };
   }
 
   /** Shows the whole map. */
   showOverview(): void {
+    this.#flight = undefined;
     this.#goal.closeness = 0;
     this.#goal.overview = 1;
     this.turn(0, 0);
@@ -173,11 +204,12 @@ export class View {
   /** Is at its goal with the next step, instead of gliding there. */
   cut(): void {
     this.#isCut = true;
+    this.#flight = undefined;
   }
 
   /** From 0, close to the figures, to 1, the whole map. */
   get overview(): number {
-    return this.#overview;
+    return this.#altitude;
   }
 
   /** Moves whatever is important out from behind something that covers it. */
@@ -236,19 +268,22 @@ export class View {
       wanted.copy(goal.focus);
       wanted.y += this.#closeHeight / 2;
     }
-    for (const axis of ["x", "y", "z"] as const) {
-      this.#target[axis] = approach(
-        this.#target[axis],
-        wanted[axis],
-        5,
-        passed,
-      );
-    }
+    this.#arc = 0;
+    if (this.#flight) this.#fly(this.#flight, wanted, passed);
+    else
+      for (const axis of ["x", "y", "z"] as const) {
+        this.#target[axis] = approach(
+          this.#target[axis],
+          wanted[axis],
+          5,
+          passed,
+        );
+      }
     const arm = this.#arm.copy(this.#drawnArm);
     arm.radius *= this.#distance;
     arm.phi = MathUtils.clamp(
       arm.phi -
-        0.27 * this.#overview +
+        0.27 * this.#altitude +
         MathUtils.lerp(this.#upwards, closeUp.upwards, this.#closeness),
       0.45,
       1.42,
@@ -326,9 +361,24 @@ export class View {
     return true;
   }
 
+  /** Starts and lands softly. */
+  #fly(way: Flight, goal: Vector3, seconds: number): void {
+    way.age += seconds;
+    const progress = Math.min(1, way.age / way.seconds);
+    const share = MathUtils.smootherstep(progress, 0, 1);
+    this.#target.lerpVectors(way.from, goal, share);
+    this.#arc = way.height * 4 * share * (1 - share);
+    if (progress === 1) this.#flight = undefined;
+  }
+
+  /** From 0, close to the figures, to 1, from where the whole map is seen. */
+  get #altitude(): number {
+    return Math.min(1, this.#overview + this.#arc);
+  }
+
   /** How far away the camera is, compared to the drawn view. */
   get #distance(): number {
-    const usual = 1 + overviewDistance * this.#overview;
+    const usual = 1 + overviewDistance * this.#altitude;
     if (this.#closeness === 0) return usual;
     const { top, bottom } = this.#cover;
     const share = closeUp.share * (1 - top - bottom);
@@ -374,7 +424,7 @@ export class View {
     );
     return {
       center: this.#target,
-      extent: (14.5 + 23 * this.#overview) * stretch,
+      extent: (14.5 + 23 * this.#altitude) * stretch,
       lineScale: this.#distance ** -0.55,
     };
   }
@@ -384,7 +434,7 @@ export class View {
    * picture, and from below only the night above it would be left.
    */
   get skyDrop(): number {
-    return 45 * this.#overview - 135 * this.#upwards;
+    return 45 * this.#altitude - 135 * this.#upwards;
   }
 
   /**

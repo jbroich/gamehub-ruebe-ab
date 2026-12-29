@@ -528,7 +528,7 @@ describe("the way to somebody on the other side of the map", () => {
 
   test("leads over the roofs, and is over before the dice lie there", () => {
     const { highest, landedAfter } = measureFlight("EASY", false);
-    expect(highest).toBeGreaterThan(0.4);
+    expect(highest).toBeGreaterThan(0.25);
     const start = { type: "TURN_STARTED", figure: 1 } as const;
     expect(landedAfter).toBeLessThan(waitMsOf(start, "EASY") + watchMs.ROLLED);
   });
@@ -604,3 +604,53 @@ describe("whoever takes something from somebody", () => {
     expect(game.show.closeUp).toBeUndefined();
   });
 });
+
+test.each(["EASY", "BRISK"] as const)(
+  "the camera goes straight from one first turf to the next (%s)",
+  (tempo) => {
+    // Far apart, but both on the same side of the map
+    const [one, other] = [22, 57];
+    const start = { round: 1, phase: "ROLL", tempo } as const;
+    const dealt = [
+      { pad: one, owner: 0, takeoverPrice: 12 },
+      { pad: other, owner: 1, takeoverPrice: 12 },
+    ];
+    const first = createBoard([0, 0], { ...start, turfs: dealt.slice(0, 1) });
+    const second = createBoard([0, 0], { ...start, turfs: dealt });
+    const game = open(createBoard([0, 0], start));
+    const { camera } = game.stage.view;
+    game.run(100);
+    game.show.receive(first, [{ type: "TURF_DEALT", figure: 0, pad: one }]);
+    // The server is late with the next one.
+    game.run(
+      waitMsOf({ type: "TURF_DEALT", figure: 0, pad: one }, tempo) + 400,
+    );
+    expect(game.show.overview).toBe(0);
+    const from = camera.position.clone();
+    game.show.receive(second, [{ type: "TURF_DEALT", figure: 1, pad: other }]);
+    const way = [from];
+    for (let ms = 0; ms < turfDealtMs + 100; ms += frameMs) {
+      game.run(frameMs);
+      way.push(camera.position.clone());
+    }
+    const to = way.at(-1) ?? from;
+    game.run(1000);
+    // It is there as soon as the flag falls.
+    expect(camera.position.distanceTo(to)).toBeLessThan(0.05);
+
+    const line = to.clone().sub(from).setY(0);
+    const length = line.length();
+    expect(length).toBeGreaterThan(16);
+    line.normalize();
+    const steps = way.map((place) => {
+      const { x, z } = place.clone().sub(from);
+      return { along: x * line.x + z * line.z, aside: x * line.z - z * line.x };
+    });
+    for (const [index, { along, aside }] of steps.entries()) {
+      const before = steps[index - 1]?.along ?? 0;
+      // Never sideways, and never in a jerk. It rises backwards only a bit.
+      expect(Math.abs(aside)).toBeLessThan(length * 0.4);
+      expect(Math.abs(along - before)).toBeLessThan(length * 0.08);
+    }
+  },
+);

@@ -20,6 +20,8 @@ export interface Situation {
   readonly isMapOpen: boolean;
   /** Whether nobody had a turn yet, so that everybody only gets a turf. */
   readonly isOpening: boolean;
+  /** The pad the camera shows already */
+  readonly shownPad?: number | undefined;
   /** Whether this player has to decide something right now. */
   readonly isDeciding: boolean;
   /** The figure this player looks at before choosing it. */
@@ -63,7 +65,10 @@ export function chooseShot(situation: Situation): Shot {
   if (situation.isOpening) {
     // The first turfs lie all over the district, so it goes from one to the next.
     const deal = running.findLast(({ event }) => event.type === "TURF_DEALT");
-    return deal?.event.type === "TURF_DEALT" ? { pad: deal.event.pad } : "MAP";
+    if (deal?.event.type === "TURF_DEALT") return { pad: deal.event.pad };
+    // Until the server names the next one, it does not go back to the map.
+    const { shownPad } = situation;
+    return shownPad === undefined ? "MAP" : { pad: shownPad };
   }
   if (situation.isDeciding) return situation.pointedAt ?? you;
   // What is left of the turn before must not keep the camera.

@@ -22,10 +22,9 @@ import { Trap } from "./trap.ts";
 
 /**
  * Further than what fits into the picture, gliding there would only blur. So the
- * camera rises, flies there and comes down again.
+ * camera flies there in an arc, see `View.flyTo`.
  */
 const longestGlide = 16;
-const flight = { height: 0.6, risingSeconds: 0.62 };
 
 /** Close up, everything passes by much faster. */
 const farthestCloseGlide = 5;
@@ -87,8 +86,6 @@ export class BoardShow implements Show {
   #pointedAt: number | undefined;
   #shot: Shot | undefined;
   readonly #lastFocus = new Vector3();
-  /** How long the camera still rises, in seconds. */
-  #risingLeft = 0;
   readonly #place = new Vector3();
 
   /**
@@ -277,7 +274,7 @@ export class BoardShow implements Show {
       ...(own && { own }),
     });
     if (this.#closeUp) this.#comeClose(this.#closeUp.figure);
-    else this.#aim(seconds, isCalm);
+    else this.#aim(isCalm);
     return changes.includes(true);
   }
 
@@ -297,7 +294,6 @@ export class BoardShow implements Show {
     if (!position) return;
     if (position.distanceTo(this.#lastFocus) > farthestCloseGlide) view.cut();
     this.#lastFocus.copy(position);
-    this.#risingLeft = 0;
     this.#isClose = true;
     view.showCloseUp(position, this.#looks[figure]?.height ?? 0);
   }
@@ -330,7 +326,7 @@ export class BoardShow implements Show {
     this.onFrame?.();
   }
 
-  #aim(seconds: number, isCalm: boolean): void {
+  #aim(isCalm: boolean): void {
     const { view } = this.#scene;
     const { you, decision, round, phase } = this.#board;
     const turn = this.#director.turn?.figure;
@@ -344,6 +340,7 @@ export class BoardShow implements Show {
       isOpening: round === 1 && phase === "ROLL" && turn === undefined,
       isDeciding: decision !== undefined,
       pointedAt: this.#pointedAt,
+      shownPad: typeof this.#shot === "object" ? this.#shot.pad : undefined,
       running: this.#director.running,
       clock: this.#director,
     });
@@ -362,20 +359,21 @@ export class BoardShow implements Show {
     if (this.#isAtStart(shot)) focus.x = pads[startPad]?.x ?? focus.x;
     if (this.#pointedAt === undefined) focus.x += this.#findSideways(focus);
     const isFarAway = focus.distanceTo(this.#lastFocus) > longestGlide;
-    this.#risingLeft = Math.max(0, this.#risingLeft - seconds);
     const wasClose = this.#isClose;
     this.#isClose = false;
     if (wasClose) {
       const distance = focus.distanceTo(this.#lastFocus);
       if (distance > farthestCloseGlide) view.cut();
     } else if (isFarAway && before !== undefined && before !== "MAP") {
-      // Whoever wants less motion is there at once, and so is a brisk board.
-      if (isCalm || this.#board.tempo === "BRISK") view.cut();
-      else this.#risingLeft = flight.risingSeconds;
+      // Whoever wants less motion is there at once, and so is a brisk board. But
+      // everybody has to see where the first turfs are.
+      const isInHurry =
+        this.#board.tempo === "BRISK" && typeof shot === "number";
+      if (isCalm || isInHurry) view.cut();
+      else view.flyTo(focus);
     }
     this.#lastFocus.copy(focus);
     view.focusOn(focus, this.#findForeground(focus));
-    if (this.#risingLeft > 0) view.rise(flight.height);
   }
 
   /**

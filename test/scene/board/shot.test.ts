@@ -52,6 +52,8 @@ describe("the camera", () => {
     expect(shoot([], opening)).toBe("MAP");
     expect(shoot([deal], opening)).toEqual({ pad: 35 });
     expect(shoot([deal], { ...opening, isMapOpen: true })).toBe("MAP");
+    // Between two of them, it does not go back to the map.
+    expect(shoot([], { ...opening, shownPad: 35 })).toEqual({ pad: 35 });
   });
 
   test("returns to the own figure for its turn, and around a minigame", () => {
