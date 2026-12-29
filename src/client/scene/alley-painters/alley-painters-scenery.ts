@@ -34,8 +34,8 @@ const secondsPerDrop = 0.09;
 export function createGameShot(figureCount: number): Shot {
   const extra = findAlley(figureCount).halfWidth - 6;
   return {
-    position: [0, 8.45 + 0.87 * extra, 12.4 + 1.95 * extra],
-    target: [0, 0, 0.65 * extra - 0.12],
+    position: [0, 8.45 + 0.87 * extra, 12.4 + 1.87 * extra],
+    target: [0, 0, 0.18 * extra - 0.12],
   };
 }
 

@@ -81,8 +81,8 @@ interface Bed {
 export function createGameShot(figureCount: number): Shot {
   const extra = findYard(figureCount).halfWidth - 5.7;
   return {
-    position: [0, 7.9 + 0.87 * extra, 12.9 + 1.95 * extra],
-    target: [0, 0, 0.62 * extra - 0.35],
+    position: [0, 7.9 + 0.87 * extra, 12.9 + 1.82 * extra],
+    target: [0, 0, 0.2 * extra - 0.35],
   };
 }
 

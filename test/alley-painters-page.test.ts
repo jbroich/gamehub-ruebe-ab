@@ -221,7 +221,7 @@ test.each([2, 4, 5, 6])("the whole alley is in the picture (%i)", (count) => {
   }
   // Below the title and the news, there is room for every head.
   const head = placeOf(0, 1.9, bodyRadius - halfDepth);
-  expect(head.y).toBeGreaterThan(0.145);
+  expect(head.y).toBeGreaterThan(count > 4 ? 0.165 : 0.145);
   const size = placeOf(0, 0, 0).y - placeOf(0, 1.8, 0).y;
   expect(size).toBeGreaterThan(count > 4 ? 0.13 : 0.165);
 });

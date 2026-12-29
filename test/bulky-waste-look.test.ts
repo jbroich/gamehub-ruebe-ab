@@ -170,7 +170,9 @@ test.each([2, 4, 5, 6])("the whole yard is in the picture (%i)", (count) => {
     expect(corner.y).toBeLessThan(0.85);
   }
   // Below the title and the news, there is room for heads and their baskets.
-  expect(placeOf(0, 2.2, 0.5 - halfDepth).y).toBeGreaterThan(0.17);
+  expect(placeOf(0, 2.2, 0.5 - halfDepth).y).toBeGreaterThan(
+    count > 4 ? 0.19 : 0.17,
+  );
   // And whoever throws something can be seen between them.
   expect(placeOf(0, sill.height, -halfDepth - sill.behind).y).toBeGreaterThan(
     0.08,
