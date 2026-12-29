@@ -12,20 +12,27 @@ import { FakeSpeaker } from "./fake-audio.ts";
 
 const longestSteps = 30 * stepsPerSecond;
 
-test.each(minigames.map((game) => [game.id, game] as const))(
-  "%s only plays what it has announced, whatever happens",
-  (id, game) => {
+// Whoever is last belongs to the other team, if there is one.
+const seats = minigames.flatMap((game) => {
+  const figureCount = game.figureCounts[0] ?? 4;
+  return [0, figureCount - 1].map((own) => [game.id, own, game] as const);
+});
+
+test.each(seats)(
+  "%s only plays for figure %i what it has announced, whatever happens",
+  (id, own, game) => {
     const figureCount = game.figureCounts[0] ?? 4;
     const random = createRandom(5);
     const { rules } = game.create({ figureCount, random });
     const round = looks[id]?.start(rules.details, figureCount);
     if (!round) throw new Error(`${id} is missing in the browser`);
+    round.join?.(own);
     const speaker = new FakeSpeaker();
     const characters = Array.from({ length: figureCount }, (_, index) => index);
     const listener = new MinigameListener({
       speaker,
       game: round.sounds,
-      own: 0,
+      own,
       characters,
     });
     let { pawns } = rules;

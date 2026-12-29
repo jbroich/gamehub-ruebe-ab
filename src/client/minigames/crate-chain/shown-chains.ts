@@ -159,7 +159,8 @@ function findFallen(
   age: number,
 ): Place {
   const { x, y, z } = chains.findEnd(team, to);
-  const ground = rules.rows[team].y;
+  // Depends on who looks, like everything else about where a team stands.
+  const ground = rules.rows[chains.findRow(team)].y;
   const seconds = age / stepsPerSecond;
   const fall = Math.sqrt((2 * (y - ground)) / fallGravity);
   const drift = (id % 2 ? 0.5 : 0.3) * Math.min(seconds, 2 * fall);

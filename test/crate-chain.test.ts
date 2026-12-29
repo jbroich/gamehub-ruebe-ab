@@ -480,3 +480,20 @@ describe("what the page shows", () => {
     expect(count).toBeGreaterThan(2);
   });
 });
+
+// They vanished for the second team, which stands in front on its own pages.
+test.each([0, 3])("figure %i sees everything lost lie on the ground", (own) => {
+  const chains = new Chains({ seed: 5, figureCount: 4, presses: [] });
+  chains.lookFrom(own);
+  const lying = [];
+  for (let step = 1; step < 300; step++) {
+    for (const goods of listGoods(chains, { step, seenStep: step }, own)) {
+      if (!goods.isLost) continue;
+      const ground = numbers.rows[chains.findRow(goods.team)].y;
+      expect(goods.place.y).toBeGreaterThanOrEqual(ground);
+      if (goods.age > 40) lying.push(goods.place.y - ground);
+    }
+  }
+  expect(lying.length).toBeGreaterThan(10);
+  for (const height of lying) expect(height).toBeCloseTo(0);
+});

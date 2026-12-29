@@ -14,11 +14,13 @@ export class FakeSpeaker implements Speaker {
   readonly designs = new Set<SoundDesign>();
 
   play(design: SoundDesign, options: PlayOptions = {}): void {
+    expectToBePlayable(design, options);
     this.designs.add(design);
     this.played.push({ name: design.name, options });
   }
 
   keep(design: SoundDesign, options: KeepOptions = {}): void {
+    expectToBePlayable(design, options);
     this.designs.add(design);
     this.kept.push({ name: design.name, options });
   }
@@ -26,6 +28,14 @@ export class FakeSpeaker implements Speaker {
   /** What was played since the last time. */
   take(): string[] {
     return this.played.splice(0).map(({ name }) => name);
+  }
+}
+
+/** A real browser refuses everything else, and the sound is missing. */
+function expectToBePlayable(design: SoundDesign, options: PlayOptions): void {
+  for (const [name, value] of Object.entries(options)) {
+    if (value === undefined || Number.isFinite(value)) continue;
+    throw new Error(`${design.name} cannot have a ${name} of ${value}`);
   }
 }
 
