@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SoundDesign } from "../../src/client/sound/design.ts";
 import { Mixer, type Volumes } from "../../src/client/sound/mixer.ts";
+import { Library } from "../../src/client/sound/library.ts";
 import { FakeAudioContext, recordSilence } from "./fake-audio.ts";
 
 const createDesign = (changes: Partial<SoundDesign> = {}): SoundDesign => ({
@@ -215,4 +216,16 @@ test("nothing is left of a sound that is over", async () => {
   await pass(5);
   expect(mixer.voiceCount).toBe(0);
   expect(context.nodeCount).toBe(nodeCount);
+});
+
+test("versions of the same sound take turns", async () => {
+  const context = new FakeAudioContext().toContext();
+  const library = new Library(context, async () =>
+    [100, 200, 300].map((length) => new Float32Array(length)),
+  );
+  expect(library.find(knock)).toBeUndefined();
+  await library.load(knock);
+  const played = Array.from({ length: 4 }, () => library.find(knock));
+  expect(new Set(played).size).toBe(3);
+  expect(played[3]).toBe(played[0]);
 });

@@ -236,7 +236,7 @@ export function planSounds(
         { at: 0, design: board.cashPaid, figure, volume: 0.6 },
         ...towerBlowsMs.map((at, blow) => ({
           at,
-          design: board.flagSticks,
+          design: board.towerHammered,
           figure,
           pitch: 0.8 + blow * 0.15,
         })),
@@ -279,7 +279,7 @@ export function planSounds(
         { at: lockFallsMs + lockDropMs, design: board.ownTurf },
         {
           at: lockFallsMs + lockDropMs + 180,
-          design: board.flagSticks,
+          design: board.lockSnaps,
           pitch: 1.3,
         },
       ];
@@ -288,13 +288,13 @@ export function planSounds(
         { at: 0, design: board.diePicked, figure: event.figure },
         {
           at: crowbarBlowMs - 80,
-          design: board.flagTorn,
+          design: board.lockForced,
           figure: event.figure,
         },
       ];
     case "CART_RIDDEN":
       return [
-        { at: 0, design: board.swap, figure: event.figure },
+        { at: 0, design: board.cartRolls, figure: event.figure },
         { at: watchMs.CART_RIDDEN - 60, design: board.crash, volume: 0.6 },
       ];
     case "GLUE_SPILLED":
@@ -306,7 +306,7 @@ export function planSounds(
           figure: event.other,
           pitch: 1.4,
         },
-        { at: glueLandsMs, design: board.spitOut, figure: event.other },
+        { at: glueLandsMs, design: board.glueSpilled, figure: event.other },
       ];
     case "GLUE_FELT":
       return [{ at: 0, design: board.letdown, figure: event.figure }];
@@ -317,7 +317,7 @@ export function planSounds(
     case "STEW_STARTED":
       return [
         { at: 0, design: board.assembly },
-        { at: potDropMs, design: board.crash, figure: event.figure },
+        { at: potDropMs, design: board.potLands, figure: event.figure },
         { at: potDropMs + 60, design: board.flagSticks, pitch: 0.7 },
       ];
     case "TEAMS_DRAWN":

@@ -7,7 +7,9 @@ import {
   measureAverageLoudness,
   measureLoudness,
 } from "../../src/client/sound/loudness.ts";
-import { record, type Samples } from "../../src/client/sound/recording.ts";
+import type { Samples } from "../../src/client/sound/recording.ts";
+import { loadTake, recordOrLoad } from "../../src/client/sound/takes.ts";
+import { takes } from "../../src/client/sound/effects/takes.ts";
 import { connectLimiter, toGain } from "../../src/client/sound/mixer.ts";
 import { closing } from "../../src/client/sound/music/closing.ts";
 import { musicFiles } from "../../src/client/sound/music/files.ts";
@@ -62,6 +64,19 @@ declare global {
     sounds: {
       names: () => string[];
       measure: (name: string) => Promise<Measurement>;
+      /** Puts a file with a tone of 440 hertz in the place of a design. */
+      measureTake: (
+        name: string,
+        file: { seconds: number; silence: number; pitch: number },
+      ) => Promise<{
+        versions: number;
+        seconds: number;
+        loudness: number;
+        pitch: number;
+        /** How loud it is right after the start and at the very end. */
+        first: number;
+        last: number;
+      }>;
       /** As the content of a file, in base 64. */
       encode: (name: string) => Promise<string>;
       draw: (name: string, width: number, height: number) => Promise<string>;
@@ -152,8 +167,18 @@ const pieces = [
 ];
 const recordings = new Map<string, Promise<Samples>>();
 
+/** Every version of a recording is a sound of its own, such as `die #2`. */
+function listNames(): string[] {
+  return catalog.flatMap(({ design: { name } }) =>
+    (takes.get(name)?.addresses ?? [name]).map((_, version) =>
+      version === 0 ? name : `${name} #${version + 1}`,
+    ),
+  );
+}
+
 function findEntry(name: string) {
-  const entry = catalog.find(({ design }) => design.name === name);
+  const [known] = name.split(" #");
+  const entry = catalog.find(({ design }) => design.name === known);
   if (!entry) throw new Error(`There is no sound ${name}`);
   return entry;
 }
@@ -169,7 +194,14 @@ const quarter = (sample: number) => sample / 4;
 function find(name: string): Promise<Samples> {
   const known = recordings.get(name);
   if (known) return known;
-  const recording = record(findEntry(name).design, sampleRate);
+  const version = Number(name.split(" #")[1] ?? 1) - 1;
+  const recording = recordOrLoad(findEntry(name).design, sampleRate).then(
+    (versions) => {
+      const samples = versions[version];
+      if (!samples) throw new Error(`There is no recording of ${name}`);
+      return samples;
+    },
+  );
   recordings.set(name, recording);
   return recording;
 }
@@ -197,7 +229,40 @@ function findLongestSilence(samples: Float32Array): number {
 }
 
 window.sounds = {
-  names: () => catalog.map(({ design }) => design.name),
+  names: listNames,
+  async measureTake(name, { seconds, silence, pitch }) {
+    const { design } = findEntry(name);
+    // Much quieter than it should be, as files from elsewhere may be.
+    const tone = Float32Array.from(
+      { length: (silence + seconds) * sampleRate },
+      (_, index) =>
+        index < silence * sampleRate
+          ? 0
+          : 0.1 * Math.sin((2 * Math.PI * 440 * index) / sampleRate),
+    );
+    const file = new Blob([encodeWave([tone], sampleRate)]);
+    const address = URL.createObjectURL(file);
+    const versions = await loadTake(
+      design,
+      { addresses: [address, address], pitch },
+      sampleRate,
+    );
+    const [samples = new Float32Array()] = versions;
+    const crossings = samples.filter(
+      (sample, index) => sample >= 0 && (samples[index - 1] ?? 0) < 0,
+    );
+    // Whole waves, or every slice would be as loud as it happens to begin.
+    const slice = Math.round((5 / 440) * sampleRate);
+    const envelope = measureEnvelope(samples, slice);
+    return {
+      versions: versions.length,
+      seconds: samples.length / sampleRate,
+      loudness: measureLoudness(samples, sampleRate),
+      pitch: (crossings.length * sampleRate) / samples.length,
+      first: envelope[1] ?? 0,
+      last: envelope.at(-1) ?? 0,
+    };
+  },
   async measure(name) {
     const { group, design } = findEntry(name);
     recordings.delete(name);

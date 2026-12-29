@@ -8,6 +8,7 @@ import { hostDesigns } from "../../src/client/sound/effects/host.ts";
 import * as house from "../../src/client/sound/effects/house.ts";
 import * as moves from "../../src/client/sound/effects/moves.ts";
 import { steps } from "../../src/client/sound/effects/steps.ts";
+import * as throws from "../../src/client/sound/effects/throws.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
 import type { Minigame } from "../../src/server/minigames/minigame.ts";
 import { createRandom } from "../../src/shared/random.ts";
@@ -31,6 +32,7 @@ function designsOf(game: Minigame): readonly SoundDesign[] {
 const entries: readonly CatalogEntry[] = [
   ...group("house", Object.values(house)),
   ...group("board", Object.values(board)),
+  ...group("throws", Object.values(throws)),
   ...group("steps", Object.values(steps)),
   ...group("moves", Object.values(moves)),
   ...group("frame", Object.values(frame)),

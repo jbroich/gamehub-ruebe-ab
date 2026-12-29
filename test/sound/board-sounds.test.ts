@@ -144,7 +144,9 @@ describe("everything sounds in the moment in which it is to be seen", () => {
       you: 0,
       characters: [0, 1],
     });
-    const blows = sounds.filter(({ design }) => design.name === "flag sticks");
+    const blows = sounds.filter(
+      ({ design }) => design.name === "tower is hammered",
+    );
     expect(blows.map(({ at }) => at)).toEqual(towerBlowsMs);
   });
 

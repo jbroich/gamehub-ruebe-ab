@@ -1,10 +1,12 @@
 import type { SoundDesign } from "./design.ts";
-import { record, type Samples } from "./recording.ts";
+import type { Samples } from "./recording.ts";
+import { recordOrLoad } from "./takes.ts";
 
+/** @returns One or more versions of the sound. */
 export type Record = (
   design: SoundDesign,
   sampleRate: number,
-) => Promise<Samples>;
+) => Promise<readonly Samples[]>;
 
 interface Order {
   readonly design: SoundDesign;
@@ -15,20 +17,24 @@ interface Order {
 export class Library {
   readonly #context: BaseAudioContext;
   readonly #record: Record;
-  readonly #recordings = new Map<SoundDesign, AudioBuffer>();
+  /** The versions of every sound, the next one first. */
+  readonly #recordings = new Map<SoundDesign, AudioBuffer[]>();
   readonly #orders = new Map<SoundDesign, Promise<AudioBuffer | undefined>>();
   /** One after the other, so that neither the page nor its sound falters. */
   readonly #waiting: Order[] = [];
   #isBusy = false;
 
-  constructor(context: BaseAudioContext, recordDesign: Record = record) {
+  constructor(context: BaseAudioContext, recordDesign: Record = recordOrLoad) {
     this.#context = context;
     this.#record = recordDesign;
   }
 
-  /** The recording, if it is ready. */
+  /** The recording, if it is ready. Its versions take turns. */
   find(design: SoundDesign): AudioBuffer | undefined {
-    return this.#recordings.get(design);
+    const versions = this.#recordings.get(design);
+    const next = versions?.shift();
+    if (next) versions?.push(next);
+    return next;
   }
 
   /** @returns nothing if the sound could not be recorded. */
@@ -70,15 +76,15 @@ export class Library {
   async #add(design: SoundDesign): Promise<AudioBuffer | undefined> {
     const { sampleRate } = this.#context;
     try {
-      const samples = await this.#record(design, sampleRate);
-      const recording = this.#context.createBuffer(
-        1,
-        samples.length,
-        sampleRate,
-      );
-      recording.copyToChannel(samples, 0);
-      this.#recordings.set(design, recording);
-      return recording;
+      const versions = await this.#record(design, sampleRate);
+      const recordings = versions.map((samples) => {
+        const { length } = samples;
+        const recording = this.#context.createBuffer(1, length, sampleRate);
+        recording.copyToChannel(samples, 0);
+        return recording;
+      });
+      this.#recordings.set(design, recordings);
+      return recordings[0];
     } catch (error) {
       console.warn(`The sound ${design.name} is missing`, error);
       return undefined;

@@ -785,3 +785,22 @@ export const ownTurf: SoundDesign = {
     studio.strike(materials.iron, { at: 0.11, pitch: 470, force: 0.35 });
   },
 };
+
+// What the things from the kiosk do. Until there is a recording of them, they
+// sound like something similar.
+
+/** One blow on the beams of a watchtower. */
+export const towerHammered: SoundDesign = {
+  ...flagSticks,
+  name: "tower is hammered",
+};
+/** The padlock is shut. */
+export const lockSnaps: SoundDesign = { ...flagSticks, name: "lock snaps" };
+/** And open again, but nobody had a key. */
+export const lockForced: SoundDesign = { ...flagTorn, name: "crowbar" };
+/** A whole bucket of paste, in front of somebody else's feet. */
+export const glueSpilled: SoundDesign = { ...spitOut, name: "glue is spilled" };
+/** A free ride on two wheels. */
+export const cartRolls: SoundDesign = { ...swap, name: "cart" };
+/** The pot for everybody comes down. */
+export const potLands: SoundDesign = { ...crash, name: "pot lands" };

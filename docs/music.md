@@ -46,3 +46,14 @@ To cut a loop, count the bars: at 174 beats per minute, 32 bars of four beats ta
     ffmpeg -ss 8.27 -t 44.138 -i source.wav -c:a libvorbis -q:a 5 chase.ogg
 
 Whoever adds a file has to know that it may be used in a game, and write down in the pull request where it comes from.
+
+## Recorded Effects
+
+Every effect is written as code, too, and can be replaced by a file. `src/client/sound/effects/takes.ts` lists which recording belongs to which designs, because one recording is good for several of them, each at its own pitch. Put the file into `src/client/sound/effects/files`, named like the recording: `crate-drop.ogg`. Files such as `die-hit-1.ogg` and `die-hit-2.ogg` are versions that take turns. Without a file, or if it cannot be played, the design sounds.
+
+- **Format:** OGG (Vorbis), mono, 44.1 or 48 kHz.
+- **Length:** the game cuts away the silence at the beginning, and everything that is longer than one and a half times the design, because the scenes were made for the designs. Loops are used as a whole.
+- **Loudness:** does not matter. The game brings every file to the level of its design.
+- **Origin:** write down in `files/README.md` where a file comes from.
+
+`e2e/sound.spec.ts` measures every file like any other effect.

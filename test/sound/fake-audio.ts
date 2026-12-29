@@ -249,4 +249,6 @@ export class FakeAudioContext {
 export const recordSilence = async (
   { seconds }: SoundDesign,
   sampleRate: number,
-): Promise<Samples> => new Float32Array(Math.round(seconds * sampleRate));
+): Promise<readonly Samples[]> => [
+  new Float32Array(Math.round(seconds * sampleRate)),
+];

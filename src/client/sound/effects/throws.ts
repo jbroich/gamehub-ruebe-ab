@@ -8,7 +8,7 @@ import { frequencyOf } from "../studio.ts";
 
 /** A crate that was dropped, not put down. */
 export const crateLands: SoundDesign = {
-  name: "crate lands",
+  name: "crate is dropped",
   seconds: 0.4,
   level: "ACTION",
   build(studio) {

@@ -76,6 +76,33 @@ test("every sound can be heard, and none of them clips or clicks", async ({
   expect(faults).toEqual([]);
 });
 
+test("a recording fits in the place of its design", async ({
+  page,
+  address,
+}) => {
+  await openSounds(page, address);
+  const measure = (name: string, seconds: number, pitch: number) =>
+    page.evaluate(([one, file]) => window.sounds.measureTake(one, file), [
+      name,
+      { seconds, silence: 0.3, pitch },
+    ] as const);
+  const long = await measure("crate lands", 3, 1.5);
+  expect(long.versions).toBe(2);
+  // Not longer than the scene has time for, and without the nothing before it.
+  expect(long.seconds).toBeCloseTo(1.5 * 0.34, 2);
+  expect(long.first).toBeGreaterThan(5 * long.last);
+  expect(Math.abs(long.loudness - levels.ACTION)).toBeLessThan(tolerance);
+  expect(long.pitch).toBeGreaterThan(640);
+  expect(long.pitch).toBeLessThan(680);
+
+  const short = await measure("splash", 0.4, 1);
+  expect(short.seconds).toBeCloseTo(0.4, 1);
+  const loop = await measure("Häcksler blades", 3, 1);
+  // All of it, apart from the seam
+  expect(loop.seconds).toBeCloseTo(2.75, 1);
+  expect(loop.last).toBeGreaterThan(0.8 * loop.first);
+});
+
 test("steps are dull, because nothing is heard as often", async ({
   page,
   address,

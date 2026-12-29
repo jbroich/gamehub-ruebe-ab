@@ -3,7 +3,7 @@ import { measureLoudness } from "./loudness.ts";
 import { Studio } from "./studio.ts";
 
 /** So much longer is a loop recorded, to lead its end over to its beginning. */
-const seamSeconds = 0.25;
+export const seamSeconds = 0.25;
 /** Everything starts and ends with silence, otherwise the speakers click. */
 const fadeInSeconds = 0.001;
 const fadeOutSeconds = 0.012;
