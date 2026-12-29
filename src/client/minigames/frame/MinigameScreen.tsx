@@ -21,7 +21,8 @@ import { Places } from "./places.ts";
 import { Explanation } from "./Panels.tsx";
 import type { Play } from "./play.ts";
 import { PlayerCards } from "./PlayerCards.tsx";
-import { ReadyCheck } from "./ReadyCheck.tsx";
+import { PracticeEnd } from "./PracticeEnd.tsx";
+import { ReadyCheck, type PracticeOffer } from "./ReadyCheck.tsx";
 import { ScoreFlights } from "./ScoreFlights.tsx";
 import { TeamScores } from "./TeamScores.tsx";
 import { ShutterDoor } from "./ShutterDoor.tsx";
@@ -40,6 +41,10 @@ export interface MinigameScreenProps {
   /** The figure of this player. If it does not take part, the player watches. */
   readonly you: number;
   readonly connection: Pick<Connection, "send" | "onSnapshot">;
+  /** Missing if there is nothing to try out before, or already the practice. */
+  readonly offer?: PracticeOffer | undefined;
+  /** Whether it does not count, so that nobody gets a stage or cash. */
+  readonly isPractice?: boolean;
 }
 
 interface Cast {
@@ -54,6 +59,8 @@ export function MinigameScreen({
   contenders,
   you,
   connection,
+  offer,
+  isPractice = false,
 }: MinigameScreenProps) {
   const play = usePlay(minigame, contest, you, connection);
   const [picture, setPicture] = useState<"LOADING" | "SCENE" | "FLAT">(
@@ -73,10 +80,9 @@ export function MinigameScreen({
     connection.send({ type: "READY" });
   }, [connection]);
   const [finale] = useState(() => new FinaleShow());
-  useEffect(
-    () => finale.follow(contest, receivedAt),
-    [finale, contest, receivedAt],
-  );
+  useEffect(() => {
+    if (!isPractice) finale.follow(contest, receivedAt);
+  }, [finale, contest, receivedAt, isPractice]);
   const listener = useMinigameSound(
     play,
     contest.game,
@@ -112,6 +118,7 @@ export function MinigameScreen({
       contenders={contenders}
       you={you}
       confirm={confirm}
+      offer={offer}
     />
   );
 
@@ -169,7 +176,11 @@ export function MinigameScreen({
             teams={play.round.teams}
             own={play.own}
           >
-            <Readers contenders={contenders} unready={contest.unready} />
+            <Readers
+              contenders={contenders}
+              unready={contest.unready}
+              practicing={contest.practicing}
+            />
             {readyCheck}
           </LessonPanel>
         </>
@@ -213,12 +224,16 @@ export function MinigameScreen({
           play={play}
           contenders={contenders}
           unready={phase === "EXPLAINING" ? contest.unready : undefined}
+          practicing={contest.practicing}
         />
       )}
       {!show && (
         <ScoreFlights play={play} places={places} contenders={contenders} />
       )}
-      {phase === "RANKING" && (
+      {phase === "RANKING" && isPractice && (
+        <PracticeEnd ranking={contest.ranking} you={you} />
+      )}
+      {phase === "RANKING" && !isPractice && (
         <Finale
           play={play}
           show={finale}

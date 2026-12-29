@@ -1,6 +1,3 @@
-.practice {
-  width: min(64rem, 100%);
-}
 .practice-counts {
   display: flex;
   flex-wrap: wrap;
@@ -13,45 +10,8 @@
 .practice-leave {
   margin-left: auto;
 }
-.practice ul {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
-  gap: 12px;
-}
-.practice li button {
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  width: 100%;
-  height: 100%;
-  padding: 14px 18px 16px;
-  background: none;
-  border: 3px solid var(--acid);
-  color: var(--bone);
-  text-align: left;
-}
-.practice li button:hover {
-  background: var(--acid);
-  color: var(--ink);
-}
-.practice li span,
-.practice li small {
-  font:
-    400 17px/1.35 "Outfit Variable",
-    system-ui,
-    sans-serif;
-}
-.practice li small {
-  font-size: 15px;
-  color: var(--acid);
-}
-.practice li button:hover small {
-  color: inherit;
-}
 /* Below the large number, where no game says anything. */
-.practice-bar {
+.solo-bar {
   position: fixed;
   z-index: 2;
   top: 120px;
@@ -60,13 +20,13 @@
   gap: 8px;
   justify-items: end;
 }
-.practice-bar button {
+.solo-bar button {
   min-height: 44px;
   padding: 4px 14px 6px;
   font-size: 20px;
   background: var(--bone);
 }
 /* Both would like the same place. */
-.practice-bar ~ .sound {
+.solo-bar ~ .sound {
   top: 178px;
 }

@@ -3,6 +3,7 @@ import { hasFallen } from "../../../shared/movement.ts";
 import type { Contender } from "../contender.ts";
 import { figureStyleOf } from "../../characters.ts";
 import { Crown, ScoreBar, ScoreNumber } from "./CardScore.tsx";
+import { describeReader } from "./LessonPanel.tsx";
 import type { Play } from "./play.ts";
 import { Portrait } from "./Portrait.tsx";
 import { teamStyleOf } from "./teams.ts";
@@ -19,11 +20,14 @@ export function PlayerCards({
   play,
   contenders,
   unready,
+  practicing = [],
 }: {
   play: Play;
   contenders: readonly Contender[];
   /** The figures everybody waits for. Only during the explanation. */
   unready: readonly number[] | undefined;
+  /** Those of them who try the game out meanwhile. */
+  practicing?: readonly number[] | undefined;
 }) {
   const { teams } = play.round;
   const isUnscored = useMoment(play, () => play.feedback.isUnscored);
@@ -43,6 +47,7 @@ export function PlayerCards({
           contender={contender}
           position={position}
           isUnready={unready?.includes(contender.figure)}
+          isPracticing={practicing.includes(contender.figure)}
         />
       );
     });
@@ -76,12 +81,14 @@ function PlayerCard({
   contender: { character, name },
   position,
   isUnready,
+  isPracticing,
 }: {
   play: Play;
   contender: Contender;
   position: number;
   /** Missing once the game has begun. */
   isUnready: boolean | undefined;
+  isPracticing: boolean;
 }) {
   const isOut = useMoment(play, ({ pawns }) => {
     const pawn = pawns[position];
@@ -91,7 +98,7 @@ function PlayerCard({
     play.round.describePawn(position, moment),
   );
   const { CardNote } = play.round;
-  const readiness = isUnready ? "liest noch" : "ist bereit";
+  const readiness = describeReader(!isUnready, isPracticing);
   const isOwn = position === play.own;
   // The points of a team stand at the top, once for all of them.
   const hasScore = play.feedback.hasScores && !play.round.teams;

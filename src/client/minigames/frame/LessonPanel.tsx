@@ -80,28 +80,38 @@ function Side({
 export function Readers({
   contenders,
   unready = [],
+  practicing = [],
 }: {
   contenders: readonly Contender[];
   unready: readonly number[] | undefined;
+  practicing: readonly number[] | undefined;
 }) {
   return (
     <ul className="readers" aria-label="Wer bereit ist">
       {contenders.map(({ figure, name, character }) => {
         const isReady = !unready.includes(figure);
+        const isPracticing = !isReady && practicing.includes(figure);
+        const state = isReady ? "ready" : isPracticing ? "practicing" : "";
         return (
-          <li
-            key={figure}
-            className={isReady ? "ready" : ""}
-            style={figureStyleOf(character)}
-          >
+          <li key={figure} className={state} style={figureStyleOf(character)}>
             <Portrait character={character} />
             <span className="for-ears">
-              {name} {isReady ? "ist bereit" : "liest noch"}
+              {name} {describeReader(isReady, isPracticing)}
             </span>
-            <b aria-hidden="true">{isReady ? "✓" : "…"}</b>
+            <b aria-hidden="true">
+              {isReady ? "✓" : isPracticing ? "übt" : "…"}
+            </b>
           </li>
         );
       })}
     </ul>
   );
+}
+
+export function describeReader(
+  isReady: boolean,
+  isPracticing: boolean,
+): string {
+  if (isReady) return "ist bereit";
+  return isPracticing ? "übt noch" : "liest noch";
 }

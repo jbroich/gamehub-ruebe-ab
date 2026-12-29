@@ -876,3 +876,13 @@ svg.item {
 .tallies .given {
   color: var(--acid);
 }
+/* Below everything that the others wait for. */
+.practice-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.practice-offer button:enabled {
+  background: var(--bone);
+}

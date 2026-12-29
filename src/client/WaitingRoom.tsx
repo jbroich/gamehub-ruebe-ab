@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { rules } from "../shared/board.ts";
 import { gang } from "../shared/gang.ts";
 import type {
@@ -7,6 +8,7 @@ import type {
   RoundCount,
 } from "../shared/messages.ts";
 import { characterNameOf, figureStyleOf } from "./characters.ts";
+import { useKit } from "./practice/load-kit.ts";
 import { Sheet } from "./Sheet.tsx";
 import { steps } from "./sound/effects/steps.ts";
 import { pageSound } from "./sound/page-sound.ts";
@@ -26,6 +28,23 @@ export function WaitingRoom({
   players: PlayerView[];
   send: (message: ClientMessage) => void;
 }) {
+  const [isPracticing, setIsPracticing] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const giveUp = useCallback(() => {
+    setIsPracticing(false);
+    setHasFailed(true);
+  }, []);
+  const kit = useKit(isPracticing, giveUp);
+  const start = () => send({ type: "START" });
+  if (kit) {
+    return (
+      <kit.PracticeRoom
+        players={players}
+        start={phase.canStart ? start : undefined}
+        leave={() => setIsPracticing(false)}
+      />
+    );
+  }
   return (
     <Sheet title="Auf die Kresse!">
       <Gang players={players} />
@@ -46,11 +65,7 @@ export function WaitingRoom({
             {!phase.canStart && (
               <p role="status">Es muss noch jemand dazukommen.</p>
             )}
-            <button
-              type="button"
-              disabled={!phase.canStart}
-              onClick={() => send({ type: "START" })}
-            >
+            <button type="button" disabled={!phase.canStart} onClick={start}>
               Spiel starten
             </button>
           </div>
@@ -61,6 +76,23 @@ export function WaitingRoom({
           Spiel: {phase.rounds} Runden.
         </p>
       )}
+      <div className="practice-offer">
+        <button
+          type="button"
+          disabled={isPracticing}
+          onClick={() => {
+            setHasFailed(false);
+            setIsPracticing(true);
+          }}
+        >
+          Minispiele üben
+        </button>
+        <p role={hasFailed ? "alert" : undefined}>
+          {hasFailed
+            ? "Üben klappt gerade nicht. Versuch es noch mal."
+            : "Gegen Bots, bis es losgeht."}
+        </p>
+      </div>
     </Sheet>
   );
 }

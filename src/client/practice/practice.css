@@ -1,0 +1,223 @@
+/* The list of all minigames, in the waiting room and on the page for practicing. */
+.practice-menu {
+  width: min(68rem, 100%);
+}
+.practice-menu h1 {
+  margin-bottom: 0.15em;
+}
+.practice-kind {
+  display: grid;
+  gap: 10px;
+}
+.practice-kind h2 {
+  font: 900 30px/1.1 var(--headline);
+  color: var(--bone);
+}
+.practice-kind h2 small {
+  margin-left: 0.2em;
+  padding: 0.02em 0.4em 0.1em;
+  background: var(--acid);
+  color: var(--ink);
+  font-size: 0.75em;
+}
+.practice-kind ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 10px;
+}
+.practice-kind li button {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px 12px;
+  background: none;
+  border: 3px solid #5c5648;
+  color: var(--bone);
+  text-align: left;
+}
+.practice-kind li button:is(:hover, :focus-visible) {
+  background: var(--acid);
+  border-color: var(--acid);
+  color: var(--ink);
+}
+.practice-kind li span {
+  font:
+    400 16px/1.35 "Outfit Variable",
+    system-ui,
+    sans-serif;
+}
+/* Stays in sight, however far down somebody looks for a game. */
+.practice-status {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  background: #2a2333;
+}
+.practice-status p {
+  flex: 1 1 12rem;
+}
+.practice-status button {
+  min-height: 44px;
+  padding: 6px 16px 8px;
+  font-size: 22px;
+}
+
+/* Around everything, so that nobody mistakes it for the real game. */
+.practice-tape {
+  --width: max(9px, 1.5dvh);
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  padding: var(--width);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--acid) 0 22px,
+    var(--ink) 22px 44px
+  );
+  mask:
+    linear-gradient(black, black) content-box exclude,
+    linear-gradient(black, black);
+  pointer-events: none;
+}
+/* Below the title, where no game says anything. All sizes follow the window, like
+   those of the game. */
+.practice-mark,
+.practice-bar,
+.practice-end {
+  position: fixed;
+  z-index: 1;
+  font-size: max(11px, min(1.25vw, 2.2222dvh));
+}
+.practice-mark {
+  top: 8.3em;
+  left: 1.8em;
+  padding: 0.35em 1.1em 0.55em 0.9em;
+  background: var(--red);
+  border: 0.22em solid var(--bone);
+  outline: 0.25em solid var(--ink);
+  color: var(--bone);
+  text-align: center;
+  transform: rotate(-4deg);
+  pointer-events: none;
+}
+.practice-mark b {
+  display: block;
+  font: 900 3.9em/0.95 var(--headline);
+  text-transform: uppercase;
+}
+.practice-mark span {
+  font: 400 1.4em/1 var(--headline);
+}
+/* What happens outside of the practice, below the number of the game. */
+.practice-bar {
+  top: 8.3em;
+  right: 1.6em;
+  width: 17em;
+  display: grid;
+  gap: 0.65em;
+  padding: 0.9em 1em 1.1em;
+  background: var(--ink);
+  color: var(--bone);
+  line-height: 1.3;
+  clip-path: polygon(0 1%, 98.5% 0, 100% 98.5%, 1.5% 100%);
+}
+/* On the television, there is only decoration in this corner. */
+.practice-bar[data-lesson] {
+  top: auto;
+  right: 1.2em;
+  bottom: 1.9em;
+  width: 11.6em;
+}
+.practice-bar[data-lesson] button {
+  font-size: 1.2em;
+}
+.practice-bar .readers {
+  margin: 0 0 0.3em;
+}
+.practice-bar .readers li {
+  flex: 0 1 2.95em;
+  width: auto;
+  min-width: 0;
+}
+.practice-bar button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.2em 0.6em 0.35em;
+  font-size: 1.7em;
+}
+.practice-bar .quiet {
+  min-height: 34px;
+  font-size: 1.25em;
+}
+.practice-bar kbd,
+.practice-status kbd {
+  margin-right: 0.3em;
+  padding: 0.15em 0.5em;
+  background: var(--ink);
+  color: var(--acid);
+  font:
+    700 0.6em/1.2 "Outfit Variable",
+    system-ui,
+    sans-serif;
+  vertical-align: 0.2em;
+}
+.calm-time b {
+  font: 900 1.4em/1 var(--headline);
+  white-space: nowrap;
+}
+.calm-time[data-near] b {
+  color: var(--acid);
+}
+.quiet {
+  background: var(--bone);
+}
+/* The switch for the sound would lie on top of it. */
+body:has(.practice-bar:not([data-lesson])) .sound {
+  top: auto;
+  bottom: calc(6.8 * max(11px, min(1.25vw, 2.2222dvh)));
+}
+.practice-end {
+  top: 30%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  padding: 0.3em 1.6em 0.8em;
+  background: var(--ink);
+  color: var(--bone);
+  transform: translateX(-50%) rotate(-2deg);
+  clip-path: polygon(0 5%, 98% 0, 100% 95%, 2% 100%);
+}
+.practice-end b {
+  color: var(--acid);
+  font: 900 6em/1.05 var(--headline);
+}
+.practice-end span {
+  font: 400 1.8em/1.1 var(--headline);
+}
+/* On a phone, there is no room next to each other. */
+@media (max-aspect-ratio: 1) {
+  .practice-mark {
+    top: 9.6em;
+  }
+  .practice-bar,
+  .practice-bar[data-lesson] {
+    top: auto;
+    right: 1.6em;
+    bottom: 15em;
+    left: 1.6em;
+    width: auto;
+    font-size: 14px;
+  }
+  .practice-bar .quiet {
+    min-height: 44px;
+  }
+}

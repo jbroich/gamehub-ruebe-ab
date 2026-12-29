@@ -5,27 +5,19 @@ import { useContestNumber } from "../src/client/minigames/frame/use-play.ts";
 import { MinigameScreen } from "../src/client/minigames/frame/MinigameScreen.tsx";
 import { minigames as looks } from "../src/client/minigames/list.ts";
 import type { Minigame as Look } from "../src/client/minigames/minigame.ts";
-import { minigames } from "../src/server/minigames/list.ts";
 import { useVolumes } from "../src/client/sound/use-sounds.ts";
-import type {
-  Minigame,
-  MinigameKind,
-} from "../src/server/minigames/minigame.ts";
+import type { Minigame } from "../src/server/minigames/minigame.ts";
 import { gang } from "../src/shared/gang.ts";
 import {
-  ownFigure,
   PracticeServer,
   type PracticeView,
-} from "./practice-server.ts";
+} from "../src/client/practice/practice-server.ts";
+import { PracticeMenu } from "../src/client/practice/PracticeMenu.tsx";
 import { usualFigureCounts } from "./figure-counts.ts";
 import "./practice.css";
 
-const kinds: Record<MinigameKind, string> = {
-  EVERYONE: "Alle gegen alle",
-  EVEN_TEAMS: "Zwei gleich große Teams",
-  UNEVEN_TEAMS: "Wenige gegen viele",
-  DUEL: "Duell",
-};
+/** The figure of the player, everybody else is a bot. */
+const ownFigure = 0;
 
 /** Every minigame on its own, for whoever wants to try or to practice it. */
 export function Practice({ leave }: { leave: () => void }) {
@@ -42,7 +34,7 @@ export function Practice({ leave }: { leave: () => void }) {
     );
   }
   return (
-    <main className="practice">
+    <main className="practice-menu">
       <h1>Einzelne Minispiele</h1>
       <p>Du gegen Bots, so oft du willst. Kohle gibt’s dafür keine.</p>
       <div className="practice-counts" role="group" aria-label="Wie viele?">
@@ -60,21 +52,7 @@ export function Practice({ leave }: { leave: () => void }) {
           Zur ganzen Partie
         </button>
       </div>
-      <ul>
-        {minigames.map((one) => {
-          const look = looks[one.id];
-          if (!look) return null;
-          return (
-            <li key={one.id}>
-              <button type="button" onClick={() => setGame(one)}>
-                <strong>{look.title}</strong>
-                <span>{look.motto}</span>
-                <small>{kinds[one.kind]}</small>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <PracticeMenu choose={setGame} />
     </main>
   );
 }
@@ -93,9 +71,14 @@ function Rounds({
     shown: PracticeView;
   }>();
   useEffect(() => {
-    const server = new PracticeServer(game, figureCount, (shown) =>
-      setRunning({ server, shown }),
-    );
+    const server = new PracticeServer({
+      game,
+      figures: Array.from({ length: figureCount }, (_, index) => index),
+      own: ownFigure,
+      explains: "EVERY",
+      hasFinale: true,
+      show: (shown) => setRunning({ server, shown }),
+    });
     return () => server.stop();
   }, [game, figureCount]);
   const look = looks[game.id];
@@ -104,7 +87,7 @@ function Rounds({
   return (
     <>
       <Round look={look} server={server} {...shown} />
-      <p className="practice-bar">
+      <p className="solo-bar">
         <button type="button" onClick={leave}>
           Andere Spiele
         </button>

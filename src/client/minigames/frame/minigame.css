@@ -375,6 +375,12 @@
   padding: 0.35em 0.9em 0.5em;
   font-size: 1.5em;
 }
+.ready-check .quiet {
+  background: var(--bone);
+}
+.ready-check .quiet:disabled {
+  background: #5c5648;
+}
 .ready-check kbd {
   display: inline-block;
   margin-right: 0.3em;

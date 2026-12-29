@@ -267,11 +267,13 @@
   margin-top: auto;
 }
 .lesson-panel .ready-check {
-  gap: 0.5em 1em;
+  gap: 0.5em;
 }
 .lesson-panel .ready-check button {
-  width: 100%;
-  font-size: 2em;
+  flex: 1 1 auto;
+  padding-inline: 0.45em;
+  font-size: 1.65em;
+  white-space: nowrap;
 }
 .lesson-panel .ready-check .starts-in {
   margin-left: auto;
@@ -318,9 +320,52 @@
     sans-serif;
   text-align: center;
 }
+.readers .practicing .portrait {
+  outline-color: var(--bone);
+  filter: none;
+}
+.readers .practicing b {
+  padding: 0 0.3em;
+  background: var(--red);
+}
 .readers .ready b {
   background: var(--acid);
   color: var(--ink);
+}
+
+/* For whoever comes from practicing, so that they notice that it is over. */
+.practice-over {
+  position: fixed;
+  z-index: 1;
+  top: 34%;
+  left: 50%;
+  padding: 0.05em 0.5em 0.15em;
+  background: var(--red);
+  border: 0.06em solid var(--bone);
+  outline: 0.07em solid var(--ink);
+  color: var(--bone);
+  font: 900 max(44px, min(6vw, 10dvh)) / 1.05 var(--headline);
+  white-space: nowrap;
+  visibility: hidden;
+  transform: translateX(-50%) rotate(-3deg);
+  pointer-events: none;
+  animation: practice-over 2.2s;
+}
+@keyframes practice-over {
+  from {
+    visibility: visible;
+    transform: translateX(-50%) rotate(-8deg) scale(1.5);
+  }
+  8%,
+  92% {
+    visibility: visible;
+    transform: translateX(-50%) rotate(-3deg);
+    opacity: 1;
+  }
+  to {
+    visibility: visible;
+    opacity: 0;
+  }
 }
 
 /* Between the example and the game. The times are the ones in `lesson.ts`. */
@@ -384,6 +429,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .practice-over {
+    animation-timing-function: step-end;
+  }
   .caption span,
   .test-card,
   .shutter div {
