@@ -17,6 +17,7 @@ import { fryingPan } from "./frying-pan.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
 import { juicePress } from "./juice-press.ts";
+import { kresseSays } from "./kresse-says.ts";
 import { lastOrder } from "./last-order.ts";
 import { loadingRamp } from "./loading-ramp.ts";
 import { marketBell } from "./market-bell.ts";
@@ -85,4 +86,5 @@ export const examples: Readonly<Record<string, Example>> = {
   "juice-press": juicePress,
   cleaver,
   mole,
+  "kresse-says": kresseSays,
 };

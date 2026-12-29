@@ -84,6 +84,7 @@ export const moods: Readonly<Record<string, Mood>> = {
   stocktaking: { piece: kitchen },
 
   feint: { piece: nerves },
+  "kresse-says": { piece: nerves },
   "onion-tears": { piece: nerves },
   peeler: { piece: nerves },
   "short-circuit": { piece: nerves },
