@@ -1176,6 +1176,15 @@ main.intro {
   margin: -6px 8px -4px 0;
   vertical-align: middle;
 }
+.offer .pad-sign {
+  width: 21px;
+  height: 21px;
+  margin: -3px 4px -3px 0;
+  vertical-align: middle;
+}
+.offer b:has(.pad-sign) {
+  white-space: nowrap;
+}
 @media (max-width: 30rem) {
   main.intro {
     gap: 9px;

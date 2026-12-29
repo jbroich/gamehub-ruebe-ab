@@ -111,9 +111,20 @@ test.each(numbers)("figure %i stands in front when it has the turn", (turn) => {
     const pads = numbers.map((figure) =>
       group.includes(figure) ? street : elsewhere + figure,
     );
-    const offsets = arrangeFigures(pads, looks, turn);
+    const offsets = arrangeFigures(pads, looks, { turn });
     const front = Math.max(...group.map((figure) => at(offsets, figure).z));
     expect(at(offsets, turn).z).toBe(front);
+  }
+});
+
+test("the own figure stands in front, too, whoever has the turn", () => {
+  for (const own of numbers) {
+    for (const turn of [undefined, ...numbers]) {
+      const pads = numbers.map(() => street);
+      const offsets = arrangeFigures(pads, looks, { turn, own });
+      const front = Math.max(...numbers.map((one) => at(offsets, one).z));
+      expect(at(offsets, own).z).toBe(front);
+    }
   }
 });
 

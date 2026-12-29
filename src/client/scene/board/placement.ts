@@ -65,15 +65,21 @@ function sortFrontRow(
   return others.length < 2 ? [wide, ...others] : others.toSpliced(1, 0, wide);
 }
 
+/** Figures that must not be hidden by others */
+export interface Important {
+  readonly turn?: number | undefined;
+  readonly own?: number | undefined;
+}
+
 /**
  * Two stand side by side, and three in front of six. Behind them, the tall ones
  * look through the gaps, or stand next to them if nobody could see them there.
- * Whoever has the turn always stands in front.
+ * Whoever has the turn always stands in front, and so does the own figure.
  */
 function standTogether(
   figures: readonly number[],
   sizes: readonly Size[],
-  turn: number | undefined,
+  { turn, own }: Important,
 ): Place[] {
   const reachOf = (figure: number) =>
     crowding * (sizes[figure]?.halfWidth ?? 0);
@@ -81,6 +87,7 @@ function standTogether(
   const importantFirst = figures.toSorted(
     (one, other) =>
       Number(other === turn) - Number(one === turn) ||
+      Number(other === own) - Number(one === own) ||
       heightOf(one) - heightOf(other) ||
       one - other,
   );
@@ -209,12 +216,11 @@ function stepsUpTo(most: number): number[] {
  * Finds a place for every figure, so that nobody hides anybody else on the same
  * pad. The same pads always lead to the same places.
  * @param pads By the number of the figure, like the sizes
- * @param turn The figure that has the turn
  */
 export function arrangeFigures(
   pads: readonly number[],
   sizes: readonly Size[],
-  turn?: number,
+  important: Important = {},
 ): Offset[] {
   const offsets: Offset[] = pads.map(() => alone);
   for (const number of new Set(pads)) {
@@ -223,7 +229,7 @@ export function arrangeFigures(
     );
     const pad = district[number];
     if (!pad || figures.length === 1) continue;
-    const places = standTogether(figures, sizes, turn);
+    const places = standTogether(figures, sizes, important);
     if (pad.area !== "CANAL") {
       const reachOf = (figure: number) =>
         crowding * (sizes[figure]?.halfWidth ?? 0);

@@ -4,6 +4,7 @@ import { ItemIcon } from "./ItemIcon.tsx";
 import { Portrait } from "./minigames/frame/Portrait.tsx";
 import { nameOf } from "./news.ts";
 import type { Offer } from "./offers.ts";
+import { PadSign } from "./PadSign.tsx";
 
 /**
  * Shows everybody else what somebody has to choose from, and what they took. In
@@ -32,7 +33,7 @@ export function OfferPanel({
         </p>
       </header>
       <ul>
-        {options.map(({ label, detail, item }, position) => (
+        {options.map(({ label, detail, item, pads }, position) => (
           <li
             key={position}
             className={
@@ -45,6 +46,9 @@ export function OfferPanel({
           >
             {item && <ItemIcon item={item} />}
             <b>
+              {pads?.map((kind) => (
+                <PadSign key={kind} kind={kind} />
+              ))}
               {label}
               {position === chosen && (
                 <span className="for-ears">, gewählt</span>

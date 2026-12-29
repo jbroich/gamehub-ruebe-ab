@@ -97,8 +97,11 @@ function addPad(sheet: Object3D, { x, y, z, kind, area }: Pad): void {
   // Shines a bit by itself: in a blue shadow, no color is what it seems to be.
   const symbol = flat("#ffffff", { drawing: padSymbols[kind] });
   layDown(addDecal(pad, top, symbol, [0, height + 0.006, 0]));
-  const sign = addGroup(pad, [0, padHeight, behind]);
-  if (hidesAnother({ x, z })) sign.scale.setScalar(crampedSize);
+  if (kind === "TRAP") return addTeeth(addGroup(pad, [0, padHeight, 0]));
+  const isCramped = hidesAnother({ x, z });
+  const place = isCramped ? cramped : { x: 0, z: behind };
+  const sign = addGroup(pad, [place.x, padHeight, place.z]);
+  if (isCramped) sign.scale.setScalar(crampedSize);
   signs[kind]?.(sign);
 }
 
@@ -144,6 +147,8 @@ function createArrow(reach: number, breadth: number): FlatPoint[] {
 
 /** Behind the feet of whoever stands there. No sign is higher than a belly. */
 const behind = -0.8;
+/** A small one stands to the right, or it would hide the next pad. */
+const cramped = { x: 0.44, z: -0.56 };
 /** Where a pole stands on a turf, see `Pennants` */
 export const polePlace = { x: -0.62, z: -0.48 };
 
@@ -160,7 +165,7 @@ interface Spot {
  */
 const spots: Partial<Record<PadKind, readonly Spot[]>> = {
   DUEL: [-0.3, 0, 0.3].map((x) => ({ x, z: behind, reach: 0.16 })),
-  STEW: [{ x: 0, z: behind, reach: 0.32 }],
+  STEW: [-0.13, 0.13].map((x) => ({ x, z: behind, reach: 0.32 })),
   SWAP: [-0.27, 0.27].map((x) => ({ x, z: behind, reach: 0.2 })),
   // The flag of the pole, too
   TURF: [0, 0.25, 0.5, 0.75].map((along) => ({
@@ -172,10 +177,11 @@ const spots: Partial<Record<PadKind, readonly Spot[]>> = {
 
 /** Where on the map the sign of a pad stands */
 export function findSpots({ x, z, kind }: Pad): Spot[] {
+  const isCramped = kind !== "TURF" && hidesAnother({ x, z });
   return (spots[kind] ?? []).map((spot) => ({
-    ...spot,
-    x: x + spot.x,
-    z: z + spot.z,
+    x: x + (isCramped ? cramped.x + spot.x * crampedSize : spot.x),
+    z: z + (isCramped ? cramped.z : spot.z),
+    reach: spot.reach * (isCramped ? crampedSize : 1),
   }));
 }
 
@@ -196,15 +202,17 @@ const signs: Partial<Record<PadKind, (pad: Group) => void>> = {
     }
   },
   STEW(pad) {
+    // Broad but not deep, or it would touch whoever stands in front of it.
     const pot = addGroup(pad);
+    pot.scale.x = 1.4;
     const iron = cel(palette.rubber);
-    const body = addPart(pot, createBall(0.32, 20, 14), iron, [0, 0.36, 0]);
-    body.scale.y = 1.05;
-    addPart(pot, createCylinder(0.32, 0.29, 0.12, 20), iron, [0, 0.62, 0]);
+    const body = addPart(pot, createBall(0.32, 20, 14), iron, [0, 0.27, 0]);
+    body.scale.y = 0.85;
+    addPart(pot, createCylinder(0.33, 0.3, 0.1, 20), iron, [0, 0.5, 0]);
     const soup = createCylinder(0.26, 0.26, 0.04, 20);
-    addPart(pot, soup, cel(padColors.STEW), [0, 0.68, 0]);
+    addPart(pot, soup, cel(padColors.STEW), [0, 0.56, 0]);
     const spoon = cel(palette.palePlank);
-    const [low, high] = [new Vector3(0.08, 0.6, 0), new Vector3(0.42, 1.1, 0)];
+    const [low, high] = [new Vector3(0.05, 0.5, 0), new Vector3(0.28, 0.95, 0)];
     addRod(pot, low, high, 0.045, spoon);
   },
   SWAP(pad) {
@@ -229,17 +237,18 @@ const signs: Partial<Record<PadKind, (pad: Group) => void>> = {
       if (side > 0) part.rotation.z = Math.PI;
     }
   },
-  TRAP(pad) {
-    // It is open, and it has been hungry for a while.
-    const teeth = 12;
-    for (let tooth = 0; tooth < teeth; tooth++) {
-      const angle = ((tooth + 0.5) / teeth) * Math.PI * 2;
-      const part = addPart(pad, createCone(0.1, 0.32, 4), cel(palette.bone), [
-        Math.cos(angle) * 0.74,
-        0.16,
-        Math.sin(angle) * 0.74 - behind,
-      ]);
-      part.rotation.set(-Math.sin(angle) * 0.35, 0, Math.cos(angle) * 0.35);
-    }
-  },
 };
+
+/** The trap is open, and it has been hungry for a while. */
+function addTeeth(pad: Group): void {
+  const teeth = 12;
+  for (let tooth = 0; tooth < teeth; tooth++) {
+    const angle = ((tooth + 0.5) / teeth) * Math.PI * 2;
+    const part = addPart(pad, createCone(0.1, 0.32, 4), cel(palette.bone), [
+      Math.cos(angle) * 0.74,
+      0.16,
+      Math.sin(angle) * 0.74,
+    ]);
+    part.rotation.set(-Math.sin(angle) * 0.35, 0, Math.cos(angle) * 0.35);
+  }
+}

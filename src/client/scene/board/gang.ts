@@ -99,7 +99,11 @@ export class Gang {
   /** Who stands where in the line */
   #ranks: readonly number[] = [];
 
-  constructor(scene: Stage, looks: readonly Look[], trap: Trap) {
+  readonly #own: number;
+
+  /** @param own The figure of whoever looks at this page */
+  constructor(scene: Stage, looks: readonly Look[], trap: Trap, own: number) {
+    this.#own = own;
     this.#actors = scene
       .gather(looks.map(({ name }) => name))
       .map((figure) => new Actor(figure));
@@ -233,7 +237,10 @@ export class Gang {
   #arrange(pads: readonly number[], turn?: number): void {
     this.#pads = [...pads];
     this.#turn = turn;
-    this.#offsets = arrangeFigures(pads, this.#looks, turn);
+    this.#offsets = arrangeFigures(pads, this.#looks, {
+      turn,
+      own: this.#own,
+    });
   }
 
   /** The place itself never changes, so it is only looked up once. */
