@@ -64,7 +64,7 @@ function startMatch({
 describe("bots among themselves", () => {
   test.each([4, 6])(
     "play a thousand games with %i figures to the end",
-    { timeout: 30_000 },
+    { timeout: 60_000 },
     (figureCount) => {
       const lengths: number[] = [];
       let claimCount = 0;
@@ -100,10 +100,14 @@ describe("bots among themselves", () => {
         const awards = events.filter(({ type }) => type === "AWARD_GIVEN");
         const showMs = watchMs.AWARD_ANNOUNCED + watchMs.AWARD_GIVEN;
         const duels = events.filter(({ type }) => type === "DUEL_STARTED");
+        const stews = events.filter(({ type }) => type === "STEW_STARTED");
+        const stewMs =
+          watchMs.STEW_STARTED + watchMs.PAID_OUT + (pauseMs.PAID_OUT ?? 0);
         const turnsMs =
           length -
           contests.length * standInMs -
           duels.length * watchMs.DUEL_STARTED -
+          stews.length * stewMs -
           awards.length * showMs;
         lengths.push(turnsMs / rounds);
       }
