@@ -287,7 +287,11 @@ export function movePawns(
 
 function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
   if (pawn.stopSteps) return { ...pawn, ...rest(pawn, input) };
-  const isGrounded = pawn.y === findGround(pawn.x, pawn.z, pawn.y, arena);
+  // A jump comes back to exactly the height it began at. Past the edge, that must
+  // not count as standing, or whoever hops on and on never falls.
+  const hasGround = arena.edge === "WALL" || isAbove(arena, pawn.x, pawn.z);
+  const isGrounded =
+    hasGround && pawn.y === findGround(pawn.x, pawn.z, pawn.y, arena);
   const isInControl = pawn.staggerSteps === 0 && !hasFallen(pawn);
   let { velocityX, velocityY, velocityZ, facingX, facingZ } = pawn;
 

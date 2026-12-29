@@ -159,6 +159,9 @@ export function createPalletSumoBot(
     }
     // At first, both look each other up and down.
     startsAt ??= step + drawInteger(random, shortestLook, longestLook);
+    // Nobody goes on looking while the other one runs them over.
+    if (distanceOf(me, rival) < dangerRange)
+      startsAt = Math.min(startsAt, step);
     if (step < startsAt) return idle;
     if (step >= moodEndsAt) changeMood(step);
     // What will be left once everything has broken off that already shakes

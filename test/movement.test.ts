@@ -381,6 +381,17 @@ describe("the borders", () => {
   });
 });
 
+test("nobody hops on in the air past the edge", () => {
+  const arena: Arena = { halfWidth: 1, halfDepth: 1, edge: "DROP" };
+  // Every jump comes back to exactly the height of the ground.
+  const hop = { ...right, jump: true };
+  expect(hasFallen(lastOf(run([createPawn(0, 0)], [hop], 90, arena))[0]!)).toBe(
+    true,
+  );
+  const stay = run([createPawn(0, 0)], [jump], 90, arena).flat();
+  expect(stay.some(hasFallen)).toBe(false);
+});
+
 describe("obstacles", () => {
   const box: Obstacle = {
     x: 3,

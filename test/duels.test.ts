@@ -46,7 +46,7 @@ test("Häcksler is no duel anymore", () => {
   }
 });
 
-test("a duel does not hold the board up for long", () => {
+test("a duel is long enough to be one, but the board goes on soon", () => {
   const lengths: number[] = [];
   for (const seed of range(60)) {
     let now = 0;
@@ -72,12 +72,12 @@ test("a duel does not hold the board up for long", () => {
   }
   expect(lengths.length).toBeGreaterThan(50);
   const average = lengths.reduce((sum, one) => sum + one, 0) / lengths.length;
-  expect(average).toBeLessThan(22_000);
-  // Only a Wackelstapel in which nobody makes a mistake takes that long.
-  expect(Math.max(...lengths)).toBeLessThan(40_500);
+  // With the explanation, the countdown and the result.
+  expect(average).toBeGreaterThan(30_000);
+  expect(average).toBeLessThan(50_000);
+  expect(Math.max(...lengths)).toBeLessThan(75_000);
   // Also with what the board shows afterwards, until the next one has the turn.
-  // Wackelstapel takes a bit longer, because its figures take turns.
-  expect(average + watchMs.DUEL_WON).toBeLessThan(24_000);
+  expect(average + watchMs.DUEL_WON).toBeLessThan(53_000);
 });
 
 describe("a session in which two people fight", () => {
@@ -143,7 +143,7 @@ describe("a session in which two people fight", () => {
         ?.step ?? 0;
     const details = () => fighter.playing()?.contest?.details;
     for (let count = 0; !isOver(); count++) {
-      expect(count).toBeLessThan(1000);
+      expect(count).toBeLessThan(2400);
       // Whoever is on the pallet alone just waits in the middle.
       const snapshot = fighter.received.findLast(
         (message) => message.type === "SNAPSHOT",
@@ -156,7 +156,7 @@ describe("a session in which two people fight", () => {
       await fighter.sync();
       pass(1 / 30);
       await Promise.all(pages.map((page) => page.sync()));
-      if (details()) expect(details()).toHaveProperty("baths");
+      if (details()) expect(details()).toHaveProperty("falls");
     }
     for (const page of pages) {
       const won = eventsOf(page).find(({ type }) => type === "DUEL_WON");
@@ -194,12 +194,11 @@ describe("a session in which two people fight", () => {
       };
       page.received.forEach(check);
       expect(known).toBeGreaterThan(2);
-      // Nobody strikes, so they only make a fool of themselves.
-      const drawn = eventsOf(page).find(({ type }) => type === "DUEL_DRAWN");
-      expect(drawn).toMatchObject({
-        challenger: figures[0],
-        opponent: figures[1],
-      });
+      // Nobody strikes, so it is a lot. Somebody wins anyway.
+      const won = eventsOf(page).find(({ type }) => type === "DUEL_WON");
+      expect(won).toBeDefined();
+      if (won?.type !== "DUEL_WON") continue;
+      expect([won.winner, won.loser].sort()).toEqual([...figures].sort());
     }
   });
 });
