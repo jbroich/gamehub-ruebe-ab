@@ -2,9 +2,10 @@
  * Renders the board together with the signs and panels of the page, the way
  * somebody sees it during a game:
  *
- *     node e2e/scene/render-board.ts <folder> [names]
+ *     node e2e/scene/render-board.ts <folder> [names] [width]x[height]
  *
- * `names` limits it to some of the moments below. PLAYWRIGHT_CHROMIUM can name another browser than
+ * `names` limits it to some of the moments below. The size is the one of the window.
+ * PLAYWRIGHT_CHROMIUM can name another browser than
  * the one Playwright installs.
  */
 import { mkdir } from "node:fs/promises";
@@ -16,7 +17,8 @@ import type { BoardRequest } from "./board.tsx";
 import { startPad } from "../../src/shared/map.ts";
 import { softwareRendering } from "./browser.ts";
 
-const [folder, only] = process.argv.slice(2);
+const [folder, only, size = "1280x720"] = process.argv.slice(2);
+const [width = 1280, height = 720] = size.split("x").map(Number);
 if (!folder) throw new Error("Say where the pictures belong");
 
 const lock = { type: "TURF_LOCKED", figure: 2, pad: 16, until: 5 } as const;
@@ -56,10 +58,10 @@ const moments: Record<string, BoardRequest> = {
   },
   // One hands something over to the other, right in front of everybody.
   ...Object.fromEntries(
-    [300, 900, 1500].map((ageMs) => [
+    [300, 1100, 1600, 2500, 3400].map((ageMs) => [
       `toll-${ageMs}`,
       {
-        pads: [26, 16, 5, 102],
+        pads: [3, 16, 5, 102],
         turn: 1,
         event: { type: "TOLL_PAID", figure: 1, owner: 0, pad: 16, amount: 5 },
         ageMs,
@@ -67,7 +69,7 @@ const moments: Record<string, BoardRequest> = {
     ]),
   ),
   ...Object.fromEntries(
-    [250, 1000, 1700].map((ageMs) => [
+    [300, 800, 1700, 2700].map((ageMs) => [
       `takeover-${ageMs}`,
       {
         pads: [58, 60, 16, 16],
@@ -87,7 +89,7 @@ const moments: Record<string, BoardRequest> = {
     pads: [58, 60, 16, 40, 41, 77],
     turn: 4,
     event: { type: "DUEL_WON", winner: 5, loser: 4, amount: 6 },
-    ageMs: 1100,
+    ageMs: 3300,
   },
   map: { pads: [3, 41, 58, 94], turn: 0, dice: [2, 5], isMapOpen: true },
 };
@@ -108,7 +110,7 @@ await mkdir(folder, { recursive: true });
 for (const [name, request] of Object.entries(moments)) {
   if (only && !only.split(",").includes(name)) continue;
   const page = await browser.newPage({
-    viewport: { width: 1280, height: 720 },
+    viewport: { width, height },
   });
   page.on("pageerror", (error) => console.error(error));
   await page.goto(`${server.resolvedUrls?.local[0]}board.html`);

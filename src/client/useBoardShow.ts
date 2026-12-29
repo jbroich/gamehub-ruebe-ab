@@ -129,24 +129,27 @@ export function useCover(
     }
     return () => {
       observer.disconnect();
-      show.keepClear({ left: 0, bottom: 0 });
+      show.keepClear({ left: 0, bottom: 0, top: 0 });
     };
   }, [show, cover, content]);
 }
 
-/** Whatever goes from side to side at the bottom, or fills the left side. */
+/** Whatever goes from side to side at the bottom or top, or fills the left side. */
 function measureCover(elements: readonly Element[]): Cover {
   let left = 0;
   let bottom = 0;
+  let top = 0;
   for (const element of elements) {
     const box = element.getBoundingClientRect();
     const isAtBottom = box.height > 0 && box.bottom > innerHeight * 0.8;
     const isFromSideToSide = box.width > innerWidth * 0.6;
     if (isAtBottom && isFromSideToSide) {
       bottom = Math.max(bottom, 1 - box.top / innerHeight);
+    } else if (isFromSideToSide && box.bottom < innerHeight * 0.5) {
+      top = Math.max(top, box.bottom / innerHeight);
     } else if (box.height > innerHeight * 0.6 && box.left < innerWidth * 0.1) {
       left = Math.max(left, box.right / innerWidth);
     }
   }
-  return { left, bottom };
+  return { left, bottom, top };
 }

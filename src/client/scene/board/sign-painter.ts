@@ -1,6 +1,7 @@
 import { type Area, district } from "../../../shared/map.ts";
 import type { BoardShow, ScreenPoint } from "./board-show.ts";
 import { paymentsIn } from "./payments.ts";
+import { countHandedOver } from "./timing.ts";
 import { type LabelBox, spreadLabels } from "./spread-labels.ts";
 
 /** Where an area has its name on the map, above everybody who may stand there */
@@ -21,6 +22,9 @@ const areasFrom = 0.66;
 const paymentLift = -2;
 /** In meters above the head */
 const paymentHeight = { from: 0.4, to: 1.9 };
+
+/** To the side of the window, in pixels */
+const closeMargin = 12;
 
 interface Sign extends LabelBox {
   readonly element: HTMLElement;
@@ -174,7 +178,22 @@ export class SignPainter {
   #paintPayments(): void {
     let used = 0;
     for (const cue of this.#show.running) {
-      for (const { figure, amount } of paymentsIn(cue.event)) {
+      const closeUp = this.#show.closeUp;
+      const isClose = closeUp?.cue === cue;
+      for (const payment of paymentsIn(cue.event)) {
+        const { figure } = payment;
+        if (isClose && figure !== closeUp.figure) continue;
+        // It grows with every bundle that is gone or there.
+        const amount =
+          isClose && cue.event.type !== "TURF_TAKEN_OVER"
+            ? Math.sign(payment.amount) *
+              countHandedOver(
+                Math.abs(payment.amount),
+                closeUp.isGiving,
+                this.#show.ageOf(cue),
+              )
+            : payment.amount;
+        if (amount === 0) continue;
         const sign = this.#payments[used];
         if (!sign) return;
         used++;
@@ -190,7 +209,13 @@ export class SignPainter {
           sign.element.textContent = text;
           sign.element.classList.toggle("loss", amount < 0);
         }
-        sign.element.style.opacity = String(Math.min(1, (1 - progress) * 4));
+        // Small windows cut it off otherwise.
+        if (side && sign.isVisible) {
+          const least = sign.width / 2 + closeMargin;
+          sign.x = Math.max(least, Math.min(this.#width - least, sign.x));
+        }
+        const opacity = side ? 1 : Math.min(1, (1 - progress) * 4);
+        sign.element.style.opacity = String(opacity);
         this.#move(sign);
       }
     }

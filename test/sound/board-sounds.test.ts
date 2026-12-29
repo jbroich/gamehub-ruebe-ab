@@ -189,6 +189,22 @@ describe("who listens", () => {
     expect(listFor({ ...toll, amount: 0 }, 0)).toEqual([]);
     expect(listFor({ ...toll, amount: 2 }, 0)).not.toEqual([]);
   });
+
+  test("hears every bundle leave and arrive, and the cash register at last", () => {
+    const toll = { type: "TOLL_PAID", figure: 1, owner: 2, pad: 3 } as const;
+    const seats = { you: 0, characters: [0, 1, 2] };
+    const sounds = planSounds({ ...toll, amount: 2 }, seats).toSorted(
+      (one, other) => one.at - other.at,
+    );
+    expect(sounds.map(({ design }) => design.name)).toEqual([
+      "cash is paid",
+      "cash is paid",
+      "cash is caught",
+      "cash is caught",
+      "cash register",
+    ]);
+    expect(sounds.at(-1)?.at).toBeLessThan(watchMs.TOLL_PAID);
+  });
 });
 
 test("several winners share one payday", () => {

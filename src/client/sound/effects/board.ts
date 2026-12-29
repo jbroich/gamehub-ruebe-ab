@@ -170,6 +170,52 @@ export const cashCaught: SoundDesign = {
   },
 };
 
+/**
+ * All of it is there: a key of an old cash register is pressed, its bell rings,
+ * and the drawer slides open. The bell is a low one, so that it is not shrill.
+ */
+export const cashRegister: SoundDesign = {
+  name: "cash register",
+  seconds: 0.95,
+  level: "EVENT",
+  isImportant: true,
+  build(studio) {
+    // Ka
+    studio.strike(materials.wood, { pitch: 310, force: 0.9, ringing: 0.4 });
+    studio.strike(materials.sheet, { pitch: 520, force: 0.4, ringing: 0.12 });
+    studio.noise({
+      volume: [
+        [0, 0.8],
+        [0.03, 0],
+      ],
+      into: studio.filter("bandpass", 1900, 0.8),
+    });
+    // Ching
+    for (const [at, pitch, force] of [
+      [0.11, 1174, 1],
+      [0.125, 1480, 0.6],
+    ] as const) {
+      studio.strike(materials.bell, { at, pitch, force, ringing: 0.45 });
+    }
+    studio.noise({
+      at: 0.13,
+      volume: [
+        [0, 0],
+        [0.05, 0.35],
+        [0.17, 0],
+      ],
+      into: studio.filter("bandpass", 1100, 0.6),
+    });
+    // The drawer is open.
+    studio.strike(materials.wood, {
+      at: 0.31,
+      pitch: 150,
+      force: 0.9,
+      ringing: 0.5,
+    });
+  },
+};
+
 /** Paying hurts: the bundle is slammed on a counter, one coin rolls away. */
 export const cashPaid: SoundDesign = {
   name: "cash is paid",

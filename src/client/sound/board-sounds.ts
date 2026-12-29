@@ -7,6 +7,10 @@ import { district } from "../../shared/map.ts";
 import { characterNameOf } from "../characters.ts";
 import { type Cue, Director } from "../scene/board/director.ts";
 import {
+  cashDelayMs,
+  cashFlightMs,
+  cashFlightPerBundleMs,
+  countBundles,
   crowbarBlowMs,
   flagDropMs,
   turfDealtMs,
@@ -14,9 +18,10 @@ import {
   glueFallsMs,
   glueLandsMs,
   grabMs,
+  handoverFlightMs,
   lockDropMs,
   lockFallsMs,
-  planCashFlight,
+  planHandover,
   towerBlowsMs,
   trapTimes,
   potDropMs,
@@ -132,21 +137,45 @@ function planThrow(
 }
 
 /** Somebody gets cash, bundle by bundle. */
-function listCatches(
-  figure: number,
-  amount: number,
-  isHandedOver = false,
-): PlannedSound[] {
-  const { count, startsAt, delay, duration } = planCashFlight(
-    amount,
-    isHandedOver,
-  );
+function listCatches(figure: number, amount: number): PlannedSound[] {
+  const count = countBundles(amount);
+  const flightMs = cashFlightMs + count * cashFlightPerBundleMs;
   return Array.from({ length: count }, (_, index) => ({
-    at: startsAt + index * delay + duration,
+    at: index * cashDelayMs + flightMs,
     design: board.cashCaught,
     figure,
     pitch: 1 + index * 0.06,
   }));
+}
+
+/** Bundle by bundle, one loses it, and then the other one catches it. */
+function listHandover(
+  giver: number,
+  taker: number,
+  amount: number,
+): PlannedSound[] {
+  const { count, delay, leavesAt, fallsAt } = planHandover(amount);
+  const isThere = fallsAt + (count - 1) * delay + handoverFlightMs;
+  const bundles = Array.from({ length: count }, (_, index) => index).flatMap(
+    (index) => [
+      {
+        at: leavesAt + index * delay,
+        design: board.cashPaid,
+        figure: giver,
+        volume: 0.8,
+      },
+      {
+        at: fallsAt + index * delay + handoverFlightMs,
+        design: board.cashCaught,
+        figure: taker,
+        pitch: 1 + index * 0.06,
+      },
+    ],
+  );
+  return [
+    ...bundles,
+    { at: isThere + 60, design: board.cashRegister, figure: taker },
+  ];
 }
 
 /** Everybody hears the same events, because everybody sees them. */
@@ -202,10 +231,10 @@ export function planSounds(
       const { figure, owner, amount } = event;
       if (amount === 0) return [];
       const volume = volumeFor(figure, owner);
-      return [
-        { at: grabMs, design: board.cashPaid, figure, volume },
-        ...listCatches(owner, amount, true).map((one) => ({ ...one, volume })),
-      ];
+      return listHandover(figure, owner, amount).map((one) => ({
+        ...one,
+        volume: volume * (one.volume ?? 1),
+      }));
     }
     // The flag falls as soon as the camera is there.
     case "TURF_DEALT": {
@@ -335,7 +364,7 @@ export function planSounds(
     case "DUEL_WON":
       return [
         { at: 0, design: board.pounding },
-        ...listCatches(event.winner, event.amount, true),
+        ...listHandover(event.loser, event.winner, event.amount),
       ];
     case "DUEL_DRAWN":
       return [{ at: 0, design: board.letdown }];

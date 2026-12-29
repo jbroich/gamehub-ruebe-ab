@@ -27,6 +27,9 @@ import { Trap } from "./trap.ts";
 const longestGlide = 16;
 const flight = { height: 0.6, risingSeconds: 0.62 };
 
+/** Close up, everything passes by much faster. */
+const farthestCloseGlide = 5;
+
 /** In meters. The figure itself must not leave the picture. */
 const mostSideways = 6;
 
@@ -40,7 +43,7 @@ const startSideways = 2.2;
 const farthestForeground = 4.5;
 
 /** In meters, where an amount is to be read close up */
-const besideFigure = 1.5;
+const besideFigure = 1.55;
 const chestHeight = 1.7;
 
 const nothing: readonly never[] = [];
@@ -78,6 +81,9 @@ export class BoardShow implements Show {
   /** What somebody has to decide about, no matter who it is. */
   #padsInQuestion: readonly number[] = nothing;
   #isMapOpen = false;
+  #closeUp: CloseUp | undefined;
+  /** Whether the camera still comes back from a close-up. */
+  #isClose = false;
   #pointedAt: number | undefined;
   #shot: Shot | undefined;
   readonly #lastFocus = new Vector3();
@@ -118,7 +124,6 @@ export class BoardShow implements Show {
   close(): void {
     if (this.#scene.show !== this) return;
     this.#scene.show = undefined;
-    this.#gang.leave();
     this.#scene.crowd.mood = {};
   }
 
@@ -203,11 +208,20 @@ export class BoardShow implements Show {
 
   /** Next to a figure, but only as long as it is seen close up. */
   projectSide(figure: number): ScreenPoint | undefined {
-    const side = this.#gang.findSideOf(figure);
     const position = this.#gang.positionOf(figure);
-    if (side === undefined || !position) return undefined;
+    if (this.#closeUp?.figure !== figure || !position) return undefined;
     const { x, y, z } = position;
-    return this.project(x + side * besideFigure, y + chestHeight, z);
+    return this.project(x + besideFigure, y + chestHeight, z);
+  }
+
+  /** What the picture is about, if it is right in front of somebody. */
+  get closeUp(): CloseUp | undefined {
+    return this.#closeUp;
+  }
+
+  /** See `Director.ageOf`. */
+  ageOf(cue: Cue): number {
+    return this.#director.ageOf(cue);
   }
 
   /** How far left or right a figure is to be seen, from -1 to 1. */
@@ -239,15 +253,12 @@ export class BoardShow implements Show {
     const gang = this.#gang;
     director.advance(this.#now());
     this.onAdvance?.(director);
-    const closeUp = this.#findCloseUp();
+    this.#closeUp = this.#findCloseUp();
     // All of them have to move, so nothing here may stop at the first change.
     const changes = [
-      gang.advance(director, seconds, isCalm, closeUp),
+      gang.advance(director, seconds, isCalm),
       this.#dice.advance(director, gang, seconds, isCalm),
-      this.#flags.advance(director, seconds, isCalm, {
-        isMapShown: this.#shot === "MAP",
-        closeUpPad: closeUp?.pad,
-      }),
+      this.#flags.advance(director, seconds, isCalm, this.#shot === "MAP"),
       this.#cash.advance(director, gang, isCalm),
       this.#loot.advance(director, gang, seconds, isCalm),
       this.#pot.advance(director, gang, seconds, isCalm),
@@ -265,13 +276,8 @@ export class BoardShow implements Show {
       ...(turn && { turn: gang.figureOf(turn.figure) }),
       ...(own && { own }),
     });
-    if (closeUp) {
-      // Afterwards, the camera has not come from anywhere.
-      this.#shot = undefined;
-      this.#scene.view.showCloseUp(groundBelow(closeUp.pad));
-    } else {
-      this.#aim(seconds, isCalm);
-    }
+    if (this.#closeUp) this.#comeClose(this.#closeUp.figure);
+    else this.#aim(seconds, isCalm);
     return changes.includes(true);
   }
 
@@ -281,13 +287,19 @@ export class BoardShow implements Show {
     const { phase } = this.#board;
     // In the end, everybody stands in a line.
     if (phase === "AWARDS" || phase === "FINISHED") return undefined;
-    const director = this.#director;
-    return findCloseUp(
-      director.running,
-      (cue) => director.isHeld(cue),
-      director.pads,
-      director.turn?.figure,
-    );
+    return findCloseUp(this.#director);
+  }
+
+  /** Glides to somebody nearby, but cuts to everybody else, as in a film. */
+  #comeClose(figure: number): void {
+    const { view } = this.#scene;
+    const position = this.#gang.positionOf(figure);
+    if (!position) return;
+    if (position.distanceTo(this.#lastFocus) > farthestCloseGlide) view.cut();
+    this.#lastFocus.copy(position);
+    this.#risingLeft = 0;
+    this.#isClose = true;
+    view.showCloseUp(position, this.#looks[figure]?.height ?? 0);
   }
 
   /**
@@ -351,7 +363,12 @@ export class BoardShow implements Show {
     if (this.#pointedAt === undefined) focus.x += this.#findSideways(focus);
     const isFarAway = focus.distanceTo(this.#lastFocus) > longestGlide;
     this.#risingLeft = Math.max(0, this.#risingLeft - seconds);
-    if (isFarAway && before !== undefined && before !== "MAP") {
+    const wasClose = this.#isClose;
+    this.#isClose = false;
+    if (wasClose) {
+      const distance = focus.distanceTo(this.#lastFocus);
+      if (distance > farthestCloseGlide) view.cut();
+    } else if (isFarAway && before !== undefined && before !== "MAP") {
       // Whoever wants less motion is there at once, and so is a brisk board.
       if (isCalm || this.#board.tempo === "BRISK") view.cut();
       else this.#risingLeft = flight.risingSeconds;

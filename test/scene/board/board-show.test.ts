@@ -1,7 +1,10 @@
 import { Box3, type Group, Mesh, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { BoardShow } from "../../../src/client/scene/board/board-show.ts";
-import { turfDealtMs } from "../../../src/client/scene/board/timing.ts";
+import {
+  takerShownMs,
+  turfDealtMs,
+} from "../../../src/client/scene/board/timing.ts";
 import { standingPlaceOn } from "../../../src/client/scene/district-scene.ts";
 import {
   rules,
@@ -552,30 +555,40 @@ describe("whoever takes something from somebody", () => {
     pad,
     amount: 3,
   } as const;
-  const halfway = watchMs.TOLL_PAID / 2;
-  const isVisible = ({ stage }: ReturnType<typeof open>) =>
-    stage.figures.slice(0, 3).map(({ object }) => object.visible);
+  /** How far the camera is away from this figure */
+  const distanceTo = (
+    { stage, figureAt }: ReturnType<typeof open>,
+    figure = 0,
+  ) => stage.view.camera.position.distanceTo(figureAt(figure));
 
   test.each([false, true])(
-    "stands face to face with them, and then both are back (calm: %s)",
+    "stays on the own pad, and the camera goes from one to the other (calm: %s)",
     (isCalm) => {
       const game = open(board);
-      game.run(100, isCalm);
-      const far = game.figureAt(1).clone();
+      game.run(2000, isCalm);
+      const places = [0, 1, 2].map((figure) => game.figureAt(figure).clone());
+      const usual = distanceTo(game);
+      const expectNobodyMoved = () => {
+        for (const [figure, place] of places.entries()) {
+          expect(game.figureAt(figure).distanceTo(place)).toBeLessThan(0.01);
+        }
+      };
       game.show.receive(board, [toll]);
-      game.run(halfway, isCalm);
-      const between = game.figureAt(0).distanceTo(game.figureAt(1));
-      expect(between).toBeGreaterThan(1.5);
-      expect(between).toBeLessThan(3);
-      expect(game.figureAt(0).distanceTo(standingPlaceOn(pad))).toBeLessThan(2);
-      expect(isVisible(game)).toEqual([true, true, false]);
+      game.run(takerShownMs - 100, isCalm);
+      expect(distanceTo(game, 0)).toBeLessThan(usual / 2);
       expect(game.show.projectSide(0)).toBeDefined();
-      expect(game.show.projectHead(2)).toBeUndefined();
+      expect(game.show.projectSide(1)).toBeUndefined();
+      expectNobodyMoved();
 
-      game.run(waitMsOf(toll) - halfway + 2000, isCalm);
-      expect(game.figureAt(1).distanceTo(far)).toBeLessThan(0.01);
-      expect(isVisible(game)).toEqual([true, true, true]);
-      expect(game.show.projectSide(0)).toBeUndefined();
+      game.run(300, isCalm);
+      expect(distanceTo(game, 1)).toBeLessThan(usual / 2);
+      expect(game.show.projectSide(1)).toBeDefined();
+      expectNobodyMoved();
+
+      game.run(waitMsOf(toll) + 1000, isCalm);
+      expect(distanceTo(game, 0)).toBeCloseTo(usual, 0);
+      expect(game.show.closeUp).toBeUndefined();
+      expectNobodyMoved();
       expect(game.show.findStandings()).toEqual([pad, 40, 60]);
     },
   );
@@ -583,19 +596,11 @@ describe("whoever takes something from somebody", () => {
   test("does not disturb anybody who looks at the map", () => {
     const game = open(board);
     game.show.openMap(true);
-    game.run(100);
+    game.run(2000);
+    const before = distanceTo(game);
     game.show.receive(board, [toll]);
-    game.run(halfway);
-    expect(game.figureAt(1).distanceTo(standingPlaceOn(40))).toBeLessThan(2);
-    expect(isVisible(game)).toEqual([true, true, true]);
-  });
-
-  test("does not leave anybody hidden if the board has to go", () => {
-    const game = open(board);
-    game.run(100);
-    game.show.receive(board, [toll]);
-    game.run(halfway);
-    game.show.close();
-    expect(isVisible(game)).toEqual([true, true, true]);
+    game.run(1000);
+    expect(distanceTo(game)).toBeCloseTo(before);
+    expect(game.show.closeUp).toBeUndefined();
   });
 });

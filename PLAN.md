@@ -152,16 +152,16 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 |---|---|---|---|
 | Time for a decision, in the first round | 45 s | 40 s | 30 s |
 | Later | 30 s | 25 s | 20 s |
-| A turn, 4 figures | 20.6 s | 15.4 s | 9.9 s |
-| Session of 8 rounds, 4 figures | 24 min | 21 min | 18 min |
-| Session of 8 rounds, 6 figures | 32 min | 28 min | 23 min |
+| A turn, 4 figures | 21.5 s | 16.4 s | 10.9 s |
+| Session of 8 rounds, 4 figures | 25 min | 22 min | 19 min |
+| Session of 8 rounds, 6 figures | 33 min | 29 min | 25 min |
 | The show after the last round, 4 figures | 46 s | 42 s | 38 s |
 
 Since the second feedback of 2026-12-29, everything that has to be read stays longer once more, and a second line below it says what the news mean, such as who gets the toll from now on.
 
-That is 3 to 6 minutes more than in 0.11.0, measured in the same way: first turfs one after another, the show, longer duels, and more time to read. People think longer than bots. If six of them play 12 rounds and need the whole time for every decision, a session takes up to about 145 minutes. That is why the manifest allows 180 since round 7. The hub allows 240 at most.
+That is 4 to 8 minutes more than in 0.11.0, measured in the same way: close-ups, first turfs one after another, the show, longer duels, and more time to read. People think longer than bots. If six of them play 12 rounds and need the whole time for every decision, a session takes up to about 145 minutes. That is why the manifest allows 180 since round 7. The hub allows 240 at most.
 
-**Close-ups.** When somebody takes something from somebody, the camera cuts to both of them, face to face, no matter how far apart they are on the map: for toll, a turf that is taken over, and the stake of a duel. One loses it and sulks, the other one gets it and cheers, and the amounts stand next to them. Then it cuts back. Whoever has the map open or has to decide is not disturbed. That adds 10 to 40 seconds to a session, see `src/client/scene/board/close-up.ts`.
+**Close-ups.** When somebody takes something from somebody, everybody stays on their own pad, and the camera comes close to one after the other: first to whoever pays, whose cash goes up and out of the picture bundle by bundle, then to whoever gets it, where it comes down again. The amount next to them counts along. That is how it works for toll and for the stake of a duel. A turf that is taken over comes first, and then whoever has lost it. Whoever has the map open or has to decide is not disturbed. See `src/client/scene/board/close-up.ts`.
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 

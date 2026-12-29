@@ -121,11 +121,11 @@ describe("bots among themselves", () => {
         lengths.push(turnsMs / rounds);
       }
       // Nobody stands still: besides its minigames, stews, duels, first turfs and show, a game
-      // takes less than ten seconds per figure and round, and not even the
+      // takes less than eleven seconds per figure and round, and not even the
       // slowest one of all takes two more. Close-ups are a part of that.
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
-      expect(average).toBeLessThan(10_000 * figureCount);
-      expect(Math.max(...lengths)).toBeLessThan(11_500 * figureCount);
+      expect(average).toBeLessThan(11_000 * figureCount);
+      expect(Math.max(...lengths)).toBeLessThan(12_500 * figureCount);
       expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
     },
   );
@@ -192,7 +192,7 @@ describe("bots among themselves", () => {
   });
 
   test.each([4, 6])(
-    "need at most ten seconds for a turn on average, with %i figures",
+    "need at most eleven seconds for a turn on average, with %i figures",
     (figureCount) => {
       const turns: number[] = [];
       for (let seed = 0; seed < 60; seed++) {
@@ -221,10 +221,10 @@ describe("bots among themselves", () => {
       }
       expect(turns.length).toBeGreaterThan(60 * 8 * figureCount * 0.8);
       const sum = turns.reduce((total, ms) => total + ms, 0);
-      expect(sum / turns.length).toBeLessThan(10_000);
+      expect(sum / turns.length).toBeLessThan(11_000);
       // Nobody has to sit through a turn that never ends, either. Whoever pays
       // on the way sees a close-up every time.
-      expect(Math.max(...turns)).toBeLessThan(23_000);
+      expect(Math.max(...turns)).toBeLessThan(26_000);
     },
   );
 });

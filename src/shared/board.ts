@@ -559,11 +559,12 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   // What comes of it follows at once.
   DECIDED: 0,
   STEPPED: 380,
-  // Close up, one hands it over to the other. The next two are seen like that, too.
-  TOLL_PAID: 1900,
+  // Close up, first at whoever pays and then at whoever gets it. The next two are
+  // seen like that, too.
+  TOLL_PAID: 3800,
   CASH_FOUND: 900,
   TURF_CLAIMED: 1000,
-  TURF_TAKEN_OVER: 1900,
+  TURF_TAKEN_OVER: 3200,
   TURF_EXTENDED: 900,
   // Long enough to notice that this was all.
   OWN_TURF_VISITED: 400,
@@ -590,7 +591,7 @@ export const watchMs: Readonly<Record<BoardEvent["type"], number>> = {
   TEAMS_DRAWN: 3200,
   STEW_LEFTOVERS: 900,
   MINIGAME_STARTED: 900,
-  DUEL_WON: 2100,
+  DUEL_WON: 3800,
   DUEL_DRAWN: 1300,
   PAID_OUT: 1800,
   // Every step of the show has a timetable of its own, see `stage-moment.ts`.
@@ -621,6 +622,10 @@ const movingTypes: ReadonlySet<BoardEvent["type"]> = new Set([
   "SWAPPED",
   "TRAPPED",
   "CART_RIDDEN",
+  // Not a figure, but what one of them has to hand over
+  "TOLL_PAID",
+  "TURF_TAKEN_OVER",
+  "DUEL_WON",
 ]);
 
 /** How much longer the event itself takes. */
@@ -641,9 +646,9 @@ const readingShares: Partial<Record<BoardEvent["type"], number>> = {
   DECIDED: 0.35,
   STEPPED: 0,
   // The picture tells most of it.
-  TOLL_PAID: 0.6,
-  TURF_TAKEN_OVER: 0.7,
-  DUEL_WON: 0.7,
+  TOLL_PAID: 0.15,
+  TURF_TAKEN_OVER: 0.3,
+  DUEL_WON: 0.3,
   // They have said no already.
   PASSED: 0,
   // Nothing has changed.

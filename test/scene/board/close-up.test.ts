@@ -6,14 +6,15 @@ import {
 import type { Cue } from "../../../src/client/scene/board/director.ts";
 import { findPart } from "../../../src/client/scene/board/gang.ts";
 import {
-  grabMs,
-  planCashFlight,
+  countHandedOver,
+  handoverFlightMs,
+  ownerShownMs,
+  planHandover,
+  takerShownMs,
 } from "../../../src/client/scene/board/timing.ts";
 import {
   type BoardEvent,
   rules,
-  type Tempo,
-  tempos,
   waitMsOf,
   watchMsOf,
 } from "../../../src/shared/board.ts";
@@ -34,9 +35,11 @@ const takeover = {
 } as const;
 const duel = { type: "DUEL_WON", winner: 0, loser: 1, amount: 5 } as const;
 
-function createCue(event: BoardEvent): Cue {
+/** A show in which only this happens, since `age` */
+function direct(event: BoardEvent, age: number, isHeld = true) {
   const times = { startsAt: 0, arrivesAt: 1, endsAt: 1, freeAt: 1 };
-  return { event, ...times, stretch: 1, receivedAt: 0 };
+  const cue: Cue = { event, ...times, stretch: 1, receivedAt: 0 };
+  return { running: [cue], ageOf: () => age, isHeld: () => isHeld };
 }
 
 describe("a close-up", () => {
@@ -53,48 +56,57 @@ describe("a close-up", () => {
     expect(findHandover(claim as BoardEvent)).toBeUndefined();
   });
 
-  test("is where it happens, and a duel is over at whoever has the turn", () => {
-    const pads = [10, 11, 12];
-    const find = (event: BoardEvent, turn?: number) =>
-      findCloseUp([createCue(event)], () => true, pads, turn)?.pad;
-    expect(find(toll, 1)).toBe(3);
-    expect(find(takeover, 1)).toBe(3);
-    expect(find(duel, 1)).toBe(11);
-    expect(find(duel)).toBe(10);
+  test("goes from whoever pays to whoever gets it", () => {
+    const look = (event: BoardEvent, age: number) => {
+      const closeUp = findCloseUp(direct(event, age));
+      return closeUp && [closeUp.figure, closeUp.isGiving];
+    };
+    expect(look(toll, 0)).toEqual([1, true]);
+    expect(look(toll, takerShownMs)).toEqual([2, false]);
+    expect(look(duel, 0)).toEqual([1, true]);
+    expect(look(duel, takerShownMs)).toEqual([0, false]);
+    // A turf changes hands where the new owner stands.
+    expect(look(takeover, 0)).toEqual([1, false]);
+    expect(look(takeover, ownerShownMs)).toEqual([2, true]);
   });
 
   test("is over as soon as something else may happen", () => {
-    const cues = [createCue(toll)];
-    expect(findCloseUp(cues, () => false, [0, 1, 2], 1)).toBeUndefined();
+    expect(findCloseUp(direct(toll, 0, false))).toBeUndefined();
+    expect(findPart(direct(toll, 0, false), 1)).toBeUndefined();
   });
 
-  test("first shows who it is about, then one is sad and the other happy", () => {
-    const pair = { giver: 1 };
-    expect(findPart(pair, 1, 0)).toBe("STAND");
-    expect(findPart(pair, 2, 0)).toBe("REACH");
-    expect(findPart(pair, 1, 1500)).toBe("SULK");
-    expect(findPart(pair, 2, 1500)).toBe("CHEER");
+  test("one is sad once it is gone, the other one happy once it is there", () => {
+    expect(findPart(direct(toll, 0), 1)).toBe("STAND");
+    expect(findPart(direct(toll, 1500), 1)).toBe("SULK");
+    expect(findPart(direct(toll, 1500), 2)).toBe("STAND");
+    expect(findPart(direct(toll, 3500), 2)).toBe("CHEER");
+    expect(findPart(direct(takeover, 100), 1)).toBe("REACH");
+    expect(findPart(direct(takeover, 1500), 1)).toBe("CHEER");
+    expect(findPart(direct(takeover, 2500), 2)).toBe("SULK");
+    expect(findPart(direct(toll, 1500), 0)).toBeUndefined();
   });
 
-  test.each(Object.keys(tempos) as Tempo[])(
-    "lasts until all the cash is there (%s)",
-    (tempo) => {
-      for (const amount of [1, 2, 5, rules.duelStake, 40]) {
-        const { count, startsAt, delay, duration } = planCashFlight(
-          amount,
-          true,
-        );
-        expect(startsAt).toBe(grabMs);
-        const arrivesAt = startsAt + (count - 1) * delay + duration;
-        for (const event of [
-          { ...toll, amount },
-          { ...duel, amount },
-        ]) {
-          expect(arrivesAt).toBeLessThanOrEqual(watchMsOf(event, tempo));
-        }
-      }
+  test.each([1, 2, 5, rules.duelStake, 40])(
+    "shows all %i cash leaving first, and then arriving",
+    (amount) => {
+      const { count, delay, leavesAt, fallsAt } = planHandover(amount);
+      const isGone = leavesAt + (count - 1) * delay;
+      const isThere = fallsAt + (count - 1) * delay + handoverFlightMs;
+      expect(isGone).toBeLessThan(takerShownMs);
+      expect(fallsAt).toBeGreaterThan(takerShownMs);
+      expect(isThere).toBeLessThan(watchMsOf({ ...toll, amount }));
+      expect(isThere).toBeLessThan(watchMsOf({ ...duel, amount }));
+
+      expect(countHandedOver(amount, true, 0)).toBe(0);
+      expect(countHandedOver(amount, true, isGone)).toBe(amount);
+      expect(countHandedOver(amount, false, fallsAt)).toBe(0);
+      expect(countHandedOver(amount, false, isThere)).toBe(amount);
     },
   );
+
+  test("stays long enough at whoever has lost a turf", () => {
+    expect(watchMsOf(takeover) - ownerShownMs).toBeGreaterThan(1000);
+  });
 
   test("nobody waits for somebody who is broke", () => {
     expect(watchMsOf({ ...toll, amount: 0 })).toBe(0);

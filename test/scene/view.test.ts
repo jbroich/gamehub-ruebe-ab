@@ -108,7 +108,7 @@ describe("a picture that is partly covered", () => {
 
   test("shows every pad above a panel at the bottom", () => {
     for (const pad of pads.keys()) {
-      const { y } = findFeet(pad, { left: 0, bottom: 0.5 });
+      const { y } = findFeet(pad, { left: 0, bottom: 0.5, top: 0 });
       expect(y, `pad ${pad}`).toBeLessThan(0.5);
       expect(y, `pad ${pad}`).toBeGreaterThan(0.1);
     }
@@ -116,8 +116,8 @@ describe("a picture that is partly covered", () => {
 
   test("moves to the right of a panel on the left", () => {
     const wide = 16 / 9;
-    const before = findFeet(5, { left: 0, bottom: 0 }, wide);
-    const after = findFeet(5, { left: 0.4, bottom: 0 }, wide);
+    const before = findFeet(5, { left: 0, bottom: 0, top: 0 }, wide);
+    const after = findFeet(5, { left: 0.4, bottom: 0, top: 0 }, wide);
     expect(after.x - before.x).toBeCloseTo(0.2);
     expect(after.y).toBeCloseTo(before.y);
   });
@@ -133,16 +133,16 @@ describe("a picture that is partly covered", () => {
       );
       return (other?.x ?? 0) - (one?.x ?? 0);
     };
-    const usual = measure({ left: 0, bottom: 0 });
-    expect(measure({ left: 0.3, bottom: 0.5 })).toBeCloseTo(usual);
+    const usual = measure({ left: 0, bottom: 0, top: 0 });
+    expect(measure({ left: 0.3, bottom: 0.5, top: 0 })).toBeCloseTo(usual);
   });
 
   test("goes back once nothing covers it anymore", () => {
     const view = new View();
     view.focusOn(standingPlaceOn(5));
-    view.keepClear({ left: 0.4, bottom: 0.6 });
+    view.keepClear({ left: 0.4, bottom: 0.6, top: 0 });
     view.advance();
-    view.keepClear({ left: 0, bottom: 0 });
+    view.keepClear({ left: 0, bottom: 0, top: 0 });
     expect(view.advance()).toBe(true);
     const usual = new View();
     usual.focusOn(standingPlaceOn(5));
@@ -191,20 +191,51 @@ test("a cut does not glide", () => {
   expect(view.advance(0.01)).toBe(false);
 });
 
-test("a close-up is there at once, closer than usual, and over at once", () => {
+describe("a close-up", () => {
   const place = standingPlaceOn(16);
-  const view = new View();
-  view.focusOn(place);
-  view.advance();
-  const usual = view.camera.position.clone();
-  view.showCloseUp(place);
-  // Just as long as a single frame, without any gliding
-  view.advance(0.016);
-  const { position } = view.camera;
-  expect(position.distanceTo(place)).toBeLessThan(usual.distanceTo(place) / 2);
-  expectVisible(view, place);
-  expect(view.advance(0.016)).toBe(false);
-  view.focusOn(place);
-  view.advance(0.016);
-  expect(position.distanceTo(usual)).toBeLessThan(0.001);
+  const height = 2.6;
+  const head = place.clone().setY(place.y + height);
+
+  function comeClose(cover: Cover, aspect = 16 / 9): View {
+    const view = new View();
+    view.setAspect(aspect);
+    view.keepClear(cover);
+    view.showCloseUp(place, height);
+    view.advance();
+    return view;
+  }
+
+  test("fills most of the picture with the figure, and leaves it again", () => {
+    const view = new View();
+    view.focusOn(place);
+    view.advance();
+    const usual = view.camera.position.clone();
+    view.showCloseUp(place, height);
+    view.advance(0.05);
+    const { position } = view.camera;
+    const gliding = position.distanceTo(place);
+    expect(gliding).toBeLessThan(usual.distanceTo(place));
+    view.advance();
+    expect(position.distanceTo(place)).toBeLessThan(gliding / 2);
+    view.focusOn(place);
+    view.advance();
+    expect(position.distanceTo(usual)).toBeLessThan(0.001);
+  });
+
+  test.each([
+    [{ left: 0, bottom: 0.1, top: 0.18 }, 16 / 9],
+    // Small windows have the standings at the top.
+    [{ left: 0, bottom: 0, top: 0.36 }, 760 / 640],
+    [{ left: 0, bottom: 0, top: 0.32 }, 480 / 800],
+  ])(
+    "shows the whole figure next to what covers the scene (%#)",
+    (cover, aspect) => {
+      const view = comeClose(cover, aspect);
+      const top = view.project(head)?.y ?? 0;
+      const feet = view.project(place)?.y ?? 0;
+      expect(top).toBeGreaterThan(cover.top);
+      expect(feet).toBeLessThan(1 - cover.bottom);
+      expect(feet - top).toBeGreaterThan(0.25);
+    },
+  );
 });

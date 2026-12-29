@@ -7,7 +7,7 @@ import type { Action } from "../figures/animation.ts";
 import type { Figure } from "../figures/figure.ts";
 import { hop, hopSecondsBetween } from "../figures/hop.ts";
 import { Cart } from "./cart.ts";
-import type { CloseUp } from "./close-up.ts";
+import { findHandover } from "./close-up.ts";
 import type { Cue, Director } from "./director.ts";
 import type { Look } from "./looks.ts";
 import {
@@ -17,7 +17,14 @@ import {
   type Offset,
 } from "./placement.ts";
 import { judge, reactionMsOf, throwPlans, type Verdict } from "./throws.ts";
-import { grabMs, trapTimes } from "./timing.ts";
+import {
+  flagDropMs,
+  flagRemovalMs,
+  grabMs,
+  handoverFlightMs,
+  planHandover,
+  trapTimes,
+} from "./timing.ts";
 import { Trap } from "./trap.ts";
 
 /** How fast somebody makes room for others, in meters per second. */
@@ -36,14 +43,6 @@ const highestSwapPeak = 7;
 /** Until then, the Baron turns his back on the dice, by this angle. */
 const lookBackMs = 980;
 const backTurn = 1.75;
-
-/**
- * Close up, both stand next to the flag and look at each other, but never turn
- * their back on the audience.
- */
-const meeting = { x: 1.02, z: 0.5, turn: 0.7 };
-/** Whoever takes something first reaches for it, and then is happy. */
-const reachMs = 1150;
 
 type RollEvent = Extract<BoardEvent, { type: "ROLLED" }>;
 type MovingEvent = Extract<
@@ -109,7 +108,6 @@ export class Gang {
   #ranks: readonly number[] = [];
 
   readonly #own: number;
-  #closeUp: CloseUp | undefined;
 
   /** @param own The figure of whoever looks at this page */
   constructor(scene: Stage, looks: readonly Look[], trap: Trap, own: number) {
@@ -152,39 +150,25 @@ export class Gang {
     );
   }
 
-  /**
-   * @param closeUp Who has to be seen face to face, while the others are away
-   * @returns whether anybody looks different than before.
-   */
-  advance(
-    director: Director,
-    seconds: number,
-    isCalm: boolean,
-    closeUp?: CloseUp,
-  ): boolean {
-    const hasCut = this.#cutTo(closeUp, director.pads);
+  /** @returns whether anybody looks different than before. */
+  advance(director: Director, seconds: number, isCalm: boolean): boolean {
     const { pads } = director;
     const turn = director.turn?.figure;
     const isOther = (pad: number, figure: number) => pad !== this.#pads[figure];
     if (turn !== this.#turn || pads.some(isOther)) this.#arrange(pads, turn);
     let isTrapped = false;
     let isCarted = false;
-    let hasChanged = hasCut;
+    let hasChanged = false;
     for (const [figure, actor] of this.#actors.entries()) {
       // Without any movement, somebody simply is on the next pad.
       const isStill = isCalm || this.#isLinedUp;
-      const isMeeting = closeUp && isPartOf(closeUp, figure);
-      const cue = isStill || isMeeting ? undefined : findMove(director, figure);
+      const cue = isStill ? undefined : findMove(director, figure);
       const isNew = cue !== actor.cue;
       actor.cue = cue;
       let elapsed = seconds;
       if (this.#isLinedUp) {
         this.#standInLine(figure, actor);
         actor.figure.perform(this.#moodInLine(director, figure));
-      } else if (isMeeting) {
-        actor.figure.speed = 0;
-        const ageMs = director.ageOf(closeUp.cue);
-        actor.figure.perform(findPart(closeUp, figure, ageMs));
       } else if (cue) {
         const { event } = cue;
         const progress = director.progressOf(cue);
@@ -214,43 +198,6 @@ export class Gang {
     return hasChanged;
   }
 
-  /**
-   * Like in a film: from one picture to the next, everybody is where they have
-   * to be. Nobody is seen on the way.
-   * @returns whether that has just happened.
-   */
-  #cutTo(closeUp: CloseUp | undefined, pads: readonly number[]): boolean {
-    const before = this.#closeUp;
-    if (closeUp?.cue === before?.cue) return false;
-    this.#closeUp = closeUp;
-    for (const [figure, actor] of this.#actors.entries()) {
-      const isPart = closeUp && isPartOf(closeUp, figure);
-      actor.figure.object.visible = !closeUp || isPart === true;
-      if (closeUp && isPart) {
-        const side = figure === closeUp.giver ? -1 : 1;
-        const place = this.#wanted.copy(this.#placeOf(closeUp.pad));
-        place.x += side * meeting.x;
-        place.z += meeting.z;
-        actor.figure.place(place, -side * meeting.turn);
-      } else if (before && isPartOf(before, figure)) {
-        const place = this.#standOn(pads[figure] ?? 0, actor);
-        actor.figure.place(place, actor.heading);
-      }
-    }
-    return true;
-  }
-
-  /** Whoever was away for a close-up is there again for the next show. */
-  leave(): void {
-    for (const { figure } of this.#actors) figure.object.visible = true;
-  }
-
-  /** Close up, there is room next to the figures for what it is about. */
-  findSideOf(figure: number): -1 | 1 | undefined {
-    if (!this.#closeUp || !isPartOf(this.#closeUp, figure)) return undefined;
-    return figure === this.#closeUp.giver ? -1 : 1;
-  }
-
   /** What the camera has to show if this figure matters. */
   focusOf(director: Director, figure: number): Vector3 {
     if (this.#isLinedUp) return middleOfLineUp;
@@ -263,10 +210,9 @@ export class Gang {
     return this.#focus.copy(isGone ? actor.to : actor.from);
   }
 
-  /** Where the feet are, unless the figure is not to be seen. */
+  /** Where the feet are */
   positionOf(figure: number): Vector3 | undefined {
-    const isAway = this.#closeUp && !isPartOf(this.#closeUp, figure);
-    return isAway ? undefined : this.#actors[figure]?.figure.position;
+    return this.#actors[figure]?.figure.position;
   }
 
   /** The pad a figure stands on, if it does not stand anywhere else. */
@@ -382,7 +328,9 @@ export class Gang {
     const roll = isCalm ? undefined : findRoll(director.running, figure);
     const elapsed = roll && this.#roll(figure, actor, roll, director);
     if (elapsed !== undefined) return elapsed;
-    actor.figure.perform(moodOf(director.running, figure));
+    actor.figure.perform(
+      findPart(director, figure) ?? moodOf(director.running, figure),
+    );
     return seconds;
   }
 
@@ -440,20 +388,6 @@ export class Gang {
   }
 }
 
-function isPartOf({ giver, taker }: CloseUp, figure: number): boolean {
-  return figure === giver || figure === taker;
-}
-
-/** What somebody does while one of them loses what the other gets. */
-export function findPart(
-  { giver }: Pick<CloseUp, "giver">,
-  figure: number,
-  ageMs: number,
-): Action {
-  if (figure === giver) return ageMs < grabMs ? "STAND" : "SULK";
-  return ageMs < reachMs ? "REACH" : "CHEER";
-}
-
 /** What brings the figure to another pad right now. */
 function findMove(
   director: Director,
@@ -505,6 +439,28 @@ const reactions = {
   DOUBLE: "DOUBLE_TAKE",
   FAIR: "STAND",
 } as const satisfies Record<Verdict, Action>;
+
+/** What somebody does while one of them loses what the other one gets. */
+export function findPart(
+  director: Pick<Director, "running" | "isHeld" | "ageOf">,
+  figure: number,
+): Action | undefined {
+  for (const cue of director.running) {
+    const { event } = cue;
+    const pair = findHandover(event);
+    if (!pair || !director.isHeld(cue)) continue;
+    const age = director.ageOf(cue);
+    const isTurf = event.type === "TURF_TAKEN_OVER";
+    if (figure === pair.giver) return age < grabMs ? "STAND" : "SULK";
+    if (figure !== pair.taker) continue;
+    if (isTurf) {
+      return age < grabMs + flagRemovalMs + flagDropMs ? "REACH" : "CHEER";
+    }
+    const caughtAt = planHandover(1).fallsAt + handoverFlightMs;
+    return age < caughtAt ? "STAND" : "CHEER";
+  }
+  return undefined;
+}
 
 /** How somebody takes the news who does not move. */
 export function moodOf(

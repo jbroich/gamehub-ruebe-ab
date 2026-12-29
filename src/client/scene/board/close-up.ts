@@ -1,16 +1,15 @@
 import type { BoardEvent } from "../../../shared/board.ts";
-import type { Cue } from "./director.ts";
+import type { Cue, Director } from "./director.ts";
+import { ownerShownMs, takerShownMs } from "./timing.ts";
 
 /**
- * Two figures face to face, because one takes something from the other. On the
- * map, they may be far apart, and nobody would see where the cash comes from.
+ * Right in front of whoever loses something, and then of whoever gets it.
+ * Everybody stays on their own pad, only the camera goes from one to the other.
  */
 export interface CloseUp {
   readonly cue: Cue;
-  readonly giver: number;
-  readonly taker: number;
-  /** Where they meet */
-  readonly pad: number;
+  readonly figure: number;
+  readonly isGiving: boolean;
 }
 
 /** Who takes something from whom. Whoever is broke has nothing to give. */
@@ -31,22 +30,18 @@ export function findHandover(
   }
 }
 
-/**
- * @param isHeld Whether nothing else happens yet. After that, somebody may walk
- *   on, and everybody has to be back on their own pad.
- * @param pads Where the figures stand
- */
+/** Only as long as nothing else happens. After that, somebody may walk on. */
 export function findCloseUp(
-  running: readonly Cue[],
-  isHeld: (cue: Cue) => boolean,
-  pads: readonly number[],
-  turn: number | undefined,
+  director: Pick<Director, "running" | "isHeld" | "ageOf">,
 ): CloseUp | undefined {
-  const cue = running.findLast(({ event }) => findHandover(event));
+  const cue = director.running.findLast(({ event }) => findHandover(event));
   const pair = cue && findHandover(cue.event);
-  if (!cue || !pair || !isHeld(cue)) return undefined;
-  const { event } = cue;
-  // A duel is over where it began, at whoever has the turn.
-  const pad = "pad" in event ? event.pad : pads[turn ?? pair.taker];
-  return pad === undefined ? undefined : { cue, ...pair, pad };
+  if (!cue || !pair || !director.isHeld(cue)) return undefined;
+  const age = director.ageOf(cue);
+  // The turf changes hands where the new owner stands, so that comes first.
+  const isGiving =
+    cue.event.type === "TURF_TAKEN_OVER"
+      ? age >= ownerShownMs
+      : age < takerShownMs;
+  return { cue, isGiving, figure: isGiving ? pair.giver : pair.taker };
 }

@@ -43,41 +43,53 @@ export function countBundles(amount: number): number {
 }
 
 /** Close up, first everybody sees who it is about. */
-export const grabMs = 520;
-/** Then every single bundle leaves one pocket and goes into the other. */
-const handoverDelayMs = 170;
-const handoverFlightMs = 640;
+export const grabMs = 450;
+/** Then the camera goes from whoever pays to whoever gets it. */
+export const takerShownMs = 1700;
+/** The same for a turf, from the new owner to the one before */
+export const ownerShownMs = 2000;
+const fallsAtMs = 1950;
+/** From the first to the last bundle, so that nobody waits longer for more. */
+const handoverSpanMs = 800;
+const longestDelayMs = 350;
 const mostHandedOver = 5;
 
-/** How cash gets from one place to another */
-export interface CashFlight {
+/**
+ * Cash that somebody has to hand over goes up and out of the picture, bundle by
+ * bundle, and comes down again at whoever gets it.
+ */
+export const handoverFlightMs = 550;
+
+export interface Handover {
   readonly count: number;
-  readonly startsAt: number;
   /** Between two bundles */
   readonly delay: number;
-  /** How long each of them is on its way */
-  readonly duration: number;
+  /** When the first one goes up, and when it comes down */
+  readonly leavesAt: number;
+  readonly fallsAt: number;
 }
 
-export function planCashFlight(
-  amount: number,
-  isHandedOver: boolean,
-): CashFlight {
-  if (isHandedOver) {
-    return {
-      count: Math.min(mostHandedOver, amount),
-      startsAt: grabMs,
-      delay: handoverDelayMs,
-      duration: handoverFlightMs,
-    };
-  }
-  const count = countBundles(amount);
+export function planHandover(amount: number): Handover {
+  const count = Math.min(mostHandedOver, amount);
   return {
     count,
-    startsAt: 0,
-    delay: cashDelayMs,
-    duration: cashFlightMs + count * cashFlightPerBundleMs,
+    delay: Math.min(longestDelayMs, handoverSpanMs / Math.max(1, count - 1)),
+    leavesAt: grabMs,
+    fallsAt: fallsAtMs,
   };
+}
+
+/** How much of the amount is already gone, or already there. */
+export function countHandedOver(
+  amount: number,
+  isGiving: boolean,
+  ageMs: number,
+): number {
+  const { count, delay, leavesAt, fallsAt } = planHandover(amount);
+  const first = isGiving ? leavesAt : fallsAt + handoverFlightMs;
+  if (ageMs < first) return 0;
+  const moved = Math.min(count, Math.floor((ageMs - first) / delay) + 1);
+  return Math.round((amount * moved) / count);
 }
 
 /** Shares of the whole trap. From `turn` on, the figure is somewhere else. */

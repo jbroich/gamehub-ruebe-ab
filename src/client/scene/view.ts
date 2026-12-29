@@ -22,8 +22,13 @@ const mapReach = 27;
 /** How much further than close up the camera is away to show the whole map. */
 const overviewDistance = 1.68;
 
-/** Two figures fill the picture, seen from a bit lower than usual. */
-const closeUp = { height: 1.45, distance: 0.4, upwards: 0.1 };
+/**
+ * A single figure fills most of the picture, seen from a bit lower than usual.
+ * The distances are compared to the drawn view.
+ */
+const closeUp = { share: 0.66, nearest: 0.26, farthest: 0.6, upwards: 0.1 };
+/** How quickly the camera comes closer, and how quickly it leaves again */
+const closeUpPace = 6;
 
 /** How far a player may turn the camera, as angles. */
 export const turnLimits = {
@@ -44,6 +49,7 @@ const highestLift = 0.4;
 export interface Cover {
   readonly left: number;
   readonly bottom: number;
+  readonly top: number;
 }
 
 /** Goes a part of the way that does not depend on the frame rate. */
@@ -87,6 +93,7 @@ export class View {
     focus: new Vector3(),
     foreground: 0,
     overview: 1,
+    closeness: 0,
     sideways: 0,
     upwards: 0,
   };
@@ -98,9 +105,12 @@ export class View {
   #lift = 0;
   /** The same to the right, as a share of its width. */
   #shift = 0;
-  #cover: Cover = { left: 0, bottom: 0 };
+  #cover: Cover = { left: 0, bottom: 0, top: 0 };
   #isCut = false;
-  #isCloseUp = false;
+  /** From 0, as usual, to 1, right in front of somebody. */
+  #closeness = 0;
+  /** Of whoever is seen close up */
+  #closeHeight = 0;
   #shakeStrength = 0;
   #shakeAge = shakeSeconds;
   readonly #shown = new Matrix4();
@@ -126,24 +136,23 @@ export class View {
    * @param foreground How many meters in front of it also have to be visible.
    */
   focusOn(position: Vector3, foreground = 0): void {
-    this.#endCloseUp();
+    this.#goal.closeness = 0;
     this.#goal.focus.copy(position);
     this.#goal.foreground = foreground;
     this.#goal.overview = 0;
   }
 
-  /** Is right in front of somebody at once, as in a film. */
-  showCloseUp(position: Vector3): void {
-    if (!this.#isCloseUp) this.cut();
-    this.#isCloseUp = true;
+  /**
+   * Comes right in front of somebody.
+   * @param position Where the feet are
+   * @param height Of the figure
+   */
+  showCloseUp(position: Vector3, height: number): void {
+    this.#goal.closeness = 1;
+    this.#closeHeight = height;
     this.#goal.focus.copy(position);
     this.#goal.foreground = 0;
     this.#goal.overview = 0;
-  }
-
-  #endCloseUp(): void {
-    if (this.#isCloseUp) this.cut();
-    this.#isCloseUp = false;
   }
 
   /**
@@ -156,7 +165,7 @@ export class View {
 
   /** Shows the whole map. */
   showOverview(): void {
-    this.#endCloseUp();
+    this.#goal.closeness = 0;
     this.#goal.overview = 1;
     this.turn(0, 0);
   }
@@ -211,15 +220,21 @@ export class View {
     const passed = this.#isCut ? Infinity : seconds;
     this.#isCut = false;
     this.#overview = approach(this.#overview, goal.overview, 3.2, passed);
+    this.#closeness = approach(
+      this.#closeness,
+      goal.closeness,
+      closeUpPace,
+      passed,
+    );
     this.#sideways = approach(this.#sideways, goal.sideways, 9, passed);
     this.#upwards = approach(this.#upwards, goal.upwards, 9, passed);
     const wanted = lookNear(this.#wanted, goal.focus);
     this.#center.copy(overviewTarget);
     this.#center.x += this.#overviewShift;
     wanted.lerp(this.#center, this.#overview);
-    if (this.#isCloseUp) {
+    if (goal.closeness > 0) {
       wanted.copy(goal.focus);
-      wanted.y += closeUp.height;
+      wanted.y += this.#closeHeight / 2;
     }
     for (const axis of ["x", "y", "z"] as const) {
       this.#target[axis] = approach(
@@ -234,13 +249,13 @@ export class View {
     arm.phi = MathUtils.clamp(
       arm.phi -
         0.27 * this.#overview +
-        (this.#isCloseUp ? closeUp.upwards : this.#upwards),
+        MathUtils.lerp(this.#upwards, closeUp.upwards, this.#closeness),
       0.45,
       1.42,
     );
     // Whoever cannot see the whole map at once moves along it instead.
     const turn = this.#hiddenReach > 0 ? 1 - this.#overview : 1;
-    if (!this.#isCloseUp) arm.theta += this.#sideways * turn;
+    arm.theta += this.#sideways * turn * (1 - this.#closeness);
     const offset = this.#offset.setFromSpherical(arm);
     this.camera.position.copy(offset).add(this.#target);
     this.camera.lookAt(this.#target);
@@ -292,10 +307,12 @@ export class View {
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2));
     const feet = (1 + place.y / place.z / slope) / 2;
     const missing = feet + leastGround + this.#cover.bottom - 1;
-    // Close up, the feet do not matter.
-    const lift = this.#isCloseUp
-      ? 0
-      : MathUtils.clamp(missing, 0, highestLift) * (1 - this.#goal.overview);
+    const { top, bottom } = this.#cover;
+    // Close up, the figure is in the middle of whatever is free.
+    const lift =
+      this.#goal.closeness > 0
+        ? (bottom - top) / 2
+        : MathUtils.clamp(missing, 0, highestLift) * (1 - this.#goal.overview);
     this.#lift = approach(this.#lift, lift, 5, seconds);
     this.#shift = approach(this.#shift, this.#cover.left / 2, 5, seconds);
     const shown = this.#shownOffset;
@@ -311,8 +328,17 @@ export class View {
 
   /** How far away the camera is, compared to the drawn view. */
   get #distance(): number {
-    if (this.#isCloseUp) return closeUp.distance;
-    return 1 + overviewDistance * this.#overview;
+    const usual = 1 + overviewDistance * this.#overview;
+    if (this.#closeness === 0) return usual;
+    const { top, bottom } = this.#cover;
+    const share = closeUp.share * (1 - top - bottom);
+    const slope = Math.tan(MathUtils.degToRad(this.camera.fov / 2));
+    const near = MathUtils.clamp(
+      this.#closeHeight / (2 * slope * share * this.#drawnArm.radius),
+      closeUp.nearest,
+      closeUp.farthest,
+    );
+    return MathUtils.lerp(usual, near, this.#closeness);
   }
 
   /** Adjusts to the format of the picture, given as width / height. */

@@ -43,12 +43,6 @@ type Claim = Extract<
   { type: "TURF_CLAIMED" | "TURF_TAKEN_OVER" | "TURF_DEALT" }
 >;
 
-interface FlagOptions {
-  readonly isMapShown?: boolean;
-  /** Where two figures stand face to face at the moment */
-  readonly closeUpPad?: number | undefined;
-}
-
 interface Flag {
   readonly object: Group;
   readonly plate: Group;
@@ -100,7 +94,7 @@ export class Flags {
     director: Director,
     seconds: number,
     isCalm: boolean,
-    { isMapShown = false, closeUpPad }: FlagOptions = {},
+    isMapShown = false,
   ): boolean {
     this.#seconds += seconds;
     let hasChanged = this.#resize(isMapShown ? sizeOnMap : 1, seconds, isCalm);
@@ -133,8 +127,6 @@ export class Flags {
       } else {
         remove(flag, Math.max(0, ageMs) / flagRemovalMs);
       }
-      // It stands between the two, who would hide it at the edge.
-      if (pad === closeUpPad) flag.object.position.x -= place.x;
       flag.object.scale.multiplyScalar(this.#size);
       this.#spread(flag, ageMs, isCalm);
       hasChanged ||= !isCalm;
