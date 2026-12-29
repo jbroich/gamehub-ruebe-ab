@@ -7,6 +7,7 @@ import {
 } from "../shared/board.ts";
 import type { PlayerView } from "../shared/messages.ts";
 import { characterOf, figureStyleOf } from "./characters.ts";
+import { listStandings } from "./ending/standing.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
 import { itemTexts } from "./items.ts";
 import { nameOf } from "./news.ts";
@@ -89,21 +90,11 @@ export function Standings({
 export function findLeaders({
   figures,
   turfs,
-  awards = [],
+  awards,
 }: Pick<BoardView, "figures" | "turfs" | "awards">): number[] {
-  const scores = figures.map(({ cash }, figure) => {
-    const bought = countTurfs(turfs, figure);
-    const given = awards.filter((award) => award.figures.includes(figure));
-    // Turfs count first, then the bought ones, and then the cash.
-    return [bought + given.length, bought, cash] as const;
-  });
-  const [best] = scores.toSorted(
-    (one, other) => other[0] - one[0] || other[1] - one[1] || other[2] - one[2],
-  );
-  if (!best || best[0] === 0) return [];
-  return [...scores.keys()].filter((figure) =>
-    scores[figure]?.every((value, index) => value === best[index]),
-  );
+  return listStandings({ figures, turfs, awards })
+    .filter(({ place, turfCount }) => place === 1 && turfCount > 0)
+    .map(({ figure }) => figure);
 }
 
 function Crown() {

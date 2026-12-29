@@ -225,6 +225,14 @@ describe("the pace of the show", () => {
   });
 });
 
+test("a step of the final show never waits for the one before", () => {
+  const board = createBoard([1]);
+  const director = direct(board, [{ type: "SHOW_STARTED" }], board);
+  // All players want to go on, long before this step is over.
+  director.receive(board, [{ type: "AWARDS_MISSING" }], 1000);
+  expect(eventsOf(director)).toEqual([{ type: "AWARDS_MISSING" }]);
+});
+
 describe("the board is always right", () => {
   test("a page that was reloaded starts with it", () => {
     const turfs = [{ pad: 7, owner: 1, takeoverPrice: 12 }];

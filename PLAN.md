@@ -48,7 +48,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Sackkarre | 4 | Instead of the dice, a ride without toll to a turf at most eight pads away that the figure can pay or extend, or to the next free one |
 | Kleister | 2 | One opponent gets no dice in the next turn, just a single step |
 
-**Awards.** After the last minigame, two of six are drawn and handed out one after the other, with a title, a drum roll and the names. Each counts as a turf, and everybody who did equally much gets it. What everybody did just as often is never drawn. The final ranking shows all numbers.
+**Awards.** After the last minigame, two of six are drawn and handed out one after the other. Each counts as a turf, and everybody who did equally much gets it. What everybody did just as often is never drawn.
 
 | Award | For the most |
 |---|---|
@@ -58,6 +58,18 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 | Krawallgemüse | Duels, whoever started them |
 | Wanderpokal | Steps |
 | Stammkunde | Cash spent at the kiosk |
+
+**The end is a show.** The real players of 2026-12-29 saw who got an award, but not why, nor that it changed anything. It took ten seconds and had no tension. Since then:
+- **Before the last round,** one large sign shows everybody where they stand, and how much is still possible.
+- **A stage with Kresse as the host.** Everybody stands on one crate for each of their turfs, a watchtower are two. So the standings are a picture: whoever has more stands higher, and further to the left.
+- **An award has three steps.** Kresse asks who did it most often. Then everybody counts at the same speed, and whoever has less has to stop, until only the winner goes on. After a moment of silence, the turf flies below their feet as a yellow crate, and they overtake whoever has less now.
+- **The final ranking counts once more.** The light goes out, all crates disappear, and everybody goes to another place, so that nobody can read the result from the picture. The places follow from the last one upwards. The first two get equally many crates, the drums stop, and only then the rest of the crates says who has won.
+- **The page that stays** has places, turfs, cash and one thing about everybody that really happened, see `src/client/ending/facts.ts`. The numbers behind all awards are one click away.
+- **It takes 46 seconds** with four figures and the usual tempo, and 50 with six. Normal is 42 and 45, brisk 38 and 41. A step ends earlier once all people want that, but one alone cannot skip it for the others, and none is shorter than 0.9 seconds.
+- **The server says which step it is,** and pages never get anything in advance that decides something. Only the numbers of an award come about two seconds before the race is over. A reload joins in the middle. `src/client/ending/stage-moment.ts` is the timetable that scene, labels and sounds follow. Without a graphics card, the same stage is cut out of paper.
+- **The result for the hub** comes with the last step, as before. Whoever was there after the last game has finished, even if they leave during the show. If nobody is there for 20 seconds, the show is skipped and the result sent.
+
+`npx vite e2e/scene` and `/show.html` play the end of an evening without the hub.
 
 **What bots say about it,** measured on 2026-12-29 with 2000 sessions of each kind, in which every game is decided by lot. In brackets, how it was before the Eintopf:
 
@@ -125,6 +137,7 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 | A turn, 4 figures | 15.8 s | 11.8 s | 8.0 s |
 | Session of 8 rounds, 4 figures | 18 min | 16 min | 14 min |
 | Session of 8 rounds, 6 figures | 23 min | 20 min | 16 min |
+| The show after the last round, 4 figures | 46 s | 42 s | 38 s |
 
 **One thing at a time.** A single line at the top says what is going on, see `src/client/announcement.ts`: what has just happened comes before what somebody is doing. Kresse waits until nobody has to read anything. While somebody decides, everybody else sees the same options in the same place, then what was taken. Nothing of that is a secret. The countdown appears for the last eight seconds.
 

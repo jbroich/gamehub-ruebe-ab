@@ -11,7 +11,6 @@ import { BackToLobby, Sheet } from "../Sheet.tsx";
 import { findFacts } from "./facts.ts";
 import "./final-page.css";
 import { describeTurfs } from "./show-texts.ts";
-import { TurfIcon } from "./TurfIcon.tsx";
 
 /** What stays once the show is over: how it went, and what will be told. */
 export function FinalPage({
@@ -33,8 +32,7 @@ export function FinalPage({
     <Sheet title="Feierabend!">
       <ol className="final-ranking">
         {ranking.map((player) => {
-          const { figure, character, name, turfCount, awardCount, cash } =
-            player;
+          const { figure, character, name, turfCount, cash } = player;
           // The hub only counts people. Here, everybody sees how it really went.
           const place = board.figures[figure]?.placement ?? player.placement;
           const own = awards.filter(({ figures }) => figures.includes(figure));
@@ -50,30 +48,23 @@ export function FinalPage({
               <strong>{place}. </strong>
               <Portrait character={character} />
               <b>
-                {name}
-                {player.you && " (du)"}
+                <span>
+                  {name}
+                  {player.you && " (du)"}
+                </span>
                 {own.map(({ award }) => (
                   <em key={award}>{awardTexts[award].title}</em>
                 ))}
               </b>
-              <span className="holdings">
-                {describeTurfs(turfCount)}, {cash} Kohle
-              </span>
-              <p>{describeAbsence(player) ?? facts[figure]}</p>
               <span
-                className="turfs"
+                className="holdings"
                 title={
                   towerCount > 0 ? "Ein Wachturm zählt als zwei" : undefined
                 }
-                aria-hidden="true"
               >
-                {Array.from({ length: turfCount }, (_, index) => (
-                  <TurfIcon
-                    key={index}
-                    isGift={index >= turfCount - awardCount}
-                  />
-                ))}
+                {describeTurfs(turfCount)}, {cash} Kohle
               </span>
+              <p>{describeAbsence(player) ?? facts[figure]}</p>
             </li>
           );
         })}

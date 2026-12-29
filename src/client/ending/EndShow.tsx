@@ -85,7 +85,7 @@ export function EndShow({
   }));
   const mostTurfs = Math.max(...boughtCounts);
   const cast = useMemo(() => characters.map(characterNameOf), [characters]);
-  const hear = useShowSound(reader, cast);
+  const hear = useShowSound(reader, cast, board.show === undefined);
   const sheet = useRef<HTMLDivElement>(null);
   const moment = useStage(reader, mostTurfs + rules.awardCount, sheet, hear);
   const [scene, setScene] = useState<ShowScene>();

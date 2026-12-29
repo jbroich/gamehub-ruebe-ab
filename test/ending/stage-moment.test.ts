@@ -188,6 +188,19 @@ describe("the reckoning", () => {
     expect(end.pelted).toEqual([3, 1]);
   });
 
+  test("does not say by its gifts whose stack is complete", () => {
+    const both = createBoard(
+      [4, 3],
+      [{ award: "TRAPS", figures: [0, 1], count: 2 }],
+    );
+    const show = showOf({ type: "DECIDER_STARTED", figures: [0, 1] });
+    for (let ms = 0; ms <= lengthMs; ms += 10) {
+      const [one, other] = readStage(both, show, ms).actors;
+      expect(one?.giftCount).toBe(other?.giftCount);
+      expect(one?.boughtCount).toBe(other?.boughtCount);
+    }
+  });
+
   test("throws nothing at anybody who shares the first place", () => {
     const figures = [0, 1];
     const show = showOf({ type: "WINNER_REVEALED", figures });

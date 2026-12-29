@@ -185,9 +185,6 @@
   stroke: var(--ink);
   stroke-width: 1.4;
 }
-.turf-icon.gift .cloth {
-  fill: var(--acid);
-}
 
 /* Everybody counts at the same speed, and whoever has less has to stop. The
    plate fills up meanwhile, but only as high as the ground of the stage. */
@@ -286,7 +283,8 @@
     linear-gradient(#2c4650, #2c4650) bottom / 100%
       calc(var(--ground) + 0.5 * var(--meter)) no-repeat,
     radial-gradient(
-      circle calc(2.6 * var(--meter)) at 50%
+      circle calc(2.6 * var(--meter)) at
+        calc(50% - var(--shot-x) * var(--meter))
         calc(100% - var(--ground) - 1.7 * var(--meter)),
       #6b4a34 99%,
       transparent

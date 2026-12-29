@@ -114,13 +114,14 @@ function slowDown(share: number): number {
 export function countUntil(most: number, share: number): number {
   const { from, until } = beats.race;
   const progress = shareOf(share, from, until);
-  return progress >= 1 ? most : Math.floor(most * slowDown(progress));
+  // Rounded, or nothing at all would happen for long if it is only about one.
+  return Math.round(most * slowDown(progress));
 }
 
 /** At which share of the step `count` is reached, for whoever listens. */
 export function shareWhenCounted(most: number, count: number): number {
   const { from, until } = beats.race;
-  const progress = 1 - (1 - clamp(count / most)) ** (1 / 1.7);
+  const progress = 1 - (1 - clamp((count - 0.5) / most)) ** (1 / 1.7);
   return from + progress * (until - from);
 }
 
@@ -219,7 +220,12 @@ export function readStage(
       isReckoning ? figure : newLine.indexOf(figure),
     ];
     const crateCount = countCrates(figure);
-    const boughtCount = Math.min(crateCount, bought[figure] ?? 0);
+    // If the gifts came last, everybody could tell whose stack is complete.
+    const total = totals[figure] ?? 0;
+    const own = bought[figure] ?? 0;
+    const boughtCount = isReckoning
+      ? Math.max(0, crateCount - (total - own))
+      : Math.min(crateCount, own);
     const place = known.find((one) => one.figures.includes(figure));
     return {
       slot: from + (to - from) * moved,

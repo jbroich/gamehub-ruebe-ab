@@ -20,18 +20,24 @@ export function prepareShowSound(): void {
 
 /**
  * Lets the show be heard for as long as the calling component is on the page.
+ * @param isOver Whether the band packs up. The final page has music of its own.
  * @returns what has to be called for every frame.
  */
 export function useShowSound(
   reader: ShowReader,
   cast: readonly CharacterName[],
+  isOver: boolean,
 ): (moment: StageMoment) => void {
   const [listener] = useState(
     () => new ShowListener({ speaker: pageSound.mixer, cast }),
   );
   const [mood, setMood] = useState<ShowMood>("SNEAKING");
   useEffect(prepareShowSound, []);
-  useEffect(() => pageSound.mixer.requestMusic(showRequests[mood]), [mood]);
+  useEffect(
+    () =>
+      isOver ? undefined : pageSound.mixer.requestMusic(showRequests[mood]),
+    [mood, isOver],
+  );
   return useCallback(
     (moment) => {
       listener.hear(moment, reader.lengthMs);
