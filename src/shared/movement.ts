@@ -143,6 +143,8 @@ export interface PawnExtras {
   blisters?: number;
   /** and in which step the last time. */
   burntAt?: number;
+  /** Only below the sausages: when it jumped, and how often it was swept away. */
+  skipping?: Skipping;
   /** For how many more steps nothing but slices is left of it. */
   slicedSteps?: number;
   /** Only while the key is down, because every shove needs a new press. */
@@ -159,6 +161,22 @@ export interface PawnExtras {
   nudgedBy?: number;
   /** For how many more steps it stands still, because a shove has just hit. */
   stopSteps?: number;
+}
+
+/** Steps in here are those that its own player saw. See `sausage-rope.ts`. */
+export interface Skipping {
+  /** So many times, the sausages swept it off its feet. */
+  readonly bumps: number;
+  /** The last sweep that was already judged. */
+  readonly judgedAt: number;
+  /** When it took off the last time. */
+  readonly tookOffAt?: number;
+  /** When it was swept away, as long as it flies because of that. */
+  readonly sweptAt?: number;
+  /** Only while the key is down, because every jump needs a new press. */
+  readonly isKeyDown?: true;
+  /** For how many more steps a press counts that came too early. */
+  readonly waitSteps?: number;
 }
 
 /** What only a game with vehicles understands about a pawn. */

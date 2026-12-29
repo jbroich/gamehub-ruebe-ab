@@ -20,3 +20,8 @@ export function cosineOf(angle: number): number {
   const square = angle * angle;
   return 1 - (square / 2) * (1 - (square / 12) * (1 - square / 30));
 }
+
+/** Of an angle in full turns, see `sineOfTurns`. */
+export function cosineOfTurns(turns: number): number {
+  return sineOfTurns(turns + 0.25);
+}

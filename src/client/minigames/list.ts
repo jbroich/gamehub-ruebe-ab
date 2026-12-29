@@ -16,6 +16,7 @@ import { forklift } from "./forklift/forklift.ts";
 import { fryingPan } from "./frying-pan/frying-pan.ts";
 import { getaway } from "./getaway/getaway.ts";
 import { guardDog } from "./guard-dog/guard-dog.ts";
+import { hotPotato } from "./hot-potato/hot-potato.ts";
 import { juicePress } from "./juice-press/juice-press.ts";
 import { lastOrder } from "./last-order/last-order.ts";
 import { loadingRamp } from "./loading-ramp/loading-ramp.ts";
@@ -31,6 +32,7 @@ import { potatoCannon } from "./potato-cannon/potato-cannon.ts";
 import { ratRace } from "./rat-race/rat-race.ts";
 import { riggedScales } from "./rigged-scales/rigged-scales.ts";
 import { safeCracker } from "./safe-cracker/safe-cracker.ts";
+import { sausageRope } from "./sausage-rope/sausage-rope.ts";
 import { scrapMagnet } from "./scrap-magnet/scrap-magnet.ts";
 import { sewer } from "./sewer/sewer.ts";
 import { shortCircuit } from "./short-circuit/short-circuit.ts";
@@ -85,4 +87,6 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "juice-press": juicePress,
   cleaver,
   mole,
+  "hot-potato": hotPotato,
+  "sausage-rope": sausageRope,
 };

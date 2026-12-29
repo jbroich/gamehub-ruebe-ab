@@ -16,6 +16,7 @@ import { forklift } from "./forklift.ts";
 import { fryingPan } from "./frying-pan.ts";
 import { getaway } from "./getaway.ts";
 import { guardDog } from "./guard-dog.ts";
+import { hotPotato } from "./hot-potato.ts";
 import { juicePress } from "./juice-press.ts";
 import { lastOrder } from "./last-order.ts";
 import { loadingRamp } from "./loading-ramp.ts";
@@ -31,6 +32,7 @@ import { potatoCannon } from "./potato-cannon.ts";
 import { ratRace } from "./rat-race.ts";
 import { riggedScales } from "./rigged-scales.ts";
 import { safeCracker } from "./safe-cracker.ts";
+import { sausageRope } from "./sausage-rope.ts";
 import { scrapMagnet } from "./scrap-magnet.ts";
 import { sewer } from "./sewer.ts";
 import { shortCircuit } from "./short-circuit.ts";
@@ -85,4 +87,6 @@ export const examples: Readonly<Record<string, Example>> = {
   "juice-press": juicePress,
   cleaver,
   mole,
+  "hot-potato": hotPotato,
+  "sausage-rope": sausageRope,
 };
