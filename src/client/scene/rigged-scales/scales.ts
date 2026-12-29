@@ -37,8 +37,6 @@ import { findLampPlace } from "./shop.ts";
 
 const hangY = dialY - dialRadius - 0.18;
 const faceZ = scaleZ + 0.17;
-/** How long it takes until everybody sees the truth, in seconds. */
-const truthSeconds = 0.3;
 
 /** Everything about one scale that moves, except what lies on it. */
 class Scale {
@@ -52,9 +50,11 @@ class Scale {
   /** How much a stone or a balloon lies, on a label. */
   readonly #labels: ReadonlyMap<string, Bone>;
   readonly #x: number;
-  /** Since when the truth is out, in seconds. */
-  #truth = 0;
+  /** Since when the results are out, in seconds. */
+  #known = 0;
   #shown = 0;
+  /** Where the flag is. It takes a moment to its next place. */
+  #stop = 0;
 
   constructor(pieces: Pieces, x: number) {
     this.#x = x + scaleX;
@@ -93,15 +93,14 @@ class Scale {
     isCalm: boolean,
   ): void {
     const { isOver, isWinner, points } = result;
-    this.#truth = isOver ? this.#truth + seconds : 0;
-    const truth = MathUtils.smoothstep(this.#truth, 0.05, truthSeconds);
+    this.#known = isOver ? this.#known + seconds : 0;
     const weight = findWeight(pawn, round);
     const hasCollapsed = weight === undefined;
     this.tilt = hasCollapsed ? Math.min(1, this.tilt + seconds * 5) : 0;
 
-    const real = weight ?? rules.fullDial;
-    const lie = hasCollapsed ? rules.fullDial : readPointer(pawn, round);
-    const reading = lie + (real - lie) * truth;
+    // Pointer and flag stay where they are when the round is over. They used to
+    // move back by what the stone weighs, and nobody understood why.
+    const reading = hasCollapsed ? rules.fullDial : readPointer(pawn, round);
     // Quick enough to agree with the number, but a real pointer never jumps.
     this.#shown += (reading - this.#shown) * (1 - Math.exp(-24 * seconds));
     const isBusy = isFilling(pawn);
@@ -110,16 +109,16 @@ class Scale {
     this.#pointer.position.set(x, dialY, faceZ + 0.02);
     this.#pointer.rotation.z = turnTo(this.#shown) + tremble;
     this.#goal.position.set(x, dialY, faceZ);
-    // Where the pointer has to stop, with whatever hangs on the scale. It goes
-    // back to the wanted weight together with the pointer.
+    // Where the pointer has to stop, with whatever hangs on the scale.
     const stop = distort(round.target, round.fault);
-    this.#goal.rotation.z = turnTo(stop + (round.target - stop) * truth);
+    this.#stop += (stop - this.#stop) * (1 - Math.exp(-9 * seconds));
+    this.#goal.rotation.z = turnTo(this.#stop);
 
     this.#plate.position.set(x, hangY, scaleZ);
     const swing = isBusy && !isCalm ? 0.025 * Math.sin(time * 19 + x) : 0;
     this.#plate.rotation.z = this.tilt * 0.75 + swing;
 
-    this.#showFault(round.fault, truth, time, isCalm);
+    this.#showFault(round.fault, time, isCalm);
     this.#lamps.forEach((lamp, index) => {
       if (index >= points) return hidePiece(lamp);
       const [besides, above] = findLampPlace(index);
@@ -127,7 +126,7 @@ class Scale {
       lamp.scale.setScalar(1);
     });
     if (!isOver || !isWinner) return hidePiece(this.#star);
-    const pop = MathUtils.smoothstep(this.#truth, 0.2, 0.42);
+    const pop = MathUtils.smoothstep(this.#known, 0.2, 0.42);
     this.#star.position.set(x, dialY, scaleZ - 0.16);
     this.#star.scale.setScalar(
       pop * (isCalm ? 1 : 1 + 0.05 * Math.sin(time * 9)),
@@ -135,14 +134,13 @@ class Scale {
     this.#star.rotation.z = isCalm ? 0 : time * 0.7;
   }
 
-  #showFault(fault: Fault, truth: number, time: number, isCalm: boolean): void {
+  #showFault(fault: Fault, time: number, isCalm: boolean): void {
     const x = this.#x;
-    const isStone = fault.kind === "STONE" && truth < 1;
-    const isBalloon = fault.kind === "BALLOON" && truth < 1;
+    const isStone = fault.kind === "STONE";
+    const isBalloon = fault.kind === "BALLOON";
     const sway = isCalm ? 0 : 0.04 * Math.sin(time * 2.1 + x);
-    // Afterwards, the stone drops off and the balloon flies away.
-    const stoneY = plateY - 0.42 - truth * truth * 0.4;
-    const balloonY = 1.86 + truth * truth * 3;
+    const stoneY = plateY - 0.42;
+    const balloonY = 1.86;
     if (isStone) this.#stone.position.set(x, stoneY, scaleZ + 0.05);
     this.#stone.scale.setScalar(isStone ? 1 : 0);
     if (isBalloon) {
@@ -151,7 +149,7 @@ class Scale {
     this.#balloon.scale.setScalar(isBalloon ? 1 : 0);
     for (const label of this.#labels.values()) hidePiece(label);
     const label = this.#labels.get(labelOf(fault));
-    if (!label || truth >= 1) return;
+    if (!label) return;
     if (isStone) label.position.set(x, stoneY - 0.02, scaleZ + 0.38);
     else label.position.set(x - 0.56 + sway, balloonY, scaleZ + 0.45);
     label.scale.setScalar(1);

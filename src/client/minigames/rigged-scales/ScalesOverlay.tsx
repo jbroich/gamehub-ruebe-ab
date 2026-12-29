@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import {
   countHeld,
   countResting,
+  distort,
   findWeight,
   isRevealed,
   readPointer,
@@ -16,6 +17,7 @@ import "./rigged-scales.css";
 import {
   describeError,
   describeFault,
+  describeSum,
   formatGrams,
   readRound,
   sortResults,
@@ -23,7 +25,7 @@ import {
 
 type ReadDetails = () => RiggedScalesDetails;
 
-/** What is wanted, and right next to it what the own scale shows. */
+/** When to let go, and right next to it what the own scale shows. */
 export function createScalesOverlay(
   readDetails: ReadDetails,
 ): ComponentType<OverlayProps> {
@@ -58,7 +60,14 @@ function useTarget({ play, readDetails }: Props): string {
 }
 
 function Order({ play, readDetails }: Props) {
-  const target = useTarget({ play, readDetails });
+  const sum = useMoment(play, ({ step }) => {
+    const round = readRound(readDetails(), step);
+    return round ? describeSum(round) : "";
+  });
+  const stop = useMoment(play, ({ step }) => {
+    const round = readRound(readDetails(), step);
+    return formatGrams(round ? distort(round.target, round.fault) : 0);
+  });
   const fault = useMoment(play, ({ step }) => {
     const round = readRound(readDetails(), step);
     return round ? describeFault(round) : "";
@@ -70,8 +79,8 @@ function Order({ play, readDetails }: Props) {
   return (
     <>
       <p className="wanted">
-        <span>Gesucht</span>
-        <b>{target}</b>
+        <span>{sum}</span>
+        <b>Stopp bei {stop}</b>
       </p>
       {play.own >= 0 && <OwnScale play={play} readDetails={readDetails} />}
       <p className={isRigged ? "fault rigged" : "fault"}>{fault}</p>

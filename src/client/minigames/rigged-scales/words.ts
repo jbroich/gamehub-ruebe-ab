@@ -1,6 +1,5 @@
 import {
   countHeld,
-  distort,
   findError,
   findRound,
   findWeight,
@@ -24,20 +23,36 @@ export function readRound(
   return findRound(rounds, step) ?? rounds[0];
 }
 
-/** What is wrong with the scales, and when to let go because of that. */
-export function describeFault({ fault, target }: ScalesRound): string {
-  const stop = formatGrams(distort(target, fault));
+/** Adds up what the scale has to show. The result is right below it. */
+export function describeSum({ fault, target }: ScalesRound): string {
+  const wanted = `Gesucht: ${formatGrams(target)}`;
+  switch (fault.kind) {
+    case "NONE":
+      return wanted;
+    case "STONE":
+      return `${wanted} + ${formatGrams(fault.grams)} Stein`;
+    case "BALLOON":
+      return `${wanted} \u2212 ${formatGrams(fault.grams)} Ballon`;
+  }
+}
+
+/** What is wrong with the scales. */
+export function describeFault({ fault }: ScalesRound): string {
+  const lie = fault.kind === "NONE" ? "" : formatGrams(fault.grams);
   switch (fault.kind) {
     case "NONE":
       return "Die Waage ist ehrlich. Noch.";
     case "STONE":
-      return `Der Stein wiegt mit: erst bei ${stop} loslassen!`;
+      return `Der Stein wiegt mit: Die Waage zeigt ${lie} zu viel.`;
     case "BALLOON":
-      return `Der Ballon zieht hoch: schon bei ${stop} loslassen!`;
+      return `Der Ballon zieht hoch: Die Waage zeigt ${lie} zu wenig.`;
   }
 }
 
-/** The number above everybody: what their scale shows, and then the truth. */
+/**
+ * Above everybody: what their scale shows, and then by how much they missed. The
+ * weight alone would not fit to the pointer, because the stone still hangs there.
+ */
 export function describeTag(
   details: RiggedScalesDetails,
   position: number,
@@ -50,8 +65,7 @@ export function describeTag(
   if (!isRevealed(round, seenStep)) {
     return countHeld(pawn) > 0 ? formatGrams(readPointer(pawn, round)) : "";
   }
-  const weight = findWeight(pawn, round);
-  return weight === undefined ? "verkippt" : formatGrams(weight);
+  return describeError(findWeight(pawn, round), round.target);
 }
 
 export function describeError(

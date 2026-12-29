@@ -1,6 +1,7 @@
 import {
   distort,
   findError,
+  findOpening,
   type GoodsKind,
   countHeld,
   isOpen,
@@ -40,8 +41,7 @@ export function createRiggedScalesBot(
   let goal = 0;
 
   function plan(round: ScalesRound): void {
-    const { announcement } = riggedScales;
-    beginsAt = round.from + announcement + drawInteger(random, 6, 28);
+    beginsAt = findOpening(round) + drawInteger(random, 6, 28);
     // The sum of three numbers is rarely close to the largest mistake.
     const mood = random() + random() + random() - 1.5;
     const mistake = spread * mood;

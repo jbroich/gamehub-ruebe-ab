@@ -22,6 +22,7 @@ import {
   type Projection,
   writeFlat,
 } from "../frame/flat-picture.ts";
+import { describeError } from "./words.ts";
 
 const height = 560;
 const pixelsPerMeter = 92;
@@ -29,9 +30,12 @@ const dialY = 170;
 const dialRadius = 74;
 const groundY = 470;
 
-/** From 0 grams, at the lower left, clockwise to the lower right. */
+/**
+ * From 0 grams, at the lower left, clockwise to the lower right. A balloon pulls
+ * the pointer below 0, so that it moves from the first gram on.
+ */
 export function angleOf(grams: number): number {
-  const share = Math.min(1.04, Math.max(0, grams / rules.fullDial));
+  const share = Math.min(1.04, Math.max(-0.22, grams / rules.fullDial));
   return Math.PI * (0.75 + 1.5 * share);
 }
 
@@ -85,11 +89,12 @@ function drawDial(
   canvas.fill();
   canvas.stroke();
   const { target, fault } = round;
-  const goal = angleOf(isOver ? target : distort(target, fault));
+  const goal = angleOf(distort(target, fault));
   canvas.lineWidth = 9;
   canvas.strokeStyle = "#2f7f3a";
   drawHand(canvas, x, goal, dialRadius - 24, dialRadius);
-  const shown = isOver ? (weight ?? rules.fullDial) : readPointer(pawn, round);
+  const shown =
+    weight === undefined ? rules.fullDial : readPointer(pawn, round);
   canvas.lineWidth = 7;
   canvas.strokeStyle = ink;
   drawHand(canvas, x, angleOf(shown), 0, dialRadius - 16);
@@ -100,9 +105,11 @@ function drawDial(
   }
   canvas.fillStyle = "#8fa3a8";
   canvas.fillRect(x - 52, groundY - 118, 104, 12);
-  const text = `${Math.round(shown)} g`;
+  const text = isOver
+    ? describeError(weight, target)
+    : `${Math.round(shown)} g`;
   writeFlat(canvas, text, { x, y: dialY - 96, size: 30, color: bone });
-  if (!isOver) drawFault(canvas, x, round.fault);
+  drawFault(canvas, x, fault);
 }
 
 function drawHand(

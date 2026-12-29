@@ -24,6 +24,8 @@ export const riggedScales = {
   roundCount: 4,
   /** To read what is wanted, and what is wrong with the scales. */
   announcement: 2.4 * stepsPerSecond,
+  /** The same with a stone or a balloon, which takes longer to understand. */
+  riggedAnnouncement: 3.8 * stepsPerSecond,
   /** After that, nothing comes out anymore. */
   opening: 7 * stepsPerSecond,
   /** Long enough to read what everybody has on their scale. */
@@ -134,10 +136,16 @@ export function findRound(
   return rounds.findLast(({ from }) => from < step);
 }
 
+/** The last step before anybody can fill anything. */
+export function findOpening({ from, fault }: ScalesRound): number {
+  const { announcement, riggedAnnouncement } = riggedScales;
+  return from + (fault.kind === "NONE" ? announcement : riggedAnnouncement);
+}
+
 export function isOpen(round: ScalesRound, step: number): boolean {
-  const { announcement, opening } = riggedScales;
-  const opensAt = round.from + announcement;
-  return step > opensAt && step <= opensAt + opening && !round.endsAt;
+  const opensAt = findOpening(round);
+  const closesAt = opensAt + riggedScales.opening;
+  return step > opensAt && step <= closesAt && !round.endsAt;
 }
 
 /** How everybody fills their scale. Pages run it as well. */
@@ -268,8 +276,7 @@ export function createRiggedScalesRules(
         const isDone = moved.every(
           (pawn) => countResting(pawn) > riggedScales.settling,
         );
-        const isClosed =
-          step > round.from + riggedScales.announcement && !isOpen(round, step);
+        const isClosed = step > findOpening(round) && !isOpen(round, step);
         if (isDone || isClosed) finish(moved, round, step);
       } else if (step >= round.endsAt + riggedScales.reveal) {
         const next = plans[rounds.length];

@@ -2,9 +2,9 @@ import {
   countHeld,
   countResting,
   createRiggedScalesRules,
+  findOpening,
   isOpen,
   readPointer,
-  riggedScales,
   type RiggedScalesDetails,
   type ScalesRound,
 } from "../../../shared/minigames/rigged-scales.ts";
@@ -38,17 +38,18 @@ export const riggedScalesDemo: Demo = {
       lesson,
     ]);
     const star = Math.max(0, own);
-    const opensAt = riggedScales.announcement;
+    const opensAt = findOpening(lesson);
     return {
       rules,
       star,
       // Long enough to read the bill.
-      length: 290,
+      length: 332,
       captions: [
-        { from: 0, text: "Gesucht: 800 g, aber ein Stein wiegt mit" },
+        { from: 0, text: "Gesucht: 800 g. Der Stein wiegt 200 g" },
+        { from: 58, text: "Die Waage zeigt also erst bei 1000 g genug" },
         { from: opensAt - 4, text: "Halten, bis der Zeiger zur Fahne kommt" },
-        { from: 152, text: "Loslassen!" },
-        { from: 196, text: "Am nächsten dran: ein Punkt" },
+        { from: opensAt + 78, text: "Loslassen!" },
+        { from: opensAt + 122, text: "Am nächsten dran: ein Punkt" },
       ],
       steer: (pawns, step) =>
         pawns.map((pawn, position) => {
@@ -59,7 +60,7 @@ export const riggedScalesDemo: Demo = {
             position === star
               ? { delay: 0, stopsAt: goal - 10 }
               : (habits[other] ?? habits[0]);
-          const isTime = step >= opensAt + 6 + delay;
+          const isTime = step >= opensAt + 4 + delay;
           if (!round || !isTime || !isOpen(round, step)) return idle;
           if (countResting(pawn) > 0) return idle;
           const isEnough =

@@ -27,8 +27,8 @@ const seedOf = (round: number) => (round + 1) * 104_729;
 const average = (values: readonly number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** Reading a bill after every round takes a while. In seconds. */
-const longest = { "rigged-scales": 44, peeler: 40 } as const;
+/** Reading what hangs on a scale and every bill takes a while. In seconds. */
+const longest = { "rigged-scales": 48, peeler: 40 } as const;
 
 describe.each([riggedScales, peelerGame])("$id", (minigame) => {
   test("takes about as long as it should with every number of bots", () => {

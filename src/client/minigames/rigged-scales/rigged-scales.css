@@ -14,7 +14,7 @@
 }
 .scales-slip .wanted,
 .scales-slip .own {
-  min-width: 15em;
+  min-width: 14em;
   padding: 0.5em 1.1em 0.65em;
   background: var(--bone);
   border: 0.25em solid var(--ink);
@@ -42,7 +42,7 @@
 }
 .scales-slip p > b {
   display: block;
-  font: 900 3.4em/1 var(--headline);
+  font: 900 3em/1 var(--headline);
   white-space: nowrap;
 }
 .scales-slip .fault {

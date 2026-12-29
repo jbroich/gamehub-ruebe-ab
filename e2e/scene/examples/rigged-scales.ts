@@ -14,7 +14,7 @@ const mistakes = [-120, 10, 160, 900, -40, 60];
 
 export const riggedScales: Example = {
   // Something hangs on all scales, and two are still filling.
-  referenceStep: 480,
+  referenceStep: 522,
   seed: 5,
   figureCount: 4,
   own: 1,

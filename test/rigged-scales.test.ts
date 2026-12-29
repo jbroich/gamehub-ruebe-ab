@@ -16,7 +16,7 @@ import {
   type ScalesRound,
   weigh,
 } from "../src/shared/minigames/rigged-scales.ts";
-import { idle, type Pawn } from "../src/shared/movement.ts";
+import { idle, type Pawn, stepsPerSecond } from "../src/shared/movement.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { badConnection, World } from "./network.ts";
 
@@ -156,6 +156,21 @@ describe("a round", () => {
       expect(countResting(pawn)).toBe(0);
     }
   });
+});
+
+test("a stone or a balloon gets more time to be understood", () => {
+  const shop = openShop({ seed: 6 });
+  while (!shop.rules.isOver) {
+    const before = shop.details().rounds.length;
+    const { from, fault } = shop.round();
+    shop.passUntilOpen();
+    const seconds = (shop.now() - from) / stepsPerSecond;
+    expect(seconds).toBeCloseTo(fault.kind === "NONE" ? 2.4 : 3.8);
+    shop.playRound((round) => holdFor(round, round.target));
+    while (!shop.rules.isOver && shop.details().rounds.length === before) {
+      shop.pass();
+    }
+  }
 });
 
 describe("the pointer", () => {

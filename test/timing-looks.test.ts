@@ -18,6 +18,7 @@ import { riggedScales } from "../src/client/minigames/rigged-scales/rigged-scale
 import {
   describeError,
   describeFault,
+  describeSum,
   formatGrams,
   sortResults,
 } from "../src/client/minigames/rigged-scales/words.ts";
@@ -257,14 +258,19 @@ describe("Falsche Waage", () => {
     });
   });
 
-  test("shows numbers above everybody: first the lie, then the truth", () => {
+  test("shows above everybody what their scale says, and then how good it was", () => {
     const round = riggedScales.start(details, 4);
     const readTags = (seenStep: number) =>
       pawns.map((_, position) =>
         round.describeTag?.(position, createMoment({ pawns, seenStep })),
       );
     expect(readTags(80)).toEqual(["1200 g", "1260 g", "900 g", "2300 g"]);
-    expect(readTags(96)).toEqual(["900 g", "960 g", "600 g", "verkippt"]);
+    expect(readTags(96)).toEqual([
+      "aufs Gramm",
+      "60 g zu viel",
+      "300 g zu wenig",
+      "verkippt",
+    ]);
   });
 
   test("gives points in the moment in which everybody sees the bill", () => {
@@ -293,8 +299,16 @@ describe("Falsche Waage", () => {
       false,
       false,
     ]);
+    expect(describeSum(round)).toBe("Gesucht: 900 g + 300 g Stein");
     expect(describeFault(round)).toBe(
-      `Der Stein wiegt mit: erst bei ${round.target + 300} g loslassen!`,
+      "Der Stein wiegt mit: Die Waage zeigt 300 g zu viel.",
+    );
+    const fault = { kind: "BALLOON", grams: 200 } as const;
+    expect(describeSum({ ...round, fault })).toBe(
+      "Gesucht: 900 g − 200 g Ballon",
+    );
+    expect(describeFault({ ...round, fault })).toBe(
+      "Der Ballon zieht hoch: Die Waage zeigt 200 g zu wenig.",
     );
     expect(describeError(930, 900)).toBe("30 g zu viel");
     expect(formatGrams(-200)).toBe("−200 g");
