@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import type { ContestView } from "../../../shared/contest.ts";
 import { Countdown } from "../../Countdown.tsx";
 import type { Contender } from "../contender.ts";
@@ -35,7 +35,8 @@ export function ReadyCheck({
   offer?: PracticeOffer | undefined;
 }) {
   const isAsked = unready.includes(you);
-  useEffect(() => {
+  // Before anybody can see the button, so that no key comes too early for it.
+  useLayoutEffect(() => {
     if (!isAsked) return;
     const listen = (event: KeyboardEvent) => {
       if (event.repeat || !readyKeys.includes(event.code)) return;
