@@ -73,7 +73,7 @@
 
 /* Around everything, so that nobody mistakes it for the real game. */
 .practice-tape {
-  --width: max(0.5625rem, 1.5dvh);
+  --width: max(0.5625rem, calc(1.5 * var(--high)));
   position: fixed;
   z-index: 1;
   inset: 0;
@@ -95,7 +95,10 @@
 .practice-end {
   position: fixed;
   z-index: 1;
-  font-size: max(11px, min(1.25vw, 2.2222dvh));
+  font-size: max(
+    11px,
+    min(calc(1.25 * var(--wide)), calc(2.2222 * var(--high)))
+  );
 }
 .practice-mark {
   top: 8.3em;
@@ -183,7 +186,9 @@
 /* The switch for the sound would lie on top of it. */
 body:has(.practice-bar:not([data-lesson])) .sound {
   top: auto;
-  bottom: calc(6.8 * max(11px, min(1.25vw, 2.2222dvh)));
+  bottom: calc(
+    6.8 * max(11px, min(calc(1.25 * var(--wide)), calc(2.2222 * var(--high))))
+  );
 }
 .practice-end {
   top: 30%;

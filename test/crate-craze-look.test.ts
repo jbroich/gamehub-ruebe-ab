@@ -38,21 +38,25 @@ describe("what the cards say", () => {
   const describeAll = (moment: Moment) =>
     names.map((_, position) => start().describePawn(position, moment));
 
-  test("the height of every tower, and who leads", () => {
-    expect(describeAll(at(160))).toEqual(["1,00 m, vorn", "0,00 m", "0,00 m"]);
+  test("the crates of every tower, and who leads", () => {
+    expect(describeAll(at(160))).toEqual([
+      "2 Kisten, vorn",
+      "0 Kisten",
+      "0 Kisten",
+    ]);
   });
 
   test("nobody leads as long as all are equal", () => {
-    expect(describeAll(at(10))).toEqual(["0,00 m", "0,00 m", "0,00 m"]);
+    expect(describeAll(at(10))).toEqual(["0 Kisten", "0 Kisten", "0 Kisten"]);
   });
 
   test("whoever has just lost something is told so", () => {
     expect(describeAll(at(45))[1]).toBe("Brennholz");
   });
 
-  test("only the height counts in the end", () => {
+  test("only the crates count in the end", () => {
     const moment = at(1000, { phase: "RANKING", winners: [0] });
-    expect(describeAll(moment)).toEqual(["1,00 m", "0,00 m", "0,00 m"]);
+    expect(describeAll(moment)).toEqual(["2 Kisten", "0 Kisten", "0 Kisten"]);
   });
 });
 

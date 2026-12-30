@@ -7,6 +7,7 @@ import {
   findHookX,
   lastStep,
   measureTower,
+  rateTower,
   movePawn,
   windAt,
   Yard,
@@ -16,6 +17,7 @@ import {
 import { crateSizes, shapeOf } from "../src/shared/minigames/crate-tower.ts";
 import { packPawn, unpackPawn } from "../src/shared/messages.ts";
 import { idle, type Input, type Pawn } from "../src/shared/movement.ts";
+import type { CrateKind } from "../src/shared/minigames/crate-tower.ts";
 import { createRandom } from "../src/shared/random.ts";
 import { wantsToDrop } from "./careless-builder.ts";
 import { badConnection, World } from "./network.ts";
@@ -262,6 +264,19 @@ describe("the end", () => {
     }
     while (!round.rules.isOver) round.pass(1);
     expect(round.rules.rank()).toEqual([[2], [0], [1, 3]]);
+  });
+
+  test("one more crate beats every height, and then the higher tower wins", () => {
+    const build = (...kinds: CrateKind[]) =>
+      rateTower({
+        crates: kinds.map((kind) => ({ kind, offset: 0, lean: 0 })),
+        sway: 0,
+        swaySpeed: 0,
+      });
+    expect(build("FLAT", "FLAT", "FLAT")).toBeGreaterThan(
+      build("TALL", "TALL"),
+    );
+    expect(build("TALL", "FLAT")).toBeGreaterThan(build("FLAT", "FLAT"));
   });
 
   test("a tower that leans is less high than a straight one", () => {

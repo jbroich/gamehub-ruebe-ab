@@ -4,6 +4,9 @@
   --bone: #efe4c8;
   --acid: #f4d01c;
   --red: #e5341c;
+  /* A hundredth of the window. On phones, of what can really be seen of it. */
+  --wide: 1vw;
+  --high: 1dvh;
   --headline: "Londrina Solid", Impact, sans-serif;
 }
 * {
@@ -14,7 +17,10 @@
    Lengths are in rem because of that, or they would be tiny in full screen. */
 html {
   height: 100%;
-  font-size: max(100%, min(1.25vw, 2.2222dvh));
+  font-size: max(
+    100%,
+    min(calc(1.25 * var(--wide)), calc(2.2222 * var(--high)))
+  );
 }
 body {
   min-height: 100%;
@@ -34,14 +40,14 @@ body {
 main {
   width: min(100%, 34rem);
   background: var(--ink);
-  padding: clamp(1.25rem, 5vw, 2.5rem);
+  padding: clamp(1.25rem, calc(5 * var(--wide)), 2.5rem);
   display: grid;
   gap: 1.125rem;
   /* Cut by hand, like every label in the game. */
   clip-path: polygon(0 1.5%, 98.5% 0, 100% 98%, 1.5% 100%);
 }
 h1 {
-  font: 900 clamp(2.375rem, 9vw, 3.75rem) / 1 var(--headline);
+  font: 900 clamp(2.375rem, calc(9 * var(--wide)), 3.75rem) / 1 var(--headline);
   color: var(--acid);
   text-wrap: balance;
 }

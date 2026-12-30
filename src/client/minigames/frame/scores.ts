@@ -81,7 +81,7 @@ export function findProgress({ value, goal }: Score): number | undefined {
 }
 
 /**
- * Such as "+3" or "−0,50 €": in the same way as the score itself, whatever that
+ * Such as "+3" or "−12 %": in the same way as the score itself, whatever that
  * looks like. Nothing if it is no plain number, such as a time.
  */
 export function writeDifference(difference: number, text?: string): string {

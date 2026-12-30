@@ -1,3 +1,4 @@
+import { findFrame } from "../touch/visible-area.ts";
 import { useEffect, useRef } from "react";
 import type { DistrictScene } from "../scene/district-scene.ts";
 import { HostSpeech } from "./HostSpeech.tsx";
@@ -30,10 +31,11 @@ export function HostOnBoard({
     const show = () => {
       const box = booth.current?.getBoundingClientRect();
       if (!box) return;
+      const { left, top, width, height } = findFrame();
       scene.showHost({
-        x: (box.left + box.right) / 2 / innerWidth,
-        bottom: box.bottom / innerHeight,
-        height: box.height / innerHeight,
+        x: ((box.left + box.right) / 2 - left) / width,
+        bottom: (box.bottom - top) / height,
+        height: box.height / height,
         pose: mood,
         isTalking,
       });

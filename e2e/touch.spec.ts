@@ -150,3 +150,78 @@ test("the first tap leads to full screen", async ({ page, address }) => {
   await page.touchscreen.tap(400, 60);
   await expect.poll(isFull).toBe(true);
 });
+
+/** What cameras, round corners and the line to swipe on take away. */
+const bare = { top: 0, right: 0, bottom: 0, left: 0 };
+const phones = [
+  { name: "flat, with the bar of the browser", size: [740, 300], edges: bare },
+  { name: "small, on its side", size: [667, 331], edges: bare },
+  {
+    name: "with a camera, on its side",
+    size: [844, 340],
+    edges: { ...bare, right: 47, bottom: 21, left: 47 },
+  },
+  {
+    name: "with a camera, upright",
+    size: [390, 760],
+    edges: { ...bare, top: 47, bottom: 34 },
+  },
+  { name: "small, upright", size: [360, 660], edges: bare },
+] as const;
+
+for (const { name, size, edges } of phones) {
+  test.describe(name, () => {
+    const [width, height] = size;
+    test.use({ viewport: { width, height } });
+
+    for (const screen of ["waiting", "intro"]) {
+      test(`everything of "${screen}" can be seen at once`, async ({
+        page,
+        address,
+      }) => {
+        const session = await page.context().newCDPSession(page);
+        await session.send("Emulation.setSafeAreaInsetsOverride", {
+          insets: edges,
+        });
+        await page.goto(`${address}touch.html?screen=${screen}`);
+        await page.evaluate(() => document.fonts.ready);
+        const box = await page.locator("main").boundingBox();
+        if (!box) throw new Error("There is no page");
+        expect(box.y).toBeGreaterThanOrEqual(edges.top);
+        expect(box.x).toBeGreaterThanOrEqual(edges.left);
+        expect(box.x + box.width).toBeLessThanOrEqual(width - edges.right);
+        expect(box.y + box.height).toBeLessThanOrEqual(height - edges.bottom);
+        // Nothing sticks out of its own sheet either, not even a long name.
+        const isCut = await page
+          .locator("main")
+          .evaluate(
+            (main) =>
+              main.scrollWidth > main.clientWidth ||
+              main.scrollHeight > main.clientHeight,
+          );
+        expect(isCut).toBe(false);
+      });
+    }
+  });
+}
+
+test("an app that cuts off the page does not cut off the game", async ({
+  page,
+  address,
+}) => {
+  const { height } = page.viewportSize() ?? { height: 0 };
+  // Twenty pixels below a title, and further down than the glass goes.
+  await page.goto(`${address}touch.html`);
+  await page.evaluate((source) => {
+    document.documentElement.innerHTML = `<body style="margin: 0; overflow: hidden">
+      <iframe src="${source}" style="display: block; margin-top: 20px;
+        border: 0; width: 100vw; height: 100vh"></iframe></body>`;
+  }, `${address}touch.html?screen=intro`);
+  const frame = page.frameLocator("iframe").locator("body");
+  await expect
+    .poll(async () => {
+      const box = await frame.boundingBox();
+      return box && Math.round(box.y + box.height);
+    })
+    .toBe(height);
+});

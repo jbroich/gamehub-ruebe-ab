@@ -3,7 +3,7 @@
 .sound {
   position: fixed;
   z-index: 2;
-  top: 18dvh;
+  top: calc(18 * var(--high));
   right: 1rem;
   display: flex;
   flex-direction: row-reverse;
@@ -88,11 +88,11 @@
 /* A phone has only one free place: the middle, where the scene is. */
 @media (max-width: 60rem) and (orientation: portrait) {
   .sound {
-    top: 46dvh;
+    top: calc(46 * var(--high));
     right: 0;
   }
   .sound-panel {
-    max-width: calc(100vw - 3.75rem);
+    max-width: calc(calc(100 * var(--wide)) - 3.75rem);
   }
   .sound-panel label {
     grid-template-columns: 4em minmax(0, 7em) 1.6em;
@@ -100,7 +100,7 @@
 }
 @media (max-height: 34rem) and (orientation: landscape) {
   .sound {
-    top: 26dvh;
+    top: calc(26 * var(--high));
     right: 0.25rem;
   }
 }

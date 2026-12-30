@@ -10,7 +10,10 @@
   clip-path: none;
   overflow: hidden;
   /* 16 pixels in the approved picture, which is 1280 by 720 pixels large. */
-  font-size: max(11px, min(1.25vw, 2.2222dvh));
+  font-size: max(
+    11px,
+    min(calc(1.25 * var(--wide)), calc(2.2222 * var(--high)))
+  );
   line-height: 1.35;
 }
 .minigame > *,

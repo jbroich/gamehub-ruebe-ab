@@ -1,7 +1,7 @@
 /* What changes for whoever has fingers instead of a keyboard and a mouse. */
 html[data-input="touch"] {
-  /* Taps come at once, and two of them never zoom in. */
-  touch-action: manipulation;
+  /* Taps come at once, and two thumbs never zoom in. */
+  touch-action: pan-x pan-y;
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
 }
@@ -25,11 +25,35 @@ html[data-input="touch"] .signs .mark {
   min-height: 0;
   padding: 0.3125rem 0.75rem 0.4375rem;
 }
-/* No edge of the glass and no camera may cover anything. */
+/* The frame. Nothing outside of it can be seen for sure: there are cameras,
+   bars, and round corners. Because of `transform`, everything that is fixed is
+   fixed to the frame. See `visible-area.ts`. */
+html[data-input="touch"] {
+  /* Around the frame, nothing competes with the game. */
+  background: var(--ink);
+}
+.page-probe {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+html[data-input="touch"] body {
+  position: fixed;
+  top: max(env(safe-area-inset-top), var(--cut-top, 0px));
+  right: max(env(safe-area-inset-right), var(--cut-right, 0px));
+  bottom: max(env(safe-area-inset-bottom), var(--cut-bottom, 0px));
+  left: max(env(safe-area-inset-left), var(--cut-left, 0px));
+  display: block;
+  min-height: 0;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+/* If something is too long, this scrolls, and the frame stays where it is. */
 html[data-input="touch"] #root {
-  padding-left: max(1rem, env(safe-area-inset-left));
-  padding-right: max(1rem, env(safe-area-inset-right));
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: none;
 }
 
 /* The game of a phone that is held upright gets less than half of the glass. */
@@ -47,28 +71,88 @@ html[data-input="touch"] #root {
    the layout for large screens, only smaller. */
 @media (orientation: landscape) and (max-height: 34rem) {
   html[data-input="touch"] {
-    font-size: max(10.5px, 2.9dvh);
+    font-size: max(9.5px, min(2.9 * var(--high), 1.45 * var(--wide)));
+  }
+  /* Everything at once: who is there on the left, what to choose on the right. */
+  html[data-input="touch"] main:has(.gang.pairs) {
+    width: min(100%, 66rem);
+    grid-template:
+      "title faces" auto
+      "gang faces" auto
+      "practice charge" auto / 2fr 3fr;
+    align-items: start;
+    gap: 0.625rem 1.75rem;
+    padding: 0.875rem 1.75rem 1rem;
   }
   html[data-input="touch"] main:has(.gang.pairs) {
-    width: 62rem;
-    padding: 1.25rem 2rem;
-    gap: 0.75rem;
-  }
-  html[data-input="touch"] .gang.pairs {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  html[data-input="touch"] .choices:not(.three) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  html[data-input="touch"] .charge {
-    grid-template-columns: 1fr 1fr;
-    align-items: end;
-  }
-  html[data-input="touch"] .charge > :last-child {
-    grid-column: 1 / -1;
-  }
-  html[data-input="touch"] .charge .choice b {
-    font-size: 1.5rem;
+    & > h1 {
+      grid-area: title;
+      font-size: 2.75rem;
+    }
+    & > .gang {
+      grid-area: gang;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.375rem;
+    }
+    & > .gang li {
+      padding: 0.25rem 0.625rem 0.375rem;
+    }
+    & > .gang span {
+      font-size: 0.9375rem;
+      line-height: 1.2;
+    }
+    & > fieldset {
+      grid-area: faces;
+    }
+    & > fieldset .choices {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    & > :is(.charge, [role="status"]) {
+      grid-area: charge;
+    }
+    & > .practice-offer {
+      grid-area: practice;
+      align-self: end;
+    }
+    & legend {
+      margin-bottom: 0.25rem;
+      font-size: 1.5rem;
+    }
+    & fieldset p {
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+    & .choice {
+      padding: 0.25rem 0.625rem 0.375rem;
+    }
+    & .choice b {
+      font-size: 1.375rem;
+    }
+    & .charge .choice {
+      padding-inline: 0.4375rem;
+    }
+    & .charge .choice b {
+      font-size: 1.25rem;
+    }
+    & .charge .choice b::after {
+      content: none;
+    }
+    & .choice span {
+      font-size: 0.9375rem;
+      line-height: 1.2;
+    }
+    & .charge {
+      grid-template-columns: 4fr 5fr;
+      align-items: start;
+      gap: 0.625rem 1rem;
+    }
+    & .charge > :last-child {
+      grid-column: 1 / -1;
+    }
+    & button {
+      min-height: 40px;
+      padding-block: 0.375rem 0.5rem;
+    }
   }
   html[data-input="touch"] main.intro {
     width: 62rem;
@@ -115,7 +199,7 @@ html[data-input="touch"] .minigame {
 }
 html[data-input="touch"]
   .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"]) {
-  --side: max(0.7em, env(safe-area-inset-left), env(safe-area-inset-right));
+  --side: 0.7em;
 }
 html[data-input="touch"]
   .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
@@ -188,25 +272,25 @@ html[data-input="touch"]
 @media (max-aspect-ratio: 1) {
   html[data-input="touch"]
     .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"]) {
-    --thumbs: calc(max(14px, env(safe-area-inset-bottom)) + 122px);
+    --thumbs: calc(14px + 122px);
   }
   html[data-input="touch"]
     .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
     .meter {
-    top: max(0.5em, env(safe-area-inset-top));
+    top: 0.5em;
   }
   html[data-input="touch"]
     .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
     .minigame-title {
     display: block;
-    top: max(0.5em, env(safe-area-inset-top));
+    top: 0.5em;
     left: var(--side);
     max-width: 65%;
   }
   html[data-input="touch"]
     .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
     .player-cards {
-    top: calc(max(0.5em, env(safe-area-inset-top)) + 5.6em);
+    top: calc(0.5em + 5.6em);
     right: var(--side);
     align-items: start;
     gap: 0.5em;
@@ -241,7 +325,7 @@ html[data-input="touch"]
   html[data-input="touch"]
     .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
     :is(.exit-news, .signal, .scales-slip) {
-    top: calc(max(0.5em, env(safe-area-inset-top)) + 18.5em);
+    top: calc(0.5em + 18.5em);
   }
   html[data-input="touch"]
     .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
@@ -281,10 +365,10 @@ html[data-input="touch"]
   }
   html[data-input="touch"] .mole .advice {
     min-width: 0;
-    max-width: calc(100vw - 2em);
+    max-width: calc(calc(100 * var(--wide)) - 2em);
   }
   html[data-input="touch"] .mole-role {
-    width: calc(100vw - 2em);
+    width: calc(calc(100 * var(--wide)) - 2em);
     white-space: normal;
   }
 
@@ -318,12 +402,68 @@ html[data-input="touch"] .mole-accusation {
 @media (max-aspect-ratio: 1) {
   html[data-input="touch"] .mole-accusation {
     top: 6em;
-    max-width: 100vw;
+    max-width: calc(100 * var(--wide));
   }
 }
 /* The end show is drawn for a height of 45 lines, just as the board. */
 @media (orientation: landscape) and (max-height: 34rem) {
   html[data-input="touch"] .end-show {
-    font-size: max(9px, 2.5dvh);
+    font-size: max(9px, calc(2.5 * var(--high)));
+  }
+}
+
+/* Upright, there is a lot below each other. */
+@media (max-aspect-ratio: 1) {
+  html[data-input="touch"] {
+    font-size: clamp(13px, 1.9 * var(--high), 16px);
+  }
+  html[data-input="touch"] main:has(.gang.pairs) {
+    gap: 0.625rem;
+    padding: 1rem 1.25rem 1.25rem;
+
+    & .gang span,
+    & fieldset p,
+    & .charge .choice span,
+    & .practice-offer p:not([role="alert"]) {
+      display: none;
+    }
+    & .gang {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.375rem;
+    }
+    & .gang li {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .charge {
+      gap: 0.625rem;
+    }
+    & .gang li,
+    & .choice {
+      padding: 0.375rem 0.75rem 0.5rem;
+    }
+    & fieldset:not(.charge *) .choices {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    & .choice :is(b, span) {
+      line-height: 1.15;
+    }
+    & .choice b {
+      font-size: 1.375rem;
+    }
+    & .choice span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .charge .choice b {
+      font-size: 1.25rem;
+    }
+    & legend {
+      margin-bottom: 0.25rem;
+      font-size: 1.5rem;
+    }
   }
 }

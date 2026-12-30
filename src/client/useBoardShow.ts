@@ -1,3 +1,4 @@
+import { findFrame } from "./touch/visible-area.ts";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { watchMs, type BoardEvent, type BoardView } from "../shared/board.ts";
 import type { ContestView } from "../shared/contest.ts";
@@ -139,16 +140,26 @@ function measureCover(elements: readonly Element[]): Cover {
   let left = 0;
   let bottom = 0;
   let top = 0;
+  const frame = findFrame();
+  const { width: frameWidth, height: frameHeight } = frame;
   for (const element of elements) {
-    const box = element.getBoundingClientRect();
-    const isAtBottom = box.height > 0 && box.bottom > innerHeight * 0.8;
-    const isFromSideToSide = box.width > innerWidth * 0.6;
+    const seen = element.getBoundingClientRect();
+    const box = {
+      top: seen.top - frame.top,
+      bottom: seen.bottom - frame.top,
+      left: seen.left - frame.left,
+      right: seen.right - frame.left,
+      width: seen.width,
+      height: seen.height,
+    };
+    const isAtBottom = box.height > 0 && box.bottom > frameHeight * 0.8;
+    const isFromSideToSide = box.width > frameWidth * 0.6;
     if (isAtBottom && isFromSideToSide) {
-      bottom = Math.max(bottom, 1 - box.top / innerHeight);
-    } else if (isFromSideToSide && box.bottom < innerHeight * 0.5) {
-      top = Math.max(top, box.bottom / innerHeight);
-    } else if (box.height > innerHeight * 0.6 && box.left < innerWidth * 0.1) {
-      left = Math.max(left, box.right / innerWidth);
+      bottom = Math.max(bottom, 1 - box.top / frameHeight);
+    } else if (isFromSideToSide && box.bottom < frameHeight * 0.5) {
+      top = Math.max(top, box.bottom / frameHeight);
+    } else if (box.height > frameHeight * 0.6 && box.left < frameWidth * 0.1) {
+      left = Math.max(left, box.right / frameWidth);
     }
   }
   return { left, bottom, top };

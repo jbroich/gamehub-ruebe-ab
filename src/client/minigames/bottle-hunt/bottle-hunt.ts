@@ -18,8 +18,6 @@ import { createBottleHuntSounds } from "./sounds.ts";
 
 /** From so many bottles on, the way to a machine is worth it. */
 const worthwhileLoad = 4;
-/** What a point is worth on every receipt, in cents. */
-const deposit = 25;
 
 /** What a page knows about the alley. The scene and the flat picture share it. */
 export interface Alley {
@@ -29,8 +27,9 @@ export interface Alley {
 export const bottleHunt: Minigame = {
   title: "Pfandjagd",
   motto: "Schlepp Flaschen zum Automaten",
-  goal: "Wer am Ende das meiste Pfandgeld hat, gewinnt.",
-  explanation: "Jede Flasche bringt 25 Cent. Wer viele schleppt, wird langsam.",
+  goal: "Wer die meisten Flaschen abgibt, gewinnt.",
+  explanation:
+    "Erst am Automaten zählen sie. Wer viele schleppt, wird langsam.",
   demo: bottleHuntDemo,
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Laufen" },
@@ -59,12 +58,11 @@ export const bottleHunt: Minigame = {
       }),
       describePawn(position, { pawns }) {
         const load = findLoad(pawns[position] as Pawn);
-        if (load === 0) return "sucht Flaschen";
-        return load === 1 ? "1 Flasche" : `${load} Flaschen`;
+        // Next to the number of those that already count.
+        return load === 0 ? "sucht Flaschen" : `trägt ${load}`;
       },
       readScore(position) {
-        const value = alley.details.points[position] ?? 0;
-        return { value, text: formatMoney(value) };
+        return { value: alley.details.points[position] ?? 0 };
       },
       findHappenings: findBottleNews,
       findTarget: (own, moment) => findGoal(alley, machines, own, moment),
@@ -77,11 +75,6 @@ export const bottleHunt: Minigame = {
     };
   },
 };
-
-export function formatMoney(points: number): string {
-  const euros = (points * deposit) / 100;
-  return `${euros.toFixed(2).replace(".", ",")} €`;
-}
 
 /** What a tower tells about: it gets higher, or half of it falls down. */
 function findBottleNews(moment: Moment, before: Moment): Happening[] {

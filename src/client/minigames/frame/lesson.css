@@ -2,7 +2,7 @@
    it is about on the left. Everything is measured in the same unit, 80 by 45 of
    them fit into the window, however large it is. */
 .minigame[data-act="LESSON"] {
-  --unit: min(1.25vw, 2.2222dvh);
+  --unit: min(calc(1.25 * var(--wide)), calc(2.2222 * var(--high)));
   --left: calc(50% - 40 * var(--unit));
   --top: calc(50% - 22.5 * var(--unit));
   font-size: var(--unit);
@@ -344,7 +344,8 @@
   border: 0.06em solid var(--bone);
   outline: 0.07em solid var(--ink);
   color: var(--bone);
-  font: 900 max(44px, min(6vw, 10dvh)) / 1.05 var(--headline);
+  font: 900 max(44px, min(calc(6 * var(--wide)), calc(10 * var(--high)))) / 1.05
+    var(--headline);
   white-space: nowrap;
   visibility: hidden;
   transform: translateX(-50%) rotate(-3deg);
@@ -416,7 +417,7 @@
 /* On a phone, everything lies below each other. */
 @media (max-aspect-ratio: 1) {
   .minigame[data-act="LESSON"] {
-    --unit: min(1.66vw, 1.15dvh);
+    --unit: min(calc(1.66 * var(--wide)), calc(1.15 * var(--high)));
     --left: calc(50% - 51.5 * var(--unit));
     --top: 1em;
   }

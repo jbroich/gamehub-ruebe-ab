@@ -53,7 +53,7 @@ Everything that can be heard is code in `src/client/sound`: effects, instruments
 
 Whoever has fingers instead of a mouse gets a stick and buttons below the thumbs. `src/client/touch` makes them out of the keys that a game names for its explanation, and they press the same keys, so neither the games nor the server know the difference. The first tap leads to full screen and turns the picture on its side, where the browser allows it. iPhones do not, so there the bars of the browser stay. Whoever leaves full screen is not pulled back, and in the panel for the sound there is a button for everybody.
 
-`e2e/touch.spec.ts` plays with several fingers at once. Everything about the layout is in `phone.css`.
+`e2e/touch.spec.ts` plays with several fingers at once. Everything about the layout is in `phone.css`. The game stands in a frame that leaves out cameras, bars, and whatever an app cuts off around the page (`visible-area.ts`), so lengths follow `--wide` and `--high`, a hundredth of that frame, instead of `vw` and `dvh`. The same test checks at five shapes of phones that nothing sticks out.
 
 ## Practicing
 

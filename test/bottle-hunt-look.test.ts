@@ -1,9 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, test } from "vitest";
-import {
-  bottleHunt,
-  formatMoney,
-} from "../src/client/minigames/bottle-hunt/bottle-hunt.ts";
+import { bottleHunt } from "../src/client/minigames/bottle-hunt/bottle-hunt.ts";
 import { findFlight } from "../src/client/minigames/bottle-hunt/flat-picture.ts";
 import type { Moment } from "../src/client/minigames/moment.ts";
 import {
@@ -50,12 +47,12 @@ const moment: Moment = {
 const game = bottleHunt.start(details, 3);
 
 describe("what the page says", () => {
-  test("tells how much money everybody has, and what they carry", () => {
-    const scores = [0, 1, 2].map((at) => game.readScore?.(at, moment)?.text);
-    expect(scores).toEqual(["0,00 €", "2,75 €", "1,00 €"]);
-    expect(formatMoney(41)).toBe("10,25 €");
+  test("tells how many bottles everybody has returned, and what they carry", () => {
+    const scores = [0, 1, 2].map((at) => game.readScore?.(at, moment));
+    // Without any unit: a bottle is a bottle.
+    expect(scores).toEqual([{ value: 0 }, { value: 11 }, { value: 4 }]);
     expect(game.describePawn(0, moment)).toBe("sucht Flaschen");
-    expect(game.describePawn(1, moment)).toBe("6 Flaschen");
+    expect(game.describePawn(1, moment)).toBe("trägt 6");
   });
 
   test("sends whoever has nothing to a bottle, and a tower to a machine", () => {

@@ -10,6 +10,7 @@ import {
   crateCraze,
   createCrateCrazeRules,
   measureTower,
+  rateTower,
   type Yard,
 } from "../src/shared/minigames/crate-craze.ts";
 import { idle } from "../src/shared/movement.ts";
@@ -41,10 +42,10 @@ function play(
     const inputs = bots.map((steer) => steer(seen, step));
     pawns = rules.step(seen, inputs, step);
     const sites = positions.map((position) => yard.siteAt(position, step));
-    const heights = sites.map(({ tower }) => measureTower(tower));
-    const highest = Math.max(...heights);
-    if ((heights[leader] ?? -1) < highest) {
-      leader = heights.indexOf(highest);
+    const worths = sites.map(({ tower }) => rateTower(tower));
+    const best = Math.max(...worths);
+    if ((worths[leader] ?? -1) < best) {
+      leader = worths.indexOf(best);
       leaderCount++;
     }
     if (step === crateCraze.buildSteps + 15) leaderBeforeStorm = leader;

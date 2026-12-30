@@ -8,16 +8,16 @@
 }
 .touch-controls > .thumb {
   position: absolute;
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  bottom: var(--edge);
   display: flex;
   align-items: end;
   gap: 14px;
 }
 .touch-controls > .left {
-  left: max(var(--edge), env(safe-area-inset-left));
+  left: var(--edge);
 }
 .touch-controls > .right {
-  right: max(var(--edge), env(safe-area-inset-right));
+  right: var(--edge);
   flex-direction: row-reverse;
 }
 .touch-controls :is(.stick-area, .rocker, .touch-button) {
@@ -29,12 +29,12 @@
   position: fixed;
   left: 0;
   bottom: 0;
-  width: 46vw;
-  height: 72dvh;
+  width: calc(46 * var(--wide));
+  height: calc(72 * var(--high));
 }
 .stick-area .stick {
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + 62px);
-  top: calc(100% - max(var(--edge), env(safe-area-inset-bottom)) - 62px);
+  left: calc(var(--edge) + 62px);
+  top: calc(100% - var(--edge) - 62px);
   position: absolute;
   translate: -50% -50%;
 }

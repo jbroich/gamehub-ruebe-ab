@@ -361,7 +361,7 @@
 }
 @keyframes finale-flake {
   to {
-    transform: translate(1.5em, 110dvh) rotate(620deg);
+    transform: translate(1.5em, calc(110 * var(--high))) rotate(620deg);
   }
 }
 
@@ -383,7 +383,7 @@
   }
   .flat-stage {
     --meter: 4.2em;
-    --ground: 34dvh;
+    --ground: calc(34 * var(--high));
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -114,16 +114,16 @@
     position: fixed;
     top: 6.5rem;
     left: 1.625rem;
-    --booth: clamp(6.875rem, 18dvh, 10.625rem);
+    --booth: clamp(6.875rem, calc(18 * var(--high)), 10.625rem);
   }
   .host[data-place="BOARD"] p {
-    font-size: clamp(1.0625rem, 2.7dvh, 1.5rem);
+    font-size: clamp(1.0625rem, calc(2.7 * var(--high)), 1.5rem);
   }
   .host[data-place="ENDING"] {
-    --booth: clamp(6.875rem, 20dvh, 11.25rem);
+    --booth: clamp(6.875rem, calc(20 * var(--high)), 11.25rem);
   }
   .host[data-place="ENDING"] p {
-    font-size: clamp(1.125rem, 3dvh, 1.75rem);
+    font-size: clamp(1.125rem, calc(3 * var(--high)), 1.75rem);
   }
 }
 /* On its side, a phone only has room for the words. */

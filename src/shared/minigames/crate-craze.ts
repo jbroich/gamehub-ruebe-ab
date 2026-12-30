@@ -1,6 +1,7 @@
 // Stapelwahn: everybody rides crates that swing on a hook and drops them on top
 // of their own tower. The wind from the port shakes all of them, and once the
-// building is over, it blows for real. The highest tower that is left wins.
+// building is over, it blows for real. Whoever has the most
+// crates standing after that wins.
 
 import {
   idle,
@@ -541,6 +542,14 @@ export function measureTower({ crates }: Tower): number {
   return Math.round(height * 100);
 }
 
+/** No tower gets that high, in centimeters. */
+const beyondReach = 100_000;
+
+/** Every crate counts. Only with equally many, the higher tower is better. */
+export function rateTower(tower: Tower): number {
+  return tower.crates.length * beyondReach + measureTower(tower);
+}
+
 export function createWaitingPawns(figureCount: number): Pawn[] {
   return Array.from({ length: figureCount }, (_, position) => ({
     ...findFoot(position, figureCount),
@@ -597,12 +606,12 @@ export function createCrateCrazeRules({
       return now >= lastStep;
     },
     rank() {
-      const heights = positions.map((position) =>
-        measureTower(yard.siteAt(position, now).tower),
+      const worths = positions.map((position) =>
+        rateTower(yard.siteAt(position, now).tower),
       );
-      const best = [...new Set(heights)].toSorted((one, other) => other - one);
-      return best.map((height) =>
-        positions.filter((position) => heights[position] === height),
+      const best = [...new Set(worths)].toSorted((one, other) => other - one);
+      return best.map((worth) =>
+        positions.filter((position) => worths[position] === worth),
       );
     },
   };

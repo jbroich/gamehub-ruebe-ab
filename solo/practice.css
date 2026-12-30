@@ -30,3 +30,16 @@
 .solo-bar ~ .sound {
   top: 11.125rem;
 }
+
+/* On a phone, there is only a narrow strip at the edge. */
+html[data-input="touch"] .solo-bar {
+  top: 24%;
+  right: auto;
+  left: 0;
+}
+html[data-input="touch"] .solo-bar button {
+  min-height: 0;
+  padding: 0.5rem 0.25rem;
+  font-size: 1rem;
+  writing-mode: vertical-rl;
+}

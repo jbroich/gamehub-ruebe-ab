@@ -1,3 +1,4 @@
+import { findFrame } from "../touch/visible-area.ts";
 import {
   type CSSProperties,
   type ReactNode,
@@ -165,7 +166,8 @@ function useRoomFor(
     if (!isOver || !element) return;
     const measure = () => {
       const { right } = element.getBoundingClientRect();
-      const share = right / innerWidth;
+      const frame = findFrame();
+      const share = (right - frame.left) / frame.width;
       reader.makeRoom(share < mostCovered ? share : 0);
     };
     const observer = new ResizeObserver(measure);

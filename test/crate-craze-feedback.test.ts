@@ -12,17 +12,17 @@ test("whoever wins has the highest number, and every fall is told once", () => {
       crateCraze,
       { figureCount: 4, seed: seed + 1 },
     );
-    const heights = scores.map((score) => score?.value ?? NaN);
-    const best = Math.max(...heights);
-    for (const winner of ranking[0] ?? []) expect(heights[winner]).toBe(best);
+    const counts = scores.map((score) => score?.value ?? NaN);
+    const best = Math.max(...counts);
+    for (const winner of ranking[0] ?? []) expect(counts[winner]).toBe(best);
 
     const told = happenings.filter(({ kind }) => kind === "LOSE");
     falls += told.length;
-    const lost = changes.filter(({ difference }) => difference < -20);
+    const lost = changes.filter(({ difference }) => difference < 0);
     expect(told.length).toBeGreaterThanOrEqual(lost.length);
-    // A tower that only settles is no news.
-    for (const { difference, step } of changes) {
-      if (step < 840) expect(Math.abs(difference)).toBeGreaterThan(20);
+    // They land one after the other.
+    for (const { difference } of changes) {
+      if (difference > 0) expect(difference).toBe(1);
     }
   }
   expect(falls).toBeGreaterThan(0);

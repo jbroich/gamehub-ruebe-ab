@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { startVisibleArea } from "./visible-area.ts";
 
 /**
  * Whether the finger is the main way to point at something. Not "hover: none",
@@ -22,6 +23,7 @@ function mark(): void {
 /** Has to be called once, before anything is drawn. */
 export function markInput(): void {
   mark();
+  startVisibleArea();
   coarse?.addEventListener("change", mark);
 }
 

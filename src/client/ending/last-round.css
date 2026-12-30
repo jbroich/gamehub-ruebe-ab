@@ -4,8 +4,8 @@
   z-index: 2;
   top: 50%;
   left: 50%;
-  width: min(94vw, 40rem);
-  max-height: 96dvh;
+  width: min(calc(94 * var(--wide)), 40rem);
+  max-height: calc(96 * var(--high));
   padding: 1.375rem 2.125rem 1.625rem;
   display: grid;
   gap: 0.875rem;
@@ -15,7 +15,7 @@
   animation: last-round 0.3s;
 }
 .last-round h2 {
-  font-size: clamp(2.75rem, 9vw, 5.25rem);
+  font-size: clamp(2.75rem, calc(9 * var(--wide)), 5.25rem);
   line-height: 0.95;
   text-align: center;
   text-transform: uppercase;

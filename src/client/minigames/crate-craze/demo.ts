@@ -45,7 +45,7 @@ export const crateCrazeDemo: Demo = {
         { from: 80, text: "Mittig drauf, dann steht er gerade" },
         { from: 210, text: "Eine Böe schiebt alles nach rechts" },
         { from: 262, text: "Wer schief baut, macht Brennholz" },
-        { from: 335, text: "Nach dem Sturm gewinnt der höchste Turm" },
+        { from: 335, text: "Nach dem Sturm zählt jede Kiste, die steht" },
       ],
       steer: (pawns, step) =>
         pawns.map((_, position): Input => {

@@ -192,7 +192,7 @@ export interface Score {
   readonly value: number;
   /** Whoever gets there has won, if there is such a number. */
   readonly goal?: number;
-  /** How it is written, such as "1,50 €". Without it, it is just the number. */
+  /** How it is written, such as "12 %". Without it, it is just the number. */
   readonly text?: string;
   /** For blisters and mistakes: whoever has the fewest is ahead. */
   readonly isLowBest?: boolean;

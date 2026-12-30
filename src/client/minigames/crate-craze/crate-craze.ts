@@ -2,7 +2,7 @@ import {
   crateCraze as rules,
   createWaitingPawns,
   lastStep,
-  measureTower,
+  rateTower,
   movePawn,
   windAt,
   Yard,
@@ -18,9 +18,10 @@ import { createFlatCrateCraze } from "./flat-picture.ts";
 
 export const crateCraze: Minigame = {
   title: "Stapelwahn",
-  motto: "Bau den höchsten Kistenturm, bevor er kippt",
-  goal: "Wer nach dem Sturm den höchsten Turm hat, gewinnt",
-  explanation: "Je länger eine Kiste hängt, desto ruhiger pendelt sie.",
+  motto: "Stapel die meisten Kisten, bevor der Turm kippt",
+  goal: "Wer nach dem Sturm die meisten Kisten stehen hat, gewinnt",
+  explanation:
+    "Je länger eine Kiste hängt, desto ruhiger pendelt sie. Bei Gleichstand zählt der höhere Turm.",
   demo: crateCrazeDemo,
   keys: [{ keys: "Leertaste", meaning: "Kiste loslassen" }],
   verdicts: { winner: "Turmhoch überlegen", others: "Zu kurz geraten" },
@@ -30,11 +31,11 @@ export const crateCraze: Minigame = {
   start(details, figureCount) {
     const yard = new Yard(figureCount);
     yard.learn(details as CrateCrazeDetails);
-    const scale = new Scale(yard);
+    const inspector = new Inspector(yard);
     return {
-      join: (own) => scale.join(own),
-      readScore: (position, moment) => scale.read(position, moment),
-      findHappenings: (moment, before) => scale.findFalls(moment, before),
+      join: (own) => inspector.join(own),
+      readScore: (position, moment) => inspector.read(position, moment),
+      findHappenings: (moment, before) => inspector.findFalls(moment, before),
       move: (pawns, inputs, step) =>
         pawns.map((pawn, position) =>
           movePawn(yard, position, pawn, inputs[position] ?? idle, step),
@@ -73,12 +74,10 @@ function readMeter({ gusts }: Yard, { step }: Moment): Meter {
   return { value: speed.toFixed(0), caption: "km/h Sturm" };
 }
 
-/** Measures all towers, and notices when one of them breaks. */
-class Scale {
+/** Counts what stands, and notices when a tower breaks. */
+class Inspector {
   readonly #yard: Yard;
   #own = -1;
-  /** What is written, by the position, and for how many crates. */
-  readonly #known = new Map<number, { count: number; height: number }>();
 
   constructor(yard: Yard) {
     this.#yard = yard;
@@ -88,22 +87,12 @@ class Scale {
     this.#own = own;
   }
 
-  /**
-   * Only new when a crate lands or falls, because a tower that settles changes by
-   * a centimeter again and again.
-   */
   read(position: number, moment: Moment): Score {
     const { tower } = this.#yard.siteAt(
       position,
       this.#stepOf(position, moment),
     );
-    const count = tower.crates.length;
-    let known = this.#known.get(position);
-    if (known?.count !== count || moment.step >= lastStep) {
-      known = { count, height: measureTower(tower) };
-      this.#known.set(position, known);
-    }
-    return { value: known.height, text: formatHeight(known.height) };
+    return { value: tower.crates.length };
   }
 
   findFalls(moment: Moment, before: Moment): Happening[] {
@@ -138,25 +127,25 @@ function describePawn(yard: Yard, position: number, moment: Moment): string {
   // Afterwards, towers may still settle a bit, but the ranking is done.
   const step = Math.min(lastStep, Math.floor(seenStep));
   const site = yard.siteAt(position, step);
-  const heights = Array.from({ length: yard.figureCount }, (_, other) =>
-    measureTower(yard.siteAt(other, step).tower),
+  const worths = Array.from({ length: yard.figureCount }, (_, other) =>
+    rateTower(yard.siteAt(other, step).tower),
   );
-  const own = heights[position] ?? 0;
-  const height = formatHeight(own);
-  if (phase === "RANKING") return height;
+  const own = worths[position] ?? 0;
+  const count = countCrates(site.tower.crates.length);
+  if (phase === "RANKING") return count;
   const { collapse } = site;
   if (collapse && step - collapse.step < newsSteps) return "Brennholz";
   const strain = Math.max(0, ...shapeOf(site.tower).strains.map(Math.abs));
   if (strain > almostGone) return "kippt gleich";
   if (strain > shaky) return "wackelt";
-  const isLeading = heights.every(
+  const isLeading = worths.every(
     (other, index) => index === position || other < own,
   );
-  return isLeading ? `${height}, vorn` : height;
+  return isLeading ? `${count}, vorn` : count;
 }
 
-function formatHeight(centimeters: number): string {
-  return `${(centimeters / 100).toFixed(2).replace(".", ",")} m`;
+function countCrates(count: number): string {
+  return count === 1 ? "1 Kiste" : `${count} Kisten`;
 }
 
 /** The end comes first, then the weather, then whoever is unlucky. */

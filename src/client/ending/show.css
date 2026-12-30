@@ -15,7 +15,10 @@
   background: none;
   clip-path: none;
   overflow: hidden;
-  font-size: max(11px, min(1.25vw, 2.2222dvh));
+  font-size: max(
+    11px,
+    min(calc(1.25 * var(--wide)), calc(2.2222 * var(--high)))
+  );
   line-height: 1.35;
 }
 .end-show > * {
@@ -337,7 +340,7 @@
 }
 @keyframes flat-gift {
   from {
-    transform: translateY(-46dvh) rotate(-400deg) scale(0.4);
+    transform: translateY(-calc(46 * var(--high))) rotate(-400deg) scale(0.4);
   }
 }
 .flat-gang .body {
@@ -425,7 +428,7 @@
 }
 @keyframes flat-flake {
   to {
-    transform: translate(1.5em, 110dvh) rotate(620deg);
+    transform: translate(1.5em, calc(110 * var(--high))) rotate(620deg);
   }
 }
 
@@ -434,7 +437,7 @@
 @media (max-aspect-ratio: 1) {
   .end-show {
     --card-width: calc(var(--spacing) * var(--meter) - 3px);
-    font-size: max(11px, min(3vw, 1.6dvh));
+    font-size: max(11px, min(calc(3 * var(--wide)), calc(1.6 * var(--high))));
   }
   .show-sign {
     top: 4.6em;

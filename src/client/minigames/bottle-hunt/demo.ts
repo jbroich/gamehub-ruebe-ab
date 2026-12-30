@@ -81,7 +81,7 @@ export const bottleHuntDemo: Demo = {
       captions: [
         { from: 0, text: "Lauf einfach über die Flaschen." },
         { from: 55, text: "Bleib vor einem Automaten stehen." },
-        { from: 115, text: "Fertig? Dann rollt das Geld." },
+        { from: 115, text: "Erst hier zählen die Flaschen." },
         { from: 180, text: "Wer geschubst wird, verliert ein paar." },
       ],
       steer(pawns, step) {

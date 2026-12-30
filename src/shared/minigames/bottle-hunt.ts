@@ -1,6 +1,6 @@
 // Pfandjagd: a yard full of empty bottles, and machines at its sides that take
 // them back. Whoever carries many gets slow, and whoever is shoved drops some of
-// them. Every bottle is worth the same, and whoever has the most money wins.
+// them. Every bottle is worth the same, and whoever has returned the most wins.
 
 import {
   createPawn,
