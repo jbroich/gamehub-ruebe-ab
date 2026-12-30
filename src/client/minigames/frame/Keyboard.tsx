@@ -1,3 +1,6 @@
+import { TouchHelp } from "../../touch/TouchHelp.tsx";
+import { describeTouch, planTouch } from "../../touch/touch-plan.ts";
+import { useTouch } from "../../touch/use-touch.ts";
 import type { KeyHelp, Minigame, Team } from "../minigame.ts";
 import type { DemoPlay } from "./demo-play.ts";
 import { findKeyCaps, type KeyCap, type KeyGroup } from "./key-caps.ts";
@@ -26,15 +29,22 @@ export function Keyboard({
   helps: readonly KeyHelp[];
   show: DemoPlay;
 }) {
+  const isTouch = useTouch();
   return (
     <dl className="keyboard">
-      {helps.map(({ keys, meaning }) => {
+      {helps.map((help) => {
+        const { keys, meaning } = help;
         const drawn = findKeyCaps(keys);
+        const plan = isTouch ? planTouch(help) : undefined;
         return (
           <div key={keys}>
             <dt>
-              <span className="for-ears">{keys}</span>
-              {drawn ? (
+              <span className="for-ears">
+                {isTouch ? describeTouch(help) : keys}
+              </span>
+              {plan ? (
+                <TouchHelp plan={plan} show={show} />
+              ) : drawn ? (
                 <span className="key-groups" aria-hidden="true">
                   {drawn.groups.map((group) => (
                     <Group key={group.caps[0]?.label} {...group} show={show} />

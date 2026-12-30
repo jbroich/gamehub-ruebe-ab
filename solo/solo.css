@@ -23,3 +23,17 @@
 .solo-choice button[aria-pressed="true"] {
   background: var(--acid);
 }
+
+/* On a phone, it is part of the page instead of covering the headline. */
+@media (max-width: 40rem), (max-height: 34rem) {
+  .solo-choice {
+    position: static;
+    transform: none;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .solo-choice button {
+    min-height: 40px;
+    font-size: 1rem;
+  }
+}

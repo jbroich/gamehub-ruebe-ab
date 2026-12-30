@@ -38,6 +38,7 @@ export function LessonPanel({
         ))}
       <p>{explanation}</p>
       {isWatching && <p>Du schaust diesmal nur zu.</p>}
+      <p className="turn-phone">Dreh dein Handy quer, dann siehst du mehr.</p>
       <HostAnnouncement game={game} />
       {children}
     </section>

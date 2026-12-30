@@ -49,6 +49,12 @@ Everything that can be heard is code in `src/client/sound`: effects, instruments
 
 `e2e/sound.spec.ts` measures all of it and fails if something clips, clicks, is too quiet, or has a gap. `node e2e/sound/render-sounds.ts` lists the numbers, `node e2e/sound/render-tour.ts <folder>` writes the music and a tour of all effects as WAV files. How a minigame brings its own sounds is described in `docs/minigames.md`.
 
+## On a Phone
+
+Whoever has fingers instead of a mouse gets a stick and buttons below the thumbs. `src/client/touch` makes them out of the keys that a game names for its explanation, and they press the same keys, so neither the games nor the server know the difference. The first tap leads to full screen and turns the picture on its side, where the browser allows it. iPhones do not, so there the bars of the browser stay. Whoever leaves full screen is not pulled back, and in the panel for the sound there is a button for everybody.
+
+`e2e/touch.spec.ts` plays with several fingers at once. Everything about the layout is in `phone.css`.
+
 ## Practicing
 
 Before a minigame and in the waiting room, players practice against bots. `src/client/practice` runs the rules of the server inside of the page for it. `npx vite e2e/scene` shows both at `/practice.html` and `/practice.html?waiting`, without a hub or a server.

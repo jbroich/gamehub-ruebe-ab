@@ -60,7 +60,7 @@ export const juicePressDemo: Demo = {
       captions: isOperated
         ? [
             { from: 0, text: "Schieb die Lichter weg von den anderen" },
-            { from: firstDrop, text: "Leertaste: Platte runter!" },
+            { from: firstDrop, text: "Zuschlagen: Platte runter!" },
             { from: secondDrop + 14, text: "Jeder Treffer füllt dein Glas" },
           ]
         : [

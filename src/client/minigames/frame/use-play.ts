@@ -35,13 +35,17 @@ export function useContestNumber(contest: ContestView): number {
   return number;
 }
 
-/** Runs a minigame for as long as the calling component is on the page. */
+/**
+ * Runs a minigame for as long as the calling component is on the page. Whoever
+ * has no keyboard presses the `keys` some other way.
+ */
 export function usePlay(
   minigame: Minigame,
   contest: ContestView,
   you: number,
   connection: Pick<Connection, "send" | "onSnapshot">,
-): Play {
+): { readonly play: Play; readonly keys: Keys } {
+  const [keys] = useState(() => new Keys());
   const [play] = useState(
     () =>
       new LivePlay({
@@ -59,7 +63,6 @@ export function usePlay(
   useEffect(() => play.update(contest), [play, contest]);
 
   useEffect(() => {
-    const keys = new Keys();
     const readInput = () => keys.read();
     const stopListening = listenToKeys(keys, window);
     const stopSnapshots = connection.onSnapshot((snapshot) =>
@@ -75,8 +78,8 @@ export function usePlay(
       stopSnapshots();
       stopListening();
     };
-  }, [play, connection]);
-  return play;
+  }, [play, keys, connection]);
+  return { play, keys };
 }
 
 type Simple = string | number | boolean;

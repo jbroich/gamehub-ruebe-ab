@@ -3,6 +3,8 @@ import { rules as boardRules } from "../../../shared/board.ts";
 import type { ContestView } from "../../../shared/contest.ts";
 import type { Connection } from "../../connection.ts";
 import { SceneStage } from "../../scene/SceneStage.tsx";
+import { TouchControls } from "../../touch/TouchControls.tsx";
+import { useTouch } from "../../touch/use-touch.ts";
 import { choose } from "../../sound/effects/house.ts";
 import { pageSound } from "../../sound/page-sound.ts";
 import type { Contender } from "../contender.ts";
@@ -64,7 +66,7 @@ export function MinigameScreen({
   offer,
   isPractice = false,
 }: MinigameScreenProps) {
-  const play = usePlay(minigame, contest, you, connection);
+  const { play, keys } = usePlay(minigame, contest, you, connection);
   const [picture, setPicture] = useState<"LOADING" | "SCENE" | "FLAT">(
     "LOADING",
   );
@@ -104,6 +106,7 @@ export function MinigameScreen({
     listener,
     onTrouble: useFlatPicture,
   });
+  const isTouch = useTouch();
   const hasScene = picture !== "FLAT";
   useEffect(() => {
     if (!hasScene) employNobody(lesson);
@@ -240,6 +243,14 @@ export function MinigameScreen({
       {!show && (
         <ScoreFlights play={play} places={places} contenders={contenders} />
       )}
+      {isTouch &&
+        !isWatching &&
+        (phase === "COUNTDOWN" || phase === "PLAYING") && (
+          <TouchControls
+            helps={findKeyHelp(minigame.keys, play.round.teams, play.own)}
+            keys={keys}
+          />
+        )}
       {phase === "RANKING" && isPractice && (
         <PracticeEnd ranking={contest.ranking} you={you} />
       )}

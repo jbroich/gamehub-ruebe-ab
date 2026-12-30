@@ -6,9 +6,14 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { Connection, takeTicket, type Screen } from "./connection.ts";
 import { ConnectionContext } from "./connectionContext.ts";
+import { startFullScreen } from "./touch/page-full-screen.ts";
+import { markInput } from "./touch/use-touch.ts";
 import "./style.css";
 import "./hud.css";
+import "./touch/phone.css";
 
+markInput();
+startFullScreen();
 const root = createRoot(document.getElementById("root") as HTMLElement);
 const connection = new Connection(takeTicket(), show);
 

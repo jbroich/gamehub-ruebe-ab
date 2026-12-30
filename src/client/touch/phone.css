@@ -1,0 +1,329 @@
+/* What changes for whoever has fingers instead of a keyboard and a mouse. */
+html[data-input="touch"] {
+  /* Taps come at once, and two of them never zoom in. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+html[data-input="touch"] body {
+  /* A long press belongs to the game. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-input="touch"] kbd {
+  display: none;
+}
+html[data-input="touch"] :is(button, .button, .choice) {
+  min-height: 40px;
+}
+html[data-input="touch"] .signs {
+  touch-action: none;
+}
+html[data-input="touch"] .signs .mark {
+  min-height: 0;
+  padding: 0.3125rem 0.75rem 0.4375rem;
+}
+/* No edge of the glass and no camera may cover anything. */
+html[data-input="touch"] #root {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* The game of a phone that is held upright gets less than half of the glass. */
+.turn-phone {
+  display: none;
+}
+@media (max-aspect-ratio: 1) {
+  html[data-input="touch"] .turn-phone {
+    display: block;
+    color: var(--acid);
+  }
+}
+
+/* A phone on its side is as wide as a small window, but half as high. So it gets
+   the layout for large screens, only smaller. */
+@media (orientation: landscape) and (max-height: 34rem) {
+  html[data-input="touch"] {
+    font-size: max(10.5px, 2.9dvh);
+  }
+  html[data-input="touch"] main:has(.gang.pairs) {
+    width: 62rem;
+    padding: 1.25rem 2rem;
+    gap: 0.75rem;
+  }
+  html[data-input="touch"] .gang.pairs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  html[data-input="touch"] .choices:not(.three) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  html[data-input="touch"] .charge {
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+  html[data-input="touch"] .charge > :last-child {
+    grid-column: 1 / -1;
+  }
+  html[data-input="touch"] .charge .choice b {
+    font-size: 1.5rem;
+  }
+  html[data-input="touch"] main.intro {
+    width: 62rem;
+    padding: 1rem 1.75rem;
+    gap: 0.5rem;
+  }
+  html[data-input="touch"] .intro h1 {
+    font-size: 2.25rem;
+  }
+  html[data-input="touch"] .intro .goal {
+    font-size: 1.5rem;
+  }
+  html[data-input="touch"] .intro .pad-sign {
+    width: 3rem;
+    height: 3rem;
+  }
+  /* One line for the name and one for everything that counts. */
+  html[data-input="touch"] .standings li {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    padding-block: 0.25rem 0.375rem;
+  }
+  html[data-input="touch"] .standings .bag {
+    grid-column: 3;
+  }
+  html[data-input="touch"] .standings .towers {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.75rem;
+  }
+  html[data-input="touch"] :is(.offer, .decision) {
+    width: 23rem;
+  }
+  html[data-input="touch"] :is(.options, .offer li) small {
+    font-size: 1.0625rem;
+  }
+  html[data-input="touch"] .sound-opener {
+    width: 40px;
+  }
+}
+
+/* While a game runs, the lower edge belongs to the thumbs. */
+html[data-input="touch"] .minigame {
+  touch-action: none;
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"]) {
+  --side: max(0.7em, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .minigame-title {
+  display: none;
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .meter {
+  top: 0.5em;
+  right: var(--side);
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .player-cards {
+  top: 0.5em;
+  bottom: auto;
+  left: var(--side);
+  right: calc(var(--side) + 11.5em);
+}
+/* Below the cards is where every announcement goes that is at the top. */
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  :is(.exit-news, .signal, .scales-slip) {
+  top: 5.9em;
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .flat-view {
+  top: 5.9em;
+  height: calc(100% - 6.4em);
+}
+/* Two teams have their points between the thumbs. */
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  > .team-scores {
+  top: auto;
+  bottom: 0.6em;
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .player-cards
+  .team-name {
+  bottom: auto;
+  top: 100%;
+  margin: 0.25em 0 0;
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  > :is(.black-market, .mole, .mole-role, .onion-tears, .wobbly-stack) {
+  bottom: 0.8em;
+}
+
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"]):has(
+    > .team-scores
+  )
+  .flat-view {
+  height: calc(100% - 11em);
+}
+/* The own thumbs are where the corners of a fight would be. */
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .feint
+  .corner {
+  bottom: 124px;
+}
+
+/* Upright, there is room above and below the picture instead of next to it. */
+@media (max-aspect-ratio: 1) {
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"]) {
+    --thumbs: calc(max(14px, env(safe-area-inset-bottom)) + 122px);
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .meter {
+    top: max(0.5em, env(safe-area-inset-top));
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .minigame-title {
+    display: block;
+    top: max(0.5em, env(safe-area-inset-top));
+    left: var(--side);
+    max-width: 65%;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .player-cards {
+    top: calc(max(0.5em, env(safe-area-inset-top)) + 5.6em);
+    right: var(--side);
+    align-items: start;
+    gap: 0.5em;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .player-cards
+    > ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4em;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .player-cards
+    .team
+    ul {
+    display: grid;
+    gap: 0.4em;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .player-cards
+    .portrait {
+    width: 4.2em;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .versus {
+    align-self: center;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    :is(.exit-news, .signal, .scales-slip) {
+    top: calc(max(0.5em, env(safe-area-inset-top)) + 18.5em);
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    :is(.flat-view),
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"]):has(
+      > .team-scores
+    )
+    .flat-view {
+    top: 0;
+    height: 100%;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > .team-scores,
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > :is(.black-market, .mole, .mole-role, .onion-tears, .wobbly-stack) {
+    bottom: calc(var(--thumbs) + 0.8em);
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > .break-sign {
+    bottom: calc(var(--thumbs) + 0.8em);
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .feint
+    .corner {
+    bottom: calc(var(--thumbs) + 5.6em);
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .feint
+    .prompt {
+    bottom: calc(var(--thumbs) + 0.6em);
+  }
+  html[data-input="touch"] .mole .advice {
+    min-width: 0;
+    max-width: calc(100vw - 2em);
+  }
+  html[data-input="touch"] .mole-role {
+    width: calc(100vw - 2em);
+    white-space: normal;
+  }
+
+  /* There is one line until the cards begin. */
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    .minigame-title
+    p {
+    display: none;
+  }
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > .team-scores
+    > div {
+    min-width: 12em;
+  }
+  html[data-input="touch"] .mole .advice {
+    height: auto;
+    white-space: normal;
+  }
+}
+/* The buttons say it themselves, and the vote needs the place of the cards. */
+html[data-input="touch"] .mole .reminder,
+html[data-input="touch"] .mole-role small {
+  display: none;
+}
+html[data-input="touch"] .mole-accusation {
+  bottom: auto;
+  top: 0.6em;
+}
+@media (max-aspect-ratio: 1) {
+  html[data-input="touch"] .mole-accusation {
+    top: 6em;
+    max-width: 100vw;
+  }
+}
+/* The end show is drawn for a height of 45 lines, just as the board. */
+@media (orientation: landscape) and (max-height: 34rem) {
+  html[data-input="touch"] .end-show {
+    font-size: max(9px, 2.5dvh);
+  }
+}

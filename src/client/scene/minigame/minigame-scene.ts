@@ -142,6 +142,8 @@ export interface MinigameSceneOptions {
   readonly teams?: readonly Team[];
   /** What everybody has to notice, such as who has just been hit. */
   readonly feedback?: SceneFeedback;
+  /** See `MinigameCamera`. */
+  readonly roomAbove?: number;
   /** Is called whenever somebody puts a foot down, so that it can be heard. */
   readonly onStep?: (position: number) => void;
   /**
@@ -208,6 +210,7 @@ export class MinigameScene implements StageScene {
     this.#renderer = renderer ?? new InkRenderer(canvas, context);
     this.#ownsRenderer = renderer === undefined;
     this.camera = new MinigameCamera(options.fieldOfView);
+    this.camera.roomAbove = options.roomAbove ?? 0;
     const cast = options.characters.map(characterNameOf);
     const baker = new Baker();
     const materials = this.#materials;

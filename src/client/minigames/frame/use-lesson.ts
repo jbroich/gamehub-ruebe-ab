@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { isTouch } from "../../touch/use-touch.ts";
 import type { ContestView } from "../../../shared/contest.ts";
 import type { MinigameSceneOptions } from "../../scene/minigame/minigame-scene.ts";
 import type { Theater } from "../../scene/minigame/theater.ts";
@@ -128,6 +129,8 @@ export function useTheater(options: {
         readMoment: () => one.moment,
         // No example goes on until somebody has won.
         ...(isGame && { readFinale: () => finale.moment }),
+        // On a phone, the cards of the players are at the top.
+        ...(isGame && isTouch() && { roomAbove: 0.07 }),
         placeTag,
         feedback: one.feedback,
         teams: one.round.teams,

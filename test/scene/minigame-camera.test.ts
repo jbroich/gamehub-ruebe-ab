@@ -48,3 +48,19 @@ test("gets there step by step, stays wide in other windows, and rests", () => {
   camera.setAspect(16 / 9);
   expect(camera.camera.fov).toBeCloseTo(widest);
 });
+
+test("room above shifts the picture down, but only next to the thumbs", () => {
+  const findMiddle = (aspect: number, roomAbove: number) => {
+    const camera = new MinigameCamera(40);
+    camera.roomAbove = roomAbove;
+    camera.setAspect(aspect);
+    camera.show(shot);
+    camera.advance(0, Infinity);
+    return camera.findPlace([0, 0, 0]);
+  };
+  expect(findMiddle(2.2, 0.07)?.x).toBeCloseTo(0.5);
+  expect(findMiddle(2.2, 0.07)?.y).toBeCloseTo(0.57);
+  expect(findMiddle(2.2, 0)?.y).toBeCloseTo(0.5);
+  // Upright, there is more to see above and below anyway.
+  expect(findMiddle(0.5, 0.07)?.y).toBeCloseTo(0.5);
+});

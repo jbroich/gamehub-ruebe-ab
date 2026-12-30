@@ -388,7 +388,7 @@ After all waves:
 
 ## Later, Not in 1.0
 
-More maps (sewer, canteen kitchen, night train), touch controls for phones. A phone on its side needs its own layout then: at 740×360, a question with four answers pushes the standings out of the picture, and in a duel a portrait covers the countdown.
+More maps (sewer, canteen kitchen, night train).
 
 This game does not replace package 6.3 of the hub's plan. That one asks for a very small game in a third language.
 
@@ -396,7 +396,7 @@ This game does not replace package 6.3 of the hub's plan. That one asks for a ve
 
 | Question | Assumption until answered | Needed for |
 |---|---|---|
-| Which devices? | Computer with keyboard first, like the hub itself. Phones later | 0.2 |
+| Which devices? | Computer with keyboard first, like the hub itself. Phones and tablets since 2026-12-30, at the request of the owner: thumbs instead of keys, best on its side and in full screen | 0.2 |
 | On which computer do we measure? | An ordinary laptop without a graphics card of its own | 0.2 |
 | Name of the repository | Created as `gamehub-ruebe-ab` before the name was decided. GitHub redirects after a rename | 3.2 |
 

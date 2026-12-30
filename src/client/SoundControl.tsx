@@ -3,6 +3,7 @@ import { press } from "./sound/effects/house.ts";
 import type { Volumes } from "./sound/mixer.ts";
 import { pageSound } from "./sound/page-sound.ts";
 import { usePressSounds, useVolumes } from "./sound/use-sounds.ts";
+import { useFullScreen } from "./touch/page-full-screen.ts";
 import "./sound.css";
 
 const sliders = [
@@ -31,6 +32,7 @@ function toggleMute(): void {
  */
 export function SoundControl() {
   const volumes = useVolumes();
+  const fullScreen = useFullScreen();
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
   const control = useRef<HTMLDivElement>(null);
@@ -100,6 +102,17 @@ export function SoundControl() {
         >
           {isHostQuiet ? "Kresse darf wieder" : "Kresse, Klappe!"}
         </button>
+        {fullScreen.isPossible && (
+          <button
+            type="button"
+            data-full-screen=""
+            aria-pressed={fullScreen.isFull}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={fullScreen.toggle}
+          >
+            {fullScreen.isFull ? "Vollbild aus" : "Vollbild an"}
+          </button>
+        )}
       </div>
     </div>
   );

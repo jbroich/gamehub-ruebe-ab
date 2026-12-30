@@ -29,7 +29,7 @@ export const mole: Minigame = {
   goal: "Tresor heil ans Ziel, oder den Maulwurf erwischen",
   demo,
   explanation:
-    "Nur der Tresor bricht ein, ihr nie. Was morsch ist, sieht kaum einer, nur der Maulwurf weiß es immer (W halten).",
+    "Nur der Tresor bricht ein, ihr nie. Was morsch ist, sieht kaum einer, nur der Maulwurf weiß es immer.",
   keys: [
     {
       keys: "A, D oder ←, →",

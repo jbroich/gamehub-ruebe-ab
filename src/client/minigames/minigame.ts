@@ -89,6 +89,11 @@ export interface KeyHelp {
   /** Is drawn if `findKeyCaps` knows it, such as "S oder ↓". */
   readonly keys: string;
   readonly meaning: string;
+  /**
+   * Whether two directions at once are wrong. The stick on a phone then only
+   * knows four of them, because no thumb is that exact.
+   */
+  readonly isStraight?: boolean;
   /** Only for these, if the keys depend on where somebody stands. */
   readonly positions?: readonly number[];
 }

@@ -73,7 +73,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: >
-          npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts e2e/feet.spec.ts
+          npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts e2e/feet.spec.ts e2e/touch.spec.ts
           --fully-parallel --workers 1 --shard ${{ matrix.part }}/3
 
   publish:

@@ -16,6 +16,7 @@ import {
 } from "../../../shared/minigames/crosscut.ts";
 import { type Pawn, stepsPerSecond } from "../../../shared/movement.ts";
 import type {
+  KeyHelp,
   Happening,
   Job,
   Minigame,
@@ -27,6 +28,11 @@ import { crosscutDemo } from "./demo.ts";
 import { createFlatCrosscut } from "./flat-picture.ts";
 import { createCrosscutSounds } from "./sounds.ts";
 
+const pull: KeyHelp = {
+  keys: "Leertaste halten",
+  meaning: "Säge zu dir ziehen",
+};
+
 const teamNames = ["Team Ritsch", "Team Ratsch"] as const;
 
 export const crosscut: Minigame = {
@@ -36,7 +42,8 @@ export const crosscut: Minigame = {
   demo: crosscutDemo,
   explanation:
     "Zieht abwechselnd: Ist die Säge bei dir, lass los. Zieht ihr beide, verbiegt sie sich und klemmt.",
-  keys: [{ keys: "Leertaste halten", meaning: "Säge zu dir ziehen" }],
+  // With three at a saw, somebody has another job. So the teams have the keys.
+  keys: [],
   verdicts: { winner: "Glatt durch", others: "Steckt noch fest" },
 
   // Nobody ever is.
@@ -56,7 +63,7 @@ export const crosscut: Minigame = {
       return {
         name,
         task: `Euer Kürbis steht ${team === 0 ? "links" : "rechts"}.`,
-        keys: [],
+        keys: jobs ? [] : [pull],
         positions: own,
         ...(jobs && { jobs }),
       };
@@ -103,7 +110,7 @@ function createJobs(crew?: Crew): Job[] | undefined {
     {
       name: "An der Säge",
       task: "Zieht abwechselnd. Wer dran ist, sieht es am Griff.",
-      keys: [{ keys: "Leertaste halten", meaning: "Säge zu dir ziehen" }],
+      keys: [pull],
       positions: [crew.left, crew.right],
     },
     {

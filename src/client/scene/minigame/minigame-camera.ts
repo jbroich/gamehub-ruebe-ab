@@ -53,6 +53,11 @@ export class MinigameCamera {
     widening: 1,
     roll: 0,
   };
+  /**
+   * How much of the height above the usual picture is also shown, because
+   * something covers it. Only where there is no such room anyway.
+   */
+  roomAbove = 0;
   #widening = 1;
   #roll = 0;
   readonly #shown = new Matrix4();
@@ -122,7 +127,14 @@ export class MinigameCamera {
 
   /** Narrow windows show more above and below, because no side may be missing. */
   setAspect(aspect: number): void {
-    this.camera.aspect = aspect;
+    const { camera } = this;
+    if (aspect > drawnAspect && this.roomAbove > 0) {
+      // Shifts the picture down without tilting anything in it.
+      camera.setViewOffset(aspect, 1, 0, -this.roomAbove, aspect, 1);
+    } else {
+      camera.clearViewOffset();
+      camera.aspect = aspect;
+    }
     this.#widen(this.#widening);
   }
 

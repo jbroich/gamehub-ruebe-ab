@@ -137,7 +137,7 @@ function writeCaptions(script: Script): {
   const captions = [
     { from: 0, text: "Links, rechts: Das Blech rutscht nach" },
     { from: crash - 4, text: "Wer etwas trifft, fliegt vom Blech" },
-    { from: turn - 26, text: "Im Sprung drehen: Leertaste gibt Schwung" },
+    { from: turn - 26, text: "Im Sprung einmal drehen gibt Schwung" },
     { from: ram - 6, text: "Rammen wirft andere aus der Spur" },
     { from: arrival - 24, text: "Wer zuerst unten ist, gewinnt" },
   ].toSorted((one, other) => one.from - other.from);

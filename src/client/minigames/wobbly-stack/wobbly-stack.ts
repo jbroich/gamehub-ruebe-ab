@@ -26,7 +26,11 @@ export const wobblyStack: Minigame = {
     "Grün hält, Rot kippt. Wer trödelt, zieht das Fass, auf das er zeigt.",
   demo: wobblyStackDemo,
   keys: [
-    { keys: "WASD oder Pfeile", meaning: "Fass aussuchen" },
+    {
+      keys: "WASD oder Pfeile",
+      meaning: "Fass aussuchen",
+      isStraight: true,
+    },
     { keys: "Leertaste", meaning: "Fass ziehen" },
   ],
   verdicts: { winner: "Ruhige Hand", others: "Rührei" },

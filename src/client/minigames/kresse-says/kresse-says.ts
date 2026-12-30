@@ -27,7 +27,13 @@ export const kresseSays: Minigame = {
   demo: kresseSaysDemo,
   explanation:
     "Bei ZICK, SACK oder ganz ohne Wort rührst du dich nicht. Wer daneben liegt oder pennt, kriegt Kompost auf den Kopf und verliert einen Punkt.",
-  keys: [{ keys: "WASD oder Pfeile", meaning: "tun, was sie sagt" }],
+  keys: [
+    {
+      keys: "WASD oder Pfeile",
+      meaning: "tun, was sie sagt",
+      isStraight: true,
+    },
+  ],
   verdicts: { winner: "Aufs Wort", others: "Kompostiert" },
 
   // Nobody ever is.

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { describeTouch } from "../../touch/touch-plan.ts";
+import { useTouch } from "../../touch/use-touch.ts";
 import type { Contender } from "../contender.ts";
 import type { Job, KeyHelp, Minigame, Team } from "../minigame.ts";
 import { findTeamNumber, listSides } from "./teams.ts";
@@ -88,13 +90,14 @@ function Jobs({ jobs, own }: { jobs: readonly Job[]; own: number }) {
 }
 
 function KeyList({ keys }: { keys: readonly KeyHelp[] }) {
+  const isTouch = useTouch();
   if (keys.length === 0) return null;
   return (
     <dl>
-      {keys.map(({ keys: names, meaning }) => (
-        <div key={names}>
-          <dt>{names}</dt>
-          <dd>{meaning}</dd>
+      {keys.map((help) => (
+        <div key={help.keys}>
+          <dt>{isTouch ? describeTouch(help) : help.keys}</dt>
+          <dd>{help.meaning}</dd>
         </div>
       ))}
     </dl>

@@ -7,8 +7,11 @@ import { App } from "../src/client/App.tsx";
 import type { Screen } from "../src/client/connection.ts";
 import { ConnectionContext } from "../src/client/connectionContext.ts";
 import { SoundControl } from "../src/client/SoundControl.tsx";
+import { startFullScreen } from "../src/client/touch/page-full-screen.ts";
+import { markInput } from "../src/client/touch/use-touch.ts";
 import "../src/client/style.css";
 import "../src/client/hud.css";
+import "../src/client/touch/phone.css";
 import { usualFigureCounts } from "./figure-counts.ts";
 import { LocalServer } from "./local-server.ts";
 import { Practice } from "./practice.tsx";
@@ -93,4 +96,6 @@ function WholeGame({ practice }: { practice: () => void }) {
   );
 }
 
+markInput();
+startFullScreen();
 createRoot(document.getElementById("root") as HTMLElement).render(<Solo />);
