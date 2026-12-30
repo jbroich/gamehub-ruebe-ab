@@ -44,7 +44,6 @@ export class LocalServer {
       now: () => performance.now(),
       random: createRandom(Math.floor(Math.random() * 2 ** 32)),
       startContest,
-      fewestPlayers: 1,
       fewestFigures: figureCount,
       // There is no hub that would want to know.
       onResult: () => {},

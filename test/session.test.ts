@@ -19,6 +19,18 @@ describe("the waiting room", () => {
     await jonas.sees({ name: "PLAYING" });
   });
 
+  test("whoever came alone may start at once, and gets a result", () => {
+    const { phaseFor, playToTheEnd, results, session } = startLocalSession({
+      players: 1,
+    });
+    expect(phaseFor("Mia", "WAITING").canStart).toBe(true);
+    expect(session.start("Mia")).toBe(true);
+    playToTheEnd();
+    expect(results).toMatchObject([
+      { outcome: "COMPLETED", players: [{ playerId: "Mia" }] },
+    ]);
+  });
+
   test("the others may start after the host was gone for a minute", async () => {
     const { join, pass } = await startGame({ players: 3 });
     const jonas = await join(2);
@@ -100,6 +112,7 @@ describe("the characters", () => {
 
 test("bots fill up to four figures, or to six", () => {
   for (const { players, bots } of [
+    { players: 1, bots: 3 },
     { players: 2, bots: 2 },
     { players: 3, bots: 1 },
     { players: 4, bots: 0 },
@@ -111,18 +124,20 @@ test("bots fill up to four figures, or to six", () => {
       ...Array.from({ length: players }, () => false),
       ...Array.from({ length: bots }, () => true),
     ];
-    const isBot = () => session.viewFor("Jonas").players.map(({ bot }) => bot);
+    // Somebody else than the host, if there is anybody.
+    const viewer = players > 1 ? "Jonas" : "Mia";
+    const isBot = () => session.viewFor(viewer).players.map(({ bot }) => bot);
     expect(isBot()).toEqual(everybody);
     session.start("Mia");
     expect(isBot()).toEqual(everybody);
-    const seated = session.viewFor("Jonas").players;
+    const seated = session.viewFor(viewer).players;
     expect(seated.map(({ figure }) => figure)).toEqual([...seated.keys()]);
     for (const { bot, name, character = NaN } of seated) {
       if (bot) expect(name).toBe(gang[character]?.name);
     }
-    const { board } = phaseFor("Jonas", "PLAYING");
+    const { board } = phaseFor(viewer, "PLAYING");
     expect(board.figures).toHaveLength(everybody.length);
-    expect(board.you).toBe(1);
+    expect(board.you).toBe(players > 1 ? 1 : 0);
   }
 });
 

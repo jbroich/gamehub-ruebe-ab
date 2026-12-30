@@ -18,7 +18,10 @@ import type { Participant, Result } from "./hub.ts";
 import { Match, type Standing } from "./match.ts";
 import type { Room } from "./room.ts";
 
-export const fewestPlayers = 2;
+/** With bots, that is enough for a whole game. */
+export const fewestPlayers = 1;
+/** Whoever has invited others does not start before one of them is there. */
+const fewestOfSeveral = 2;
 /** Even, so that teams are fair. Bots fill up to the next one. */
 const figureCounts = [4, 6];
 /** Reloading the page must not look like leaving. */
@@ -102,8 +105,6 @@ export class Session {
     startContest: StartContest;
     /** See `Match`. */
     pace?: number;
-    /** Without a hub, a single person may play against bots. */
-    fewestPlayers?: number;
     /** At least so many figures, even if fewer would do. */
     fewestFigures?: number;
     onResult: (result: Result) => void;
@@ -114,7 +115,7 @@ export class Session {
     this.#pace = options.pace ?? 1;
     this.#onResult = options.onResult;
     const { length } = options.participants;
-    this.#fewestPlayers = options.fewestPlayers ?? fewestPlayers;
+    this.#fewestPlayers = Math.min(length, fewestOfSeveral);
     const least = Math.max(length, options.fewestFigures ?? 0);
     const figureCount = figureCounts.find((count) => count >= least);
     if (!figureCount) throw new RangeError(`${length} players are too many`);

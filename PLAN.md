@@ -209,7 +209,7 @@ prototype      the district in real time, starting point for src/client
 - Health check, one-time codes, `__Host-` cookie, origin check for the WebSocket, heartbeat every 15 seconds, result with retries. All of it exists in Quiz Battle and is adapted.
 - Bots never appear in the result. The placements are recalculated among the participants the hub named, including those who never joined.
 - A bot takes over for whoever loses the connection, until they return. If nobody is there for a minute, the game ends as `ABORTED`.
-- First values for the manifest: 2 to 6 players, `500m`, `256Mi`, 60 minutes, since 1.3b 90 minutes, since round 7 180 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
+- First values for the manifest: 2 to 6 players, since 0.13.0 also a single one against three bots, `500m`, `256Mi`, 60 minutes, since 1.3b 90 minutes, since round 7 180 minutes. 0.3 and 1.6 measure what is really needed. The server allows 2 GiB for all games together.
 
 ## Risks
 
