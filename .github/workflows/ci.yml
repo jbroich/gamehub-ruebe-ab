@@ -84,7 +84,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Without its packages for the system: the machine has what a browser needs,
+      # the game brings its own fonts, and the download can take minutes.
+      - run: npx playwright install chromium
       - run: docker build --tag auf-die-kresse .
       - run: docker build --tag auf-die-kresse:fast e2e
       - run: >
@@ -118,7 +120,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npx playwright test e2e/play.spec.ts --grep "six people"
 
   # Compares the scenes with the approved look, checks that nobody hangs in the
@@ -141,7 +143,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: >
           npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts e2e/feet.spec.ts e2e/touch.spec.ts
           --fully-parallel --workers 1 --shard ${{ matrix.part }}/6
