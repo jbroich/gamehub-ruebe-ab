@@ -147,13 +147,25 @@ test("the first tap leads to full screen", async ({ page, address }) => {
   await open(page, address, "tray-ride");
   const isFull = () => page.evaluate(() => document.fullscreenElement !== null);
   expect(await isFull()).toBe(false);
+  // An edge from before must not stay, whatever has reported it.
+  const setEdge = () =>
+    page.evaluate(() => {
+      document.documentElement.style.setProperty("--cut-bottom", "80px");
+    });
+  await setEdge();
   await page.touchscreen.tap(400, 60);
   await expect.poll(isFull).toBe(true);
+  const findRest = () =>
+    page.evaluate(
+      () => innerHeight - document.body.getBoundingClientRect().bottom,
+    );
+  await expect.poll(findRest).toBe(0);
 });
 
 /** What cameras, round corners and the line to swipe on take away. */
 const bare = { top: 0, right: 0, bottom: 0, left: 0 };
 const phones = [
+  { name: "between the bars of the browser", size: [697, 274], edges: bare },
   { name: "flat, with the bar of the browser", size: [740, 300], edges: bare },
   { name: "small, on its side", size: [667, 331], edges: bare },
   {
@@ -204,6 +216,28 @@ for (const { name, size, edges } of phones) {
     }
   });
 }
+
+test("the frame grows with the page when it goes to full screen", async ({
+  page,
+  address,
+}) => {
+  // Everything that a phone has left between its bars, and then without them.
+  await page.setViewportSize({ width: 697, height: 274 });
+  await page.goto(`${address}touch.html?screen=intro`);
+  const body = page.locator("body");
+  await expect.poll(async () => (await body.boundingBox())?.height).toBe(274);
+  // Only once the browser has said how much of the page can be seen.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+  await page.setViewportSize({ width: 780, height: 360 });
+  await expect
+    .poll(() => body.boundingBox())
+    .toEqual({ x: 0, y: 0, width: 780, height: 360 });
+});
 
 test("an app that cuts off the page does not cut off the game", async ({
   page,

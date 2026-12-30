@@ -61,9 +61,11 @@ export function startVisibleArea(): void {
       return;
     }
     const page = probe.getBoundingClientRect();
-    const seen: Area[] = clipped ? [clipped] : [];
+    // Nothing is around a page in full screen, whatever was there before.
+    const isAlone = document.fullscreenElement !== null;
+    const seen: Area[] = clipped && !isAlone ? [clipped] : [];
     const view = visualViewport;
-    if (view && view.scale < zoomed) {
+    if (view && view.scale < zoomed && !isAlone) {
       const { offsetTop: top, offsetLeft: left, width, height } = view;
       seen.push({ top, left, right: left + width, bottom: top + height });
     }
@@ -77,20 +79,31 @@ export function startVisibleArea(): void {
   };
   measure();
   new ResizeObserver(measure).observe(document.body);
-  new ResizeObserver(measure).observe(probe);
   visualViewport?.addEventListener("resize", measure);
   addEventListener("resize", measure);
+  document.addEventListener("fullscreenchange", measure);
 
   // Only this knows what an app cuts off that shows the page inside of itself.
   const observer = new IntersectionObserver(
     (entries) => {
       const entry = entries.at(-1);
-      clipped = entry?.isIntersecting ? entry.intersectionRect : undefined;
+      const isCut = entry?.isIntersecting && entry.intersectionRatio < 1;
+      clipped = isCut ? entry.intersectionRect : undefined;
       measure();
     },
     { threshold: Array.from({ length: 101 }, (_, share) => share / 100) },
   );
   observer.observe(probe);
+
+  // It only speaks up if the share changes. A page that could be seen as a whole
+  // and gets larger, such as in full screen, can still be seen as a whole. So
+  // whatever was measured before is forgotten, and it has to look again.
+  new ResizeObserver(() => {
+    clipped = undefined;
+    observer.unobserve(probe);
+    observer.observe(probe);
+    measure();
+  }).observe(probe);
 }
 
 function hasFrame(): boolean {

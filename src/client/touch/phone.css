@@ -94,8 +94,14 @@ html[data-input="touch"] #root {
       grid-template-columns: 1fr 1fr;
       gap: 0.375rem;
     }
+    & > .gang:has(:nth-child(5)) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     & > .gang li {
-      padding: 0.25rem 0.625rem 0.375rem;
+      padding: 0.25rem 0.5rem 0.375rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     & > .gang span {
       font-size: 0.9375rem;
@@ -118,9 +124,9 @@ html[data-input="touch"] #root {
       margin-bottom: 0.25rem;
       font-size: 1.5rem;
     }
-    & fieldset p {
-      font-size: 1rem;
-      line-height: 1.2;
+    & fieldset p,
+    & .practice-offer p:not([role="alert"]) {
+      display: none;
     }
     & .choice {
       padding: 0.25rem 0.625rem 0.375rem;
@@ -136,6 +142,12 @@ html[data-input="touch"] #root {
     }
     & .charge .choice b::after {
       content: none;
+    }
+    & .charge .choice span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     & .choice span {
       font-size: 0.9375rem;
@@ -155,19 +167,28 @@ html[data-input="touch"] #root {
     }
   }
   html[data-input="touch"] main.intro {
-    width: 62rem;
-    padding: 1rem 1.75rem;
-    gap: 0.5rem;
-  }
-  html[data-input="touch"] .intro h1 {
-    font-size: 2.25rem;
-  }
-  html[data-input="touch"] .intro .goal {
-    font-size: 1.5rem;
-  }
-  html[data-input="touch"] .intro .pad-sign {
-    width: 3rem;
-    height: 3rem;
+    width: min(100%, 68rem);
+    padding: 0.75rem 1.75rem 1rem;
+    gap: 0.4375rem;
+
+    & h1 {
+      font-size: 2.125rem;
+    }
+    & .goal {
+      font-size: 1.5rem;
+    }
+    /* Seven signs, and the first one has the most to say. */
+    & ul {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.4375rem 0.75rem;
+    }
+    & ul li:first-child {
+      grid-column: span 2;
+    }
+    & .pad-sign {
+      width: 3rem;
+      height: 3rem;
+    }
   }
   /* One line for the name and one for everything that counts. */
   html[data-input="touch"] .standings li {
@@ -441,7 +462,7 @@ html[data-input="touch"] .mole-accusation {
     }
     & .gang li,
     & .choice {
-      padding: 0.375rem 0.75rem 0.5rem;
+      padding: 0.375rem 0.5rem 0.5rem;
     }
     & fieldset:not(.charge *) .choices {
       grid-template-columns: repeat(3, minmax(0, 1fr));
