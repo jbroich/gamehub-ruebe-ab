@@ -41,6 +41,30 @@ test.each([
   expect(show({ step: 3, pawns: crashed }).names).toEqual([]);
 });
 
+test("a turn and the wind after it are heard once", () => {
+  const show = open();
+  show({ step: 1 });
+  const marks = [4, 0, 0, 0, 0, 0, 13, 0];
+  const turning = change(1, {
+    velocityY: 3,
+    ride: { gauges: [0], marks },
+  });
+  expect(show({ step: 2, pawns: turning }).names).toEqual([
+    "Schlittenfahrt lunge",
+  ]);
+  const rushing = (boost: number) =>
+    change(1, {
+      velocityY: 3,
+      ride: { gauges: [boost], marks: marks.with(6, 0) },
+    });
+  expect(show({ step: 3, pawns: rushing(28) }).names).toEqual([
+    "Schlittenfahrt rush",
+  ]);
+  // On bare ice, it begins again and again.
+  show({ step: 4, pawns: rushing(27) });
+  expect(show({ step: 5, pawns: rushing(28) }).names).toEqual([]);
+});
+
 test("ramming, landing and the boxes are heard once", () => {
   const show = open();
   show({ step: 1 });

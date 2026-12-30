@@ -10,25 +10,31 @@ import { sineOfTurns } from "./trigonometry.ts";
 /** Everything about the ramp in meters. The way down is counted from the start. */
 export const iceRamp = {
   /** From the start to the line at the bottom. */
-  length: 192,
+  length: 246,
   /** From the line to the boxes. */
   runOut: 9,
   /** For four, from the middle to the snow at both sides. */
   halfWidth: 4.4,
+  /** In meters per second. The further down, the faster it goes. */
+  pace: { top: 7.6, bottom: 11.4 },
   /** How far it goes down with every meter. */
   slope: 0.2,
   /** How far the bends swing to both sides, and how long they are. */
   bends: { reach: 4.2, length: 74 },
   /** Without a hole in the ground there is no need to jump. */
-  gap: { length: 2.1, kicker: 2.4, height: 0.5 },
-  ham: { radius: 0.52, reach: 1.15, period: 3.4 * stepsPerSecond },
+  gap: { length: 2.6 },
+  /** Planks that throw a tray into the air, with or without a hole behind them. */
+  kicker: { length: 2.4, height: 0.75, halfWidth: 1.2 },
+  ham: { radius: 0.52, reach: 1.15, period: 3.8 * stepsPerSecond },
   block: 0.62,
-  forklift: { halfDepth: 0.62 },
+  forklift: { halfDepth: 0.62, period: 6.8 * stepsPerSecond },
   gloss: { halfWidth: 0.75, length: 6 },
 } as const;
 
-/** From one thing to the next one, so that everybody has seen it in time. */
-const [closest, furthest] = [15.5, 18];
+/** Seconds from one thing to the next one, so that everybody has seen it in time. */
+const [closest, furthest] = [1.85, 2.15];
+/** Seconds from one thing to the planks or the bare ice behind it. */
+const treatAfter = 0.6;
 const firstPlace = 23;
 /** Nobody wants to be stopped right in front of the line. */
 const lastPlace = iceRamp.length - 13;
@@ -52,12 +58,17 @@ export interface Ham extends Obstruction {
   /** Where in its swing it begins, in full turns. */
   readonly beat: number;
 }
-/** It stands across the way, with its forks towards the middle. */
-export interface ParkedForklift extends Obstruction {
+/** It drives to and fro across the way, from one side to the other one. */
+export interface Forklift extends Obstruction {
   readonly kind: "FORKLIFT";
+  /** The middle of its way. */
   readonly x: number;
   readonly halfWidth: number;
-  /** At which side of the ramp it stands. */
+  /** How far it gets from there. */
+  readonly reach: number;
+  /** Where on its way it begins, in full turns. */
+  readonly beat: number;
+  /** To which side its back looks. */
   readonly side: -1 | 1;
 }
 /** A hole that begins there, across the whole ramp, and planks that lead over a part of it. */
@@ -67,8 +78,15 @@ export interface Gap extends Obstruction {
   readonly x: number;
   readonly halfWidth: number;
 }
-export type Hazard = IceBlock | Ham | ParkedForklift | Gap;
+export type Hazard = IceBlock | Ham | Forklift | Gap;
 export type HazardKind = Hazard["kind"];
+
+/** Planks that end there. */
+export interface Kicker {
+  readonly way: number;
+  readonly x: number;
+  readonly halfWidth: number;
+}
 
 /** Bare ice that shines. Whoever slides over it gets faster. */
 export interface Gloss {
@@ -83,6 +101,8 @@ export class IceRamp {
   /** From the top to the bottom. */
   readonly hazards: readonly Hazard[];
   readonly glosses: readonly Gloss[];
+  /** Whoever takes them flies, and nobody has to. */
+  readonly kickers: readonly Kicker[];
   readonly #turn: 1 | -1;
   readonly #beat: number;
 
@@ -95,9 +115,14 @@ export class IceRamp {
     this.hazards = drawKinds(random, stops.length).flatMap((kind, row) =>
       this.#build({ kind, row, way: stops[row] ?? 0 }, random),
     );
-    this.glosses = stops.flatMap((stop, index) =>
-      index % 2 === 0 ? [] : [this.#drawGloss(stop, random)],
-    );
+    // After everything in the way comes something that makes it worth it.
+    const treats = stops
+      .slice(0, -1)
+      .map((stop) => this.#drawTreat(stop, random));
+    this.glosses = treats.filter((_, index) => index % 2 === 1);
+    this.kickers = treats
+      .filter((_, index) => index % 2 === 0)
+      .map((treat) => ({ ...treat, halfWidth: iceRamp.kicker.halfWidth }));
   }
 
   /** Where the middle of the ramp is. */
@@ -127,13 +152,14 @@ export class IceRamp {
 
   /** How much higher the planks are at a place. */
   plankAt(way: number, x: number): number {
-    const { kicker, height } = iceRamp.gap;
     for (const hazard of this.hazards) {
       if (hazard.kind !== "GAP") continue;
-      const deep = way - (hazard.way - kicker);
-      if (deep < 0 || way > hazard.way) continue;
-      if (Math.abs(x - hazard.x) > hazard.halfWidth) continue;
-      return (deep / kicker) * height;
+      const height = findPlank(hazard, way, x);
+      if (height > 0) return height;
+    }
+    for (const kicker of this.kickers) {
+      const height = findPlank(kicker, way, x);
+      if (height > 0) return height;
     }
     return 0;
   }
@@ -185,9 +211,10 @@ export class IceRamp {
       }
       case "FORKLIFT": {
         const side = random() < 0.5 ? 1 : -1;
-        const half = round(halfWidth * 0.46);
-        const x = round(middle + side * (halfWidth - half));
-        return [{ kind, row, way, x, halfWidth: half, side }];
+        const half = round(halfWidth * 0.44);
+        const reach = round(halfWidth - half);
+        const [x, beat] = [round(middle), random()];
+        return [{ kind, row, way, x, halfWidth: half, reach, beat, side }];
       }
       case "GAP": {
         const half = round(halfWidth * 0.6);
@@ -198,25 +225,49 @@ export class IceRamp {
     }
   }
 
-  #drawGloss(stop: number, random: Random): Gloss {
-    const way = stop + 7.5;
+  #drawTreat(stop: number, random: Random): Gloss {
+    const way = round(stop + treatAfter * paceAt(stop));
     const reach = this.halfWidth - 1.6;
     const aside = (random() * 2 - 1) * reach;
     return { way, x: round(this.centerAt(way) + aside) };
   }
 }
 
-/** Where a ham hangs in a step. */
-export function findHam({ x, beat }: Ham, step: number): number {
-  const { reach, period } = iceRamp.ham;
-  return x + reach * sineOfTurns(step / period + beat);
+/** How fast a tray slides there if nothing happens to it. */
+export function paceAt(way: number): number {
+  const { top, bottom } = iceRamp.pace;
+  const share = Math.min(1, Math.max(0, way / (iceRamp.length - 30)));
+  return top + (bottom - top) * share;
+}
+
+/** Where the middle of something is in a step. Hams swing and forklifts drive. */
+export function placeOf(hazard: Hazard, step: number): number {
+  const { kind, x } = hazard;
+  if (kind === "HAM") {
+    const { reach, period } = iceRamp.ham;
+    return x + reach * sineOfTurns(step / period + hazard.beat);
+  }
+  if (kind === "FORKLIFT") {
+    const turns = step / iceRamp.forklift.period + hazard.beat;
+    return x + hazard.reach * sineOfTurns(turns);
+  }
+  return x;
+}
+
+function findPlank(kicker: Kicker, way: number, x: number): number {
+  const { length, height } = iceRamp.kicker;
+  const deep = way - (kicker.way - length);
+  if (deep < 0 || way > kicker.way) return 0;
+  if (Math.abs(x - kicker.x) > kicker.halfWidth) return 0;
+  return (deep / length) * height;
 }
 
 function drawStops(random: Random): number[] {
   const stops: number[] = [];
   for (let way = firstPlace; way < lastPlace;) {
     stops.push(way);
-    way = round(way + closest + random() * (furthest - closest));
+    const seconds = closest + random() * (furthest - closest);
+    way = round(way + seconds * paceAt(way));
   }
   return stops;
 }

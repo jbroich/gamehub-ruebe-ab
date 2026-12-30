@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
-  findHam,
   type Hazard,
   type HazardKind,
   hazardKinds,
   iceRamp,
   IceRamp,
+  paceAt,
+  placeOf,
 } from "../src/shared/minigames/ice-ramp.ts";
 import {
   createTrayRideRules,
@@ -32,6 +33,7 @@ function createRun(hazards: readonly Hazard[] = [], figureCount = 4) {
   Object.assign(run.ramp, {
     hazards,
     glosses: [],
+    kickers: [],
     centerAt: () => 0,
     leanAt: () => 0,
   });
@@ -42,7 +44,7 @@ function createRun(hazards: readonly Hazard[] = [], figureCount = 4) {
 function place(run: TrayRun, x: number, way: number): Pawn {
   const [pawn] = createTrays({ seed: 1, figureCount: 4 });
   if (!pawn) throw new Error("There should be somebody");
-  const moved = { ...pawn, x, z: -way, velocityZ: -trayRide.speed };
+  const moved = { ...pawn, x, z: -way, velocityZ: -paceAt(way) };
   return { ...moved, y: run.groundAt(moved) };
 }
 
@@ -75,7 +77,8 @@ describe("every ramp", () => {
         seen.add(first.kind);
         expect(first.kind).not.toBe(before?.kind);
         // Two seconds from one thing to the next one, or almost.
-        expect(first.way - (before?.way ?? 0)).toBeGreaterThan(13);
+        const seconds = (first.way - (before?.way ?? 0)) / paceAt(first.way);
+        expect(seconds).toBeGreaterThan(1.55);
         before = first;
         expect(findFreeWidth(ramp, row)).toBeGreaterThan(1.7);
       }
@@ -89,11 +92,30 @@ describe("every ramp", () => {
       const ramp = new IceRamp(seed, 4);
       const leans = range(iceRamp.length).map((way) => ramp.leanAt(way));
       expect(Math.max(...leans.map(Math.abs))).toBeGreaterThan(0.2);
-      expect(Math.max(...leans.map(Math.abs)) * trayRide.speed).toBeLessThan(
+      expect(Math.max(...leans.map(Math.abs)) * iceRamp.pace.top).toBeLessThan(
         trayRide.steering.speed,
       );
       expect(ramp.centerAt(0)).toBeCloseTo(0);
       expect(ramp.centerAt(iceRamp.length + 9)).toBeCloseTo(0);
+    }
+  });
+
+  test("gets faster on the way down, and there is always something to take", () => {
+    const paces = range(iceRamp.length).map(paceAt);
+    expect(paces).toEqual(paces.toSorted((one, other) => one - other));
+    expect(paceAt(iceRamp.length)).toBeGreaterThan(1.4 * paceAt(0));
+    for (const seed of seeds) {
+      const { kickers, glosses, hazards } = new IceRamp(seed, 4);
+      expect(kickers.length).toBeGreaterThan(2);
+      expect(glosses.length).toBeGreaterThan(2);
+      // Whoever flies has landed before anything else comes.
+      const { speed, gravity } = trayRide.jump;
+      const flight = (2.3 * speed) / gravity;
+      for (const { way } of kickers) {
+        const next = hazards.find((hazard) => hazard.way > way);
+        const room = (next?.way ?? Infinity) - way;
+        expect(room).toBeGreaterThan(flight * paceAt(way));
+      }
     }
   });
 
@@ -117,6 +139,7 @@ function findFreeWidth(ramp: IceRamp, row: readonly Hazard[]): number {
     const isFree = row.every((hazard) => {
       const distance = Math.abs(x - hazard.x);
       if (hazard.kind === "GAP") return distance < hazard.halfWidth;
+      // Wherever it is right now, it leaves enough at one of its sides.
       if (hazard.kind === "FORKLIFT") return distance > hazard.halfWidth;
       const isBlock = hazard.kind === "BLOCK";
       return distance > (isBlock ? iceRamp.block : iceRamp.ham.radius);
@@ -149,7 +172,7 @@ describe("a tray", () => {
     const start = place(run, 1, 20);
     const states = slide(run, [start], 60, () => [press({ x: 1 })]);
     const speeds = states.map(([pawn]) => -(pawn?.velocityZ ?? 0));
-    expect(Math.min(...speeds)).toBeLessThan(0.7 * trayRide.speed);
+    expect(Math.min(...speeds)).toBeLessThan(0.7 * paceAt(20));
     for (const [pawn] of states) {
       expect(pawn?.x).toBeLessThanOrEqual(
         run.ramp.halfWidth - trayRadius + 0.01,
@@ -162,12 +185,69 @@ describe("a tray", () => {
     const start = place(run, 0, 20);
     const speedOf = (pawns: readonly Pawn[]) =>
       -(slide(run, pawns, 30).at(-1)?.[0]?.velocityZ ?? 0);
-    expect(speedOf([start])).toBeCloseTo(trayRide.speed);
-    expect(speedOf([start, place(run, 3, 26)])).toBeGreaterThan(
-      1.1 * trayRide.speed,
-    );
+    const usual = speedOf([start]);
+    expect(usual).toBeGreaterThan(paceAt(20));
+    expect(usual).toBeLessThan(paceAt(32));
+    expect(speedOf([start, place(run, 3, 26)])).toBeGreaterThan(1.1 * usual);
     Object.assign(run.ramp, { glosses: [{ way: 24, x: 0 }] });
-    expect(speedOf([start])).toBeGreaterThan(1.1 * trayRide.speed);
+    expect(speedOf([start])).toBeGreaterThan(1.25 * usual);
+  });
+});
+
+describe("a turn in the air", () => {
+  const kicker = { way: 26, x: 0, halfWidth: 1.2 };
+  /** Slides over the planks and presses the key so many steps after the edge. */
+  function fly(pressAfter: number) {
+    const run = createRun();
+    Object.assign(run.ramp, { kickers: [kicker] });
+    const free = slide(run, [place(run, 0, 20)], 80);
+    const edge = free.findIndex(([pawn]) => (pawn?.velocityY ?? 0) > 0);
+    const states = slide(run, [place(run, 0, 20)], 80, (step) => [
+      press({ jump: step === edge + pressAfter }),
+    ]).map(([pawn]) => pawn as Pawn);
+    const landing = states.findIndex(
+      (pawn, index) =>
+        pawn.velocityY === 0 && (states[index - 1]?.velocityY ?? 0) !== 0,
+    );
+    const lead = wayOf(states.at(-1) as Pawn) - wayOf(free.at(-1)?.[0] as Pawn);
+    return { edge, landing, states, lead };
+  }
+
+  test("makes a tray faster if it lands well", () => {
+    const { states, landing, edge, lead } = fly(2);
+    expect(states.some((pawn) => readTray(pawn).trick > 0)).toBe(true);
+    // Long enough to think about it, and short enough not to get bored.
+    expect(landing - edge).toBeGreaterThan(17);
+    expect(landing - edge).toBeLessThan(28);
+    expect(readTray(states[landing] as Pawn).boost).toBeGreaterThan(25);
+    expect(lead).toBeGreaterThan(2);
+  });
+
+  test("ends in a wobble if it began too late", () => {
+    const { states, landing, lead } = fly(12);
+    const landed = states[landing] as Pawn;
+    expect(landed.staggerSteps).toBe(trayRide.trick.wobbleSteps);
+    expect(readTray(landed)).toMatchObject({ trick: 0, boost: 0 });
+    expect(readTray(landed).crash).toBeUndefined();
+    expect(lead).toBeLessThan(-0.4);
+  });
+
+  test("does not begin right above the ice, where the key rams again", () => {
+    const { states, landing } = fly(20);
+    for (const pawn of states) expect(readTray(pawn).trick).toBe(0);
+    expect(states[landing]?.staggerSteps).toBe(0);
+  });
+
+  test("counts once in every jump", () => {
+    const run = createRun();
+    Object.assign(run.ramp, { kickers: [kicker] });
+    const states = slide(run, [place(run, 0, 20)], 60, (step) => [
+      press({ jump: step > 12 && step % 3 === 0 }),
+    ]);
+    const begins = states.filter(
+      ([pawn]) => readTray(pawn as Pawn).trick === trayRide.trick.steps,
+    );
+    expect(begins).toHaveLength(1);
   });
 });
 
@@ -175,7 +255,16 @@ describe("whatever is in the way", () => {
   const way = 30;
   const things: readonly Hazard[] = [
     { kind: "BLOCK", row: 0, way, x: 0 },
-    { kind: "FORKLIFT", row: 0, way, x: 1, halfWidth: 2, side: 1 },
+    {
+      kind: "FORKLIFT",
+      row: 0,
+      way,
+      x: 1,
+      halfWidth: 2,
+      reach: 0,
+      beat: 0,
+      side: 1,
+    },
     { kind: "HAM", row: 0, way, x: 0, beat: 0 },
     { kind: "GAP", row: 0, way, x: 3, halfWidth: 1 },
   ];
@@ -183,7 +272,7 @@ describe("whatever is in the way", () => {
   test.each(things)("throws somebody off their tray: $kind", (hazard) => {
     const run = createRun([hazard]);
     // Right below the ham when they get there.
-    if (hazard.kind === "HAM") Object.assign(hazard, { beat: -36 / 102 });
+    if (hazard.kind === "HAM") Object.assign(hazard, { beat: -31 / 102 });
     const states = slide(run, [place(run, 0, way - 8)], 150);
     const crashed = states.filter(([pawn]) => pawn && readTray(pawn).crash);
     expect(crashed.length).toBeGreaterThan(trayRide.crash.steps - 3);
@@ -191,7 +280,7 @@ describe("whatever is in the way", () => {
     // They lose time, but they get on and nothing hits them twice.
     const end = states.at(-1)?.[0];
     expect(wayOf(end as Pawn)).toBeGreaterThan(way + 12);
-    expect(end?.velocityZ).toBeCloseTo(-trayRide.speed);
+    expect(end?.velocityZ).toBeCloseTo(-paceAt(wayOf(end as Pawn)), 0);
     const free = slide(createRun(), [place(run, 0, way - 8)], 150);
     const lost = wayOf(free.at(-1)?.[0] as Pawn) - wayOf(end as Pawn);
     expect(lost).toBeGreaterThan(3);
@@ -224,10 +313,39 @@ describe("whatever is in the way", () => {
 
   test("hams swing from side to side and come back", () => {
     const ham = { kind: "HAM", row: 0, way, x: 1, beat: 0.2 } as const;
-    const places = range(120).map((step) => findHam(ham, step));
+    const places = range(120).map((step) => placeOf(ham, step));
     expect(Math.max(...places)).toBeCloseTo(1 + iceRamp.ham.reach, 1);
     expect(Math.min(...places)).toBeCloseTo(1 - iceRamp.ham.reach, 1);
   });
+});
+
+test("a forklift drives from one side to the other, and hits where it is", () => {
+  const ramp = new IceRamp(1, 4);
+  const forklift = {
+    kind: "FORKLIFT",
+    row: 0,
+    way: 30,
+    x: 0,
+    halfWidth: 2,
+    reach: 2.4,
+    beat: 0,
+    side: 1,
+  } as const;
+  const places = range(170).map((step) => placeOf(forklift, step));
+  expect(Math.max(...places) + forklift.halfWidth).toBeCloseTo(
+    ramp.halfWidth,
+    1,
+  );
+  expect(Math.min(...places)).toBeCloseTo(-forklift.reach, 1);
+  const crashesWith = (beat: number) => {
+    const run = createRun([{ ...forklift, beat }]);
+    return slide(run, [place(run, 2.6, 24)], 40).some(
+      ([pawn]) => readTray(pawn as Pawn).crash,
+    );
+  };
+  // The same line, once with the truck at this side and once at the other one.
+  expect(crashesWith(0.12)).toBe(true);
+  expect(crashesWith(0.62)).toBe(false);
 });
 
 describe("ramming", () => {
@@ -281,7 +399,7 @@ describe("the end", () => {
     const run = createRun();
     const { length } = iceRamp;
     const pawns = [
-      place(run, 0, length - 9),
+      place(run, 0, length - 14),
       place(run, 2, length - 1),
       place(run, -2, length - 2),
     ];
@@ -345,7 +463,7 @@ test.each([2, 6])("a page calculates the same as the server (%i)", (count) => {
     expect(guessed).toEqual(pawns);
     for (const pawn of pawns) {
       expect(pawn.y).toBeGreaterThanOrEqual(0);
-      expect(page.heightOf(pawn)).toBeLessThan(2.4);
+      expect(page.heightOf(pawn)).toBeLessThan(2.5);
     }
   }
 });

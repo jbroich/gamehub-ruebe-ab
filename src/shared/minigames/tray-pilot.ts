@@ -2,11 +2,17 @@
 // examples that show how it is done.
 
 import { stepsPerSecond, type Pawn } from "../movement.ts";
-import { findHam, type Hazard, iceRamp } from "./ice-ramp.ts";
+import {
+  type Gloss,
+  type Hazard,
+  iceRamp,
+  paceAt,
+  placeOf,
+} from "./ice-ramp.ts";
 import { trayRadius, type TrayRun, wayOf } from "./tray-ride.ts";
 
 export interface PilotPlan {
-  /** So many meters before something, it begins to think about it. */
+  /** So many meters before something, it begins to think about it, at the top. */
   readonly sight: number;
   /** How old the news about the tray are, in steps. */
   readonly late: number;
@@ -29,12 +35,16 @@ export function findSide(
   const speed = Math.max(3, -me.velocityZ);
   const way = wayOf(me) + speed * ago;
   const x = me.x + me.velocityX * ago;
+  // The faster it goes, the further ahead everybody has to look.
+  const haste = paceAt(way) / iceRamp.pace.top;
+  const reach = sight * haste;
   const next = ramp.hazards.find(
     (hazard) =>
       hazard.way > way - 0.4 &&
-      hazard.way < way + sight &&
+      hazard.way < way + reach &&
       errorFor(hazard.row) !== undefined,
   );
+  const treat = next ? undefined : findTreat(run, way, x, reach);
   let goal: number;
   let seconds = 0.8;
   if (next) {
@@ -43,6 +53,9 @@ export function findSide(
     const arrivesAt = step + seconds * stepsPerSecond;
     const best = findWayThrough(run, row, x + 0.4 * me.velocityX, arrivesAt);
     goal = best + (errorFor(next.row) ?? 0);
+  } else if (treat) {
+    seconds = Math.max(0.25, (treat.way - way) / speed);
+    goal = treat.x;
   } else {
     // Along the bend, somewhere around the middle.
     const aside = x - ramp.centerAt(way);
@@ -52,8 +65,22 @@ export function findSide(
       Math.min(limit, Math.max(-limit, aside));
   }
   const wanted = (goal - x) / Math.min(0.75, Math.max(0.3, seconds));
-  const missing = Math.min(5, Math.max(-5, wanted)) - me.velocityX;
+  const fastest = 5 * haste;
+  const missing = Math.min(fastest, Math.max(-fastest, wanted)) - me.velocityX;
   return Math.abs(missing) > 1.1 ? Math.sign(missing) : 0;
+}
+
+/** Planks or bare ice, if they are not too far away from the line. */
+function findTreat(
+  { ramp }: TrayRun,
+  way: number,
+  x: number,
+  reach: number,
+): Gloss | undefined {
+  return [...ramp.kickers, ...ramp.glosses].find((treat) => {
+    const ahead = treat.way - way;
+    return ahead > 0.5 && ahead < reach && Math.abs(treat.x - x) < 0.3 * ahead;
+  });
 }
 
 /** The closest place at which somebody gets past everything in a row. */
@@ -74,14 +101,16 @@ export function findWayThrough(
         if (beyond > 0) cost += 20 + beyond;
         continue;
       }
-      const isHam = hazard.kind === "HAM";
-      const at = isHam ? findHam(hazard, step) : hazard.x;
-      const half = isHam
-        ? iceRamp.ham.radius
-        : hazard.kind === "BLOCK"
-          ? iceRamp.block
-          : hazard.halfWidth;
-      const deep = half + trayRadius + 0.3 - Math.abs(place - at);
+      const at = placeOf(hazard, step);
+      const half =
+        hazard.kind === "HAM"
+          ? iceRamp.ham.radius
+          : hazard.kind === "BLOCK"
+            ? iceRamp.block
+            : hazard.halfWidth;
+      // Whatever moves is never quite where somebody expects it.
+      const margin = hazard.kind === "FORKLIFT" ? 0.55 : 0.3;
+      const deep = half + trayRadius + margin - Math.abs(place - at);
       if (deep > 0) cost += 12 + 4 * deep;
     }
     return cost;

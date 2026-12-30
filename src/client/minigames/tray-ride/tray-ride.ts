@@ -10,6 +10,7 @@ import {
   type TrayRideDetails,
   wayOf,
 } from "../../../shared/minigames/tray-ride.ts";
+import type { Pawn } from "../../../shared/movement.ts";
 import type { Happening, Minigame } from "../minigame.ts";
 import type { Moment } from "../moment.ts";
 import { trayRideDemo } from "./demo.ts";
@@ -23,10 +24,10 @@ export const trayRide: Minigame = {
   goal: "Sei als Erstes unten!",
   demo: trayRideDemo,
   explanation:
-    "Lücken gehen nur auf den gelben Brettern, und auf blankem Eis wirst du schneller.",
+    "Gelbe Bretter schleudern dich über Lücken. Wer sich oben dreht, landet mit Schwung.",
   keys: [
     { keys: "A, D oder ←, →", meaning: "Lenken" },
-    { keys: "Leertaste", meaning: "Rammen" },
+    { keys: "Leertaste", meaning: "Rammen, oben drehen" },
   ],
   verdicts: { winner: "Zuerst in den Kartons", others: "Friert noch am Blech" },
 
@@ -86,12 +87,28 @@ function findHappenings({ pawns }: Moment, before: Moment): Happening[] {
       const at = [pawn.x, pawn.y + 1, pawn.z] as const;
       return [{ kind: "HIT", position, at, text: noises[tray.crash] }];
     }
+    if (wasTray.hasTurned && !tray.hasTurned) {
+      return [{ kind: "TAKE", position, text: "Schwung!" }];
+    }
+    if (hasWobbled(pawn, last)) {
+      return [{ kind: "LOSE", position, text: "Verdreht!" }];
+    }
     const by = pawn.shovedBy;
     if (by !== undefined && last.shovedBy === undefined) {
       return [{ kind: "HIT", position, by, text: "Weg da!" }];
     }
     return [];
   });
+}
+
+/** Landed before the turn was over. */
+function hasWobbled(pawn: Pawn, last: Pawn): boolean {
+  return readTray(last).trick > 0 && isWobbling(pawn) && !isWobbling(last);
+}
+
+function isWobbling(pawn: Pawn): boolean {
+  const { crash } = readTray(pawn);
+  return pawn.staggerSteps > 0 && pawn.shovedBy === undefined && !crash;
 }
 
 function describePawn(
@@ -104,11 +121,13 @@ function describePawn(
   if (!pawn) return "";
   if (phase === "EXPLAINING") return "fettet das Blech";
   if (phase === "COUNTDOWN") return "hält sich fest";
-  const { place, crash, boost } = readTray(pawn);
+  const { place, crash, boost, trick } = readTray(pawn);
   if (place > 0) return "in den Kartons";
   if (crash) return "auf dem Bauch";
   if (pawn.shovedBy !== undefined) return "dreht sich";
-  if (boost > 0) return "auf Blankeis";
+  if (isWobbling(pawn)) return "eiert";
+  if (trick > 0) return "dreht eine Schraube";
+  if (boost > 0) return "hat Schwung";
   const rank = places.placeOf(position, moment);
   if (rank === 1) return "in Führung";
   return rank === pawns.length ? "Rote Laterne" : "holt auf";

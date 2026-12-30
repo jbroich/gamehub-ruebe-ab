@@ -7,7 +7,7 @@ import { idle } from "../../../src/shared/movement.ts";
 import type { Example } from "./example.ts";
 
 export const trayRide: Example = {
-  referenceStep: 243,
+  referenceStep: 330,
   seed: 3,
   figureCount: 4,
   own: 1,

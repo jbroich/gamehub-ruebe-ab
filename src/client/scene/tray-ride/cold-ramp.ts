@@ -3,6 +3,7 @@ import {
   type Gap,
   iceRamp,
   type IceRamp,
+  type Kicker,
 } from "../../../shared/minigames/ice-ramp.ts";
 import { addCrate, createHazardStripes } from "../district/props.ts";
 import { addHangings } from "../district/stock.ts";
@@ -76,9 +77,12 @@ function layIce(hall: Object3D, ramp: IceRamp, random: Random): void {
     }
   });
   for (const gap of gaps) digGap(hall, ramp, gap);
+  for (const kicker of ramp.kickers) layPlanks(hall, ramp, kicker);
   const { between } = random;
   const isFree = (way: number) =>
-    !gaps.some((gap) => way > gap.way - 3.4 && way < gap.way + 2.4);
+    ![...gaps, ...ramp.kickers].some(
+      (one) => way > one.way - 4.5 && way < one.way + iceRamp.gap.length + 0.3,
+    );
   // Lines along the way and cracks across it, so that everybody sees how fast
   // it goes and how it bends.
   for (let way = from + 2; way < to - 3; way += 1.7) {
@@ -150,7 +154,7 @@ function layGlosses(hall: Object3D, ramp: IceRamp): void {
 
 /** A hole in the ground, and planks over a part of it. */
 function digGap(hall: Object3D, ramp: IceRamp, gap: Gap): void {
-  const { length, kicker, height } = iceRamp.gap;
+  const { length } = iceRamp.gap;
   const middle = ramp.centerAt(gap.way);
   const width = 2 * ramp.halfWidth + 1.4;
   const top = ramp.floorAt(gap.way);
@@ -197,31 +201,41 @@ function digGap(hall: Object3D, ramp: IceRamp, gap: Gap): void {
       -end + 0.08,
     ]).rotation.x = Math.PI;
   }
-  const planks = addThing(hall, [gap.x, top, -gap.way]);
-  const long = Math.hypot(kicker, height - kicker * iceRamp.slope);
-  const lean = Math.atan2(height - kicker * iceRamp.slope, kicker);
-  const count = Math.round((2 * gap.halfWidth) / 0.72);
-  const wide = (2 * gap.halfWidth) / count;
+  layPlanks(hall, ramp, gap);
+}
+
+/** Yellow means: whoever slides over this flies. */
+function layPlanks(hall: Object3D, ramp: IceRamp, kicker: Kicker): void {
+  const { length, height } = iceRamp.kicker;
+  const planks = addThing(hall, [
+    kicker.x,
+    ramp.floorAt(kicker.way),
+    -kicker.way,
+  ]);
+  const long = Math.hypot(length, height - length * iceRamp.slope);
+  const lean = Math.atan2(height - length * iceRamp.slope, length);
+  const count = Math.round((2 * kicker.halfWidth) / 0.72);
+  const wide = (2 * kicker.halfWidth) / count;
   for (let plank = 0; plank < count; plank++) {
     const board = createBox(wide - 0.03, 0.1, long, 0.02);
     const color = plank % 2 ? palette.acid : "#dfb414";
     const x = (plank - (count - 1) / 2) * wide;
     const part = addPart(planks, board, cel(color), [
       x,
-      (height + kicker * iceRamp.slope) / 2 - 0.05,
-      kicker / 2,
+      (height + length * iceRamp.slope) / 2 - 0.05,
+      length / 2,
     ]);
     part.rotation.x = lean;
   }
   for (const side of [-1, 1]) {
     const post = createBlock(0.16, height + 0.4, 0.16);
     addPart(planks, post, cel(palette.darkPlank), [
-      side * (gap.halfWidth - 0.14),
+      side * (kicker.halfWidth - 0.14),
       height / 2 - 0.25,
       0.14,
     ]);
   }
-  const face = createBlock(2 * gap.halfWidth, 0.16, 0.1);
+  const face = createBlock(2 * kicker.halfWidth, 0.16, 0.1);
   addPart(planks, face, cel(palette.darkPlank), [0, height - 0.12, 0.02]);
 }
 

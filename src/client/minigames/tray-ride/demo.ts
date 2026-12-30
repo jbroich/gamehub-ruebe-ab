@@ -13,17 +13,17 @@ const star = 0;
 /** First everybody looks for the star, and learns what trays do. */
 const calmSteps = 110;
 /** Nobody wants to watch the whole race, so it begins shortly before the end. */
-const startWay = iceRamp.length - 82;
+const startWay = iceRamp.length - 104;
 /**
- * By the number of figures. On these ramps, the star flies off once, rams
- * somebody, jumps over a hole and still wins.
+ * By the number of figures. On these ramps, the star flies off once, turns in the
+ * air, rams somebody and still wins.
  */
 const seeds: Readonly<Record<number, number>> = {
-  2: 22,
-  3: 21,
-  4: 73,
-  5: 21,
-  6: 11,
+  2: 126,
+  3: 337,
+  4: 214,
+  5: 307,
+  6: 229,
 };
 
 export const trayRideDemo: Demo = {
@@ -39,7 +39,8 @@ type Script = Pick<DemoRound, "rules" | "steer">;
 /** What has to be told, and when it happens. */
 export interface Story {
   readonly crash: number;
-  readonly jump: number;
+  /** When it begins to turn in the air, and lands that well. */
+  readonly turn: number;
   readonly ram: number;
   readonly arrival: number;
   readonly hasWon: boolean;
@@ -84,6 +85,9 @@ export function play(seed: number, figureCount: number): Script {
             sides[star] = Math.sign(prey.x - me.x) || 1;
           }
         }
+        if (isStar && me.velocityY > 3 && step % 2 === 0) {
+          return { ...idle, x: sides[star] ?? 0, jump: true };
+        }
         if (isStar && step < rammedAt + 5) {
           return { ...idle, x: sides[star] ?? 0, jump: true };
         }
@@ -108,15 +112,18 @@ export function play(seed: number, figureCount: number): Script {
 /** Plays it once in advance, to find out when something has to be explained. */
 export function findStory({ rules, steer }: Script): Story {
   let { pawns } = rules;
-  const steps = { crash: 0, jump: 0, ram: 0, arrival: 0 };
+  const steps = { crash: 0, turn: 0, ram: 0, arrival: 0 };
   for (let step = 1; !rules.isOver && step < 600; step++) {
-    const before = pawns[star] as Pawn;
+    const before = readTray(pawns[star] as Pawn);
     pawns = rules.step(pawns, steer(pawns, step), step);
     const pawn = pawns[star] as Pawn;
     const tray = readTray(pawn);
     if (tray.crash) steps.crash ||= step;
     if (pawns.some(({ shovedBy }) => shovedBy === star)) steps.ram ||= step;
-    if (pawn.velocityY > 2 && before.velocityY === 0) steps.jump ||= step;
+    // Only a turn that ends well is worth a word.
+    if (before.hasTurned && !tray.hasTurned && !tray.crash) {
+      steps.turn ||= step - trayRide.trick.steps;
+    }
     if (tray.place > 0) steps.arrival ||= step;
   }
   return { ...steps, hasWon: rules.rank()[0]?.includes(star) ?? false };
@@ -126,11 +133,11 @@ function writeCaptions(script: Script): {
   captions: DemoCaption[];
   length: number;
 } {
-  const { crash, jump, ram, arrival } = findStory(script);
+  const { crash, turn, ram, arrival } = findStory(script);
   const captions = [
     { from: 0, text: "Links, rechts: Das Blech rutscht nach" },
     { from: crash - 4, text: "Wer etwas trifft, fliegt vom Blech" },
-    { from: jump - 22, text: "Über die Lücke geht es nur auf Gelb" },
+    { from: turn - 26, text: "Im Sprung drehen: Leertaste gibt Schwung" },
     { from: ram - 6, text: "Rammen wirft andere aus der Spur" },
     { from: arrival - 24, text: "Wer zuerst unten ist, gewinnt" },
   ].toSorted((one, other) => one.from - other.from);

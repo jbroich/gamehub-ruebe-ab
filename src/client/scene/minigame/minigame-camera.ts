@@ -13,6 +13,10 @@ const shakeSeconds = 0.45;
 export interface Shot {
   readonly position: Position;
   readonly target: Position;
+  /** How much more it shows than usual, such as 1.1. Speed looks like that. */
+  readonly widening?: number;
+  /** How far the picture leans to the right, in radians. */
+  readonly roll?: number;
 }
 
 /** Where something appears: from 0, left and top, to 1, right and bottom. */
@@ -43,7 +47,14 @@ export class MinigameCamera {
   readonly target = new Vector3();
   readonly #drawnSlope: number;
   readonly #position = new Vector3();
-  readonly #goal = { position: new Vector3(), target: new Vector3() };
+  readonly #goal = {
+    position: new Vector3(),
+    target: new Vector3(),
+    widening: 1,
+    roll: 0,
+  };
+  #widening = 1;
+  #roll = 0;
   readonly #shown = new Matrix4();
   readonly #projected = new Vector3();
   /** The first shot is not worth a journey. */
@@ -58,13 +69,17 @@ export class MinigameCamera {
   }
 
   /** Says where the camera has to go. May be called for every frame. */
-  show({ position, target }: Shot): void {
+  show({ position, target, widening = 1, roll = 0 }: Shot): void {
+    this.#goal.widening = widening;
+    this.#goal.roll = roll;
     this.#goal.position.set(...position);
     this.#goal.target.set(...target);
     if (this.#isPlaced) return;
     this.#isPlaced = true;
     this.#position.copy(this.#goal.position);
     this.target.copy(this.#goal.target);
+    this.#roll = roll;
+    this.#widen(widening);
   }
 
   /** `strength` is about how many meters the picture jumps. */
@@ -84,6 +99,14 @@ export class MinigameCamera {
     approach(this.target, this.#goal.target, pace, seconds);
     this.camera.position.copy(this.#position);
     this.camera.lookAt(this.target);
+    const share = shareOf(pace, seconds);
+    this.#roll += (this.#goal.roll - this.#roll) * share;
+    if (this.#roll !== 0) this.camera.rotateZ(-this.#roll);
+    const { widening } = this.#goal;
+    const isWidening = Math.abs(widening - this.#widening) > restDistance;
+    if (isWidening) {
+      this.#widen(this.#widening + (widening - this.#widening) * share);
+    }
     this.#shakeAge += seconds;
     const left = Math.max(0, 1 - this.#shakeAge / shakeSeconds);
     if (left > 0) {
@@ -92,7 +115,7 @@ export class MinigameCamera {
       this.camera.translateY(strength * Math.sin(this.#shakeAge * 93));
     }
     this.camera.updateMatrixWorld();
-    const hasMoved = !this.camera.matrixWorld.equals(this.#shown);
+    const hasMoved = isWidening || !this.camera.matrixWorld.equals(this.#shown);
     this.#shown.copy(this.camera.matrixWorld);
     return hasMoved;
   }
@@ -100,7 +123,12 @@ export class MinigameCamera {
   /** Narrow windows show more above and below, because no side may be missing. */
   setAspect(aspect: number): void {
     this.camera.aspect = aspect;
-    const slope = this.#drawnSlope * this.#verticalStretch;
+    this.#widen(this.#widening);
+  }
+
+  #widen(widening: number): void {
+    this.#widening = widening;
+    const slope = this.#drawnSlope * this.#verticalStretch * widening;
     this.camera.fov = 2 * MathUtils.radToDeg(Math.atan(slope));
     this.camera.updateProjectionMatrix();
   }
@@ -139,7 +167,10 @@ function approach(
   pace: number,
   seconds: number,
 ): void {
-  const share = pace === Infinity ? 1 : 1 - Math.exp(-pace * seconds);
-  value.lerp(goal, share);
+  value.lerp(goal, shareOf(pace, seconds));
   if (value.distanceTo(goal) < restDistance) value.copy(goal);
+}
+
+function shareOf(pace: number, seconds: number): number {
+  return pace === Infinity ? 1 : 1 - Math.exp(-pace * seconds);
 }

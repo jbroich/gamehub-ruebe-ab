@@ -16,6 +16,7 @@ import type { Figure } from "../figures/figure.ts";
 import { headingOf } from "../figures/follow-pawn.ts";
 import { seatHeightOf } from "../figures/seat.ts";
 import { palette } from "../ink/palette.ts";
+import type { Moment } from "../../minigames/moment.ts";
 import { chip, cloud, Debris, puff } from "../minigame/debris.ts";
 import type { Shot } from "../minigame/minigame-camera.ts";
 import type {
@@ -31,17 +32,24 @@ import { buildColdRamp } from "./cold-ramp.ts";
 import { buildHazards, HazardShow } from "./hazards.ts";
 import { slantAt } from "./on-ramp.ts";
 import { addTray, seatHeight } from "./tray.ts";
+import { Wind } from "./wind.ts";
 
 export const fieldOfView = 40;
 
 /** Behind and above, because everything comes from in front. */
 const camera = { above: 9.8, behind: 12, ahead: 2.6 } as const;
+/** At full speed, the camera dives down behind the gang and shows more. */
+const dive = { above: 8.5, behind: 11.4, widening: 1.16 } as const;
+/** How far the picture leans into a bend, in radians. */
+const mostRoll = 0.075;
 /** With six, the ramp is wider. */
 const roomForSix = 1.16;
 /** Whoever is further behind than this has to catch up out of sight. */
 const longestField = 13;
 /** So far behind the middle of the picture, a tray is above all signs. */
 const furthestBehind = 3.4;
+/** So far ahead of it, there is still room to fly. */
+const furthestAhead = 6.2;
 /** Who comes to rest in the boxes is what everybody looks at in the end. */
 const lastFocus = iceRamp.length + 6.5;
 
@@ -54,13 +62,22 @@ export function findFocus(pawns: readonly Pawn[], own: number): number {
   const middle = Math.max((first + last) / 2, last + furthestBehind);
   const mine = ways[own];
   const focus =
-    mine === undefined ? middle : Math.min(middle, mine + furthestBehind);
+    mine === undefined
+      ? middle
+      : MathUtils.clamp(middle, mine - furthestAhead, mine + furthestBehind);
   return Math.min(lastFocus, focus);
 }
 
-export function createGameShot({ ramp }: TrayRun, focus: number): Shot {
+/** @param rush How fast it goes, from 0 at the start to 1. */
+export function createGameShot(
+  { ramp }: TrayRun,
+  focus: number,
+  rush = 0,
+): Shot {
   const scale = ramp.halfWidth > 5 ? roomForSix : 1;
-  const { above, behind, ahead } = camera;
+  const above = MathUtils.lerp(camera.above, dive.above, rush);
+  const behind = MathUtils.lerp(camera.behind, dive.behind, rush);
+  const { ahead } = camera;
   // The camera takes the bends wider than the trays do.
   const middle = (way: number) =>
     (ramp.centerAt(way - 5) + ramp.centerAt(way) + ramp.centerAt(way + 5)) / 3;
@@ -75,7 +92,14 @@ export function createGameShot({ ramp }: TrayRun, focus: number): Shot {
       ramp.floorAt(focus + ahead),
       -focus - ahead,
     ],
+    widening: MathUtils.lerp(1, dive.widening, rush),
   };
+}
+
+/** How fast somebody is, from 0 at the usual speed of the start to 1. */
+export function findRush({ velocityZ }: Pawn): number {
+  const { top, bottom } = iceRamp.pace;
+  return MathUtils.clamp((-velocityZ - top) / (1.25 * (bottom - top)), 0, 1);
 }
 
 /** Schlittenfahrt: the ramp of the cold store, and whoever slides down on it. */
@@ -124,9 +148,10 @@ function createScenery(workshop: Workshop, run: TrayRun): Scenery {
   }));
   const hazards = new HazardShow(pieces, ramp);
   const boxes = new BoxPile(pieces, ramp);
+  const wind = new Wind(pieces, ramp);
   const spray = new Debris(pieces, {
     shapes: [cloud(0.12, "#e6f5f0"), cloud(0.09, "#c3e0e0")],
-    count: 30,
+    count: 44,
     life: 0.42,
     gravity: 5,
     size: [0.5, 1.5],
@@ -164,12 +189,33 @@ function createScenery(workshop: Workshop, run: TrayRun): Scenery {
     lineScale: 1,
   };
   const focus = { way: 0, isPlaced: false };
+  const feeling = { rush: 0, roll: 0, wasInAir: false };
   const middle = new Vector3();
   let beat = 0;
 
   function follow(goal: number, seconds: number): void {
     if (!focus.isPlaced) Object.assign(focus, { way: goal, isPlaced: true });
     focus.way += (goal - focus.way) * (1 - Math.exp(-7 * seconds));
+  }
+
+  /** What the own ride feels like. Whoever only watches rides with the first. */
+  function feel({ pawns }: Moment, seconds: number, isCalm: boolean): void {
+    const leader = pawns.toSorted((one, other) => one.z - other.z)[0];
+    const pawn = pawns[workshop.own] ?? leader;
+    if (!pawn) return;
+    const { crash, place } = readTray(pawn);
+    const rush = isCalm || place > 0 ? 0 : findRush(pawn);
+    // It takes a moment to get up to speed, and a crash ends it at once.
+    const pace = crash ? 6 : 2.4;
+    feeling.rush += (rush - feeling.rush) * (1 - Math.exp(-pace * seconds));
+    const bend = ramp.leanAt(focus.way + 3) + 0.05 * pawn.velocityX;
+    const roll = isCalm || crash || place > 0 ? 0 : 0.14 * bend;
+    const goal = MathUtils.clamp(roll, -mostRoll, mostRoll);
+    feeling.roll += (goal - feeling.roll) * (1 - Math.exp(-4 * seconds));
+    const isInAir = pawn.velocityY !== 0;
+    if (feeling.wasInAir && !isInAir && !isCalm) workshop.camera.shake(0.08);
+    feeling.wasInAir = isInAir;
+    wind.show(focus.way, feeling.rush, seconds);
   }
 
   function showTray(mount: Mount, pawn: Pawn, seconds: number): void {
@@ -212,7 +258,7 @@ function createScenery(workshop: Workshop, run: TrayRun): Scenery {
     }
     const hasPassed = (perSecond: number) =>
       Math.floor(beat * perSecond) !== Math.floor((beat - seconds) * perSecond);
-    if (isInAir || !hasPassed(9)) return;
+    if (isInAir || !hasPassed(boost > 0 ? 20 : 11)) return;
     const isCarving = Math.abs(velocityX) > 3.2;
     if (isCarving || crash || boost > 0 || pawn.staggerSteps > 0) {
       const aside = -0.4 * Math.sign(velocityX);
@@ -227,20 +273,22 @@ function createScenery(workshop: Workshop, run: TrayRun): Scenery {
     markerSize: 1.5,
 
     shotFor({ phase }) {
-      const shot = createGameShot(run, focus.way);
+      const { rush, roll } = feeling;
+      const shot = { ...createGameShot(run, focus.way, rush), roll };
       // It already moves evenly, so nothing else may hold it back.
       return { ...shot, pace: phase === "PLAYING" ? Infinity : 3 };
     },
 
     groundBelow: (pawn) => run.groundAt(pawn),
 
-    advance(moment, seconds) {
+    advance(moment, seconds, isCalm) {
       const { pawns, step } = moment;
       beat += seconds;
       if (framesUntilHidden > 0 && --framesUntilHidden === 0) {
         for (const mesh of surroundings.children) mesh.frustumCulled = true;
       }
       follow(findFocus(pawns, workshop.own), seconds);
+      feel(moment, seconds, isCalm);
       mounts.forEach((mount, position) => {
         const pawn = pawns[position];
         if (pawn) showTray(mount, pawn, seconds);
@@ -295,7 +343,12 @@ function position({ x }: Pawn): number {
 
 /** Where the tray is that has lost its rider, or that was rammed. */
 function findSlip(pawn: Pawn): { ahead: number; spin: number } {
-  const { crash } = readTray(pawn);
+  const { crash, trick } = readTray(pawn);
+  if (trick > 0) {
+    const share = 1 - trick / trayRide.trick.steps;
+    const side = pawn.velocityX < 0 ? 1 : -1;
+    return { ahead: 0, spin: side * 2 * Math.PI * share };
+  }
   if (crash) {
     const share = 1 - pawn.staggerSteps / trayRide.crash.steps;
     const ahead = 2.3 * Math.sin(Math.PI * Math.min(1, share * 1.02));

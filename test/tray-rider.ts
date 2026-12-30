@@ -15,19 +15,22 @@ export interface Habits {
   readonly errs: number;
   /** Per step in which somebody is next to them. */
   readonly rams: number;
+  /** Per step in which they rise after a jump. */
+  readonly dares: number;
 }
 
 export const thirdTime: Habits = {
-  reaction: 10,
+  reaction: 7,
   error: 0.45,
   forgets: 0.06,
   errs: 0.08,
   rams: 0.012,
+  dares: 0.1,
 };
 
 /**
  * Plays like somebody at the keyboard, to find out whether they have a chance:
- * sees everything a third of a second late, does not know how far that is, holds
+ * sees everything a quarter of a second late, does not know how far that is, holds
  * a key for a while, and presses the wrong one now and then.
  */
 export function createPerson(
@@ -62,7 +65,7 @@ export function createPerson(
       decidesAt = step + 5 + Math.floor(random() * 3);
       // They only guess where they are by now, and guess too short.
       const late = 0.75 * Math.min(step, habits.reaction);
-      side = findSide(run, me, step, { sight: 11, late, errorFor });
+      side = findSide(run, me, step, { sight: 13.5, late, errorFor });
       if (side !== 0 && random() < habits.errs) wrongUntil = step + 6;
     }
     const isBeside = memory[0]?.some(
@@ -72,6 +75,9 @@ export function createPerson(
         Math.abs(other.z - me.z) < 1,
     );
     if (isBeside && random() < habits.rams) ramsUntil = step + 3;
+    const now = pawns[position];
+    const isRising = (now?.velocityY ?? 0) > 0;
+    if (isRising && random() < habits.dares) ramsUntil = step + 1;
     return {
       ...idle,
       x: step < wrongUntil ? -side : side,

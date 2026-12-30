@@ -199,6 +199,32 @@ const trayLands: SoundDesign = {
   },
 };
 
+/** The wind, all of a sudden: a deep rush that rises. */
+const trayRushes: SoundDesign = {
+  name: "Schlittenfahrt rush",
+  seconds: 0.7,
+  level: "ACTION",
+  build(studio) {
+    studio.noise({
+      volume: [
+        [0, 0.05],
+        [0.12, 1],
+        [0.68, 0],
+      ],
+      into: studio.filter(
+        "bandpass",
+        [
+          [0, 320],
+          [0.25, 1100],
+          [0.68, 500],
+        ],
+        1.1,
+      ),
+    });
+    studio.strike(materials.sheet, { pitch: 260, force: 0.5, ringing: 0.4 });
+  },
+};
+
 /** All of them were empty, luckily. */
 const intoBoxes: SoundDesign = {
   name: "Schlittenfahrt boxes",
@@ -229,7 +255,7 @@ const intoBoxes: SoundDesign = {
 /** From the middle of the picture to its edge. */
 const halfWidth = 8;
 /** In meters per second */
-const usualSpeed = 7.2;
+const usualSpeed = 8.5;
 /** Faster than this to the side, everybody hears it. */
 const carvingSpeed = 3.6;
 
@@ -243,6 +269,7 @@ export function createTrayRideSounds({ ramp }: TrayRun): MinigameSounds {
       trayRams,
       trayLunges,
       trayLands,
+      trayRushes,
       ...Object.values(crashes),
       intoBoxes,
     ],
@@ -262,7 +289,7 @@ export function createTrayRideSounds({ ramp }: TrayRun): MinigameSounds {
         const isInAir = pawn.velocityY !== 0;
         if (!isInAir && speed > 1) {
           const volume = isOwn ? 0.8 : 0.25;
-          const pitch = Math.max(0.6, speed / usualSpeed);
+          const pitch = Math.min(1.6, Math.max(0.6, speed / usualSpeed));
           speaker.keep(traySlides, {
             ...place,
             volume,
@@ -283,11 +310,19 @@ export function createTrayRideSounds({ ramp }: TrayRun): MinigameSounds {
         if (pawn.shovedBy !== undefined && last.shovedBy === undefined) {
           speaker.play(trayRams, place);
         }
-        if (pawn.shoveCoolDownSteps > last.shoveCoolDownSteps) {
+        const hasBegunToTurn = tray.trick > wasTray.trick;
+        if (
+          hasBegunToTurn ||
+          pawn.shoveCoolDownSteps > last.shoveCoolDownSteps
+        ) {
           speaker.play(trayLunges, place);
         }
         const hasLanded = last.velocityY !== 0 && !isInAir;
         if (hasLanded && !tray.crash) speaker.play(trayLands, place);
+        // Bare ice renews the boost in every step, and that is heard only once.
+        if (tray.boost > wasTray.boost && wasTray.boost < 9) {
+          speaker.play(trayRushes, place);
+        }
         const hasStopped = tray.place > 0 && speed < 4 && last.velocityZ < -4;
         if (hasStopped) speaker.play(intoBoxes, place);
       }

@@ -18,32 +18,37 @@ interface Weaknesses {
   readonly pause: number;
   /** How likely it rams somebody who is beside it, in every step. */
   readonly aggression: number;
+  /** How likely it begins to turn, in every step in which it still rises. */
+  readonly daring: number;
 }
 
 const weaknesses: Record<BotStrength, Weaknesses> = {
   WEAK: {
-    sight: 9.5,
-    reaction: 12,
-    overlooked: 0.34,
-    error: 1.3,
+    sight: 11.5,
+    reaction: 8,
+    overlooked: 0.32,
+    error: 1.1,
     pause: 7,
     aggression: 0.008,
+    daring: 0.03,
   },
   AVERAGE: {
-    sight: 11,
-    reaction: 10,
-    overlooked: 0.24,
-    error: 1,
+    sight: 13,
+    reaction: 6,
+    overlooked: 0.22,
+    error: 0.8,
     pause: 7,
     aggression: 0.014,
+    daring: 0.07,
   },
   STRONG: {
-    sight: 12.5,
-    reaction: 8,
-    overlooked: 0.1,
-    error: 0.6,
+    sight: 14.5,
+    reaction: 5,
+    overlooked: 0.09,
+    error: 0.5,
     pause: 5,
     aggression: 0.022,
+    daring: 0.13,
   },
 };
 
@@ -77,6 +82,9 @@ export function createTrayRideBot(
     const [me, now] = [seen[position], pawns[position]];
     if (!me || !now || readTray(now).place > 0) return idle;
     if (step < ramsUntil) return { ...idle, x: side, jump: true };
+    if (now.velocityY > 0 && random() < weakness.daring) {
+      return { ...idle, x: side, jump: true };
+    }
     if (now.staggerSteps === 0 && random() < weakness.aggression) {
       const prey = seen.find(
         (other, index) => index !== position && isPrey(me, other),

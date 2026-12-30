@@ -1,11 +1,11 @@
 import type { Bone, Object3D } from "three";
 import {
-  findHam,
+  type Forklift,
   type Ham,
   type IceBlock,
   iceRamp,
   type IceRamp,
-  type ParkedForklift,
+  placeOf,
 } from "../../../shared/minigames/ice-ramp.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
@@ -27,7 +27,7 @@ import {
   createPanel,
   createRing,
 } from "../shapes/geometries.ts";
-import { addOnRamp } from "./on-ramp.ts";
+import { addOnRamp, slantAt } from "./on-ramp.ts";
 
 /** How high the ropes with the hams are, above the ice. */
 const railHeight = 4.7;
@@ -39,7 +39,6 @@ export function buildHazards(hall: Object3D, ramp: IceRamp): void {
   const rails = new Set<number>();
   ramp.hazards.forEach((hazard, index) => {
     if (hazard.kind === "BLOCK") addIceBlock(hall, ramp, hazard, index);
-    if (hazard.kind === "FORKLIFT") addForklift(hall, ramp, hazard);
     if (hazard.kind === "HAM") rails.add(hazard.way);
   });
   for (const way of rails) addRail(hall, ramp, way);
@@ -132,14 +131,9 @@ function buildHam(ham: Thing): void {
   addDecal(ham, cut, flat("#8c2a20"), [0.02, y + 0.26, 0.52]);
 }
 
-/** Orange, dented, and parked by somebody who was in a hurry. */
-function addForklift(
-  hall: Object3D,
-  ramp: IceRamp,
-  { way, x, side, halfWidth }: ParkedForklift,
-): void {
-  const place = addOnRamp(hall, ramp, way, x);
-  const truck = addThing(place);
+/** Orange, dented, and driven by somebody who has seen everything. */
+function buildForklift(joint: Thing, { side, halfWidth }: Forklift): void {
+  const truck = addThing(joint);
   // Built with the forks to the left, so the other side only needs a turn.
   if (side < 0) truck.rotation.y = Math.PI;
   const depth = 2 * iceRamp.forklift.halfDepth;
@@ -208,9 +202,10 @@ function addForklift(
 export class HazardShow {
   readonly #ramp: IceRamp;
   readonly #hams: readonly { readonly ham: Ham; readonly joint: Bone }[];
-  readonly #beacons: readonly {
-    readonly forklift: ParkedForklift;
-    readonly joint: Bone;
+  readonly #trucks: readonly {
+    readonly forklift: Forklift;
+    readonly truck: Bone;
+    readonly beacon: Bone;
   }[];
 
   constructor(pieces: Pieces, ramp: IceRamp) {
@@ -218,27 +213,30 @@ export class HazardShow {
     this.#hams = ramp.hazards.flatMap((ham) =>
       ham.kind === "HAM" ? [{ ham, joint: pieces.add(buildHam) }] : [],
     );
-    this.#beacons = ramp.hazards.flatMap((forklift) =>
-      forklift.kind === "FORKLIFT"
-        ? [{ forklift, joint: pieces.add(buildBeacon) }]
-        : [],
-    );
+    this.#trucks = ramp.hazards.flatMap((forklift) => {
+      if (forklift.kind !== "FORKLIFT") return [];
+      const truck = pieces.add((joint) => buildForklift(joint, forklift));
+      return [{ forklift, truck, beacon: pieces.add(buildBeacon) }];
+    });
   }
 
   /** @param step Of the own figure, because it has to get past them. */
   show(step: number): void {
     for (const { ham, joint } of this.#hams) {
       const { way, x } = ham;
-      const aside = findHam(ham, step) - x;
+      const aside = placeOf(ham, step) - x;
       joint.position.set(x, this.#ramp.floorAt(way) + railHeight, -way);
       joint.rotation.z = Math.asin(aside / chainLength);
     }
-    for (const { forklift, joint } of this.#beacons) {
-      const { way, x, side, halfWidth } = forklift;
-      const height = this.#ramp.floorAt(way) + 2.3;
+    for (const { forklift, truck, beacon } of this.#trucks) {
+      const { way, side, halfWidth } = forklift;
+      const x = placeOf(forklift, step);
+      const floor = this.#ramp.floorAt(way);
+      truck.position.set(x, floor, -way);
+      truck.rotation.x = -slantAt(way);
       const isLit = step % 20 < 11;
-      joint.position.set(x + side * (halfWidth - 1), height, -way);
-      joint.scale.setScalar(isLit ? 1.25 : 0.8);
+      beacon.position.set(x + side * (halfWidth - 1), floor + 2.3, -way);
+      beacon.scale.setScalar(isLit ? 1.25 : 0.8);
     }
   }
 }

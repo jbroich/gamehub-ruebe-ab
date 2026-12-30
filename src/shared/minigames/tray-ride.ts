@@ -1,6 +1,7 @@
 // Schlittenfahrt: down the ramp of the cold store on baking trays. The ramp pulls
-// everybody down by itself. Whoever rides one only says to which side, and a tray
-// on ice does not care much about that.
+// everybody down by itself, faster and faster. Whoever rides one only says to
+// which side, and a tray on ice does not care much about that. In the air, there
+// is time for a turn, and whoever lands it well gets faster.
 
 import {
   createPawn,
@@ -14,33 +15,42 @@ import {
 import { createRandom, drawInteger } from "../random.ts";
 import { approach, packKeys, roundVehicle, unpackKeys } from "../vehicle.ts";
 import {
-  findHam,
   type Hazard,
   hazardKinds,
   type HazardKind,
   iceRamp,
   IceRamp,
+  paceAt,
+  placeOf,
 } from "./ice-ramp.ts";
 import type { MinigameRules, MinigameStart } from "./rules.ts";
 
 /** Every number of the rules. Lengths are in meters, times in steps. */
 export const trayRide = {
-  /** In meters per second, as all speeds. */
-  speed: 7.2,
-  acceleration: 6.5,
+  /** Meters and seconds, as everywhere. How fast it goes is up to the ramp. */
+  acceleration: 9,
   /** Whoever is behind gets a bit faster for every meter, so all stay together. */
-  envy: 0.036,
+  envy: 0.1,
   mostEnvy: 0.45,
+  /** Both together make a tray at most so much faster. */
+  mostHaste: 1.62,
   /** To the side. Letting go does not stop a tray, it only slides on. */
-  steering: { speed: 5.6, acceleration: 17, slide: 3.4, inAir: 2.5 },
-  /** Bare ice. */
-  gloss: { steps: 24, factor: 1.24 },
-  jump: { speed: 4, gravity: 17 },
+  steering: { speed: 5.9, acceleration: 18, slide: 3.4, inAir: 7 },
+  /** What makes a tray faster, and for how many steps. */
+  boost: { factor: 1.32, gloss: 28, trick: 28 },
+  jump: { speed: 5.2, gravity: 17 },
+  /**
+   * Once around in the air. It takes so many steps, and whoever begins too late
+   * lands across. While falling faster than this, a key waits for the ground.
+   */
+  trick: { steps: 13, latest: 4.5, wobbleSteps: 16, share: 0.6 },
   /** Whoever hits something flies off and slides after the tray. */
-  crash: { steps: 34, speed: 3.6, safeSteps: 16 },
+  crash: { steps: 27, share: 0.62, safeSteps: 16 },
   /** The leap to the side that rams somebody off their line. */
   ram: {
     speed: 5.4,
+    /** What it leaves of the way down, so nobody does it all the time. */
+    share: 0.8,
     steps: 10,
     coolDown: 40,
     reach: 3,
@@ -50,7 +60,7 @@ export const trayRide = {
   /** A key that was pressed too early waits for so many steps. */
   patience: 8,
   /** What the snow at the sides leaves of the speed. */
-  snow: { hardFrom: 3, share: 0.55, bounce: 0.35 },
+  snow: { hardFrom: 3.4, share: 0.6, bounce: 0.35 },
   /** After the first one arrived, the others have so much time left. */
   overtime: 5 * stepsPerSecond,
 } as const;
@@ -69,7 +79,7 @@ export interface TrayRideDetails {
 }
 
 export interface TrayState {
-  /** For how many more steps it feels the bare ice. */
+  /** For how many more steps it is faster than usual. */
   readonly boost: number;
   readonly keys: Input;
   /** Arrived as first, second and so on, or 0. */
@@ -82,12 +92,24 @@ export interface TrayState {
   readonly ram: number;
   /** For how many more steps a key waits that was pressed too early. */
   readonly ramWait: number;
+  /** For how many more steps they turn around in the air. */
+  readonly trick: number;
+  /** Whether they have turned all the way around, and only have to land. */
+  readonly hasTurned: boolean;
 }
 
 export function readTray({ ride }: Pawn): TrayState {
   const [boost = 0] = ride?.gauges ?? [];
-  const [keys = 4, place = 0, crash = 0, safe = 0, ram = 0, ramWait = 0] =
-    ride?.marks ?? [];
+  const [
+    keys = 4,
+    place = 0,
+    crash = 0,
+    safe = 0,
+    ram = 0,
+    ramWait = 0,
+    trick = 0,
+    hasTurned = 0,
+  ] = ride?.marks ?? [];
   return {
     boost,
     keys: unpackKeys(keys),
@@ -96,13 +118,25 @@ export function readTray({ ride }: Pawn): TrayState {
     safe,
     ram,
     ramWait,
+    trick,
+    hasTurned: hasTurned > 0,
   };
 }
 
 function writeTray(pawn: Pawn, state: TrayState): Pawn {
-  const { boost, keys, place, crash, safe, ram, ramWait } = state;
+  const { boost, keys, place, crash, safe, ram, ramWait, trick } = state;
   const kind = crash ? hazardKinds.indexOf(crash) + 1 : 0;
-  const marks = [packKeys(keys), place, kind, safe, ram, ramWait];
+  const turned = state.hasTurned ? 1 : 0;
+  const marks = [
+    packKeys(keys),
+    place,
+    kind,
+    safe,
+    ram,
+    ramWait,
+    trick,
+    turned,
+  ];
   return { ...pawn, ride: { gauges: [boost], marks } };
 }
 
@@ -173,17 +207,19 @@ export class TrayRun {
 
     const { steering } = trayRide;
     const side = isSteering ? tray.keys.x : 0;
+    // Bends come faster further down, so a tray has to answer faster there.
+    const haste = paceAt(way) / iceRamp.pace.top;
     if (crash) {
       // Whoever lies on the belly at least follows the bend.
-      const lean = this.ramp.leanAt(way) * trayRide.crash.speed;
+      const lean = this.ramp.leanAt(way) * trayRide.crash.share * paceAt(way);
       next.velocityX = approach(pawn.velocityX, lean, 0.4);
     } else if (side !== 0) {
-      const change = isInAir ? steering.inAir : steering.acceleration;
-      const isFaster = pawn.velocityX * side > steering.speed;
+      const change = isInAir ? steering.inAir : steering.acceleration * haste;
+      const isFaster = pawn.velocityX * side > steering.speed * haste;
       const rate = isFaster ? steering.slide : change;
       next.velocityX = approach(
         pawn.velocityX,
-        side * steering.speed,
+        side * steering.speed * haste,
         rate / stepsPerSecond,
       );
     } else if (!isInAir) {
@@ -204,18 +240,22 @@ export class TrayRun {
 
     const boost = Math.max(0, tray.boost - 1);
     const moved = this.#fly(next, height, isInAir);
+    const trick = Math.max(0, tray.trick - 1);
     const isOnGloss =
       isSteering &&
       moved.velocityY === 0 &&
       this.ramp.isGloss(wayOf(moved), moved.x);
-    return writeTray(moved, {
+    const slid = writeTray(moved, {
       ...tray,
       crash,
-      boost: isOnGloss ? trayRide.gloss.steps : boost,
+      boost: isOnGloss ? Math.max(boost, trayRide.boost.gloss) : boost,
+      trick,
+      hasTurned: tray.hasTurned || (tray.trick > 0 && trick === 0),
       safe: Math.max(0, tray.safe - 1),
       ram: Math.max(0, tray.ram - 1),
       ramWait: Math.max(0, tray.ramWait - 1),
     });
+    return isInAir && moved.velocityY === 0 ? land(slid) : slid;
   }
 
   /** Planks lift a tray, and where they end, it flies. */
@@ -245,16 +285,18 @@ export class TrayRun {
     { place, crash, boost }: TrayState,
     first: number,
   ): number {
-    const { speed, envy, mostEnvy, gloss } = trayRide;
+    const { envy, mostEnvy, mostHaste } = trayRide;
     const way = wayOf(pawn);
+    const speed = paceAt(way);
     if (place > 0) {
       // Straight into the boxes, where everybody gets a hole of their own.
       const end = iceRamp.length + iceRamp.runOut + 1.2 * ((place * 2) % 3);
       return way < end ? speed * Math.min(1, 0.35 + (end - way) / 3) : 0;
     }
-    if (crash) return trayRide.crash.speed;
+    if (crash) return trayRide.crash.share * speed;
     const haste = 1 + Math.min(mostEnvy, (first - way) * envy);
-    return speed * haste * (boost > 0 ? gloss.factor : 1);
+    const boosted = haste * (boost > 0 ? trayRide.boost.factor : 1);
+    return speed * Math.min(mostHaste, boosted);
   }
 
   /** Trays push each other. Nobody who lies on the ice is in the way. */
@@ -312,7 +354,7 @@ export class TrayRun {
       const isLow = this.heightOf(pawn) < 0.15 && pawn.velocityY === 0;
       return isPast && isLow ? crashInto(pawn, hazard) : pawn;
     }
-    const aside = pawn.x - this.#placeOf(hazard, step);
+    const aside = pawn.x - placeOf(hazard, step);
     const behind = way - hazard.way;
     if (hazard.kind === "HAM") {
       const reach = iceRamp.ham.radius + trayRadius - 0.1;
@@ -340,10 +382,6 @@ export class TrayRun {
       velocityX: isTowards ? -0.3 * pawn.velocityX : pawn.velocityX,
     };
   }
-
-  #placeOf(hazard: Hazard, step: number): number {
-    return hazard.kind === "HAM" ? findHam(hazard, step) : hazard.x;
-  }
 }
 
 /** Whoever has just climbed back onto the tray. */
@@ -365,7 +403,8 @@ function listen(pawn: Pawn, input: Input | undefined): Pawn {
 }
 
 function crashInto(pawn: Pawn, { kind }: Hazard, side = 0): Pawn {
-  const { steps, speed, safeSteps } = trayRide.crash;
+  const { steps, share, safeSteps } = trayRide.crash;
+  const speed = share * paceAt(wayOf(pawn));
   const { shovedBy: _, ...others } = pawn;
   return changeTray(
     {
@@ -374,15 +413,60 @@ function crashInto(pawn: Pawn, { kind }: Hazard, side = 0): Pawn {
       velocityZ: Math.max(pawn.velocityZ, -speed),
       staggerSteps: steps,
     },
-    { crash: kind, boost: 0, ram: 0, safe: steps + safeSteps },
+    {
+      crash: kind,
+      boost: 0,
+      ram: 0,
+      safe: steps + safeSteps,
+      trick: 0,
+      hasTurned: false,
+    },
   );
 }
 
-/** Whoever presses the key throws the tray to the side. */
+/** Whoever has turned all the way around gets faster, whoever has not wobbles. */
+function land(pawn: Pawn): Pawn {
+  const { trick, hasTurned, boost } = readTray(pawn);
+  if (hasTurned) {
+    const faster = Math.max(boost, trayRide.boost.trick);
+    return changeTray(pawn, { hasTurned: false, boost: faster });
+  }
+  if (trick === 0) return pawn;
+  const { wobbleSteps, share } = trayRide.trick;
+  return changeTray(
+    {
+      ...pawn,
+      velocityZ: pawn.velocityZ * share,
+      staggerSteps: wobbleSteps,
+    },
+    { trick: 0, boost: 0 },
+  );
+}
+
+/** Whether somebody is in the air for long enough to begin a turn. */
+function isTurnable(pawn: Pawn): boolean {
+  const { place, crash, trick, hasTurned } = readTray(pawn);
+  return (
+    pawn.velocityY !== 0 &&
+    pawn.velocityY > -trayRide.trick.latest &&
+    pawn.staggerSteps === 0 &&
+    place === 0 &&
+    !crash &&
+    trick === 0 &&
+    !hasTurned
+  );
+}
+
+/** Whoever presses the key throws the tray to the side, or around in the air. */
 function ram(moved: Pawn[]): void {
-  const { speed, steps, coolDown, reach } = trayRide.ram;
+  const { speed, share, steps, coolDown, reach } = trayRide.ram;
   moved.forEach((pawn, position) => {
     const { keys, ramWait, place } = readTray(pawn);
+    if (ramWait > 0 && isTurnable(pawn)) {
+      const { steps: turn } = trayRide.trick;
+      moved[position] = changeTray(pawn, { trick: turn, ramWait: 0 });
+      return;
+    }
     const isAble =
       ramWait > 0 &&
       place === 0 &&
@@ -411,6 +495,7 @@ function ram(moved: Pawn[]): void {
           side === 0
             ? pawn.velocityX
             : side * Math.max(speed, Math.min(7.5, side * pawn.velocityX + 3)),
+        velocityZ: pawn.velocityZ * (side === 0 ? 1 : share),
         shoveCoolDownSteps: coolDown,
       },
       { ram: side === 0 ? 0 : steps, ramWait: 0 },
@@ -493,7 +578,14 @@ function arrive(pawns: readonly Pawn[]): Pawn[] {
     // Even whoever arrives on the belly has arrived.
     return changeTray(
       { ...others, staggerSteps: 0 },
-      { place, boost: 0, crash: undefined, ram: 0 },
+      {
+        place,
+        boost: 0,
+        crash: undefined,
+        ram: 0,
+        trick: 0,
+        hasTurned: false,
+      },
     );
   });
 }

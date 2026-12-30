@@ -28,6 +28,10 @@ const ride = ({ place = 0, crash = 0 }) => ({
   ride: { gauges: [0], marks: [4, place, crash, 0, 0, 0] },
 });
 
+const tricks = ({ trick = 0, hasTurned = 0 }) => ({
+  ride: { gauges: [0], marks: [4, 0, 0, 0, 0, 0, trick, hasTurned] },
+});
+
 test("the cards show who is first, second and so on", () => {
   const round = open();
   const read = (moment: Moment) =>
@@ -57,6 +61,15 @@ test("everything that happens to somebody is told once", () => {
   expect(texts).toEqual(["Klirr!", "Schinken!", "Rums!", "Lücke!"]);
   const rammed = { kind: "HIT", position: 0, by: 2 };
   expect(find({ staggerSteps: 9, shovedBy: 2 })).toMatchObject(rammed);
+  const turned = showAt([9], tricks({ hasTurned: 1 }));
+  expect(round.findHappenings?.(showAt([9]), turned)).toMatchObject([
+    { kind: "TAKE", position: 0, text: "Schwung!" },
+  ]);
+  const turning = showAt([9], tricks({ trick: 3 }));
+  const wobbling = showAt([9], { staggerSteps: 16 });
+  expect(round.findHappenings?.(wobbling, turning)).toMatchObject([
+    { kind: "LOSE", position: 0, text: "Verdreht!" },
+  ]);
   const arrived = { kind: "BRING", position: 0, text: "2. Platz" };
   expect(find(ride({ place: 2 }))).toEqual(arrived);
 });

@@ -1,11 +1,13 @@
 import {
-  findHam,
   type Gloss,
   type Hazard,
   iceRamp,
+  type Kicker,
+  placeOf,
 } from "../../../shared/minigames/ice-ramp.ts";
 import {
   readTray,
+  trayRide,
   type TrayRun,
   wayOf,
 } from "../../../shared/minigames/tray-ride.ts";
@@ -58,6 +60,9 @@ export function createFlatTrayRide(run: TrayRun): FlatPicture {
         way > top - visibleWay - 3 && way < top + 3;
       for (const gloss of ramp.glosses.filter(isVisible)) {
         drawGloss(paper, sheet, gloss);
+      }
+      for (const kicker of ramp.kickers.filter(isVisible)) {
+        drawPlanks(paper, sheet, kicker);
       }
       for (const hazard of ramp.hazards.filter(isVisible)) {
         drawHazard(paper, sheet, run, hazard, step);
@@ -159,6 +164,16 @@ function drawGloss(
   }
 }
 
+function drawPlanks(
+  paper: CanvasRenderingContext2D,
+  sheet: Projection,
+  { way, x, halfWidth }: Kicker,
+): void {
+  const halfDepth = iceRamp.kicker.length / 2;
+  const box = { way: way - halfDepth, x, halfWidth, halfDepth };
+  drawBox(paper, sheet, box, flatAcid);
+}
+
 function drawHazard(
   paper: CanvasRenderingContext2D,
   sheet: Projection,
@@ -166,9 +181,10 @@ function drawHazard(
   hazard: Hazard,
   step: number,
 ): void {
-  const { way, x } = hazard;
+  const { way } = hazard;
+  const x = placeOf(hazard, step);
   if (hazard.kind === "GAP") {
-    const { length, kicker } = iceRamp.gap;
+    const { length } = iceRamp.gap;
     const hole = {
       way: way + length / 2,
       x: ramp.centerAt(way),
@@ -176,13 +192,12 @@ function drawHazard(
       halfDepth: length / 2,
     };
     drawBox(paper, sheet, hole, flatInk);
-    const planks = { ...hazard, way: way - kicker / 2, halfDepth: kicker / 2 };
-    drawBox(paper, sheet, planks, flatAcid);
+    drawPlanks(paper, sheet, hazard);
     return;
   }
   if (hazard.kind === "HAM") {
     const { radius } = iceRamp.ham;
-    const place = [sheet.toX(findHam(hazard, step)), sheet.toY(-way)] as const;
+    const place = [sheet.toX(x), sheet.toY(-way)] as const;
     paper.beginPath();
     paper.arc(...place, (radius + 0.05) * pixelsPerMeter, 0, 2 * Math.PI);
     paper.fillStyle = "#b8402e";
@@ -225,14 +240,15 @@ function drawTray(
 ): void {
   const pawn = moment.pawns[position];
   if (!pawn) return;
-  const { crash } = readTray(pawn);
+  const { crash, trick } = readTray(pawn);
   // Heights count from the ice, and the ice is everywhere on the paper.
   const y = pawn.y - ramp.floorAt(wayOf(pawn));
   const [long, wide] = [1.4 * pixelsPerMeter, 1.05 * pixelsPerMeter];
   paper.save();
   const ahead = crash ? 1.2 : 0;
   paper.translate(sheet.toX(pawn.x), sheet.toY(pawn.z - ahead, y));
-  const turn = crash ? pawn.staggerSteps / 4 : 0;
+  const around = (2 * Math.PI * trick) / trayRide.trick.steps;
+  const turn = crash ? pawn.staggerSteps / 4 : around;
   paper.rotate(Math.atan2(pawn.facingX, -pawn.facingZ) + turn);
   paper.fillStyle = "#4c4656";
   paper.fillRect(-wide / 2, -long / 2, wide, long);
