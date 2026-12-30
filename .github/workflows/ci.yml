@@ -3,15 +3,43 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # Work that waits for its approval is checked on its branch already.
+    branches: [main, "wip/**"]
 
 permissions:
   contents: read
 
+# Whoever pushes to a branch again does not need the result from before.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  # The very same commit may have passed everything on its branch. Then it goes
+  # live without doing all of it again.
+  known:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.search.outputs.passed }}
+    steps:
+      - id: search
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          count=$(gh api "$runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)
+          echo "$count earlier runs of $GITHUB_SHA have passed"
+          if [ "$count" -gt 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; fi
+
+  # Together with the tests this is `npm run check`.
+  check:
+    needs: known
+    if: needs.known.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -19,10 +47,34 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+
+  # Thousands of games are played to see whether they are fair, so several
+  # machines share the tests.
+  test:
+    needs: known
+    if: needs.known.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard ${{ matrix.part }}/4
 
   # Plays a whole game in the browser while the mock hub checks the contract.
   contract:
+    needs: known
+    if: needs.known.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -42,7 +94,7 @@ jobs:
           --publish 8080:8080 --publish 8081:8081
           ghcr.io/jbroich/gamehub-mock-hub:1 check --image auf-die-kresse:fast --players 2 --strict
       - run: curl --silent --output /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081 || true
-      - run: npx playwright test e2e/play.spec.ts
+      - run: npx playwright test e2e/play.spec.ts --grep-invert "six people"
       # What the page showed when something went wrong
       - if: failure()
         run: cat test-results/*/error-context.md || true
@@ -53,17 +105,35 @@ jobs:
           docker logs check
           exit "$exit_code"
 
+  # The mock hub only ever has two players, so this one brings its own hub.
+  crowd:
+    needs: known
+    if: needs.known.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/play.spec.ts --grep "six people"
+
   # Compares the scenes with the approved look, checks that nobody hangs in the
   # air and measures all sounds. Takes minutes without a graphics card, so it does
   # not wait for the other tests, and several machines share the games.
   look:
+    needs: known
+    if: needs.known.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       # Whoever changes the look wants to see every picture that is different.
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -74,11 +144,19 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: >
           npx playwright test e2e/scene.spec.ts e2e/sound.spec.ts e2e/feet.spec.ts e2e/touch.spec.ts
-          --fully-parallel --workers 1 --shard ${{ matrix.part }}/3
+          --fully-parallel --workers 1 --shard ${{ matrix.part }}/6
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, contract, look]
+    needs: [known, check, test, contract, crowd, look]
+    # Names every result, because a job that ran out of time counts as cancelled
+    # and not as failed.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.known.result == 'success' &&
+      (needs.known.outputs.passed == 'true' ||
+      (needs.check.result == 'success' && needs.test.result == 'success' &&
+      needs.contract.result == 'success' && needs.crowd.result == 'success' &&
+      needs.look.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

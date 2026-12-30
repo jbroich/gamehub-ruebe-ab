@@ -83,6 +83,8 @@ The second image only sets `TEST_PACE`. Walking, bots and minigames then run fas
 
 **Every push to `main` goes live.** Once all checks are green, CI publishes the image for amd64 and arm64 as `latest`. With automatic updates turned on in the hub, the next session uses it, and sessions that are already running keep theirs. So only what the owner has approved belongs on `main`.
 
+Everything else goes to a branch whose name starts with `wip/`. CI checks it there in the same way, on several machines at once, but publishes nothing. Once the owner has approved it, push the same commit to `main`: it has passed already, so it goes live within a minute or two. Only a commit that CI has not seen yet is checked first.
+
 Every image also carries its commit as a tag. To go back, revert the commit and push.
 
 Only if something in `manifest.json` changes, such as the number of players, it needs a new `version` and has to be submitted in the hub again. The package on GitHub has to be public.
