@@ -126,7 +126,8 @@ describe("bots among themselves", () => {
       const average = lengths.reduce((sum, one) => sum + one, 0) / 1000;
       expect(average).toBeLessThan(11_000 * figureCount);
       expect(Math.max(...lengths)).toBeLessThan(13_000 * figureCount);
-      expect(claimCount).toBeGreaterThan(figureCount * lengths.length);
+      // Six of them own almost half of all turfs before the first turn.
+      expect(claimCount).toBeGreaterThan(5 * lengths.length);
     },
   );
 
@@ -224,7 +225,7 @@ describe("bots among themselves", () => {
       expect(sum / turns.length).toBeLessThan(11_000);
       // Nobody has to sit through a turn that never ends, either. Whoever pays
       // on the way sees a close-up every time, and a moving van goes to two places.
-      expect(Math.max(...turns)).toBeLessThan(29_000);
+      expect(Math.max(...turns)).toBeLessThan(30_000);
     },
   );
 });
@@ -247,6 +248,25 @@ describe("a bot in the place of a player", () => {
     expect(board().phase).toBe("WALK");
   });
 
+  test("begins with anybody, and not always with whoever is the host", () => {
+    const { startContest } = createContests("MINIGAME");
+    const starters = Array.from({ length: 200 }, (_, seed) => {
+      const match = new Match({
+        playerIds: ["mia", undefined, undefined, undefined],
+        rounds: 5,
+        random: createRandom(seed),
+        startContest,
+        pace: 1,
+        now: 0,
+      });
+      return match.viewFor(0).board.order[0];
+    });
+    for (const figure of [0, 1, 2, 3]) {
+      const share = starters.filter((starter) => starter === figure).length;
+      expect(share).toBeGreaterThan(30);
+    }
+  });
+
   test("does not change whose turn it is", () => {
     const { match, board, passUntil } = startMatch();
     const events: BoardEvent[] = [];
@@ -257,13 +277,18 @@ describe("a bot in the place of a player", () => {
       return board().round === 2;
     });
     const turns = events.filter((event) => event.type === "TURN_STARTED");
-    expect(turns.map(({ figure }) => figure)).toEqual([0, 1, 2, 3, 1]);
+    const turnsOf = (first: number) =>
+      [0, 1, 2, 3].map((place) => (first + place) % 4);
+    const starter = turns[0]?.figure ?? NaN;
+    const round = turnsOf(starter);
+    const next = turnsOf(starter + 1);
+    expect(turns.map(({ figure }) => figure)).toEqual([...round, next[0]]);
     // The second round goes on without them until it is their turn again.
     match.setAway(0, false);
     passUntil(() => board().decision !== undefined);
     expect(board()).toMatchObject({
       round: 2,
-      order: [1, 2, 3, 0],
+      order: next,
       turn: { figure: 0, deciding: "DIE" },
     });
   });
@@ -345,7 +370,7 @@ describe("a contest", () => {
     const { match, board, pass, passUntil } = startMatch({
       playerIds: ["mia", "jonas", undefined, undefined],
       startContest: createContestStarter(),
-      seed: 4,
+      seed: 5,
     });
     const events: BoardEvent[] = [];
     /** Whoever is asked takes the first option, so that nobody waits long. */

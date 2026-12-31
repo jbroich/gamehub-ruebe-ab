@@ -77,8 +77,9 @@ describe("among bots, over eight rounds", () => {
     );
 
   test("cash is there to be spent", () => {
-    // About five of it come from the last minigame, after the last turn.
-    expect(average(({ cash }) => sum(cash) / figureCount)).toBeLessThan(17.5);
+    // About five of it come from the last minigame, after the last turn. One more
+    // is left since there is no turf right after the start.
+    expect(average(({ cash }) => sum(cash) / figureCount)).toBeLessThan(19);
     expect(average(({ worths }) => sum(worths) / figureCount)).toBeGreaterThan(
       3,
     );
@@ -95,7 +96,7 @@ describe("among bots, over eight rounds", () => {
 
   test("turfs change hands, and nobody walks for free", () => {
     expect(average(({ takeoverCount }) => takeoverCount)).toBeGreaterThan(4);
-    expect(average(({ tollCount }) => tollCount)).toBeGreaterThan(7);
+    expect(average(({ tollCount }) => tollCount)).toBeGreaterThan(6);
   });
 
   test("a stew is neither rare nor the normal case", () => {

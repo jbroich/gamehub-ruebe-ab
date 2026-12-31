@@ -214,6 +214,10 @@ function explainEvent(
       return "Ein Minispiel in Teams, für alle.";
     case "DUEL_STARTED":
       return "Nur die beiden spielen. Der Verlierer zahlt.";
+    case "ROUND_STARTED":
+      return event.round === 1
+        ? "So will es das Los. Danach geht es reihum."
+        : undefined;
     case "MINIGAME_STARTED":
       return "Alle waren dran. Jetzt geht es um Kohle.";
     default:
@@ -224,7 +228,7 @@ function explainEvent(
 /** Short enough to read it while looking at the scene. */
 function describeEvent(
   event: BoardEvent,
-  { you, rounds }: BoardView,
+  { you, rounds, order }: BoardView,
   players: readonly PlayerView[],
 ): Announcement | undefined {
   const name = (figure: number) => nameOf(players, figure);
@@ -241,8 +245,16 @@ function describeEvent(
     ...options,
   });
   switch (event.type) {
-    case "ROUND_STARTED":
+    case "ROUND_STARTED": {
+      const [starter] = order;
+      // Afterwards, everybody takes turns with that.
+      if (event.round === 1 && starter !== undefined) {
+        return tell(starter, "fängt an", "fängst an", {
+          tone: starter === you ? "OWN" : "NEWS",
+        });
+      }
       return { text: `Runde ${event.round} von ${rounds}`, tone: "NEWS" };
+    }
     case "TURF_DEALT":
       return {
         text:

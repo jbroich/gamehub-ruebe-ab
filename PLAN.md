@@ -10,7 +10,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 **One round**
 1. **Turns, one after another.** Before the dice, whoever has the turn may use one item. Decided by the owner on 2026-12-28, after the first version let everyone roll and walk at the same time. Whoever has the turn rolls two dice, picks one of them, walks pad by pad, chooses the way at forks and gets the effect of the pad. Then it is the next one's turn. Everybody watches, so nothing gets lost.
-2. **The order changes.** Whoever begins in one round comes last in the next one.
+2. **The order changes.** Whoever begins in one round comes last in the next one. The lot decides who begins the first one, and everybody reads who it is. Until 2026-12-31, it was always whoever had opened the room.
 3. **Minigame.** Everybody plays, and everybody for themselves, since the first evening with real players on 2026-12-29. Games with teams only come from the Eintopf pad, see below. It begins as soon as all players have pressed that they are ready, decided by the owner on 2026-12-28. Whoever does not is waited for at most 45 seconds, in a duel 30, and 20 if it is already known. Whoever practices the game meanwhile gets up to 90 seconds, in a duel 60, see below. Placement pays 8 / 5 / 3 / 2 / 1 / 0 cash with six figures, 8 / 4 / 2 / 1 with four, so a victory is worth a turf.
 
 | Pad | Effect |
@@ -25,7 +25,7 @@ A party board game for the GameHub: four rough vegetables walk across a night-ti
 
 **The first turf is free.** Before the first turn, everybody gets one by lot, somewhere in the district. One comes after the other: the camera flies to the turf, the flag of its owner comes down, and the line at the top says whose it is and where. Asked for by the owner on 2026-12-29, because nobody could tell who got which one while all flags fell at once. Everybody still starts together in the market with 10 cash. That way nobody has to be told what a turf is, and nobody sits there with nothing. It counts as if its owner had paid the usual 8, so taking it over costs 12.
 
-**Where turfs lie,** since real players complained on 2026-12-29 that some hit three of them in a row and others none: 14 instead of 18, and on every way there is, six to nine steps from one to the next. No die leads past two of them, nobody walks for more than nine steps without passing one, and whoever takes the other way at a fork passes about as many. Six of them, one in each area, are the ones that are dealt. `test/map.test.ts` holds all of that. The choice of a die or a way also tells whose turf is on the way there, because hardly anybody expected that they may buy one without stopping.
+**Where turfs lie,** since real players complained on 2026-12-29 that some hit three of them in a row and others none: 13 instead of 18, and on every way there is, six to nine steps from one to the next. Only past the start, it is twelve: on 2026-12-31, the owner noticed that whoever began got the turf three steps behind it at once. They made the first purchase in 75 % of all games, with four figures as well as with six, and now in 15 and 7 %. No die leads past two turfs, nobody else walks for more than nine steps without passing one, and whoever takes the other way at a fork passes about as many. Six of them, one in each area, are the ones that are dealt. `test/map.test.ts` holds all of that. The choice of a die or a way also tells whose turf is on the way there, because hardly anybody expected that they may buy one without stopping.
 
 **Turfs,** both rules approved by the owner on 2026-12-28, because too much cash was left in the end:
 - **Buying on the way.** Whoever walks past a turf that is free or belongs to somebody else may buy it as if they had stopped there, and then walks on. Only whoever can pay is asked, and not if a padlock is in the way. Nobody hears about it who refuses.
@@ -100,7 +100,7 @@ The last five were chosen by the owner on 2026-12-29. Among bots, whoever buys n
 
 Since a duel is about 5 cash instead of 3, bots fight 1.5 instead of 1.7 of them per session, because they only do so if both can pay. The awards change the winner in 14 % instead of 16 %, and everything else stays as it is. Measured with 1500 sessions of bots, not with people.
 
-A single bot among three people wins 50 % (40 %). By seat, whoever begins the first round wins 29 % (27 %) among four people and 21 % (16 %) among six, because the first turf that is for sale lies three steps after the start. Among bots, it is 25 % and 19 %. By the area of the first turf, it is 23 to 27 % with four figures, and with six figures 13 % for the greenhouse and 16 to 19 % for the others. With four figures, whoever earned most in minigames wins 41 % among people and 52 % among bots.
+A single bot among three people wins 50 % (40 %). By seat, whoever begins the first round wins 29 % (27 %) among four people and 21 % (16 %) among six, because the first turf that was for sale lay three steps after the start. That turf is gone, and the lot decides who begins. Among bots, it is 25 % and 19 %. By the area of the first turf, it is 23 to 27 % with four figures, and with six figures 13 % for the greenhouse and 16 to 19 % for the others. With four figures, whoever earned most in minigames wins 41 % among people and 52 % among bots.
 
 Ways that did not work: with 10 to 12 turfs and nothing for free, 25 to 40 % of the sessions had somebody without any. A discount for whoever has none did not change that, because the others are still first. A last turf that nobody may take away helped, but halved the takeovers. Letting everybody start on their own turf made some places twice as good as others.
 
@@ -142,7 +142,7 @@ Party games as a genre are the model for the size and the mix. Ideas, names, rul
 
 | Block | Games built with it |
 |---|---|
-| Arena: walk, jump, shove, carry | Rampensau, Pfandjagd, Gurkenglas, Abrissbirne, Bratfett, Letzte Bestellung, Fasshockey, Hackbeil, Kettenhund, Palettensumo |
+| Arena: walk, jump, shove, carry, and gags in some of them | Rampensau, Pfandjagd, Gurkenglas, Abrissbirne, Bratfett, Letzte Bestellung, Fasshockey, Hackbeil, Kettenhund, Palettensumo |
 | Track: run towards something, dodge | Häcksler, Kanalratte, Schichtleiter |
 | Vehicle: steer | Rattenrennen, Staplerfahrer, Fluchtwagen, Schmugglerboot |
 | Aim and throw | Glatteis, Kistenkette, Schrottmagnet, Kartoffelkanone |
@@ -279,7 +279,7 @@ Map data, dice, walking, forks, cash and turfs, on the server without graphics.
 - [x] The same seed and the same input lead to the same game
 - [x] Nobody sees another player's choice of dice before everyone has chosen
 
-The district had 18 turfs at first, now 14, see above. With the 8 of the prototype, a third of the simulated games for two over 8 rounds ended without a single owner.
+The district had 18 turfs at first, now 13, see above. With the 8 of the prototype, a third of the simulated games for two over 8 rounds ended without a single owner.
 
 ### 1.3 Board in the browser (L), after 1.1 and 1.2
 The whole district from the prototype.

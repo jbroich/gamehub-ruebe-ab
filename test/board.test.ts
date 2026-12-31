@@ -284,6 +284,17 @@ describe("the tempo", () => {
 });
 
 describe("turns", () => {
+  test("whoever was drawn begins the first round, and then it goes around", () => {
+    const board = new Board({
+      figureCount: 3,
+      rounds: 5,
+      random: createRandom(1),
+      now: 0,
+      starter: 2,
+    });
+    expect(board.viewFor(0).order).toEqual([2, 0, 1]);
+  });
+
   test("whoever begins in one round comes last in the next one", () => {
     const { untilPhase, untilAsked, playMinigame, seen, view } = startBoard({
       pads: fill(6),
@@ -1280,7 +1291,7 @@ describe("invalid input", () => {
       expect(board.takeEvents()).toEqual([]);
     };
     // Not every item is sold in every game.
-    for (const seed of [2, 3, 4, 5]) {
+    for (const seed of [2, 3, 4, 5, 6, 7, 8, 9]) {
       playRandomly({ seed, figureCount: 6, rounds: 12, onTick });
     }
     expect(refused).toBeGreaterThan(1000);

@@ -17,7 +17,7 @@ import {
   type RoundCount,
 } from "../shared/messages.ts";
 import { limitPrizes } from "../shared/prizes.ts";
-import type { Random } from "../shared/random.ts";
+import { drawInteger, type Random } from "../shared/random.ts";
 import { Board } from "./board.ts";
 import { chooseForBot } from "./bot.ts";
 import type { Contest, StartContest } from "./contest.ts";
@@ -94,6 +94,8 @@ export class Match {
       random,
       now,
       tempo,
+      // Otherwise it would always be whoever has opened the room.
+      starter: drawInteger(random, 0, playerIds.length - 1),
     });
     this.#tempo = tempo;
     if (options.hasIntro) {

@@ -146,17 +146,17 @@ describe("a question", () => {
   }
 
   test("about the dice says where they lead", () => {
-    // The fork at pad 6 leads to pad 7 or over the bridge to pad 97.
-    const question = ask({ kind: "DIE", options: [3, 6], fallback: 6 }, 1);
+    // The fork at pad 10 leads to pad 11 or to pad 25.
+    const question = ask({ kind: "DIE", options: [3, 4], fallback: 4 }, 7);
     expect(question.options).toMatchObject([
-      { choice: 3, label: "Die 3", detail: "Tausch, davor freies Revier" },
+      { choice: 3, label: "Die 3", detail: "Kohle, davor freies Revier" },
       {
-        choice: 6,
-        label: "Die 6",
-        detail: "Eintopf oder Kohle, davor freies Revier",
+        choice: 4,
+        label: "Die 4",
+        detail: "Falle oder Tausch, davor freies Revier",
       },
     ]);
-    expect(question.warning).toContain("6");
+    expect(question.warning).toContain("4");
   });
 
   test("about the dice tells whose turf is on the way", () => {

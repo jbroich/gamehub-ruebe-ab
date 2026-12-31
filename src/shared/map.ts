@@ -52,7 +52,8 @@ export const district: readonly Pad[] = [
   { x: -8.6, y: 0, z: 4.6, kind: "CASH", area: "MARKET", next: [{ to: 1 }] },
   { x: -6.65, y: 0, z: 4.6, kind: "CASH", area: "MARKET", next: [{ to: 2 }] },
   { x: -5.15, y: 0, z: 3.35, kind: "DUEL", area: "MARKET", next: [{ to: 3 }] },
-  { x: -3.7, y: 0, z: 4.6, kind: "TURF", area: "MARKET", next: [{ to: 4 }] },
+  // No turf: from the start, whoever has the first turn would reach it first.
+  { x: -3.7, y: 0, z: 4.6, kind: "CASH", area: "MARKET", next: [{ to: 4 }] },
   { x: -2.25, y: 0, z: 3.35, kind: "SWAP", area: "MARKET", next: [{ to: 5 }] },
   { x: -0.8, y: 0, z: 4.6, kind: "KIOSK", area: "MARKET", next: [{ to: 6 }] },
   {

@@ -48,17 +48,20 @@ test("no two pads touch each other", () => {
   }
 });
 
+/** How many steps it is to the next turf, for every way there is from a pad. */
+function measureWays(from: number): number[] {
+  return (district[from]?.next ?? []).flatMap(({ to }) =>
+    district[to]?.kind === "TURF"
+      ? [1]
+      : measureWays(to).map((steps) => steps + 1),
+  );
+}
+
 /** How many steps it is from one turf to the next, for every way there is. */
 function measureGaps(): number[] {
   const gaps: number[] = [];
-  const follow = (pad: number, steps: number) => {
-    for (const { to } of district[pad]?.next ?? []) {
-      if (district[to]?.kind === "TURF") gaps.push(steps + 1);
-      else follow(to, steps + 1);
-    }
-  };
   for (const [pad, { kind }] of district.entries()) {
-    if (kind === "TURF") follow(pad, 0);
+    if (kind === "TURF") gaps.push(...measureWays(pad));
   }
   return gaps;
 }
@@ -73,7 +76,7 @@ const countAreas = (pads: readonly number[]) =>
 describe("the turfs", () => {
   test("are few, but in every area", () => {
     const turfs = listPads("TURF");
-    expect(turfs).toHaveLength(14);
+    expect(turfs).toHaveLength(13);
     expect(countAreas(turfs)).toBe(areaCount);
   });
 
@@ -82,7 +85,14 @@ describe("the turfs", () => {
   });
 
   test("lie so close that nobody walks for long without passing one", () => {
-    expect(Math.max(...measureGaps())).toBeLessThanOrEqual(9);
+    // The longest way leads past the start, where there is none on purpose.
+    const long = measureGaps().filter((steps) => steps > 9);
+    expect(new Set(long)).toEqual(new Set([12]));
+  });
+
+  test("are out of reach for the first throw, or whoever begins gets one", () => {
+    const nearest = Math.min(...measureWays(startPad));
+    expect(nearest).toBeGreaterThan(rules.dieFaces);
   });
 
   test("do not even look close to each other across the lanes", () => {
@@ -108,8 +118,8 @@ describe("the turfs", () => {
       return count;
     });
     // With the 18 turfs of before, it was anything from two to eight.
-    expect(Math.min(...counts)).toBe(4);
-    expect(Math.max(...counts)).toBe(5);
+    expect(Math.min(...counts)).toBe(3);
+    expect(Math.max(...counts)).toBe(4);
   });
 
   test("one in every area is the first one of somebody", () => {

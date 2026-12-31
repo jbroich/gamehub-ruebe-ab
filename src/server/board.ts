@@ -103,6 +103,8 @@ export class Board {
   readonly #stock: readonly ItemKind[];
   readonly #schedule: Schedule;
   readonly #figures: readonly Figure[];
+  /** Who begins the first round. */
+  readonly #starter: number;
   /** By the number of the pad, so a turf cannot have two owners. */
   readonly #turfs = new Map<number, Turf>();
   /** Who has left soap there, by the number of the pad. */
@@ -142,6 +144,8 @@ export class Board {
     random: Random;
     /** The time at which the first round starts. */
     now: number;
+    /** Who begins the first round. The first figure, if nobody was drawn. */
+    starter?: number;
     map?: BoardMap;
     /** What the kiosk has at all. Usually everything there is. */
     stock?: readonly ItemKind[];
@@ -162,6 +166,7 @@ export class Board {
     this.#rounds = rounds;
     this.#tempo = options.tempo ?? "BRISK";
     this.#random = random;
+    this.#starter = options.starter ?? 0;
     this.#stock = options.stock ?? itemKinds;
     this.#schedule = new Schedule(now);
     this.#figures = Array.from({ length: figureCount }, (_, number) => ({
@@ -372,7 +377,7 @@ export class Board {
 
   /** Whoever comes first in one round comes last in the next one. */
   #arrangeOrder(): Figure[] {
-    const first = (this.#round - 1) % this.#figures.length;
+    const first = (this.#starter + this.#round - 1) % this.#figures.length;
     return [...this.#figures.slice(first), ...this.#figures.slice(0, first)];
   }
 
