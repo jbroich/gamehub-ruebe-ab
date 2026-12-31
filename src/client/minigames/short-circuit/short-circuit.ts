@@ -25,7 +25,7 @@ export const shortCircuit: Minigame = {
   explanation: "Wer trödelt, ist auch gar. Der Letzte gewinnt.",
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Laufen" },
-    { keys: "Umschalt oder J", meaning: "Andere wegschubsen" },
+    { keys: "Umschalt oder J", meaning: "Wegschubsen" },
   ],
   verdicts: { winner: "Gut isoliert", others: "Gar" },
 

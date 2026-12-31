@@ -1,6 +1,17 @@
 // How pawns walk, jump and shove each other on a plane. The server decides with
 // this code, and the browser runs the same code ahead of the server's answer.
 
+import {
+  type CarriedGag,
+  feelsGag,
+  findGagPace,
+  gags,
+  holdsGag,
+  steerWithGag,
+  useGag,
+  wearOffGag,
+} from "./gags.ts";
+
 export const stepsPerSecond = 30;
 export const stepMs = 1000 / stepsPerSecond;
 
@@ -161,6 +172,8 @@ export interface PawnExtras {
   nudgedBy?: number;
   /** For how many more steps it stands still, because a shove has just hit. */
   stopSteps?: number;
+  /** What it has picked up, or what that does to it, see `gags.ts`. */
+  gag?: CarriedGag;
 }
 
 /** Steps in here are those that its own player saw. See `sausage-rope.ts`. */
@@ -290,8 +303,9 @@ export function movePawns(
   return moved.map(roundPawn);
 }
 
-function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
-  if (pawn.stopSteps) return { ...pawn, ...rest(pawn, input) };
+function walk(pawn: Pawn, wish: Input, arena: Arena): Pawn {
+  if (pawn.stopSteps) return { ...pawn, ...rest(pawn, wish) };
+  const input = steerWithGag(pawn, wish);
   // A jump comes back to exactly the height it began at. Past the edge, that must
   // not count as standing, or whoever hops on and on never falls.
   const hasGround = arena.edge === "WALL" || isAbove(arena, pawn.x, pawn.z);
@@ -306,7 +320,8 @@ function walk(pawn: Pawn, input: Input, arena: Arena): Pawn {
     facingX = input.x / length;
     facingZ = input.z / length;
   }
-  const speed = isWalking ? walkSpeed * Math.min(1, length) : 0;
+  const pace = walkSpeed * findGagPace(pawn);
+  const speed = isWalking ? pace * Math.min(1, length) : 0;
   let change = 0;
   if (!isGrounded) change = isWalking ? airAcceleration : 0;
   else if (!isInControl) change = slideFriction;
@@ -368,6 +383,7 @@ function rest(pawn: Pawn, input: Input) {
     firmSteps: countDown(pawn.firmSteps),
     nudgedBy: countDown(pawn.stopSteps) ? pawn.nudgedBy : undefined,
     stopSteps: countDown(pawn.stopSteps),
+    gag: wearOffGag(pawn),
   };
 }
 
@@ -418,7 +434,10 @@ function shove(
     if (!isShoving(pawn, before[by] as Pawn)) return [];
     const targets = findTargets(moved, before, by, inputs[by] ?? idle);
     if (targets.length > 0) pawn.shoveReachSteps = undefined;
-    return targets.map((target) => ({ by, ...target }));
+    const speed = findShoveSpeed(pawn);
+    const shoved = targets.map((target) => ({ by, speed, ...target }));
+    spendGag(moved, pawn, shoved);
+    return shoved;
   });
   // Only now, so that two who shove each other at the same time both stagger,
   // no matter who comes first in the list.
@@ -429,6 +448,8 @@ function shove(
     // nobody could shove somebody on the way over a gap.
     if (pawn.velocityY === 0) pawn.velocityX = pawn.velocityZ = 0;
   }
+  // Nobody stops a giant, not even for a moment.
+  hits.push(...findTrampled(moved));
   moved.forEach((pawn, index) => {
     const own = hits.filter(({ target }) => target === index);
     const [closest] = own.toSorted((a, b) => a.distance - b.distance);
@@ -436,10 +457,10 @@ function shove(
     const x = own.reduce((sum, hit) => sum + hit.x, 0);
     const z = own.reduce((sum, hit) => sum + hit.z, 0);
     // Nobody flies twice as fast because two of them had the same idea.
-    const strength = shoveSpeed / Math.max(1, Math.sqrt(x * x + z * z));
+    const strength = closest.speed / Math.max(1, Math.sqrt(x * x + z * z));
     const by = positions[closest.by];
     pawn.stopSteps = hitStopSteps;
-    if (pawn.firmSteps) {
+    if (pawn.firmSteps || feelsGag(pawn, "MANURE")) {
       pawn.nudgedBy = by;
       pawn.velocityX += (x * strength * nudgeSpeed) / shoveSpeed;
       pawn.velocityZ += (z * strength * nudgeSpeed) / shoveSpeed;
@@ -450,6 +471,61 @@ function shove(
     if (!isRough) pawn.firmSteps = firmDuration;
     pawn.staggerSteps = staggerDuration;
     pawn.shovedBy = by;
+  });
+}
+
+/** How fast somebody flies who is shoved by this pawn. */
+function findShoveSpeed(pawn: Pawn): number {
+  if (holdsGag(pawn, "GLOVE")) return gags.gloveSpeed;
+  if (holdsGag(pawn, "BEANS")) return gags.beansSpeed;
+  return feelsGag(pawn, "MANURE") ? gags.giantSpeed : shoveSpeed;
+}
+
+/** Whoever shoves with something in their hands does not have it afterwards. */
+function spendGag(
+  moved: readonly Pawn[],
+  pawn: Pawn,
+  hits: readonly { readonly target: number }[],
+): void {
+  const { gag: spent } = pawn;
+  if (!spent) return;
+  if (holdsGag(pawn, "BEANS")) {
+    // These go off in any case.
+    pawn.gag = useGag(spent);
+    pawn.shoveReachSteps = undefined;
+    if (pawn.velocityY === 0) pawn.velocityY = gags.beansLift;
+    return;
+  }
+  const [hit] = hits;
+  const target = hit && moved[hit.target];
+  if (!target) return;
+  if (holdsGag(pawn, "GLOVE")) pawn.gag = useGag(spent);
+  if (holdsGag(pawn, "BUCKET")) {
+    target.gag = useGag(spent);
+    pawn.gag = undefined;
+  }
+}
+
+/** Everybody who is in the way of a giant. */
+function findTrampled(moved: readonly Pawn[]) {
+  return moved.flatMap((giant, by) => {
+    const { velocityX, velocityZ } = giant;
+    const pace = Math.sqrt(velocityX * velocityX + velocityZ * velocityZ);
+    const isRunning = pace >= gags.trampleFrom && giant.staggerSteps === 0;
+    if (!isRunning || !feelsGag(giant, "MANURE") || hasFallen(giant)) {
+      return [];
+    }
+    return moved.flatMap((other, target) => {
+      const isThere =
+        target !== by &&
+        !hasFallen(other) &&
+        !other.firmSteps &&
+        !feelsGag(other, "MANURE") &&
+        Math.abs(other.y - giant.y) <= shoveHeight;
+      const way = wayBetween(giant, other);
+      if (!isThere || way.distance > gags.trampleReach) return [];
+      return [{ by, target, speed: gags.trampleSpeed, ...way, cosine: 1 }];
+    });
   });
 }
 
@@ -474,6 +550,13 @@ function findTargets(
   input: Input,
 ) {
   const pawn = moved[by] as Pawn;
+  const hasGlove = holdsGag(pawn, "GLOVE");
+  const hasBeans = holdsGag(pawn, "BEANS");
+  const reach = hasGlove
+    ? gags.gloveReach
+    : hasBeans
+      ? gags.beansReach
+      : 2 * bodyRadius + shoveReach;
   const inReach = moved.flatMap((other, target) => {
     if (target === by || hasFallen(other)) return [];
     const seen = input.seenPawns?.[target] ?? other;
@@ -483,10 +566,12 @@ function findTargets(
     if (shovedBy !== undefined && staggerSteps > shovableAgain) return [];
     if (Math.abs(seen.y - pawn.y) > shoveHeight) return [];
     const way = wayBetween(pawn, seen);
-    if (way.distance > 2 * bodyRadius + shoveReach) return [];
+    if (way.distance > reach) return [];
     const cosine = way.x * pawn.facingX + way.z * pawn.facingZ;
     return [{ target, ...way, cosine }];
   });
+  if (hasBeans) return inReach;
+  if (hasGlove) return findPunched(inReach);
   const ahead = inReach.filter(({ cosine }) => cosine >= shoveSpread);
   if (ahead.length > 0) return ahead;
   const isStanding = input.x === 0 && input.z === 0;
@@ -497,6 +582,19 @@ function findTargets(
   return inReach.filter(
     ({ x, z }) => x * closest.x + z * closest.z >= shoveSpread,
   );
+}
+
+/** A glove only hits one: the closest one in front, or else right next to it. */
+function findPunched<Target extends { distance: number; cosine: number }>(
+  inReach: readonly Target[],
+): Target[] {
+  return inReach
+    .filter(
+      ({ distance, cosine }) =>
+        cosine >= gags.gloveSpread || distance <= 2 * bodyRadius + shoveReach,
+    )
+    .toSorted((one, other) => one.distance - other.distance)
+    .slice(0, 1);
 }
 
 /** Keeps bodies out of each other and of obstacles, and inside of the walls. */
@@ -629,7 +727,7 @@ function wayBetween(from: Pawn, to: Pawn) {
  */
 function roundPawn(pawn: Pawn): Pawn {
   const { isShoveDown, shoveWaitSteps, shoveReachSteps } = pawn;
-  const { shovedBy, firmSteps, nudgedBy, stopSteps } = pawn;
+  const { shovedBy, firmSteps, nudgedBy, stopSteps, gag: carried } = pawn;
   return {
     x: round(pawn.x),
     y: round(pawn.y),
@@ -649,6 +747,7 @@ function roundPawn(pawn: Pawn): Pawn {
     ...(firmSteps && { firmSteps }),
     ...(nudgedBy !== undefined && { nudgedBy }),
     ...(stopSteps && { stopSteps }),
+    ...(carried && { gag: carried }),
   };
 }
 

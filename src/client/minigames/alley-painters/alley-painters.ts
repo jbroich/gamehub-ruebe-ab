@@ -28,7 +28,7 @@ export const alleyPainters: Minigame = {
   demo: alleyPaintersDemo,
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Laufen und malen" },
-    { keys: "Umschalt oder J", meaning: "Eimer überkippen" },
+    { keys: "Umschalt oder J", meaning: "Eimer kippen" },
   ],
   verdicts: { winner: "Hat die Gasse im Griff", others: "Nur Kleckse" },
 

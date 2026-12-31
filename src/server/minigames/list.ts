@@ -1,4 +1,5 @@
 import type { Minigame } from "./minigame.ts";
+import { letGagsRain } from "./gag-games.ts";
 import { alleyPainters } from "./alley-painters.ts";
 import { barrelHockey } from "./barrel-hockey.ts";
 import { blackIce } from "./black-ice.ts";
@@ -98,4 +99,4 @@ export const minigames: readonly Minigame[] = [
   bulkyWaste,
   trayRide,
   flySwatter,
-];
+].map(letGagsRain);

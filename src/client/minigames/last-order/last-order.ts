@@ -29,7 +29,7 @@ export const lastOrder: Minigame = {
     "Fehlt dir was, nimm es vom Tresen nebenan. In den letzten zehn Sekunden zählt jede Bestellung doppelt.",
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Holen und abliefern" },
-    { keys: "Umschalt oder J", meaning: "Schubsen, dann fällt was" },
+    { keys: "Umschalt oder J", meaning: "Schubsen" },
   ],
   verdicts: { winner: "Küchenchef", others: "Tellerwäscher" },
 

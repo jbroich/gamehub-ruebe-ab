@@ -26,7 +26,7 @@ export const stocktaking: Minigame = {
   explanation: "Wer zuerst dort steht, kriegt am meisten.",
   keys: [
     { keys: "WASD oder Pfeile", meaning: "Laufen" },
-    { keys: "Umschalt oder J", meaning: "Andere wegschubsen" },
+    { keys: "Umschalt oder J", meaning: "Wegschubsen" },
   ],
   verdicts: { winner: "Merkt sich alles", others: "Nichts gemerkt" },
 

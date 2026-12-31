@@ -56,6 +56,12 @@ If a bot shoves, wrap it in `shoveLikePeople` from `bot-shove.ts`. The bot only 
 
 A bot must not know more than a player in its place. In games with secrets, give it `observeFrom(rules, position)` instead of the rules, and prove in a test that it does the same whatever the others hide.
 
+## Gags: shoving is not enough
+
+On 2026-12-31, the owner found that in too many games, shoving was all that anybody could do to anybody. So gags fall into some of them, on a parachute: a boxing glove on a spring, a bucket for somebody else's head, beans, chili and manure. Whoever picks one up uses it with the key for shoving, or it works at once, so nobody has to learn another key.
+
+A game gets them with one line in `src/shared/minigames/gag-fields.ts` that says where they may land. Its rules know nothing about it: `movement.ts` does what a gag does to a pawn, see `gags.ts`, so a game notices a punch like any other shove. `gag-rain.ts` lets them fall and adds them to `details` as `gags`, and both `list.ts` wrap the game with bots that use them, the scene, the flat picture, the sounds and the news. Tests of a single game do not see any of that, because they create it without the list. Do not let them fall into duels, or into games in which one shove from far away decides everything.
+
 ## Texts: `src/client/minigames/<game>/<game>.ts`
 
 A `Minigame` object, and one line in `list.ts` with the same `id`. `start` gets `details`, and the private ones if this page has any, and returns the round: the `move` of the rules, the large number at the top right, a few words per player, and `teams` if there are any. If a game is decided in rounds, `tellNews` says who won the last one. `describeTag` writes a few characters above somebody's name, such as a bid that everybody may see now. `CardNote` is a component below the words on a card, for signs such as what somebody did in every round so far. `Overlay` is a component of your own above the picture, for whatever has to be read, such as a choice between several things. It hides during the explanation and the ranking, because their panels cover the left side. If something carries the pawns, `adjust` moves the others along, because they are shown in the past (see `ride.ts`).

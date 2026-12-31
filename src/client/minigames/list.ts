@@ -1,4 +1,5 @@
 import type { Minigame } from "./minigame.ts";
+import { letGagsRain } from "./gag-games.ts";
 import { alleyPainters } from "./alley-painters/alley-painters.ts";
 import { barrelHockey } from "./barrel-hockey/barrel-hockey.ts";
 import { blackIce } from "./black-ice/black-ice.ts";
@@ -52,7 +53,7 @@ import { wreckingBall } from "./wrecking-ball/wrecking-ball.ts";
  * By the same names as on the server. A new minigame needs one more line here,
  * and nothing else in the browser.
  */
-export const minigames: Readonly<Record<string, Minigame>> = {
+const games: Readonly<Record<string, Minigame>> = {
   "black-market": blackMarket,
   shredder,
   "pallet-sumo": palletSumo,
@@ -102,3 +103,8 @@ export const minigames: Readonly<Record<string, Minigame>> = {
   "tray-ride": trayRide,
   "fly-swatter": flySwatter,
 };
+
+/** With everything that falls from the sky in some of them. */
+export const minigames: Readonly<Record<string, Minigame>> = Object.fromEntries(
+  Object.entries(games).map(([id, game]) => [id, letGagsRain(id, game)]),
+);

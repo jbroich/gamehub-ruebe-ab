@@ -71,8 +71,8 @@ function findTopSpeed(id: string, own: number): number {
 test.each([
   // Everybody is predicted, because of the light.
   { id: "floodlight", own: 2 },
-  // Only the own pawn is predicted, as in most games.
-  { id: "last-order", own: 1 },
+  // Only the own pawn is predicted, as in most games. No chili falls into it.
+  { id: "pipe-burst", own: 1 },
 ])("nobody is faster than their legs in $id", ({ id, own }) => {
   expect(findTopSpeed(id, own)).toBeLessThan(walkSpeed * 1.25);
 });
