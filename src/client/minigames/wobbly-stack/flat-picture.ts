@@ -1,8 +1,7 @@
 import { stackSizes } from "../../../shared/minigames/barrel-stack.ts";
 import type { Seat } from "../../../shared/minigames/balance.ts";
-import { handOf, type Course } from "../../../shared/minigames/wobbly-stack.ts";
+import { sideOf, type Course } from "../../../shared/minigames/wobbly-stack.ts";
 import { bodyRadius } from "../../../shared/movement.ts";
-import { colorOf } from "../../characters.ts";
 import {
   drawFlatPawn,
   drawLine,
@@ -12,13 +11,14 @@ import {
   type FlatPicture,
   type Projection,
 } from "../frame/flat-picture.ts";
+import { arrow, signs, type Sign } from "./signs.ts";
 import {
-  findCurrentRisk,
+  findArrival,
+  findChosen,
   findDownfall,
   findGrip,
   findPull,
-  findReturn,
-  riskColors,
+  findThreat,
   sagAt,
   secondsSince,
   viewStack,
@@ -43,58 +43,45 @@ export function createFlatWobblyStack(course: Course): FlatPicture {
     width,
     height,
     draw(paper, moment) {
-      const { step, pawns, contenders } = moment;
+      const { step, pawns } = moment;
       drawCellar(paper);
       const view = viewStack(course, step);
       const { situation } = view;
       const pull = findPull(situation, pawns, step);
       const turn = pull?.by ?? situation.turn;
-      const isChoosing = situation.phase === "CHOOSING" || pull !== undefined;
-      const pawn = pawns[turn];
-      const chosen = pull?.slot ?? (pawn && handOf(pawn, turn).slot);
-      const risk = findCurrentRisk(course, moment);
-      const color = risk
-        ? riskColors[risk]
-        : colorOf(contenders[turn]?.character ?? 0);
+      const chosen = pull?.slot ?? findChosen(situation, pawns)?.slot;
+      // From far behind, so it only gets larger.
+      const arrival = findArrival(situation, step);
+      if (arrival < 1) {
+        paper.save();
+        const size = 0.6 + 0.4 * arrival;
+        paper.globalAlpha = arrival;
+        paper.translate(width / 2, groundY);
+        paper.scale(size, size);
+        paper.translate(-width / 2, -groundY);
+      }
 
       for (const board of view.boards) drawBoard(paper, board);
-      for (const { slot, seat } of view.barrels) {
-        const isChosen = isChoosing && slot === chosen;
+      for (const { slot, seat, verdict, signSize } of view.barrels) {
+        const isChosen = slot === chosen;
         // Towards the camera, so it only gets larger.
-        const isIn = findReturn(situation, slot, step);
-        if (isIn === 0) continue;
-        const isPulled = pull?.slot === slot;
-        const size = isPulled ? 1 + 0.25 * pull.share : 0.6 + 0.4 * isIn;
-        drawBarrel(paper, seat, isChosen ? color : undefined, size);
-        if (!isChosen) continue;
-        const grip = findGrip(turn);
-        paper.lineWidth = 5;
-        paper.strokeStyle = flatBone;
-        const middle = seat.y + stackSizes.barrel.height / 2;
-        drawLine(
-          paper,
-          sheet.toX(grip.x),
-          sheet.toY(0, grip.y),
-          sheet.toX(seat.x),
-          sheet.toY(0, middle),
-        );
+        const size = pull?.slot === slot ? 1 + 0.25 * pull.share : 1;
+        drawBarrel(paper, seat, isChosen ? flatBone : undefined, size);
+        if (isChosen) drawRope(paper, turn, seat);
+        if (verdict) drawSign(paper, seat, signs[verdict], signSize * size);
       }
       if (view.tray) drawTray(paper, view.tray);
+      if (arrival < 1) paper.restore();
+      const threat = findThreat(situation, pawns);
+      if (threat) drawArrow(paper, threat.seat, threat.side);
       const downfall = findDownfall(situation);
       if (downfall) {
         const seconds = secondsSince(step, situation.since);
-        const { barrels, boards, halves = [], tray, breaksAt } = downfall;
+        const { barrels, boards, tray } = downfall;
         const { halfWidth } = stackSizes.board;
         for (const { fall } of boards) {
           drawPlank(paper, fall.placeAt(seconds), -halfWidth, halfWidth);
         }
-        halves.forEach((half, index) => {
-          const [from, to] =
-            index === 0
-              ? [-halfWidth - breaksAt, 0]
-              : [0, halfWidth - breaksAt];
-          drawPlank(paper, half.placeAt(seconds), from, to);
-        });
         for (const { fall } of barrels)
           drawBarrel(paper, fall.placeAt(seconds));
         drawTray(paper, tray.placeAt(seconds));
@@ -140,6 +127,25 @@ function drawAt(
   paper.restore();
 }
 
+/** From the hands to the closer side, so that it does not hide the sign. */
+function drawRope(
+  paper: CanvasRenderingContext2D,
+  position: number,
+  { x, y }: Seat,
+): void {
+  const grip = findGrip(position);
+  const { radius, height: tall } = stackSizes.barrel;
+  paper.lineWidth = 5;
+  paper.strokeStyle = flatBone;
+  drawLine(
+    paper,
+    sheet.toX(grip.x),
+    sheet.toY(0, grip.y),
+    sheet.toX(x + sideOf(position) * radius),
+    sheet.toY(0, y + tall / 2),
+  );
+}
+
 function drawBarrel(
   paper: CanvasRenderingContext2D,
   seat: Seat,
@@ -162,6 +168,47 @@ function drawBarrel(
     }
     paper.strokeRect(-half, -top, 2 * half, top);
   });
+}
+
+/** Everything about it is painted, so that no font can make it look different. */
+function drawSign(
+  paper: CanvasRenderingContext2D,
+  seat: Seat,
+  { color, plate, marks }: Sign,
+  size: number,
+): void {
+  drawAt(paper, seat, () => {
+    paper.translate(0, (-stackSizes.barrel.height / 2) * pixelsPerMeter);
+    const scale = 0.25 * pixelsPerMeter * size;
+    fillOutline(paper, plate, scale, color);
+    paper.stroke();
+    for (const mark of marks) fillOutline(paper, mark, scale, flatInk);
+  });
+}
+
+function drawArrow(
+  paper: CanvasRenderingContext2D,
+  seat: Seat,
+  side: number,
+): void {
+  drawAt(paper, { ...seat, angle: 0 }, () => {
+    paper.rotate(side === 0 ? Math.PI / 2 : side > 0 ? 0.6 : Math.PI - 0.6);
+    fillOutline(paper, arrow, 0.24 * pixelsPerMeter, signs.FALLS.color);
+    paper.stroke();
+  });
+}
+
+function fillOutline(
+  paper: CanvasRenderingContext2D,
+  outline: Sign["plate"],
+  scale: number,
+  color: string,
+): void {
+  paper.beginPath();
+  for (const [x, y] of outline) paper.lineTo(x * scale, -y * scale);
+  paper.closePath();
+  paper.fillStyle = color;
+  paper.fill();
 }
 
 function drawBoard(paper: CanvasRenderingContext2D, board: BoardView): void {

@@ -1,178 +1,200 @@
-import type { Seat } from "../../../shared/minigames/balance.ts";
+import { moveFrom, type Seat } from "../../../shared/minigames/balance.ts";
 import {
-  findWidestGap,
+  judgePull,
   layerCount,
   layerOf,
   placeOf,
-  shapeOfStack,
   slotCount,
   stackSizes,
-  type Gap,
+  takeBarrel,
+  type Barrels,
+  type Verdict,
 } from "../../../shared/minigames/barrel-stack.ts";
 import {
+  findCollapse,
   wobblyStack as rules,
   pullLock,
-  findRisk,
   handOf,
   sideOf,
   type Course,
   type Situation,
 } from "../../../shared/minigames/wobbly-stack.ts";
 import { stepsPerSecond, type Pawn } from "../../../shared/movement.ts";
-import type { Moment } from "../moment.ts";
-import { plungeInto, toppleOver, type Fall } from "../toppling.ts";
+import { dropFirst, toppleOver, type Fall } from "../toppling.ts";
+import {
+  findGap,
+  poseAfterPull,
+  poseAtRest,
+  shapeOf,
+  type Gap,
+  type Pose,
+} from "./stack-pose.ts";
 
-/** From here on, everybody sees that it does not take much anymore. */
-export const scary = 0.6;
-/** From here on, somebody who pulls gets away with it, but just so. */
-const close = 0.8;
-/** While new barrels are pushed in: first, the old ones are out of the way. */
+/** While a new stack is pushed in: first, the old one is out of the way. */
 const pushSteps = { from: 9, until: 28 } as const;
+/** So long, a sign that is new pops up. */
+const popSteps = 9;
 
-/** What would happen if somebody pulled right now. */
-export type Risk = "HOLDS" | "CLOSE" | "FALLS";
-export const riskColors: Readonly<Record<Risk, string>> = {
-  HOLDS: "#5fd13a",
-  CLOSE: "#ffd21f",
-  FALLS: "#ff3b1f",
-};
+const knownVerdicts = new WeakMap<Barrels, readonly (Verdict | undefined)[]>();
 
-const knownRisks = new WeakMap<Situation, Map<number, Risk>>();
-
-/** Every frame asks several times, and a step has only one answer. */
-export function judgeRisk(situation: Situation, slot: number): Risk {
-  const risks = knownRisks.get(situation) ?? new Map<number, Risk>();
-  knownRisks.set(situation, risks);
-  const known = risks.get(slot);
+/** What every barrel says about itself. Both players see the same. */
+export function listVerdicts(
+  barrels: Barrels,
+): readonly (Verdict | undefined)[] {
+  // Every frame asks for them, but they only change with a pull.
+  const known = knownVerdicts.get(barrels);
   if (known) return known;
-  const strain = findRisk(situation, slot);
-  const risk = strain >= 1 ? "FALLS" : strain >= close ? "CLOSE" : "HOLDS";
-  risks.set(slot, risk);
-  return risk;
+  const verdicts = barrels.map((isThere, slot) =>
+    isThere ? judgePull(barrels, slot) : undefined,
+  );
+  knownVerdicts.set(barrels, verdicts);
+  return verdicts;
 }
 
-/** The risk of whoever chooses right now. Everybody may see it. */
-export function findCurrentRisk(
-  course: Course,
-  { pawns, step }: Pick<Moment, "pawns" | "step">,
-): Risk | undefined {
-  const situation = course.at(Math.floor(step));
-  const { phase, turn, stack } = situation;
+/** Which barrel whoever has the turn points at right now. */
+export function findChosen(
+  { phase, turn, barrels }: Situation,
+  pawns: readonly Pawn[],
+): { readonly slot: number; readonly verdict: Verdict } | undefined {
   const pawn = pawns[turn];
   if (phase !== "CHOOSING" || !pawn || pawn.staggerSteps > 0) return undefined;
   const { slot } = handOf(pawn, turn);
-  return stack.barrels[slot] ? judgeRisk(situation, slot) : undefined;
+  const verdict = listVerdicts(barrels)[slot];
+  return verdict && { slot, verdict };
 }
 
-/**
- * How far a barrel is in that is being pushed back into the stack, from 0 to 1.
- * All the others are at 1.
- */
-export function findReturn(
-  { phase, since, returned }: Situation,
-  slot: number,
-  step: number,
-): number {
-  if (phase !== "REFILLING" || !returned?.includes(slot)) return 1;
-  const { from, until } = pushSteps;
-  return Math.min(1, Math.max(0, (step - since - from) / (until - from)));
+/** Where everything would go if somebody pulled out the one they point at. */
+export interface Threat {
+  /** Where the arrow is, on the board that would fall. */
+  readonly seat: Seat;
+  /** -1 or 1 if it would tip over, 0 if it would come straight down first. */
+  readonly side: number;
+}
+
+export function findThreat(
+  situation: Situation,
+  pawns: readonly Pawn[],
+): Threat | undefined {
+  const chosen = findChosen(situation, pawns);
+  if (chosen?.verdict !== "FALLS") return undefined;
+  const { barrels, turn } = situation;
+  const collapse = findCollapse(takeBarrel(barrels, chosen.slot), turn);
+  if (!collapse) return undefined;
+  const { layer, isEmpty } = collapse;
+  const side = isEmpty ? 0 : collapse.side;
+  const { boards } = shapeOf(barrels, poseAtRest(barrels));
+  const board = boards[layer] ?? ground;
+  // Next to the board and above it, where neither a barrel nor the rope is.
+  const reach = (side || -sideOf(turn)) * (stackSizes.board.halfWidth + 0.35);
+  return { seat: moveFrom(board, reach, 0.45), side };
 }
 
 /** How far a whole new stack is in, from 0 to 1, with its boards and eggs. */
-export function findArrival(situation: Situation, step: number): number {
-  const [slot] = situation.returned ?? [];
-  if (situation.pullCount > 0 || slot === undefined) return 1;
-  return findReturn(situation, slot, step);
+export function findArrival({ phase, since }: Situation, step: number): number {
+  if (phase !== "ARRIVING") return 1;
+  const { from, until } = pushSteps;
+  return Math.min(1, Math.max(0, (step - since - from) / (until - from)));
 }
-
-/** How deep a board sags in the middle of a gap before it snaps, in meters. */
-const deepestSag = 0.17;
 
 /** A board between two steps. */
 export interface BoardView {
   /** The middle of its bottom, if it was straight. */
   readonly seat: Seat;
   readonly gap: Gap;
-  /** From 0 for straight to 1 for broken. */
-  readonly bend: number;
+  /** How deep it hangs in the middle of the gap, in meters. */
+  readonly sag: number;
+}
+
+/** A barrel that still stands. */
+export interface BarrelView {
+  readonly slot: number;
+  /** The middle of its bottom. */
+  readonly seat: Seat;
+  /** Nothing once it does not matter anymore. */
+  readonly verdict: Verdict | undefined;
+  /** How large its sign is. A new one pops up, so that nobody misses it. */
+  readonly signSize: number;
 }
 
 /** Everything that still stands, between two steps. */
 export interface StackView {
   readonly situation: Situation;
-  /** The barrels by their slots, relative to the middle of their bottoms. */
-  readonly barrels: readonly { readonly slot: number; readonly seat: Seat }[];
+  readonly barrels: readonly BarrelView[];
   readonly boards: readonly BoardView[];
   /** The bottom of the tray, as long as it is up there. */
   readonly tray?: Seat;
 }
 
 /** How far a board hangs down at a place along it. */
-export function sagAt({ gap, bend }: BoardView, x: number): number {
+export function sagAt({ gap, sag }: BoardView, x: number): number {
   const { from, to } = gap;
-  if (x <= from || x >= to || bend <= 0) return 0;
+  if (x <= from || x >= to) return 0;
   const share = (x - from) / (to - from);
-  return deepestSag * bend * 4 * share * (1 - share);
+  return sag * 4 * share * (1 - share);
 }
 
-/** Walks along a surface. */
-function moveAlong({ x, y, angle }: Seat, distance: number): Seat {
-  return {
-    x: x + distance * Math.cos(angle),
-    y: y - distance * Math.sin(angle),
-    angle,
-  };
+const knownBefore = new WeakMap<Barrels, Barrels>();
+
+/** What was there before the last pull. */
+function putBack({ barrels, pulled }: Situation): Barrels {
+  const known = knownBefore.get(barrels);
+  if (known) return known;
+  const before = barrels.map(
+    (isThere, slot) => isThere || slot === pulled?.slot,
+  );
+  knownBefore.set(barrels, before);
+  return before;
+}
+
+function poseOf(situation: Situation, step: number): Pose {
+  const { barrels, pulled } = situation;
+  if (!pulled || step < pulled.outAt) return poseAtRest(barrels);
+  return poseAfterPull(barrels, {
+    before: putBack(situation),
+    side: sideOf(pulled.by),
+    seconds: secondsSince(step, pulled.outAt),
+  });
 }
 
 /** @param step With fractions, as in `Moment`. */
 export function viewStack(course: Course, step: number): StackView {
-  const before = course.at(Math.floor(step));
-  const after = course.at(Math.ceil(step));
-  // Whatever falls or is gone does so at one moment.
-  const isSmooth = after.stack.barrels.every(
-    (isThere, slot) => isThere === before.stack.barrels[slot],
-  );
-  const share = isSmooth ? step - Math.floor(step) : 0;
-  const [shape, next] = [before.stack, after.stack].map(shapeOfStack);
-  if (!shape || !next) throw new Error("There is no stack");
-  const blend = (from: Seat | undefined, to: Seat | undefined): Seat => {
-    const [start = ground, end = ground] = [from, to];
-    return {
-      x: start.x + (end.x - start.x) * share,
-      y: start.y + (end.y - start.y) * share,
-      angle: start.angle + (end.angle - start.angle) * share,
-    };
-  };
+  const situation = course.at(Math.floor(step));
+  const { barrels, collapse, pulled } = situation;
+  const pose = poseOf(situation, step);
+  const { floors, boards: seats, top } = shapeOf(barrels, pose);
 
-  const { collapse } = before;
   const standing = collapse ? collapse.layer : layerCount;
-  const boards = Array.from({ length: standing }, (_, layer): BoardView => {
-    const { barrels, bends } = before.stack;
-    const from = bends[layer]?.sway ?? 0;
-    const to = after.stack.bends[layer]?.sway ?? from;
-    return {
-      seat: blend(shape.boards[layer], next.boards[layer]),
-      gap: findWidestGap(barrels, layer),
-      bend: from + (to - from) * share,
-    };
-  });
-  const barrels = Array.from({ length: slotCount }, (_, slot) => slot)
-    .filter((slot) => before.stack.barrels[slot])
-    .map((slot) => {
+  const boards = seats.slice(0, standing).map((seat, layer): BoardView => ({
+    seat,
+    gap: findGap(barrels, layer),
+    sag: pose.sags[layer] ?? 0,
+  }));
+  const verdicts = collapse ? [] : listVerdicts(barrels);
+  const age = pulled ? step - pulled.outAt : Infinity;
+  const pop = Math.min(1, Math.max(0, age / popSteps));
+  const last = pulled && age >= 0 ? listVerdicts(putBack(situation)) : verdicts;
+
+  const views = Array.from({ length: slotCount }, (_, slot) => slot)
+    .filter((slot) => barrels[slot] && layerOf(slot) <= standing)
+    .map((slot): BarrelView => {
       const layer = layerOf(slot);
-      const floor = blend(shape.floors[layer], next.floors[layer]);
       const x = placeOf(slot);
-      const seat = moveAlong(floor, x);
+      const seat = moveFrom(floors[layer] ?? ground, x, 0);
       const below = boards[layer - 1];
       const sag = below ? sagAt(below, x) : 0;
-      return { slot, seat: { ...seat, y: seat.y - sag } };
+      const isNew = verdicts[slot] !== last[slot];
+      return {
+        slot,
+        seat: { ...seat, y: seat.y - sag },
+        verdict: verdicts[slot],
+        signSize: isNew ? 1 + 0.6 * Math.sin(Math.PI * pop) : 1,
+      };
     });
   const highest = boards.at(-1);
-  const top = blend(shape.top, next.top);
   const sag = highest ? sagAt(highest, 0) : 0;
   return {
-    situation: before,
-    barrels,
+    situation,
+    barrels: views,
     boards,
     ...(!collapse && { tray: { ...top, y: top.y - sag } }),
   };
@@ -191,7 +213,7 @@ export function findPull(
 ): { slot: number; by: number; share: number } | undefined {
   if (phase === "PULLING" && pulled) {
     const share = Math.min(1, (step - since) / rules.pullSteps);
-    return { ...pulled, share };
+    return { slot: pulled.slot, by: pulled.by, share };
   }
   const pawn = pawns[turn];
   if (phase !== "CHOOSING" || !pawn?.hand || pawn.staggerSteps === 0) {
@@ -207,94 +229,65 @@ export interface Downfall {
   readonly barrels: readonly { readonly slot: number; readonly fall: Fall }[];
   readonly boards: readonly { readonly layer: number; readonly fall: Fall }[];
   readonly tray: Fall;
-  /** The two halves of the board that snapped, if that was the reason. */
-  readonly halves?: readonly [left: Fall, right: Fall];
-  /** Where it snapped, along the board. */
-  readonly breaksAt: number;
 }
 
 const knownDownfalls = new WeakMap<Situation, Downfall>();
 
 /** Nothing as long as the stack stands. */
 export function findDownfall(situation: Situation): Downfall | undefined {
-  const { collapse, stack } = situation;
+  const { collapse, barrels } = situation;
   if (!collapse) return undefined;
   const known = knownDownfalls.get(situation);
   if (known) return known;
-  const { layer, side } = collapse;
-  const gap = findWidestGap(stack.barrels, layer);
-  const breaksAt = (gap.from + gap.to) / 2;
-  const isSnapped = side === 0;
-  const broken = collapse.boards[0]?.seat ?? collapse.tray;
-  const boards = isSnapped ? collapse.boards.slice(1) : collapse.boards;
-  const things = [
-    ...collapse.barrels.map(({ seat }) => seat),
-    ...boards.map(({ seat }) => seat),
-    collapse.tray,
+  const { layer, side, isEmpty } = collapse;
+  // From where everything was before the barrel came out.
+  const before = putBack(situation);
+  const { floors, boards, top } = shapeOf(before, poseAtRest(before));
+  const fallen = Array.from({ length: slotCount }, (_, slot) => slot).filter(
+    (slot) => barrels[slot] && layerOf(slot) > layer,
+  );
+  const seats = [
+    ...fallen.map((slot) =>
+      moveFrom(floors[layerOf(slot)] ?? top, placeOf(slot), 0),
+    ),
+    ...boards.slice(layer),
+    top,
   ];
   // From bottom to top, because the upper end is the fastest.
-  const order = [...things.keys()].toSorted(
-    (one, other) => (things[one]?.y ?? 0) - (things[other]?.y ?? 0),
+  const order = [...seats.keys()].toSorted(
+    (one, other) => (seats[one]?.y ?? 0) - (seats[other]?.y ?? 0),
   );
-  const seats = order.map((index) => things[index] ?? ground);
-  const edge = side * (Math.abs(findEdge(stack.barrels, layer, side)) - 0.1);
-  const hinge = moveAlong(broken, edge);
-  const falls = isSnapped
-    ? plungeInto(seats, broken.x + breaksAt)
-    : toppleOver(seats, hinge, side);
+  const sorted = order.map((index) => seats[index] ?? ground);
+  const lowest = boards[layer] ?? top;
+  const falls = isEmpty
+    ? dropFirst(sorted, stackSizes.barrel.height, (landed) =>
+        toppleOver(landed, moveFrom(landed[0] ?? ground, side * 0.4, 0), side),
+      )
+    : toppleOver(sorted, moveFrom(lowest, findEdge(barrels, layer), 0), side);
   const fallOf = (index: number) => {
     const fall = falls[order.indexOf(index)];
     if (!fall) throw new Error(`Nothing falls at ${index}`);
     return fall;
   };
-  const barrelCount = collapse.barrels.length;
   const downfall: Downfall = {
-    barrels: collapse.barrels.map(({ slot }, index) => ({
-      slot,
-      fall: fallOf(index),
+    barrels: fallen.map((slot, index) => ({ slot, fall: fallOf(index) })),
+    boards: boards.slice(layer).map((_, index) => ({
+      layer: layer + index,
+      fall: fallOf(fallen.length + index),
     })),
-    boards: boards.map((board, index) => ({
-      layer: board.layer,
-      fall: fallOf(barrelCount + index),
-    })),
-    tray: fallOf(things.length - 1),
-    ...(isSnapped && { halves: snap(broken, breaksAt) }),
-    breaksAt,
+    tray: fallOf(seats.length - 1),
   };
   knownDownfalls.set(situation, downfall);
   return downfall;
 }
 
-/** The outer side of the last barrel on that side. */
-function findEdge(
-  barrels: readonly boolean[],
-  layer: number,
-  side: number,
-): number {
-  const places = [...barrels.keys()]
-    .filter((slot) => barrels[slot] && layerOf(slot) === layer)
-    .map(placeOf);
-  if (places.length === 0) return 0;
-  const { radius } = stackSizes.barrel;
-  return side > 0 ? Math.max(...places) + radius : Math.min(...places) - radius;
-}
-
-/** Both halves swing down into the gap and slide off. */
-function snap(board: Seat, breaksAt: number): [left: Fall, right: Fall] {
-  const swing = (side: number): Fall => ({
-    flightAt: (seconds) => seconds - 0.35,
-    placeAt(seconds) {
-      const turn = Math.min(1.25, 5.5 * seconds ** 1.6);
-      const flight = Math.max(0, seconds - 0.35);
-      const start = moveAlong(board, breaksAt);
-      return {
-        x: start.x - side * 0.25 * flight,
-        y: start.y - 0.8 * Math.sin(turn) * Math.min(1, turn) - 7 * flight ** 2,
-        angle: board.angle - side * turn,
-      };
-    },
-  });
-  return [swing(-1), swing(1)];
+/** The inner side of the only barrel that is left there. */
+function findEdge(barrels: Barrels, layer: number): number {
+  const slot = barrels.findIndex(
+    (isThere, other) => isThere && layerOf(other) === layer,
+  );
+  const place = placeOf(Math.max(0, slot));
+  return place - Math.sign(place) * (stackSizes.barrel.radius - 0.1);
 }
 
 export const secondsSince = (step: number, since: number) =>

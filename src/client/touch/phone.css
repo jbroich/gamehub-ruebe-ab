@@ -358,6 +358,30 @@ html[data-input="touch"]
     top: 5.9em;
     bottom: auto;
   }
+  /* At the bottom, it would hide the lowest barrels. There is room at the side,
+     right behind whoever has the turn. */
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > .wobbly-stack {
+    top: 7.6em;
+    bottom: auto;
+    grid-template-columns: 1fr;
+    width: 14em;
+    margin: 0;
+    padding-inline: 0.9em;
+    transform: rotate(-0.8deg);
+
+    &.left {
+      left: 1em;
+    }
+    &.right {
+      right: 1em;
+      left: auto;
+    }
+    & b {
+      font-size: 1.7em;
+    }
+  }
 }
 /* Upright, there is room above and below the picture instead of next to it. */
 @media (max-aspect-ratio: 1) {

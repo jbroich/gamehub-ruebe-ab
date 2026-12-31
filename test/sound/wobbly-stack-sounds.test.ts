@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
 import { createWobblyStackSounds } from "../../src/client/minigames/wobbly-stack/sounds.ts";
-import { scary } from "../../src/client/minigames/wobbly-stack/stack-view.ts";
-import { findStrain } from "../../src/shared/minigames/barrel-stack.ts";
 import {
   Course,
   createDuelists,
@@ -11,18 +9,18 @@ import {
 } from "../../src/shared/minigames/wobbly-stack.ts";
 import { listenToGame } from "./listen-to-game.ts";
 
-/** Mia pulls the one above, and Jonas the only other one that holds it. */
+/** Mia takes the middle of the top layer, and Jonas one of the two others. */
 const tipping: WobblyStackDetails = {
   stacks: [{ missing: [], beginner: 0 }],
   pulls: [
     { step: 20, slot: 10 },
-    { step: 60, slot: 9 },
+    { step: 60, slot: 11 },
   ],
 };
-/** Everything rests on the lowest board, and Jonas takes the best barrel. */
-const snapping: WobblyStackDetails = {
-  stacks: [{ missing: [8], beginner: 1 }],
-  pulls: [{ step: 20, slot: 1 }],
+/** Jonas finds nothing but red, and takes the last barrel at the bottom. */
+const crashing: WobblyStackDetails = {
+  stacks: [{ missing: [0, 2, 4, 7, 10], beginner: 1 }],
+  pulls: [{ step: 40, slot: 1 }],
 };
 
 /** Everything that is heard until this step, two frames for each of them. */
@@ -38,7 +36,7 @@ function listenTo(details: WobblyStackDetails, until: number) {
   }
   const stepsOf = (name: string) =>
     heard.filter((one) => one.name === name).map(({ step }) => step);
-  return { course, heard, creaks, stepsOf };
+  return { course, creaks, stepsOf };
 }
 
 test("a barrel is heard when it is pulled, and when it hits the floor", () => {
@@ -51,30 +49,37 @@ test("a barrel is heard when it is pulled, and when it hits the floor", () => {
   expect(landing).toBeLessThan(20 + rules.pullSteps + 25);
 });
 
-test("the wood creaks as long as it looks like it", () => {
-  const { course, creaks, stepsOf } = listenTo(tipping, 300);
-  const [fallsAt = Infinity] = stepsOf("Wackelstapel tips over");
-  for (let step = 1; step < fallsAt; step++) {
-    const isScary = findStrain(course.at(step).stack) > scary;
-    expect(creaks.includes(step), `in step ${step}`).toBe(isScary);
-  }
-  expect(creaks.some((step) => step >= fallsAt)).toBe(false);
+test("the wood creaks while it wobbles, and as long as there is no hope", () => {
+  const { creaks } = listenTo(tipping, 300);
+  expect(creaks[0]).toBe(20 + rules.pullSteps);
+  expect(creaks.at(-1)).toBeLessThan(20 + rules.pullSteps + 25);
+  const doomed = listenTo(crashing, 300).creaks;
+  expect(doomed[0]).toBe(1);
+  expect(doomed.at(-1)).toBeLessThan(40);
+});
+
+test("a board complains once there is only one way left to carry it", () => {
+  const snapsOf = (slot: number) => {
+    const pulls = [{ step: 20, slot }];
+    return listenTo({ ...tipping, pulls }, 60).stepsOf(
+      "Wackelstapel board snaps",
+    );
+  };
+  expect(snapsOf(10)).toEqual([20 + rules.pullSteps]);
+  expect(snapsOf(9)).toEqual([]);
 });
 
 test("a stack that falls does so only once, with all of its eggs", () => {
-  const { course, heard, stepsOf } = listenTo(tipping, 300);
+  const { course, stepsOf } = listenTo(tipping, 300);
   const [fallsAt, ...others] = stepsOf("Wackelstapel tips over");
   expect(others).toEqual([]);
   expect(fallsAt).toBe(course.at(100).since);
   expect(stepsOf("Wackelstapel egg")).toHaveLength(5);
   expect(stepsOf("Wackelstapel board lands").length).toBeGreaterThan(0);
-  expect(heard.some(({ name }) => name === "Wackelstapel board snaps")).toBe(
-    false,
-  );
 });
 
-test("a board that snaps does not sound like a stack that tips over", () => {
-  const { stepsOf } = listenTo(snapping, 300);
+test("a stack with nothing below it does not sound like one that tips", () => {
+  const { stepsOf } = listenTo(crashing, 300);
   expect(stepsOf("Wackelstapel board snaps")).toHaveLength(1);
   expect(stepsOf("Wackelstapel tips over")).toEqual([]);
 });

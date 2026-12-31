@@ -536,8 +536,8 @@ export const announcements: Readonly<Record<string, readonly string[]>> = {
   undercover: ["Untergetaucht! Alles Kartoffeln. Fast alles jedenfalls."],
   "tray-ride": ["Schlittenfahrt! Gebremst wird unten. Mit dem Gesicht."],
   "wobbly-stack": [
-    "Wackelstapel! Wer niest, verliert.",
-    "Der Stapel steht wieder. Noch. Bitte nicht atmen.",
+    "Wackelstapel! Grün hält, Rot rächt sich.",
+    "Der Stapel steht wieder. Noch. Wer zählt, bleibt sauber.",
     "Noch ein Stapel. Ich geh schon mal einen Schritt zurück.",
   ],
 };

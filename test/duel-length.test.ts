@@ -6,8 +6,7 @@ import { comparePair, playDuel, range, sleep } from "./duel.ts";
 
 const duels = minigames.filter(({ kind }) => kind === "DUEL");
 
-/** Its bots look further ahead, so that every duel takes much longer to play. */
-const countOf = (id: string) => (id === "wobbly-stack" ? 24 : 150);
+const count = 150;
 
 /** Every key that means something somewhere. */
 const keys: Readonly<Record<string, Partial<Input>>> = {
@@ -31,8 +30,6 @@ test("there are six of them", () => {
 });
 
 describe.each(duels)("$id", (duel) => {
-  const count = countOf(duel.id);
-
   test("takes about half a minute, and somebody always wins", () => {
     const seconds = range(count)
       .map((seed) => playDuel(duel, seed + 1, ["AVERAGE", "AVERAGE"]))
@@ -65,8 +62,7 @@ describe.each(duels)("$id", (duel) => {
   test("is not won by a single key, held or hammered", () => {
     for (const [name, key] of Object.entries(keys)) {
       for (const [kind, press] of Object.entries({ hold, hammer })) {
-        const some = duel.id === "wobbly-stack" ? 8 : count;
-        const { winShare } = comparePair(duel, some, [press(key), "AVERAGE"]);
+        const { winShare } = comparePair(duel, count, [press(key), "AVERAGE"]);
         expect(winShare, `${kind} ${name}`).toBeLessThan(0.45);
       }
     }

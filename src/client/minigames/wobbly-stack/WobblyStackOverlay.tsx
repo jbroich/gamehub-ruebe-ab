@@ -1,20 +1,16 @@
 import type { ComponentType } from "react";
+import type { Verdict } from "../../../shared/minigames/barrel-stack.ts";
 import {
   findTurnSteps,
   type Course,
 } from "../../../shared/minigames/wobbly-stack.ts";
 import { useMoment } from "../frame/use-play.ts";
 import type { OverlayProps } from "../minigame.ts";
-import { findCurrentRisk, type Risk } from "./stack-view.ts";
+import { signs } from "./signs.ts";
+import { findChosen } from "./stack-view.ts";
 import "./wobbly-stack.css";
 
-const riskWords: Readonly<Record<Risk, string>> = {
-  HOLDS: "Hält",
-  CLOSE: "Knapp",
-  FALLS: "Kippt!",
-};
-
-/** Whose turn it is, how much time is left, and what would happen right now. */
+/** Whose turn it is, how much time is left, and what their barrel would do. */
 export function createWobblyStackOverlay(
   course: Course,
 ): ComponentType<OverlayProps> {
@@ -29,9 +25,9 @@ export function createWobblyStackOverlay(
       const passed = (step - situation.since) / findTurnSteps(situation);
       return Math.round(Math.max(0, 1 - passed) * 90) / 90;
     });
-    const risk = useMoment(play, (moment): Risk | "" => {
-      const isPlaying = moment.phase === "PLAYING";
-      return (isPlaying && findCurrentRisk(course, moment)) || "";
+    const verdict = useMoment(play, ({ phase, step, pawns }): Verdict | "" => {
+      if (phase !== "PLAYING") return "";
+      return findChosen(course.at(Math.floor(step)), pawns)?.verdict ?? "";
     });
     if (turn < 0) return null;
     const name = contenders[turn]?.name ?? "";
@@ -41,7 +37,11 @@ export function createWobblyStackOverlay(
         <span className="time-left">
           <i style={{ width: `${timeLeft * 100}%` }} />
         </span>
-        {risk && <em data-risk={risk}>{riskWords[risk]}</em>}
+        {verdict && (
+          <em style={{ background: signs[verdict].color }}>
+            {signs[verdict].word}
+          </em>
+        )}
       </div>
     );
   };

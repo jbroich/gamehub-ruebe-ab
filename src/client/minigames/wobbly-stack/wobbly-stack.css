@@ -40,14 +40,7 @@
 .wobbly-stack em {
   min-width: 4.6em;
   padding: 0.15em 0.4em;
-  background: #5fd13a;
   color: var(--ink);
   font: 900 1.4em/1 var(--headline);
   text-align: center;
-}
-.wobbly-stack [data-risk="CLOSE"] {
-  background: #ffd21f;
-}
-.wobbly-stack [data-risk="FALLS"] {
-  background: #ff3b1f;
 }

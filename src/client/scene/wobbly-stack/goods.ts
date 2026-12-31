@@ -1,4 +1,5 @@
 import { stackSizes } from "../../../shared/minigames/barrel-stack.ts";
+import { arrow, signs, type Sign } from "../../minigames/wobbly-stack/signs.ts";
 import { cel, flat } from "../ink/paint.ts";
 import { palette } from "../ink/palette.ts";
 import { addDecal, addPart, type Thing } from "../ink/parts.ts";
@@ -8,7 +9,6 @@ import {
   createCutout,
   createCylinder,
   createDisc,
-  createPanel,
   createSlab,
   type FlatPoint,
 } from "../shapes/geometries.ts";
@@ -95,47 +95,36 @@ export function buildBoard(piece: Thing): void {
   }
 }
 
-/** One half with a torn end at the origin, which reaches to the right. */
-export function buildHalfBoard(piece: Thing): void {
-  const { halfWidth, height } = board;
-  for (let slat = 0; slat < 3; slat++) {
-    const width = boardDepth / 3;
-    const tear = 0.09 * ((slat * 2) % 3);
-    const torn: readonly FlatPoint[] = [
-      [tear, 0],
-      [halfWidth, 0],
-      [halfWidth, height],
-      [tear + 0.14, height],
-      [tear + 0.02, height * 0.62],
-      [tear + 0.12, height * 0.4],
-    ];
-    const color = slat % 2 ? palette.palePlank : palette.plank;
-    const place = [0, 0, (slat - 1.47) * width] as const;
-    addPart(piece, createSlab(torn, width * 0.94), cel(color), place);
+/** Around the barrel somebody points at. */
+export function buildCollar(piece: Thing): void {
+  const radius = barrel.radius + 0.05;
+  const ring = createCylinder(radius, radius, 0.12, 26);
+  for (const share of [0.08, 0.92]) {
+    const place = [0, share * barrel.height, 0] as const;
+    addPart(piece, ring, flat(palette.bone), place);
   }
 }
 
-/** Around the barrel somebody points at. */
-export function buildCollar(piece: Thing, color: string): void {
-  const paint = flat(color);
-  const ring = createCylinder(
-    barrel.radius + 0.035,
-    barrel.radius + 0.035,
-    0.1,
-    26,
-  );
-  for (const share of [0.16, 0.84]) {
-    addPart(piece, ring, paint, [0, share * barrel.height, 0]);
+/** What a barrel says about itself: a band all around, and a plate in front. */
+export function buildSign(piece: Thing, { color, plate, marks }: Sign): void {
+  const radius = barrel.radius + 0.004;
+  const band = createCylinder(radius, radius, 0.26, 26);
+  addPart(piece, band, flat(color));
+  const [size, depth] = [0.25, 0.03];
+  const scale = (outline: Sign["plate"]) =>
+    outline.map(([x, y]) => [x * size, y * size] as const);
+  const front = barrel.radius + 0.02;
+  addPart(piece, createSlab(scale(plate), depth), flat(color), [0, 0, front]);
+  for (const mark of marks) {
+    const shape = createCutout(scale(mark));
+    addDecal(piece, shape, flat(palette.ink), [0, 0, front + depth + 0.006]);
   }
-  // The eye for the hook.
-  const eye = createBlock(0.17, 0.17, 0.1);
-  const front = barrel.radius + 0.06;
-  addPart(piece, eye, cel(palette.acid), [0, barrel.height / 2, front]);
-  addDecal(piece, createPanel(0.08, 0.08), flat(palette.ink), [
-    0,
-    barrel.height / 2,
-    front + 0.056,
-  ]);
+}
+
+/** Points to the right, to where everything would tip over. */
+export function buildArrow(piece: Thing): void {
+  const points = arrow.map(([x, y]) => [x * 0.3, y * 0.3] as const);
+  addPart(piece, createSlab(points, 0.06), flat(signs.FALLS.color));
 }
 
 /** One meter from the origin upwards, to be stretched. */

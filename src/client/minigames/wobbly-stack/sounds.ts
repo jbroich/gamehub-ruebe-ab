@@ -1,12 +1,13 @@
 import {
-  findStrain,
+  judgePull,
   layerOf,
   placeOf,
-  shapeOfStack,
+  stackSizes,
 } from "../../../shared/minigames/barrel-stack.ts";
 import {
   type Course,
   handOf,
+  isHopeless,
   type Pull,
   wobblyStack as rules,
 } from "../../../shared/minigames/wobbly-stack.ts";
@@ -17,7 +18,8 @@ import { materials } from "../../sound/materials.ts";
 import { hasPassed, type MinigameSounds } from "../../sound/minigame-sounds.ts";
 import { panOf } from "../../sound/speaker.ts";
 import type { Fall } from "../toppling.ts";
-import { findDownfall, findPull, scary, secondsSince } from "./stack-view.ts";
+import { findTension } from "./stack-pose.ts";
+import { findDownfall, findPull, secondsSince } from "./stack-view.ts";
 
 /** The rope goes around another barrel. */
 const picksBarrel: SoundDesign = {
@@ -98,6 +100,7 @@ const woodCreaks: SoundDesign = {
   },
 };
 
+/** A board has to carry more than before, or hits the one below. */
 const boardSnaps: SoundDesign = {
   name: "Wackelstapel board snaps",
   seconds: 0.4,
@@ -200,7 +203,9 @@ const halfWidth = 5;
  */
 const eggsAt = [0.76, 0.84, 0.93, 1.02, 1.13] as const;
 /** When new barrels hit their places, in steps. */
-const refillLands = 24;
+const arrivalLands = 24;
+/** How long the boards creak after a pull, in steps. */
+const creakSteps = 20;
 /** Whoever opens the page later than that has missed the fall. */
 const longestDelay = 0.4;
 
@@ -214,9 +219,9 @@ function findLanding(fall: Fall): number | undefined {
 }
 
 /** In which step a barrel hits the floor that somebody has pulled out. */
-function findDrop(course: Course, { step, slot }: Pull): number {
-  const { floors } = shapeOfStack(course.at(step).stack);
-  const height = Math.max(0, floors[layerOf(slot)]?.y ?? 0);
+function findDrop({ step, slot }: Pull): number {
+  const { barrel, board } = stackSizes;
+  const height = layerOf(slot) * (barrel.height + board.height);
   // It is thrown up a bit first, with the same numbers as in the scene.
   const seconds = (0.9 + Math.sqrt(0.81 + 34 * height)) / 17;
   return step + rules.pullSteps + seconds * stepsPerSecond;
@@ -243,7 +248,7 @@ export function createWobblyStackSounds(course: Course): MinigameSounds {
       const { step, pawns, phase } = now;
       if (phase === "EXPLAINING") return;
       const situation = course.at(Math.floor(step));
-      const { turn, stack, collapse, pulled } = situation;
+      const { turn, barrels, collapse, pulled } = situation;
       const volume = turn === own || own < 0 ? 1 : 0.6;
       const pull = findPull(situation, pawns, step);
 
@@ -264,46 +269,57 @@ export function createWobblyStackSounds(course: Course): MinigameSounds {
       }
       const isNextTurn = situation.phase === "CHOOSING" && turn !== pulledTurn;
       // The same one may begin with the next stack.
-      if (isNextTurn || situation.phase === "REFILLING") pulledTurn = undefined;
+      if (isNextTurn || situation.phase === "ARRIVING") pulledTurn = undefined;
 
       for (const one of course.pulls) {
-        if (!hasPassed(findDrop(course, one), before.step, step)) continue;
+        if (!hasPassed(findDrop(one), before.step, step)) continue;
         speaker.play(barrelLands, {
           pan: panOf(placeOf(one.slot), halfWidth),
         });
       }
 
-      const { returned = [], since } = situation;
-      for (const [index, slot] of returned.entries()) {
+      const isArriving = situation.phase === "ARRIVING";
+      for (const slot of isArriving ? barrels.keys() : []) {
         // One after another, although they all come in at once.
-        const arrivesAt = since + refillLands + index;
-        if (!hasPassed(arrivesAt, before.step, step)) continue;
+        const arrivesAt = situation.since + arrivalLands + slot;
+        const isDue = hasPassed(arrivesAt, before.step, step);
+        if (!barrels[slot] || !isDue) continue;
         const pan = panOf(placeOf(slot), halfWidth);
         speaker.play(barrelLands, { pan, pitch: 1.25, volume: 0.6 });
       }
 
-      const strain = findStrain(stack);
-      if (!collapse && strain > scary) {
-        const worry = Math.min(1, (strain - scary) / (1 - scary));
+      // Everybody hears what everybody sees: it wobbles, or there is no hope.
+      const age = pulled ? step - pulled.outAt : -1;
+      const isWobbling = age >= 0 && age < creakSteps;
+      const isDoomed = situation.phase === "CHOOSING" && isHopeless(situation);
+      if (!collapse && (isWobbling || isDoomed)) {
+        const worry = isDoomed ? 1 : findTension(barrels);
         speaker.keep(woodCreaks, {
           volume: 0.3 + 0.7 * worry,
           pitch: 0.85 + 0.4 * worry,
         });
+      }
+      if (!collapse && pulled && hasPassed(pulled.outAt, before.step, step)) {
+        const { barrels: last } = course.at(pulled.outAt - 1);
+        if (judgePull(last, pulled.slot) === "TIGHT") {
+          const pan = panOf(placeOf(pulled.slot), halfWidth);
+          speaker.play(boardSnaps, { pan, volume: 0.5, pitch: 1.2 });
+        }
       }
 
       if (!collapse) hasFallen = false;
       const downfall = findDownfall(situation);
       if (!collapse || !downfall || hasFallen) return;
       hasFallen = true;
-      const age = secondsSince(step, situation.since);
-      if (age > longestDelay) return;
-      speaker.play(collapse.side === 0 ? boardSnaps : stackTips);
+      const seconds = secondsSince(step, situation.since);
+      if (seconds > longestDelay) return;
+      speaker.play(collapse.isEmpty ? boardSnaps : stackTips);
       const drop = (design: SoundDesign, fall: Fall, index: number) => {
-        const seconds = findLanding(fall);
-        if (seconds === undefined) return;
+        const landing = findLanding(fall);
+        if (landing === undefined) return;
         speaker.play(design, {
-          delay: Math.max(0, seconds - age),
-          pan: panOf(fall.placeAt(seconds).x, halfWidth),
+          delay: Math.max(0, landing - seconds),
+          pan: panOf(fall.placeAt(landing).x, halfWidth),
           pitch: 0.88 + 0.07 * (index % 5),
           volume: 0.75,
         });
@@ -315,9 +331,9 @@ export function createWobblyStackSounds(course: Course): MinigameSounds {
         drop(boardLands, fall, index);
       }
       const pan = panOf(pawns[pulled?.by ?? 0]?.x ?? 0, halfWidth);
-      for (const [index, seconds] of eggsAt.entries()) {
+      for (const [index, landing] of eggsAt.entries()) {
         speaker.play(eggBreaks, {
-          delay: Math.max(0, seconds - age),
+          delay: Math.max(0, landing - seconds),
           pan,
           pitch: 0.9 + 0.08 * index,
         });

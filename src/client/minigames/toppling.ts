@@ -70,24 +70,24 @@ export function toppleOver(
 }
 
 /**
- * How everything comes down once the ground below it breaks. What is right above
- * the gap goes first, and everything turns towards it.
+ * How everything comes down once there is nothing below it anymore: straight, until
+ * it hits what is left. Then it goes on from there.
+ * @param height How deep that is.
+ * @param goOn How it falls from where it has landed.
  */
-export function plungeInto(seats: readonly Seat[], gapX: number): Fall[] {
-  return seats.map((seat, index) => {
-    const distance = gapX - seat.x;
-    const leavesAt = 0.05 + 0.13 * Math.abs(distance);
-    const spin = Math.sign(distance) * (0.8 + ((index * 0.62) % 1) * 1.6);
-    return {
-      flightAt: (seconds) => seconds - leavesAt,
-      placeAt(seconds) {
-        const flight = Math.max(0, seconds - leavesAt);
-        return {
-          x: seat.x + distance * Math.min(0.8, 1.3 * flight),
-          y: seat.y - (gravity / 2) * flight ** 2,
-          angle: seat.angle + spin * flight,
-        };
-      },
-    };
-  });
+export function dropFirst(
+  seats: readonly Seat[],
+  height: number,
+  goOn: (landed: readonly Seat[]) => readonly Fall[],
+): Fall[] {
+  const lower = (seat: Seat, by: number) => ({ ...seat, y: seat.y - by });
+  const landsAt = Math.sqrt((2 * height) / gravity);
+  return goOn(seats.map((seat) => lower(seat, height))).map((fall, index) => ({
+    flightAt: (seconds) => fall.flightAt(seconds - landsAt),
+    placeAt(seconds) {
+      const seat = seats[index];
+      if (!seat || seconds >= landsAt) return fall.placeAt(seconds - landsAt);
+      return lower(seat, (gravity / 2) * seconds ** 2);
+    },
+  }));
 }

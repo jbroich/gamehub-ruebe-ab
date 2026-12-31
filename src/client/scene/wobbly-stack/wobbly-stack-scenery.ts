@@ -1,28 +1,28 @@
 import { type Bone, Group, MathUtils, Vector3 } from "three";
 import {
+  layerCount,
   slotCount,
   stackSizes,
+  type Verdict,
 } from "../../../shared/minigames/barrel-stack.ts";
 import {
-  handOf,
   pullLock,
   sideOf,
   wobblyStack as rules,
   type Course,
 } from "../../../shared/minigames/wobbly-stack.ts";
 import type { Pawn } from "../../../shared/movement.ts";
+import { signs } from "../../minigames/wobbly-stack/signs.ts";
 import {
   findArrival,
-  findCurrentRisk,
+  findChosen,
   findDownfall,
   findGrip,
   findPull,
-  findReturn,
-  riskColors,
+  findThreat,
   secondsSince,
   viewStack,
   type Downfall,
-  type Risk,
   type StackView,
 } from "../../minigames/wobbly-stack/stack-view.ts";
 import type { Moment } from "../../minigames/moment.ts";
@@ -39,12 +39,13 @@ import { createRandom } from "../shapes/random.ts";
 import { Boards } from "./boards.ts";
 import { buildCellar } from "./cellar.ts";
 import {
+  buildArrow,
   buildBarrel,
   buildBoard,
   buildCollar,
   buildEgg,
-  buildHalfBoard,
   buildRope,
+  buildSign,
   buildSplash,
   buildTray,
   eggCount,
@@ -77,11 +78,6 @@ const bulks = {
     halfHeight: board.height / 2,
     restsOnSide: false,
   },
-  half: {
-    halfWidth: board.halfWidth / 2,
-    halfHeight: board.height / 2,
-    restsOnSide: false,
-  },
   tray: {
     halfWidth: tray.halfWidth,
     halfHeight: 0.05,
@@ -89,7 +85,9 @@ const bulks = {
   },
 } as const satisfies Record<string, Bulk>;
 
-const risks = ["HOLDS", "CLOSE", "FALLS"] as const;
+const verdicts = ["HOLDS", "TIGHT", "FALLS"] as const;
+/** How far the barrel comes to the front that somebody points at, in meters. */
+const chosenZ = 0.16;
 /** How far behind the stack new barrels come from, in meters. */
 const returnDistance = 3.2;
 /** In front of the chest of whoever holds the rope. */
@@ -112,16 +110,22 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   const barrels = Array.from({ length: slotCount }, () =>
     pieces.add(buildBarrel),
   );
-  const wholeBoards = Array.from({ length: 4 }, () => pieces.add(buildBoard));
-  const halfBoards = [0, 1].map(() => pieces.add(buildHalfBoard));
+  const wholeBoards = Array.from({ length: layerCount }, () =>
+    pieces.add(buildBoard),
+  );
   const trayJoint = pieces.add(buildTray);
   const eggs = Array.from({ length: eggCount }, () => pieces.add(buildEgg));
   const splashes = eggs.map(() => pieces.add(buildSplash));
-  /** The barrel somebody points at wears the color of its risk. */
-  const collars = risks.map((risk) => ({
-    risk,
-    joint: pieces.add((piece) => buildCollar(piece, riskColors[risk])),
-  }));
+  /** All that every barrel may ever say, and only one of them is visible. */
+  const signsOf = barrels.map(() => {
+    const add = (verdict: Verdict) => ({
+      verdict,
+      joint: pieces.add((piece) => buildSign(piece, signs[verdict])),
+    });
+    return verdicts.map(add);
+  });
+  const collar = pieces.add(buildCollar);
+  const arrow = pieces.add(buildArrow);
   const ropes = cast.map(() => pieces.add(buildRope));
   const boards = new Boards(workshop);
   pieces.bake(baker, materials);
@@ -132,8 +136,6 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   let thrownAt = -1;
   let shownDownfall: Downfall | undefined;
   let eggsFlyFor = -1;
-  /** While a barrel is on its way out, its last color stays. */
-  let shownRisk: Risk = "HOLDS";
 
   function showStanding(view: StackView, moment: Moment): void {
     const { situation } = view;
@@ -143,15 +145,25 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     const stackZ = -returnDistance * (1 - arrival) ** 2;
     boards.show(arrival > 0 ? view.boards : []);
     boards.object.position.z = stackZ;
-    for (const { slot, seat } of view.barrels) {
+    const isPlaying = moment.phase === "PLAYING";
+    const chosen = isPlaying && findChosen(situation, moment.pawns)?.slot;
+    for (const { joint } of signsOf.flat()) hidePiece(joint);
+    for (const { slot, seat, verdict, signSize } of view.barrels) {
       const joint = barrels[slot];
       if (!joint) continue;
       const share = pull?.slot === slot ? pull.share : 0;
-      const isIn = findReturn(situation, slot, moment.step);
-      const z = pulledZ * share * share - returnDistance * (1 - isIn) ** 2;
-      joint.position.set(seat.x, seat.y, z);
+      const isShown = slot === chosen || share > 0;
+      const z = pulledZ * share * share + (isShown ? chosenZ : 0);
+      joint.position.set(seat.x, seat.y, stackZ + z);
       joint.rotation.set(-0.35 * share, 0, -seat.angle);
-      joint.scale.setScalar(isIn > 0 ? 1 : 0);
+      joint.scale.setScalar(arrival > 0 ? 1 : 0);
+      const sign = signsOf[slot]?.find((one) => one.verdict === verdict)?.joint;
+      if (!sign || arrival === 0) continue;
+      sign.position.set(0, barrel.height / 2, 0);
+      sign.position.applyEuler(joint.rotation).add(joint.position);
+      sign.rotation.copy(joint.rotation);
+      // Only to the front and upwards, or its band would leave the barrel.
+      sign.scale.set(1, signSize, 1);
     }
     if (!view.tray) return;
     if (arrival === 0) {
@@ -177,17 +189,13 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     const pull = findPull(situation, moment.pawns, moment.step);
     const isPlaying =
       moment.phase === "PLAYING" || moment.phase === "COUNTDOWN";
-    const isChoosing = situation.phase === "CHOOSING" || pull !== undefined;
-    const risk = findCurrentRisk(course, moment);
-    if (risk) shownRisk = risk;
-    for (const { joint } of collars) hidePiece(joint);
-    const collar = collars.find((one) => one.risk === shownRisk)?.joint;
+    const slot = pull?.slot ?? findChosen(situation, moment.pawns)?.slot;
+    showThreat(moment);
+    hidePiece(collar);
     for (const position of cast.keys()) {
       const rope = ropes[position];
-      if (!collar || !rope) continue;
-      const pawn = moment.pawns[position];
-      const isActive = isPlaying && isChoosing && situation.turn === position;
-      const slot = pull?.slot ?? (pawn && handOf(pawn, position).slot);
+      if (!rope) continue;
+      const isActive = isPlaying && situation.turn === position;
       const target = slot === undefined ? undefined : barrels[slot];
       if (!isActive || !target) {
         hidePiece(rope);
@@ -196,12 +204,25 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
       collar.position.copy(target.position);
       collar.rotation.copy(target.rotation);
       // It beats like a heart, so that nobody looks for it.
-      const pace = shownRisk === "FALLS" ? 0.9 : 0.35;
-      const beat = pull ? 0 : Math.max(0, Math.sin(moment.step * pace));
+      const beat = pull ? 0 : Math.max(0, Math.sin(moment.step * 0.35));
       collar.scale.setScalar(1 + 0.05 * beat);
       const { x, y } = findGrip(position);
       stretchRope(rope, x, y, target);
     }
+  }
+
+  /** Before somebody pulls a bad one, everybody sees where that would end. */
+  function showThreat({ step, phase, pawns }: Moment): void {
+    const situation = course.at(Math.floor(step));
+    const threat =
+      phase === "PLAYING" ? findThreat(situation, pawns) : undefined;
+    if (!threat) return hidePiece(arrow);
+    const { seat, side } = threat;
+    const angle = side === 0 ? Math.PI / 2 : 0.6;
+    const nod = 0.07 * Math.sin(step * 0.5);
+    arrow.position.set(seat.x, seat.y + nod, 0.3);
+    arrow.rotation.set(0, 0, side < 0 ? Math.PI + angle : -angle);
+    arrow.scale.setScalar(1);
   }
 
   const from = new Vector3();
@@ -209,7 +230,9 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
   const up = new Vector3(0, 1, 0);
   function stretchRope(rope: Bone, x: number, y: number, target: Bone): void {
     from.set(x, y, gripZ);
-    way.set(0, barrel.height / 2, barrel.radius + 0.1);
+    // To the closer side, so that it does not hide the sign.
+    const side = Math.sign(x) * barrel.radius;
+    way.set(side, 0.92 * barrel.height, 0.1);
     way.applyEuler(target.rotation).add(target.position).sub(from);
     rope.position.copy(from);
     rope.scale.set(1, way.length(), 1);
@@ -258,11 +281,6 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
       const options = { z: 0, speedZ: between(0.3, 1.6), seconds };
       if (joint) spill.add(joint, bulks.board, fall, options);
     });
-    downfall.halves?.forEach((fall, index) => {
-      const joint = halfBoards[index];
-      const options = { z: 0, speedZ: between(0.2, 0.9), seconds };
-      if (joint) spill.add(joint, bulks.half, fall, options);
-    });
     const options = { z: 0, speedZ: 1.8, seconds };
     spill.add(trayJoint, bulks.tray, downfall.tray, options);
     eggsFlyFor = seconds;
@@ -306,7 +324,7 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     });
   }
 
-  for (const joint of [...barrels, ...wholeBoards, ...halfBoards]) {
+  for (const joint of [...barrels, ...wholeBoards]) {
     hidePiece(joint);
   }
   for (const joint of splashes) hidePiece(joint);
@@ -336,7 +354,7 @@ function createScenery(workshop: Workshop, course: Course): Scenery {
     advance(moment, seconds) {
       const view = viewStack(course, moment.step);
       // Whatever lies around is needed again.
-      if (view.situation.phase === "REFILLING") {
+      if (view.situation.phase === "ARRIVING") {
         spill.clear();
         for (const splash of splashes) hidePiece(splash);
       }

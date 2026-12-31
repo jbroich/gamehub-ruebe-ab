@@ -1,6 +1,7 @@
 import {
   columnCount,
   layerOf,
+  listSafeSlots,
 } from "../../../src/shared/minigames/barrel-stack.ts";
 import {
   Course,
@@ -11,15 +12,15 @@ import { idle, type Input } from "../../../src/shared/movement.ts";
 import { createRandom } from "../../../src/shared/random.ts";
 import type { Example } from "./example.ts";
 
-/** Which barrels they pull, one after another. The last one is a mistake. */
-const plan = [10, 4, 7, 3, 1, 5, 8, 0, 2, 6, 9, 11];
+/** The bottom comes first, so that the last mistake is a large one. */
+const plan = [1, 0, 2, 4, 3, 5, 7, 6, 8, 10, 9, 11];
 /** So long, everybody looks at the stack before they pull. */
 const thinkingSteps = 44;
 
 export const wobblyStack: Example = {
-  // A layer has given in, and everything comes down on whoever pulled.
-  referenceStep: 130,
-  seed: 6,
+  // The first barrel is out, the stack wobbles, and every sign can be seen.
+  referenceStep: 57,
+  seed: 7,
   figureCount: 2,
   own: 0,
   createRandom,
@@ -29,8 +30,11 @@ export const wobblyStack: Example = {
     const course = new Course(rules.details as WobblyStackDetails);
     return (pawns, step) => {
       course.learn((rules.details as WobblyStackDetails).pulls);
-      const { phase, turn, since, stack } = course.at(step - 1);
-      const target = plan.find((slot) => stack.barrels[slot]);
+      const { phase, turn, since, barrels } = course.at(step - 1);
+      const safe = listSafeSlots(barrels);
+      const target =
+        plan.findLast((slot) => safe.includes(slot)) ??
+        plan.find((slot) => barrels[slot]);
       return pawns.map((pawn, position): Input => {
         const isWaiting = phase !== "CHOOSING" || turn !== position;
         // Every second step, all keys are up, because only new presses count.

@@ -329,14 +329,14 @@ The pads themselves work since 1.3b, and the market has its forklift. What is mi
 
 Measured between bots: Palettensumo takes 7 s of playing on average and Marktglocke 8 s, and the left side wins 50 to 51 % of both. From the start to the result, it is 17 to 19 s. With people, that depends on how fast they are ready. Whether newcomers understand both from the explanation alone, only people can say.
 
-**Longer duels.** All six are decided in several rounds with a score, so that no single accident decides. The first round is the calmest one. After each of them, a sign says who got the point and why, the two get up again, and the last round is announced as such. There are no draws. What is still even in the end goes to a lot, or to whoever did not have the turn. Seconds of playing between two average bots, with at least 1000 duels each, and 100 of Wackelstapel:
+**Longer duels.** All six are decided in several rounds with a score, so that no single accident decides. The first round is the calmest one. After each of them, a sign says who got the point and why, the two get up again, and the last round is announced as such. There are no draws. What is still even in the end goes to a lot, or to whoever did not have the turn. Seconds of playing between two average bots, with at least 1000 duels each:
 
 | | Before: shortest, median, longest | Now: one in ten is shorter | Median | One in ten is longer | Decided by |
 |---|---|---|---|---|---|
 | Palettensumo | 3 / 7 / 10 | 19 | 27 | 35 | 3 falls of the other one |
 | Marktglocke | 4 / 8 / 15 | 19 | 29 | 37 | 3 points |
 | Finte | 7 / 11 / 14 | 19 | 29 | 38 | 6 teeth each |
-| Wackelstapel | 3 / 16 / 30 | 22 | 31 | 46 | 2 of 3 stacks |
+| Wackelstapel | 3 / 16 / 30 | 23 | 30 | 41 | 2 of 3 stacks |
 | Tresorknacker | 5 / 9 / 18 | 19 | 28 | 35 | 2 of 3 safes |
 | Zwiebeltränen | 12 / 15 / 21 | 23 | 29 | 38 | 3 tears, after one slice for practice |
 
