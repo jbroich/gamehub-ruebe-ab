@@ -162,15 +162,19 @@ test("two players go from the waiting room to the result", async ({
   await jonas.getByRole("button", { name: "Bereit!" }).click();
   await expect(jonas.getByText("Mia liest noch.")).toBeVisible();
   await mia.keyboard.press("Enter");
-  // Everybody gets a turf, and then Mia has the first turn. The dice wait a while
-  // for her. Jonas sees that, what she may choose from, and that he is next.
-  await expect(jonas.getByText("Mia überlegt")).toBeVisible(slowPage);
+  // Everybody gets a turf, and then the lot decides who begins. As soon as it is
+  // up to Mia, the dice wait a while for her. Jonas sees that and what she may
+  // choose from, and that he is next, unless he was the first one.
+  await answerUntil([jonas], [jonas.getByText("Mia überlegt")]);
   const offer = jonas.getByRole("region", { name: "Mia: Welcher Würfel?" });
   await expect(offer.getByRole("listitem")).toHaveCount(2);
   await expect(offer.getByRole("button")).toHaveCount(0);
-  await expect(jonas.getByText("Danach bist du dran!")).toBeVisible();
-  await expect(findHeading(jonas, question)).toBeHidden();
   const cards = jonas.getByRole("list", { name: "Wer wann dran ist" });
+  const starter = await cards.getByRole("listitem").first().innerText();
+  await expect(jonas.getByText("Danach bist du dran!")).toBeVisible({
+    visible: !starter.includes("Jonas"),
+  });
+  await expect(findHeading(jonas, question)).toBeHidden();
   const current = cards.locator("[aria-current]");
   await expect(current).toContainText("Mia");
   expect(await widthOf(jonas)).toBeLessThanOrEqual(360);
@@ -183,6 +187,7 @@ test("two players go from the waiting room to the result", async ({
   await jonas.reload();
   await expect(findHeading(jonas, question)).toBeVisible();
   const firstDie = await readDie(jonas, 1);
+  heardOnPhone.dice.clear();
   await jonas.keyboard.press("Tab");
   await jonas.keyboard.press("Enter");
   await expect.poll(() => heardOnPhone.dice.get(1), slowPage).toBe(firstDie);
