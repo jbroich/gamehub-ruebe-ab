@@ -5,6 +5,8 @@
   left: 50%;
   display: grid;
   grid-template-columns: auto auto;
+  /* From the middle on, there would only be half of the page. */
+  width: max-content;
   gap: 0.35em;
   transform: translateX(-50%);
   font-variant-numeric: tabular-nums;

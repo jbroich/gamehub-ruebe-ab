@@ -24,6 +24,11 @@ export interface Minigame {
   readonly goal?: string;
   /** Shows how it is played, while the game is explained. */
   readonly demo?: Demo;
+  /**
+   * So much more is shown below the picture of the demo, as a share of its height,
+   * if its caption would cover something that everybody has to see.
+   */
+  readonly roomForCaption?: number;
   /** What neither the goal nor the demo says, in one or two short sentences. */
   readonly explanation: string;
   /**

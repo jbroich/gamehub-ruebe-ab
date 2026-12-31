@@ -104,6 +104,7 @@ export function MinigameScreen({
     characters,
     placeTag,
     listener,
+    roomForCaption: minigame.roomForCaption,
     onTrouble: useFlatPicture,
   });
   const isTouch = useTouch();

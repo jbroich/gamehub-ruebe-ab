@@ -59,6 +59,9 @@ function createScenery(workshop: Workshop, desk: Desk): Scenery {
       pieces.object,
       large.object,
     ],
+    // Nobody sees the ground behind the table, and a ring that shimmers through
+    // would lie on the own note.
+    markerSize: 0,
     framing: { center: new Vector3(0, 1, 1), extent: 9.5, lineScale: 1.05 },
 
     shotFor({ phase, winners, pawns }) {

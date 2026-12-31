@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { isTouch } from "../../touch/use-touch.ts";
 import type { ContestView } from "../../../shared/contest.ts";
+import type { ExtraRoom } from "../../scene/minigame/minigame-camera.ts";
 import type { MinigameSceneOptions } from "../../scene/minigame/minigame-scene.ts";
 import type { Theater } from "../../scene/minigame/theater.ts";
 import type { CreateScene } from "../../scene/stage.ts";
@@ -96,6 +97,21 @@ export function useLesson(
   return { lesson, staging };
 }
 
+/**
+ * On a phone, the cards of the players are at the top. So all of the picture has
+ * to be below them, except for its lowest part, where they are on a computer.
+ */
+const roomForCards: ExtraRoom = { above: 0.15, below: -0.07 };
+
+function findRoom(
+  isGame: boolean,
+  roomForCaption: number | undefined,
+): { room?: ExtraRoom } {
+  if (isGame) return isTouch() ? { room: roomForCards } : {};
+  if (roomForCaption === undefined) return {};
+  return { room: { above: 0, below: roomForCaption } };
+}
+
 /** Builds the scenes of the examples and of the game. */
 export function useTheater(options: {
   play: Play;
@@ -105,6 +121,8 @@ export function useTheater(options: {
   characters: readonly number[];
   placeTag: PlaceTag;
   listener: MinigameListener;
+  /** See `Minigame`. */
+  roomForCaption: number | undefined;
   /** Something broke, so there will be no scene. */
   onTrouble: () => void;
 }): {
@@ -113,7 +131,7 @@ export function useTheater(options: {
   employ: (theater: Theater) => void;
 } {
   const { play, finale, lesson, characters } = options;
-  const { placeTag, listener, onTrouble } = options;
+  const { placeTag, listener, roomForCaption, onTrouble } = options;
 
   const planScene = useCallback(
     async (one: Play): Promise<MinigameSceneOptions> => {
@@ -129,15 +147,14 @@ export function useTheater(options: {
         readMoment: () => one.moment,
         // No example goes on until somebody has won.
         ...(isGame && { readFinale: () => finale.moment }),
-        // On a phone, the cards of the players are at the top.
-        ...(isGame && isTouch() && { roomAbove: 0.07 }),
+        ...findRoom(isGame, roomForCaption),
         placeTag,
         feedback: one.feedback,
         teams: one.round.teams,
         onStep: (position) => ear?.step(position),
       };
     },
-    [play, finale, characters, placeTag, listener],
+    [play, finale, characters, placeTag, listener, roomForCaption],
   );
 
   const loadScene = useCallback(async () => {

@@ -33,6 +33,7 @@ import { emphasis } from "./emphasis.ts";
 import { Footing } from "./footing.ts";
 import { buildMarker } from "./marker.ts";
 import {
+  type ExtraRoom,
   MinigameCamera,
   type ScreenPlace,
   type Shot,
@@ -143,7 +144,7 @@ export interface MinigameSceneOptions {
   /** What everybody has to notice, such as who has just been hit. */
   readonly feedback?: SceneFeedback;
   /** See `MinigameCamera`. */
-  readonly roomAbove?: number;
+  readonly room?: ExtraRoom;
   /** Is called whenever somebody puts a foot down, so that it can be heard. */
   readonly onStep?: (position: number) => void;
   /**
@@ -210,7 +211,7 @@ export class MinigameScene implements StageScene {
     this.#renderer = renderer ?? new InkRenderer(canvas, context);
     this.#ownsRenderer = renderer === undefined;
     this.camera = new MinigameCamera(options.fieldOfView);
-    this.camera.roomAbove = options.roomAbove ?? 0;
+    if (options.room) this.camera.room = options.room;
     const cast = options.characters.map(characterNameOf);
     const baker = new Baker();
     const materials = this.#materials;

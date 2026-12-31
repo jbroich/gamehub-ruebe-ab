@@ -19,6 +19,19 @@ export interface Shot {
   readonly roll?: number;
 }
 
+/**
+ * How much more than the usual picture is shown above and below it, as a share
+ * of its height, because something on the page covers it. Less than 0 leaves
+ * something out. Narrow windows have such room anyway.
+ */
+export interface ExtraRoom {
+  readonly above: number;
+  readonly below: number;
+}
+const noRoom: ExtraRoom = { above: 0, below: 0 };
+/** The television is hardly narrower than what it shows. */
+const aspectTolerance = 0.05;
+
 /** Where something appears: from 0, left and top, to 1, right and bottom. */
 export interface ScreenPlace {
   x: number;
@@ -53,11 +66,10 @@ export class MinigameCamera {
     widening: 1,
     roll: 0,
   };
-  /**
-   * How much of the height above the usual picture is also shown, because
-   * something covers it. Only where there is no such room anyway.
-   */
-  roomAbove = 0;
+  /** What is shown apart from the usual picture. See `ExtraRoom`. */
+  room: ExtraRoom = noRoom;
+  /** How much higher the picture is than usual, because of the room. */
+  #zoom = 1;
   #widening = 1;
   #roll = 0;
   readonly #shown = new Matrix4();
@@ -128,9 +140,14 @@ export class MinigameCamera {
   /** Narrow windows show more above and below, because no side may be missing. */
   setAspect(aspect: number): void {
     const { camera } = this;
-    if (aspect > drawnAspect && this.roomAbove > 0) {
-      // Shifts the picture down without tilting anything in it.
-      camera.setViewOffset(aspect, 1, 0, -this.roomAbove, aspect, 1);
+    const { above, below } = this.room;
+    const isWide = aspect > drawnAspect - aspectTolerance;
+    this.#zoom = isWide ? 1 + above + below : 1;
+    if (isWide && this.room !== noRoom) {
+      // Another part of the same picture, without tilting anything in it.
+      const width = aspect * this.#zoom;
+      const left = (aspect - width) / 2;
+      camera.setViewOffset(aspect, 1, left, -above, width, this.#zoom);
     } else {
       camera.clearViewOffset();
       camera.aspect = aspect;
@@ -155,7 +172,7 @@ export class MinigameCamera {
    * Lines depend on it, so that they always fit the size of the things.
    */
   lineHeightAt(pictureHeight: number): number {
-    return pictureHeight / this.#verticalStretch;
+    return pictureHeight / this.#verticalStretch / this.#zoom;
   }
 
   /** The same for something outside of the scene, such as a label in HTML. */

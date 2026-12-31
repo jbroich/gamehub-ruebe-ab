@@ -21,11 +21,13 @@ import "@fontsource/londrina-solid/latin-900.css";
 import "@fontsource-variable/outfit";
 import "../../src/client/style.css";
 import "../../src/client/hud.css";
+import "../../src/client/touch/phone.css";
 import { MinigameScreen } from "../../src/client/minigames/frame/MinigameScreen.tsx";
 import { useContestNumber } from "../../src/client/minigames/frame/use-play.ts";
 import { minigames as looks } from "../../src/client/minigames/list.ts";
 import type { Minigame } from "../../src/client/minigames/minigame.ts";
 import { DistrictStage } from "../../src/client/scene/DistrictStage.tsx";
+import { markInput } from "../../src/client/touch/use-touch.ts";
 import type { Contest } from "../../src/server/contest.ts";
 import { minigames } from "../../src/server/minigames/list.ts";
 import { createContestStarter } from "../../src/server/minigames/starter.ts";
@@ -288,6 +290,7 @@ window.minigame = {
   open: () => local.open(performance.now()),
   contest: () => local.contest,
 };
+markInput();
 local.open(performance.now());
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

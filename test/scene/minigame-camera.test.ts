@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { expect, test } from "vitest";
 import {
+  type ExtraRoom,
   MinigameCamera,
   type Shot,
 } from "../../src/client/scene/minigame/minigame-camera.ts";
@@ -49,18 +50,25 @@ test("gets there step by step, stays wide in other windows, and rests", () => {
   expect(camera.camera.fov).toBeCloseTo(widest);
 });
 
-test("room above shifts the picture down, but only next to the thumbs", () => {
-  const findMiddle = (aspect: number, roomAbove: number) => {
+test("room for the page shows more of the same picture, unless there is some", () => {
+  const usual = { above: 0, below: 0 };
+  const findMiddle = (aspect: number, room: ExtraRoom) => {
     const camera = new MinigameCamera(40);
-    camera.roomAbove = roomAbove;
+    camera.room = room;
     camera.setAspect(aspect);
     camera.show(shot);
     camera.advance(0, Infinity);
     return camera.findPlace([0, 0, 0]);
   };
-  expect(findMiddle(2.2, 0.07)?.x).toBeCloseTo(0.5);
-  expect(findMiddle(2.2, 0.07)?.y).toBeCloseTo(0.57);
-  expect(findMiddle(2.2, 0)?.y).toBeCloseTo(0.5);
+  // Below the cards, everything is lower and a little smaller.
+  const cards = { above: 0.15, below: -0.07 };
+  expect(findMiddle(2.2, cards)?.x).toBeCloseTo(0.5);
+  expect(findMiddle(2.2, cards)?.y).toBeCloseTo(0.65 / 1.08);
+  expect(findMiddle(2.2, usual)?.y).toBeCloseTo(0.5);
+  // And above a caption, everything is higher.
+  expect(findMiddle(16 / 9, { above: 0, below: 0.14 })?.y).toBeCloseTo(
+    0.5 / 1.14,
+  );
   // Upright, there is more to see above and below anyway.
-  expect(findMiddle(0.5, 0.07)?.y).toBeCloseTo(0.5);
+  expect(findMiddle(0.5, cards)?.y).toBeCloseTo(0.5);
 });

@@ -112,7 +112,7 @@
   font: 900 1.6em/1.1 var(--headline);
 }
 .player-cards li p {
-  font: 400 1.3em/1.1 var(--headline);
+  font: 400 calc(1.3em * var(--shrink, 1)) / 1.1 var(--headline);
   white-space: nowrap;
 }
 .player-cards .own {
@@ -134,7 +134,7 @@
   font-size: 1.4em;
 }
 .player-cards.narrow li p {
-  font-size: 1.1em;
+  font-size: calc(1.1em * var(--shrink, 1));
 }
 .player-cards .team {
   flex: 1 1 0;

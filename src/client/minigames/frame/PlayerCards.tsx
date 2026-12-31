@@ -114,7 +114,7 @@ function PlayerCard({
       <div>
         <b>{name}</b>
         {isOwn && <span className="for-ears"> (du)</span>}
-        <p style={isTight ? shrinkToFit(text) : undefined}>
+        <p style={shrinkToFit(text)}>
           {isUnready === undefined ? text : readiness}
         </p>
         {CardNote && isUnready === undefined && (
@@ -132,11 +132,11 @@ function PlayerCard({
   );
 }
 
-/** So many letters fit next to a number, in the usual size. */
+/** So many letters fit onto a card, in the usual size. */
 const mostLetters = 10;
 
 /** Longer words get smaller, because half a word tells nobody anything. */
-function shrinkToFit({ length }: string): CSSProperties {
-  const size = 1.1 * Math.min(1, mostLetters / length);
-  return { fontSize: `${size.toFixed(2)}em` };
+function shrinkToFit({ length }: string): CSSProperties | undefined {
+  if (length <= mostLetters) return undefined;
+  return { "--shrink": (mostLetters / length).toFixed(2) } as CSSProperties;
 }

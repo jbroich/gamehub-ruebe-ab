@@ -42,8 +42,7 @@ export const peeler: Minigame = {
       readMeter: (moment) => readMeter(known, moment),
       readScore(position, { seenStep }) {
         const gains = sumGains(findKnownResults(known, seenStep), figureCount);
-        const value = gains[position] ?? 0;
-        return { value, text: `${value} Kohle` };
+        return { value: gains[position] ?? 0 };
       },
       findHappenings: (moment, before) => findHappenings(known, moment, before),
       findTarget: (own, { pawns, step }) => {
@@ -141,16 +140,15 @@ function describePawn(
   const isOver = round.endsAt !== undefined && seenStep >= round.endsAt;
   const number = rounds.indexOf(round);
   const known = results.slice(0, isOver ? number + 1 : number);
-  const total = `${sumGains(known, figureCount)[position] ?? 0} Kohle`;
-  if (phase === "RANKING") return total;
+  if (phase === "RANKING") {
+    return `${sumGains(known, figureCount)[position] ?? 0} Kohle`;
+  }
   const result = isOver ? results[number] : undefined;
   if (result?.peeled.includes(position)) return "geschält";
-  if (result) {
-    const gain = result.gains[position] ?? 0;
-    return `${total} (+${gain})`;
-  }
+  // The sum is the number next to it.
+  if (result) return `+${result.gains[position] ?? 0}`;
   const isRunning = step > round.from + rules.loading;
-  if (!isRunning) return total;
+  if (!isRunning) return "krempelt hoch";
   return stepsOutside(pawn) > 0 ? "ist raus" : "ist drin";
 }
 

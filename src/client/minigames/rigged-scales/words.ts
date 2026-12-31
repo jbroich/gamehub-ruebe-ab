@@ -1,10 +1,8 @@
 import {
-  countHeld,
   findError,
   findRound,
   findWeight,
   isRevealed,
-  readPointer,
   type RiggedScalesDetails,
   type ScalesRound,
 } from "../../../shared/minigames/rigged-scales.ts";
@@ -50,8 +48,8 @@ export function describeFault({ fault }: ScalesRound): string {
 }
 
 /**
- * Above everybody: what their scale shows, and then by how much they missed. The
- * weight alone would not fit to the pointer, because the stone still hangs there.
+ * Above everybody, once it is over: by how much they missed. Before that, it would
+ * hang in front of the dials, right where all of them have to look.
  */
 export function describeTag(
   details: RiggedScalesDetails,
@@ -61,10 +59,7 @@ export function describeTag(
   if (phase !== "PLAYING") return "";
   const round = readRound(details, step);
   const pawn = pawns[position];
-  if (!round || !pawn) return "";
-  if (!isRevealed(round, seenStep)) {
-    return countHeld(pawn) > 0 ? formatGrams(readPointer(pawn, round)) : "";
-  }
+  if (!round || !pawn || !isRevealed(round, seenStep)) return "";
   return describeError(findWeight(pawn, round), round.target);
 }
 

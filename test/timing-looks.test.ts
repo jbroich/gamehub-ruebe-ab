@@ -249,22 +249,25 @@ describe("Falsche Waage", () => {
       "verkippt",
     ]);
     // Nobody learns it before the scales are at rest.
-    expect(readCards(round, { pawns, seenStep: 80 })[0]).toBe(
-      "hat losgelassen",
-    );
+    expect(readCards(round, { pawns, seenStep: 80 })).toEqual([
+      "1200 g",
+      "1260 g",
+      "900 g",
+      "verkippt",
+    ]);
     expect(round.readMeter(createMoment())).toEqual({
       value: "1/4",
       caption: "Runde",
     });
   });
 
-  test("shows above everybody what their scale says, and then how good it was", () => {
+  test("covers no dial with a number until the round is over", () => {
     const round = riggedScales.start(details, 4);
     const readTags = (seenStep: number) =>
       pawns.map((_, position) =>
         round.describeTag?.(position, createMoment({ pawns, seenStep })),
       );
-    expect(readTags(80)).toEqual(["1200 g", "1260 g", "900 g", "2300 g"]);
+    expect(readTags(80)).toEqual(["", "", "", ""]);
     expect(readTags(96)).toEqual([
       "aufs Gramm",
       "60 g zu viel",
@@ -338,8 +341,8 @@ describe("Schälmaschine", () => {
       "ist drin",
     ]);
     expect(readCards(round, { pawns })).toEqual([
-      "4 Kohle (+4)",
-      "20 Kohle (+20)",
+      "+4",
+      "+20",
       "geschält",
       "geschält",
     ]);

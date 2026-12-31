@@ -1,12 +1,12 @@
 import {
   countHeld,
   countPoints,
-  countResting,
   createScalesMove,
   createScalesPawns,
   findRound,
   findWeight,
   isRevealed,
+  readPointer,
   riggedScales as rules,
   type RiggedScalesDetails,
 } from "../../../shared/minigames/rigged-scales.ts";
@@ -17,7 +17,7 @@ import { riggedScalesDemo } from "./demo.ts";
 import { createFlatScales } from "./flat-picture.ts";
 import { createScalesOverlay } from "./ScalesOverlay.tsx";
 import { createRiggedScalesSounds } from "./sounds.ts";
-import { describeError, describeTag, readRound } from "./words.ts";
+import { describeError, describeTag, formatGrams, readRound } from "./words.ts";
 
 export const riggedScales: Minigame = {
   title: "Falsche Waage",
@@ -136,6 +136,7 @@ function describePawn(
   if (isRevealed(round, seenStep)) {
     return describeError(findWeight(pawn, round), round.target);
   }
-  if (countResting(pawn) > 0) return "hat losgelassen";
-  return countHeld(pawn) > 0 ? "füllt" : "hält das Seil";
+  if (countHeld(pawn) === 0) return "hält das Seil";
+  if (findWeight(pawn, round) === undefined) return "verkippt";
+  return formatGrams(readPointer(pawn, round));
 }

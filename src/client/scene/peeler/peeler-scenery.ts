@@ -81,6 +81,8 @@ function createScenery(
 
   return {
     objects: [materials.createGroup(baker.bake(kitchen)), pieces.object],
+    // Nobody sees the ground behind the machine.
+    markerSize: 0,
     framing: {
       center: new Vector3(0, 1.4, 0),
       extent: 5 + figureCount,

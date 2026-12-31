@@ -398,6 +398,50 @@ for (const { game, figureCount } of [
   });
 }
 
+test.describe("on a phone", () => {
+  test.use({
+    viewport: { width: 780, height: 360 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  for (const figureCount of [2, 4, 6]) {
+    test(`nothing covers the dials, and no card cuts off a word (${figureCount})`, async ({
+      page,
+      address,
+    }) => {
+      await page.goto(
+        `${address}minigame.html?game=rigged-scales&figures=${figureCount}&skip=12&manual`,
+      );
+      const slip = page.locator(".scales-slip");
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate(() => window.minigame.pass(400));
+            return slip.count();
+          },
+          { intervals: [100], timeout: 60_000 },
+        )
+        .toBe(1);
+      const picture = await page.locator(".flat-view").boundingBox();
+      const order = await slip.boundingBox();
+      if (!picture || !order) throw new Error("Both have to be on the page");
+      // The lower edge of the dials, see `createFlatScales`.
+      const dialsEnd = picture.y + (picture.height * (170 + 74)) / 560;
+      expect(order.y).toBeGreaterThan(dialsEnd);
+      expect(order.y + order.height).toBeLessThanOrEqual(360);
+      const cut = await page
+        .locator(".player-cards :is(b, p), .scales-slip :is(b, span)")
+        .evaluateAll((texts) =>
+          texts
+            .filter(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)
+            .map(({ textContent }) => textContent),
+        );
+      expect(cut).toEqual([]);
+    });
+  }
+});
+
 test("both sides of a game with teams read what they have to do", async ({
   page,
   address,

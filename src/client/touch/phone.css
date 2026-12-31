@@ -214,6 +214,17 @@ html[data-input="touch"] #root {
   }
 }
 
+/* Next to the television there is more room than text. */
+@media (min-aspect-ratio: 1) {
+  html[data-input="touch"] .lesson-panel {
+    gap: 0.6em;
+  }
+  html[data-input="touch"] .lesson-panel > p:not(.goal) {
+    font-size: 1.2em;
+    line-height: 1.2;
+  }
+}
+
 /* While a game runs, the lower edge belongs to the thumbs. */
 html[data-input="touch"] .minigame {
   touch-action: none;
@@ -232,6 +243,13 @@ html[data-input="touch"]
   .meter {
   top: 0.5em;
   right: var(--side);
+
+  /* Next to it are the cards, so a long one needs a second line. */
+  & span {
+    display: block;
+    max-width: 9em;
+    margin-inline: auto;
+  }
 }
 html[data-input="touch"]
   .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
@@ -240,6 +258,38 @@ html[data-input="touch"]
   bottom: auto;
   left: var(--side);
   right: calc(var(--side) + 11.5em);
+}
+/* So small next to a number, nobody could read more than a word or two. */
+html[data-input="touch"]
+  .player-cards:not(.unscored)
+  li:has(.score)
+  p[style*="--shrink"] {
+  display: none;
+}
+/* The sign that says who has won is higher here than its times expect. */
+html[data-input="touch"] .onion-tears .comparison {
+  bottom: 10.2em;
+}
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .player-cards:not(.narrow)
+  .portrait {
+  width: 4.4em;
+}
+/* Next to each other and to the clock, six of them need less of the faces. */
+html[data-input="touch"]
+  .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+  .player-cards.narrow {
+  & li {
+    gap: 0.35em;
+    padding-right: 0.5em;
+  }
+  & .portrait {
+    width: 2.8em;
+  }
+  & .score-bar {
+    left: 3.1em;
+  }
 }
 /* Below the cards is where every announcement goes that is at the top. */
 html[data-input="touch"]
@@ -289,6 +339,26 @@ html[data-input="touch"]
   bottom: 124px;
 }
 
+/* Its numbers would lie on all the dials. The floor has nothing to say. */
+@media (min-aspect-ratio: 1) {
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > .scales-slip:not(:has(.bill)) {
+    top: auto;
+    bottom: 0.5em;
+    font-size: 0.82em;
+  }
+  html[data-input="touch"] .minigame > .scales-slip .fault {
+    order: -1;
+  }
+  /* The planks lie at the bottom, and everybody has to see them. */
+  html[data-input="touch"]
+    .minigame:is([data-phase="COUNTDOWN"], [data-phase="PLAYING"])
+    > .mole {
+    top: 5.9em;
+    bottom: auto;
+  }
+}
 /* Upright, there is room above and below the picture instead of next to it. */
 @media (max-aspect-ratio: 1) {
   html[data-input="touch"]

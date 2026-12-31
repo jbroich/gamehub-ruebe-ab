@@ -17,6 +17,7 @@ export const counterfeit: Minigame = {
   motto: "Trenn echte von gefälschten Scheinen",
   goal: `Sortier als Erster ${rules.goal} Scheine richtig.`,
   demo,
+  roomForCaption: 0.14,
   explanation:
     "Jede Fälschung hat genau einen Fehler. Dreck und Knicke zählen nicht.",
   keys: [
