@@ -654,6 +654,11 @@ svg.item {
     grid-template-columns: auto auto;
     justify-content: start;
   }
+  /* A tower next to the pockets needs the whole row. */
+  .standings:has(li:nth-child(5)) .bag {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
   .standings:has(li:nth-child(5)) b {
     grid-column: 1 / -1;
   }
@@ -826,7 +831,8 @@ svg.item {
   color: white;
 }
 .headline {
-  position: absolute;
+  /* Not absolute, or the page could be scrolled to the side while it slams. */
+  position: fixed;
   top: 18%;
   left: 50%;
   /* Otherwise, it would only use the half to the right of its place. */
@@ -1007,6 +1013,10 @@ main.intro {
   white-space: nowrap;
 }
 @media (max-width: 30rem) {
+  /* Next to another one, the name of a way is too long for a single line. */
+  .offer b:has(.pad-sign) {
+    white-space: normal;
+  }
   main.intro {
     gap: 0.5625rem;
   }
